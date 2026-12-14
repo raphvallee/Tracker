@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
+import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
@@ -85,7 +86,16 @@ void main() {
 
     // Off by default; its example follows the effort scale.
     expect(cubit.state.effectiveReps, isFalse);
-    await tester.ensureVisible(find.text('Effective reps'));
+    await tester.scrollUntilVisible(
+      find.text('Effective reps'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(WorkoutSettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
     expect(
       find.text(
@@ -96,6 +106,62 @@ void main() {
     );
     await tapText(tester, 'Effective reps');
     expect(cubit.state.effectiveReps, isTrue);
+  });
+
+  testWidgets('workout page picks the rest clock and the default rest', (
+    tester,
+  ) async {
+    await pumpAppPage(tester, const WorkoutSettingsPage());
+    final cubit = settingsOf(tester, WorkoutSettingsPage);
+    Future<void> show(String text) async {
+      await tester.ensureVisible(find.text(text).last);
+      await tester.pumpAndSettle();
+    }
+
+    // The stopwatch, as before: no rest to set.
+    await show('Rest clock');
+    expect(find.text('Stopwatch'), findsOneWidget);
+    expect(find.text('Default rest'), findsNothing);
+
+    await tapText(tester, 'Rest clock');
+    expect(find.text('Counts down, buzzes, counts up again.'), findsOneWidget);
+    await tapText(tester, 'Timer');
+    expect(cubit.state.restClock, RestClock.timer);
+    await show('Default rest');
+    expect(find.text('2:00'), findsOneWidget);
+    expect(
+      find.text('Give an exercise its own rest in its split day.'),
+      findsOneWidget,
+    );
+
+    // A preset, then a step: 3:00 and 15 seconds more.
+    await tapText(tester, 'Default rest');
+    expect(
+      find.text('For exercises without a rest of their own'),
+      findsWidgets,
+    );
+    expect(find.text('Use the default'), findsNothing, reason: 'it is one');
+    await tester.tap(labelled('Rest 3:00'));
+    await tester.pumpAndSettle();
+    await tester.tap(labelled('Longer rest'));
+    await tester.pumpAndSettle();
+    expect(find.text('3:15'), findsOneWidget);
+    await tapText(tester, 'Save');
+    expect(cubit.state.defaultRestSeconds, 195);
+    expect(find.text('3:15'), findsOneWidget, reason: 'on the row');
+
+    // Swiping the sheet away keeps the rest as it was.
+    await tapText(tester, 'Default rest');
+    await tester.tap(labelled('Shorter rest'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(cubit.state.defaultRestSeconds, 195);
+
+    await tapText(tester, 'Rest clock');
+    await tapText(tester, 'Stopwatch');
+    expect(cubit.state.restClock, RestClock.stopwatch);
+    expect(find.text('Default rest'), findsNothing);
   });
 
   testWidgets('splits page edits the rep target new exercises start at', (

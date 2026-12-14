@@ -6,8 +6,10 @@ import 'package:tracker/domain/models/exercises_layout.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
+import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 
 class SettingsState {
   factory SettingsState.fromJson(Map<String, dynamic> json) {
@@ -16,7 +18,8 @@ class SettingsState {
     // effort scale, the current split and when splits were last picked. Payloads written before versioning have no 'v' key and
     // read as v1. v3 adds the range every graph shows; its graphs each name
     // an exercise (older ones without one are dropped). v4 adds how the
-    // Exercises tab is laid out. v5 adds effective reps. Unknown future
+    // Exercises tab is laid out. v5 adds effective reps. v6 adds the rest
+    // clock (stopwatch or timer) and the default rest. Unknown future
     // versions fall back to defaults instead of crashing.
     switch (json['v'] as int? ?? 1) {
       case 1:
@@ -29,6 +32,8 @@ class SettingsState {
         return _fromV4(json);
       case 5:
         return _fromV5(json);
+      case 6:
+        return _fromV6(json);
       default:
         return SettingsState();
     }
@@ -53,6 +58,8 @@ class SettingsState {
     this.graphRange = GraphTimeframe.last90Days,
     this.exercisesLayout = ExercisesLayout.rows,
     this.effectiveReps = false,
+    this.restClock = RestClock.stopwatch,
+    this.defaultRestSeconds = initialDefaultRestSeconds,
   }) : splitsUsedAt = Map.unmodifiable(splitsUsedAt),
        graphs = List.unmodifiable(graphs);
 
@@ -154,6 +161,19 @@ class SettingsState {
             : false,
       );
 
+  static SettingsState _fromV6(Map<String, dynamic> json) {
+    final rest = json['defaultRestSeconds'];
+    return _fromV5(json).copyWith(
+      restClock:
+          RestClock.values.asNameMap()[json['restClock']] ??
+          RestClock.stopwatch,
+      defaultRestSeconds:
+          rest is int && rest >= minRestSeconds && rest <= maxRestSeconds
+          ? rest
+          : initialDefaultRestSeconds,
+    );
+  }
+
   static Map<int, DateTime> _splitsUsedAt(Object? json) {
     if (json is! Map) return const {};
     return {
@@ -205,6 +225,13 @@ class SettingsState {
   /// read effort, not only weight and reps.
   final bool effectiveReps;
 
+  /// What runs after a set is logged: a stopwatch, or a timer counting the
+  /// exercise's rest down.
+  final RestClock restClock;
+
+  /// The rest the timer counts down for exercises without one of their own.
+  final int defaultRestSeconds;
+
   SettingsState copyWith({
     WeightUnit? unit,
     bool? notificationsEnabled,
@@ -224,6 +251,8 @@ class SettingsState {
     GraphTimeframe? graphRange,
     ExercisesLayout? exercisesLayout,
     bool? effectiveReps,
+    RestClock? restClock,
+    int? defaultRestSeconds,
   }) {
     return SettingsState(
       unit: unit ?? this.unit,
@@ -247,6 +276,8 @@ class SettingsState {
       graphRange: graphRange ?? this.graphRange,
       exercisesLayout: exercisesLayout ?? this.exercisesLayout,
       effectiveReps: effectiveReps ?? this.effectiveReps,
+      restClock: restClock ?? this.restClock,
+      defaultRestSeconds: defaultRestSeconds ?? this.defaultRestSeconds,
     );
   }
 
@@ -270,7 +301,9 @@ class SettingsState {
       _listEquals(graphs, other.graphs) &&
       graphRange == other.graphRange &&
       exercisesLayout == other.exercisesLayout &&
-      effectiveReps == other.effectiveReps;
+      effectiveReps == other.effectiveReps &&
+      restClock == other.restClock &&
+      defaultRestSeconds == other.defaultRestSeconds;
 
   @override
   int get hashCode => Object.hash(
@@ -294,6 +327,8 @@ class SettingsState {
     graphRange,
     exercisesLayout,
     effectiveReps,
+    restClock,
+    defaultRestSeconds,
   );
 
   static const _unset = Object();
@@ -315,7 +350,7 @@ class SettingsState {
   }
 
   Map<String, dynamic> toJson() => {
-    'v': 5,
+    'v': 6,
     'unit': unit.name,
     'notificationsEnabled': notificationsEnabled,
     'analyticsEnabled': analyticsEnabled,
@@ -337,6 +372,8 @@ class SettingsState {
     'graphRange': graphRange.name,
     'exercisesLayout': exercisesLayout.name,
     'effectiveReps': effectiveReps,
+    'restClock': restClock.name,
+    'defaultRestSeconds': defaultRestSeconds,
   };
 }
 
@@ -439,6 +476,13 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   void setEffectiveReps(bool value) =>
       emit(state.copyWith(effectiveReps: value));
+
+  void setRestClock(RestClock clock) => emit(state.copyWith(restClock: clock));
+
+  /// Makes [seconds] (within 0:15 to 10:00, on a 15 second step) the rest of
+  /// exercises without one of their own.
+  void setDefaultRest(int seconds) =>
+      emit(state.copyWith(defaultRestSeconds: clampRest(seconds)));
 
   void removeGraph(int index) {
     if (index < 0 || index >= state.graphs.length) return;

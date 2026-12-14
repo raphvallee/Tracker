@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
@@ -18,10 +19,13 @@ import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/rest_sheet.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/widgets/exercise_picker_page.dart';
+import 'package:tracker/ui/workout/widgets/rest_time.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
 
 import 'draft_marks.dart';
@@ -196,6 +200,60 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     return set < sets.length ? sets[set] : null;
   }
 
+  /// Gives [exercise] its own rest, or puts it back on the default
+  /// ([defaultRest], the rest from Settings).
+  Future<void> _editRest(DayDraft day, int exercise, int defaultRest) async {
+    final item = day.exercises[exercise];
+    final saved = _savedRest(day, exercise);
+    final choice = await showRestSheet(
+      context,
+      title: '${_nameOf(item.exerciseId)}, rest',
+      description: switch (saved) {
+        null => '${day.title}. A new exercise.',
+        (seconds: final int seconds) =>
+          '${day.title}. Saved as ${restLabel(seconds)}.',
+        _ => '${day.title}. Saved with the default rest.',
+      },
+      initial: ownRest(item.restSeconds),
+      defaultRest: defaultRest,
+      actionLabel: 'Done',
+    );
+    if (choice == null || !mounted) return;
+    _editDay(
+      (day) =>
+          day.updateExercise(exercise, (item) => item.withRest(choice.seconds)),
+    );
+  }
+
+  /// The rest [exercise] had in the saved split (null seconds for the
+  /// default), when it was there.
+  ({int? seconds})? _savedRest(DayDraft day, int exercise) {
+    final saved = _saved;
+    final dayOrigin = day.origin;
+    final origin = day.exercises[exercise].origin;
+    if (saved == null || dayOrigin == null || origin == null) return null;
+    final base = context.read<SplitDraftsCubit>().baseOf(
+      saved,
+      fallback: defaultSetTargetOf(context),
+    );
+    if (dayOrigin >= base.days.length) return null;
+    final exercises = base.days[dayOrigin].exercises;
+    if (origin >= exercises.length) return null;
+    return (seconds: ownRest(exercises[origin].restSeconds));
+  }
+
+  /// [builder] with the default rest while the rest clock is a timer, null
+  /// with the stopwatch (exercises then show no rest).
+  Widget _withDefaultRest(Widget Function(int? defaultRest) builder) {
+    if (SettingsCubit.maybeOf(context) == null) return builder(null);
+    return BlocBuilder<SettingsCubit, SettingsState>(
+      buildWhen: (a, b) =>
+          a.restClock != b.restClock ||
+          a.defaultRestSeconds != b.defaultRestSeconds,
+      builder: (_, settings) => builder(timerDefaultRest(settings)),
+    );
+  }
+
   Future<void> _deleteDay(DayDraft day) async {
     final confirmed = await showConfirmDialog(
       context,
@@ -257,7 +315,10 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                          _content(context, day, base, diff),
+                          _withDefaultRest(
+                            (defaultRest) =>
+                                _content(context, day, base, diff, defaultRest),
+                          ),
                           // Room to scroll clear of the save bar, opening
                           // and closing with it.
                           AnimatedReveal(
@@ -331,6 +392,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     DayDraft day,
     SplitDraft base,
     SplitDiff diff,
+    int? defaultRest,
   ) {
     final theme = context.theme;
     final baseDay = day.origin != null && day.origin! < base.days.length
@@ -434,6 +496,11 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                   isEdited: diff.isChangedExercise(widget.dayIndex, k),
                   changedSet: (set) =>
                       diff.isChangedSet(widget.dayIndex, k, set),
+                  defaultRest: defaultRest,
+                  restEdited: diff.isChangedRest(widget.dayIndex, k),
+                  onRest: defaultRest == null
+                      ? null
+                      : () => _editRest(day, k, defaultRest),
                   onSet: (set) => _editSet(day, k, set),
                   onAddSet: () => _editDay(
                     (day) => day.updateExercise(
@@ -479,6 +546,9 @@ class _ExerciseBlock extends StatelessWidget {
     required this.isNew,
     required this.isEdited,
     required this.changedSet,
+    required this.defaultRest,
+    required this.restEdited,
+    required this.onRest,
     required this.onSet,
     required this.onAddSet,
     required this.onRemove,
@@ -491,6 +561,14 @@ class _ExerciseBlock extends StatelessWidget {
   final bool isNew;
   final bool isEdited;
   final bool Function(int set) changedSet;
+
+  /// The rest exercises follow unless they have their own; null while the
+  /// rest clock is a stopwatch, which shows no rest.
+  final int? defaultRest;
+
+  /// The rest differs from the saved one.
+  final bool restEdited;
+  final VoidCallback? onRest;
   final void Function(int set) onSet;
   final VoidCallback onAddSet;
   final VoidCallback onRemove;
@@ -538,21 +616,23 @@ class _ExerciseBlock extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 6,
-                  children: <Widget>[
-                    Text(
-                      name,
-                      style: theme.typography.body.sm.copyWith(
-                        fontWeight: FontWeight.w600,
+                child: _NameAndRest(
+                  name: name,
+                  tag: isNew
+                      ? 'New'
+                      : isEdited
+                      ? 'Edited'
+                      : null,
+                  rest: switch ((defaultRest, onRest)) {
+                    (final int fallback, final VoidCallback onPress) =>
+                      _RestBadge(
+                        seconds: ownRest(exercise.restSeconds) ?? fallback,
+                        own: ownRest(exercise.restSeconds) != null,
+                        edited: restEdited,
+                        onPress: onPress,
                       ),
-                    ),
-                    if (isNew)
-                      const DraftTag('New')
-                    else if (isEdited)
-                      const DraftTag('Edited'),
-                  ],
+                    _ => null,
+                  },
                 ),
               ),
               FPopoverMenu.tiles(
@@ -608,6 +688,167 @@ class _ExerciseBlock extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// An exercise's name and tag, then its rest beside the menu: the timer
+/// and the time while both fit beside the name on one line, the timer alone
+/// once the name needs the room.
+class _NameAndRest extends StatelessWidget {
+  const _NameAndRest({required this.name, required this.tag, this.rest});
+
+  final String name;
+
+  /// "New" or "Edited".
+  final String? tag;
+  final _RestBadge? rest;
+
+  static const _gap = 6.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final nameStyle = theme.typography.body.sm.copyWith(
+      fontWeight: FontWeight.w600,
+    );
+    final tag = this.tag;
+    final title = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: _gap,
+      children: <Widget>[
+        Text(name, style: nameStyle),
+        if (tag != null) DraftTag(tag),
+      ],
+    );
+    final rest = this.rest;
+    if (rest == null) return title;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        double widthOf(String text, TextStyle style) {
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          final width = painter.width;
+          painter.dispose();
+          return width;
+        }
+
+        var needed =
+            widthOf(name, nameStyle) +
+            _RestBadge.fullWidth(context, rest.seconds, widthOf);
+        if (tag != null) {
+          needed +=
+              _gap +
+              DraftTag.horizontalPadding * 2 +
+              widthOf(tag, DraftTag.textStyle(context));
+        }
+        return Row(
+          children: <Widget>[
+            Expanded(child: title),
+            rest.withTime(needed <= constraints.maxWidth),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// An exercise's rest in its header: a timer, and the time when there is
+/// room. Grey while it follows the default, in ink when the exercise has its
+/// own, amber while the change is not saved. A tap edits it.
+class _RestBadge extends StatelessWidget {
+  const _RestBadge({
+    required this.seconds,
+    required this.own,
+    required this.edited,
+    required this.onPress,
+    this.showTime = true,
+  });
+
+  final int seconds;
+  final bool own;
+  final bool edited;
+  final VoidCallback onPress;
+  final bool showTime;
+
+  static const _padding = 6.0;
+  static const _iconSize = 15.0;
+  static const _iconGap = 4.0;
+
+  static TextStyle _style(BuildContext context) =>
+      context.theme.typography.body.xs.copyWith(
+        fontWeight: FontWeight.w600,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+
+  /// The room it takes with its time showing.
+  static double fullWidth(
+    BuildContext context,
+    int seconds,
+    double Function(String text, TextStyle style) widthOf,
+  ) =>
+      _padding * 2 +
+      _iconSize +
+      _iconGap +
+      widthOf(restLabel(seconds), _style(context));
+
+  _RestBadge withTime(bool show) => _RestBadge(
+    seconds: seconds,
+    own: own,
+    edited: edited,
+    onPress: onPress,
+    showTime: show,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final accents = TrackerAccents.of(context);
+    final iconColor = edited ? accents.draft : theme.colors.mutedForeground;
+    final textColor = edited
+        ? accents.draftInk
+        : own
+        ? theme.colors.foreground
+        : theme.colors.mutedForeground;
+    final label = restLabel(seconds);
+    return FTappable(
+      semanticsLabel: own ? 'Rest $label' : 'Rest $label, the default',
+      onPress: onPress,
+      child: SizedBox(
+        height: 40,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _padding),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(FLucideIcons.timer, size: _iconSize, color: iconColor),
+              // The time folds away beside a name that needs the room.
+              AnimatedReveal(
+                axis: Axis.horizontal,
+                child: showTime
+                    ? Padding(
+                        padding: const EdgeInsets.only(left: _iconGap),
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          style: _style(context).copyWith(
+                            color: textColor,
+                            fontWeight: own || edited
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      )
+                    : null,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

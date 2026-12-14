@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -48,6 +49,7 @@ List<PlanExercise> planOf(
         name: names[exercise.exerciseId] ?? 'Exercise ${exercise.exerciseId}',
         order: i,
         sets: [for (final (k, set) in exercise.sets.indexed) set.toPlanned(k)],
+        restSeconds: ownRest(exercise.restSeconds),
       ),
   ];
 }

@@ -142,7 +142,7 @@ void main() {
         ],
       );
       final json = state.toJson();
-      expect(json['v'], 4);
+      expect(json['v'], 5);
       final restored = WorkoutState.fromJson(json);
       expect(restored, state);
       expect(restored.startTime, state.startTime);
@@ -167,6 +167,34 @@ void main() {
       expect(restored.splitDayIndex, 2);
       expect(restored.nextGymId, 9);
       expect(restored.lastSetAt, DateTime(2026, 9, 3, 10, 12));
+    });
+
+    test('v5 carries the rest the last set plans; v4 reads it as none', () {
+      final state = WorkoutState(
+        isInProgress: true,
+        lastSetAt: DateTime(2026, 9, 3, 10, 12),
+        restSeconds: 180,
+        plan: const [
+          PlanExercise(exerciseId: 1, name: 'Bench', restSeconds: 180),
+        ],
+      );
+      final restored = WorkoutState.fromJson(state.toJson());
+      expect(restored, state);
+      expect(restored.restSeconds, 180);
+      expect(restored.plan.single.restSeconds, 180);
+      expect(
+        WorkoutState.fromJson({'v': 4, 'isInProgress': true}).restSeconds,
+        isNull,
+      );
+      expect(
+        WorkoutState.fromJson({'v': 5, 'restSeconds': 'x'}).restSeconds,
+        isNull,
+      );
+      expect(
+        PlanExercise.fromJson({'exerciseId': 1, 'name': 'Bench'}).restSeconds,
+        isNull,
+        reason: 'plans written before rests follow the default',
+      );
     });
 
     test('v3 payloads keep the split link and drop the last gym used', () {
@@ -368,6 +396,36 @@ void main() {
     });
 
     tearDown(() => cubit.close());
+
+    test('a logged set starts the rest its exercise plans', () async {
+      cubit.startPlanWorkout(
+        title: 'Push',
+        exercises: const [
+          PlanExercise(exerciseId: 1, name: 'Bench', restSeconds: 180),
+          PlanExercise(exerciseId: 2, name: 'Fly', order: 1),
+        ],
+      );
+      expect(cubit.state.restSeconds, isNull);
+      cubit.logSet(exerciseId: 1, exerciseName: 'Bench', weight: 80, reps: 8);
+      expect(cubit.state.restSeconds, 180);
+      cubit.logSet(exerciseId: 2, exerciseName: 'Fly', weight: 20, reps: 12);
+      expect(cubit.state.restSeconds, isNull, reason: 'the default rest');
+
+      // Reordering and removing keep each exercise's rest.
+      cubit.reorderExercise(0, 1);
+      expect(cubit.state.plan.map((e) => (e.exerciseId, e.restSeconds)), [
+        (2, null),
+        (1, 180),
+      ]);
+      cubit.removeExercise(2);
+      expect(cubit.state.plan.single.restSeconds, 180);
+      cubit.logSet(exerciseId: 1, exerciseName: 'Bench', weight: 80, reps: 8);
+      expect(cubit.state.restSeconds, 180);
+
+      await cubit.discardWorkout();
+      expect(cubit.state.lastSetAt, isNull);
+      expect(cubit.state.restSeconds, isNull);
+    });
 
     test('ignores ending an idle workout', () async {
       await cubit.endWorkout();
