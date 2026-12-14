@@ -30,6 +30,15 @@ optional. Examples: `feat(workout): add warmup set toggle`, `fix: clamp chart
 height`. Subject is lowercase, imperative, no trailing period. This applies
 to everyone contributing to the repo, including coding agents.
 
+## Releases
+
+Every release that includes UI changes carries a visual changelog: one
+before/after table per changed screen, with images stored as release assets.
+This makes it easy to scan releases over time and see exactly when a visual
+change landed. The agent procedure, including the `gh` commands and the
+release-asset workaround for images, is in
+[docs/RELEASING.md](docs/RELEASING.md).
+
 ## Git hooks
 
 This repo uses **Husky (the Dart package, pub.dev)** to run a `pre-commit`
