@@ -1,0 +1,916 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/split_share.dart'
+    show freeName, normalizedName;
+
+/// A full copy of the app's data: every exercise, gym, split and workout,
+/// plus the settings. Written as `backup.json` (described by
+/// [backupJsonSchema]) next to `sets.csv` (see [backupSetsCsv]); restored
+/// on any platform by replacing what is there or adding what is missing.
+///
+/// Weights are kilograms, times are ISO 8601 in UTC, ids are the app's own
+/// and tie the records together.
+const backupFormat = 'tracker.backup';
+const backupFormatVersion = 1;
+
+/// What reading a backup went wrong on, worded for the person.
+class BackupException implements Exception {
+  const BackupException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'BackupException: $message';
+}
+
+class Backup {
+  const Backup({
+    required this.exportedAt,
+    required this.exercises,
+    required this.gyms,
+    required this.splits,
+    required this.sessions,
+    this.settings,
+  });
+
+  final DateTime exportedAt;
+  final List<Exercise> exercises;
+  final List<Gym> gyms;
+  final List<WorkoutSplit> splits;
+  final List<WorkoutSession> sessions;
+
+  /// The settings as their own saved JSON (`SettingsState.toJson`).
+  final Map<String, dynamic>? settings;
+
+  Map<String, dynamic> toJson() => {
+    'format': backupFormat,
+    'version': backupFormatVersion,
+    'exportedAt': _time(exportedAt),
+    'exercises': [for (final e in exercises) _exerciseJson(e)],
+    'gyms': [for (final g in gyms) _gymJson(g)],
+    'splits': [for (final s in splits) _splitJson(s)],
+    'workouts': [for (final s in sessions) _sessionJson(s)],
+    if (settings != null) 'settings': settings,
+  };
+
+  String toJsonText() => const JsonEncoder.withIndent('  ').convert(toJson());
+
+  /// Throws [BackupException] when [json] is not a backup this version can
+  /// read.
+  static Backup fromJson(Object? json) {
+    if (json is! Map || json['format'] != backupFormat) {
+      throw const BackupException("This file isn't a Tracker backup.");
+    }
+    final version = json['version'];
+    if (version is! int) {
+      throw const BackupException("This file isn't a Tracker backup.");
+    }
+    if (version > backupFormatVersion) {
+      throw const BackupException(
+        'This backup was made by a newer version of Tracker. Update the app '
+        'to restore it.',
+      );
+    }
+    try {
+      final settings = json['settings'];
+      return Backup(
+        exportedAt: _parseTime(json['exportedAt']),
+        exercises: [for (final e in _list(json['exercises'])) _exerciseFrom(e)],
+        gyms: [for (final g in _list(json['gyms'])) _gymFrom(g)],
+        splits: [for (final s in _list(json['splits'])) _splitFrom(s)],
+        sessions: [for (final s in _list(json['workouts'])) _sessionFrom(s)],
+        settings: settings is Map ? settings.cast<String, dynamic>() : null,
+      );
+    } on BackupException {
+      rethrow;
+    } catch (_) {
+      throw const BackupException(
+        "This backup can't be read: part of it is damaged.",
+      );
+    }
+  }
+
+  /// Reads [text], a `backup.json`.
+  static Backup parse(String text) {
+    final Object? json;
+    try {
+      json = jsonDecode(text);
+    } catch (_) {
+      throw const BackupException("This file isn't a Tracker backup.");
+    }
+    return Backup.fromJson(json);
+  }
+}
+
+// -- CSV ----------------------------------------------------------------------
+
+/// Every logged set, one per row, for spreadsheets. Times are local, as
+/// they were lived; weights are kilograms.
+String backupSetsCsv(Backup backup) {
+  final exercises = {for (final e in backup.exercises) e.id: e.title};
+  final gyms = {for (final g in backup.gyms) g.id: g.name};
+  final splits = {for (final s in backup.splits) s.id: s};
+  final rows = <List<Object?>>[
+    [
+      'workout_id',
+      'started_at',
+      'ended_at',
+      'workout',
+      'gym',
+      'split',
+      'split_day',
+      'exercise',
+      'set',
+      'type',
+      'weight_kg',
+      'reps',
+      'rpe',
+    ],
+  ];
+  final sessions = [...backup.sessions]
+    ..sort((a, b) => a.startTime.compareTo(b.startTime));
+  for (final session in sessions) {
+    final split = splits[session.splitId];
+    final dayIndex = session.splitDayIndex;
+    final days = split == null
+        ? const <WorkoutSplitDay>[]
+        : ([...split.splitDays]..sort((a, b) => a.order.compareTo(b.order)));
+    final day = dayIndex != null && dayIndex >= 0 && dayIndex < days.length
+        ? days[dayIndex].title
+        : null;
+    final numbers = <int, int>{};
+    for (final set in [
+      ...session.sets,
+    ]..sort((a, b) => a.order.compareTo(b.order))) {
+      final number = numbers.update(
+        set.exerciseId,
+        (n) => n + 1,
+        ifAbsent: () => 1,
+      );
+      rows.add([
+        session.id,
+        _localTime(session.startTime),
+        session.endTime == null ? null : _localTime(session.endTime!),
+        session.title,
+        gyms[session.gymId],
+        split?.title,
+        day,
+        exercises[set.exerciseId] ?? 'Exercise ${set.exerciseId}',
+        number,
+        set.type.name,
+        _number(set.weight),
+        _number(set.reps),
+        set.rpe == null ? null : _number(set.rpe!),
+      ]);
+    }
+  }
+  return '${rows.map((row) => row.map(_csvField).join(',')).join('\r\n')}'
+      '\r\n';
+}
+
+String _csvField(Object? value) {
+  if (value == null) return '';
+  final text = '$value';
+  if (!text.contains(RegExp('[",\r\n]'))) return text;
+  return '"${text.replaceAll('"', '""')}"';
+}
+
+String _number(double value) =>
+    value == value.roundToDouble() ? '${value.toInt()}' : '$value';
+
+String _localTime(DateTime time) {
+  final local = time.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${local.year}-${two(local.month)}-${two(local.day)} '
+      '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
+}
+
+// -- Merge --------------------------------------------------------------------
+
+/// What adding a backup to the data already here brings in: only what is
+/// missing, every record with a fresh id, every reference remapped.
+class BackupMerge {
+  const BackupMerge({
+    required this.exercises,
+    required this.gyms,
+    required this.splits,
+    required this.sessions,
+    required this.skippedSessions,
+    required this.skippedSplits,
+  });
+
+  final List<Exercise> exercises;
+  final List<Gym> gyms;
+  final List<WorkoutSplit> splits;
+  final List<WorkoutSession> sessions;
+
+  /// Workouts already here (same start, to the minute) left as they are.
+  final int skippedSessions;
+
+  /// Splits already here (same name and plan) left as they are.
+  final int skippedSplits;
+
+  bool get isEmpty =>
+      exercises.isEmpty && gyms.isEmpty && splits.isEmpty && sessions.isEmpty;
+}
+
+/// Plans adding [incoming] to [current]: exercises match by name, gyms by
+/// name, splits by name and plan, workouts by start time. Settings stay as
+/// they are. New records get ids past the highest in use, so the plan is
+/// written as it is.
+BackupMerge planBackupMerge(Backup incoming, Backup current) {
+  int nextId(Iterable<int> ids) => ids.fold(0, math.max) + 1;
+
+  // Exercises.
+  var exerciseId = nextId(current.exercises.map((e) => e.id));
+  final exerciseByName = {
+    for (final e in current.exercises) normalizedName(e.title): e.id,
+  };
+  final exerciseMap = <int, int>{};
+  final newExercises = <Exercise>[];
+  for (final exercise in incoming.exercises) {
+    final name = normalizedName(exercise.title);
+    final found = exerciseByName[name];
+    if (found != null) {
+      exerciseMap[exercise.id] = found;
+      continue;
+    }
+    final copy = _copyExercise(exercise)..id = exerciseId++;
+    exerciseByName[name] = copy.id;
+    exerciseMap[exercise.id] = copy.id;
+    newExercises.add(copy);
+  }
+
+  // Gyms: a new one never takes over as the primary gym.
+  var gymId = nextId(current.gyms.map((g) => g.id));
+  var gymOrder = nextId(current.gyms.map((g) => g.order));
+  final gymByName = {
+    for (final g in current.gyms) normalizedName(g.name): g.id,
+  };
+  final gymMap = <int, int>{};
+  final newGyms = <Gym>[];
+  for (final gym in incoming.gyms) {
+    final name = normalizedName(gym.name);
+    final found = gymByName[name];
+    if (found != null) {
+      gymMap[gym.id] = found;
+      continue;
+    }
+    final copy = Gym(
+      name: gym.name,
+      description: gym.description,
+      isPrimary: current.gyms.isEmpty && gym.isPrimary,
+      order: gymOrder++,
+      multiplier: gym.multiplier,
+      perExerciseMultipliers: [
+        for (final m in gym.perExerciseMultipliers)
+          if (exerciseMap[m.exerciseId] case final id?)
+            GymExerciseMultiplier(
+              exerciseId: id,
+              multiplier: m.multiplier,
+              manual: m.manual,
+              estimate: m.estimate,
+              samples: m.samples,
+              spread: m.spread,
+            ),
+      ],
+      machineSetups: [
+        for (final s in gym.machineSetups)
+          if (exerciseMap[s.exerciseId] case final id?)
+            GymMachineSetup(exerciseId: id, note: s.note),
+      ],
+    )..id = gymId++;
+    gymByName[name] = copy.id;
+    gymMap[gym.id] = copy.id;
+    newGyms.add(copy);
+  }
+
+  // Splits.
+  var splitId = nextId(current.splits.map((s) => s.id));
+  var splitOrder = nextId(current.splits.map((s) => s.order));
+  final takenTitles = {for (final s in current.splits) normalizedName(s.title)};
+  final splitMap = <int, int>{};
+  final newSplits = <WorkoutSplit>[];
+  var skippedSplits = 0;
+  for (final split in incoming.splits) {
+    final days = _remapDays(split.splitDays, exerciseMap);
+    final same = current.splits.where(
+      (s) =>
+          normalizedName(s.title) == normalizedName(split.title) &&
+          _sameDays(s.splitDays, days),
+    );
+    if (same.isNotEmpty) {
+      splitMap[split.id] = same.first.id;
+      skippedSplits++;
+      continue;
+    }
+    final title = freeName(split.title, takenTitles);
+    takenTitles.add(normalizedName(title));
+    final copy = WorkoutSplit(
+      title: title,
+      description: split.description,
+      splitDays: days,
+      order: splitOrder++,
+    )..id = splitId++;
+    splitMap[split.id] = copy.id;
+    newSplits.add(copy);
+  }
+
+  // Workouts.
+  var sessionId = nextId(current.sessions.map((s) => s.id));
+  final starts = {for (final s in current.sessions) _minute(s.startTime)};
+  final newSessions = <WorkoutSession>[];
+  var skippedSessions = 0;
+  for (final session in incoming.sessions) {
+    if (!starts.add(_minute(session.startTime))) {
+      skippedSessions++;
+      continue;
+    }
+    newSessions.add(
+      WorkoutSession(
+        title: session.title,
+        startTime: session.startTime,
+        endTime: session.endTime,
+        gymId: gymMap[session.gymId],
+        splitId: splitMap[session.splitId],
+        splitDayIndex: splitMap.containsKey(session.splitId)
+            ? session.splitDayIndex
+            : null,
+        sets: [
+          for (final set in session.sets)
+            if (exerciseMap[set.exerciseId] case final id?)
+              WorkoutSet(
+                exerciseId: id,
+                weight: set.weight,
+                reps: set.reps,
+                type: set.type,
+                order: set.order,
+                rpe: set.rpe,
+              ),
+        ],
+      )..id = sessionId++,
+    );
+  }
+
+  return BackupMerge(
+    exercises: newExercises,
+    gyms: newGyms,
+    splits: newSplits,
+    sessions: newSessions,
+    skippedSessions: skippedSessions,
+    skippedSplits: skippedSplits,
+  );
+}
+
+int _minute(DateTime time) =>
+    time.toUtc().millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute;
+
+List<WorkoutSplitDay> _remapDays(
+  List<WorkoutSplitDay> days,
+  Map<int, int> exerciseMap,
+) => [
+  for (final day in days)
+    WorkoutSplitDay(
+      title: day.title,
+      description: day.description,
+      order: day.order,
+      exercises: [
+        for (final item in day.exercises)
+          if (exerciseMap[item.exerciseId] case final id?)
+            ExerciseItem(
+              exerciseId: id,
+              order: item.order,
+              targetSets: item.targetSets,
+              targetReps: item.targetReps,
+              restSeconds: item.restSeconds,
+              sets: [
+                for (final set in item.sets)
+                  PlannedSet(
+                    order: set.order,
+                    minReps: set.minReps,
+                    maxReps: set.maxReps,
+                    isWarmup: set.isWarmup,
+                  ),
+              ],
+            ),
+      ],
+    ),
+];
+
+bool _sameDays(List<WorkoutSplitDay> a, List<WorkoutSplitDay> b) {
+  if (a.length != b.length) return false;
+  List<WorkoutSplitDay> sorted(List<WorkoutSplitDay> days) =>
+      [...days]..sort((x, y) => x.order.compareTo(y.order));
+  final left = sorted(a);
+  final right = sorted(b);
+  for (var i = 0; i < left.length; i++) {
+    if (!splitDayPlanEquals(left[i], right[i])) return false;
+  }
+  return true;
+}
+
+Exercise _copyExercise(Exercise e) => Exercise(
+  title: e.title,
+  description: e.description,
+  primaryMuscle: [...e.primaryMuscle],
+  secondaryMuscle: e.secondaryMuscle == null ? null : [...e.secondaryMuscle!],
+  equipment: [...e.equipment],
+  movementPattern: e.movementPattern,
+);
+
+// -- JSON ---------------------------------------------------------------------
+
+String _time(DateTime time) => time.toUtc().toIso8601String();
+
+DateTime _parseTime(Object? json) {
+  if (json is! String) throw const FormatException('time');
+  return DateTime.parse(json).toLocal();
+}
+
+List<Object?> _list(Object? json) {
+  if (json == null) return const [];
+  if (json is! List) throw const FormatException('list');
+  return json;
+}
+
+Map<dynamic, dynamic> _map(Object? json) =>
+    json is Map ? json : throw const FormatException('object');
+
+int _int(Object? json) =>
+    json is int ? json : throw const FormatException('int');
+
+int? _intOrNull(Object? json) => json == null ? null : _int(json);
+
+double _double(Object? json) =>
+    json is num ? json.toDouble() : throw const FormatException('number');
+
+double? _doubleOrNull(Object? json) => json == null ? null : _double(json);
+
+String _string(Object? json) =>
+    json is String ? json : throw const FormatException('string');
+
+String? _stringOrNull(Object? json) => json == null ? null : _string(json);
+
+bool _bool(Object? json) => json == true;
+
+List<T> _enums<T extends Enum>(Object? json, List<T> values) => [
+  for (final name in _list(json))
+    ?values.where((v) => v.name == name).firstOrNull,
+];
+
+T _enum<T extends Enum>(Object? json, List<T> values, T fallback) =>
+    values.where((v) => v.name == json).firstOrNull ?? fallback;
+
+Map<String, dynamic> _exerciseJson(Exercise e) => {
+  'id': e.id,
+  'title': e.title,
+  'description': e.description,
+  'primaryMuscles': [for (final m in e.primaryMuscle) m.name],
+  'secondaryMuscles': [for (final m in e.secondaryMuscle ?? <Muscle>[]) m.name],
+  'equipment': [for (final q in e.equipment) q.name],
+  'movement': e.movementPattern.name,
+};
+
+Exercise _exerciseFrom(Object? json) {
+  final map = _map(json);
+  final secondary = _enums(map['secondaryMuscles'], Muscle.values);
+  return Exercise(
+    title: _string(map['title']),
+    description: _stringOrNull(map['description']),
+    primaryMuscle: _enums(map['primaryMuscles'], Muscle.values),
+    secondaryMuscle: secondary.isEmpty ? null : secondary,
+    equipment: _enums(map['equipment'], Equipment.values),
+    movementPattern: _enum(
+      map['movement'],
+      MovementPattern.values,
+      MovementPattern.unspecified,
+    ),
+  )..id = _int(map['id']);
+}
+
+Map<String, dynamic> _gymJson(Gym g) => {
+  'id': g.id,
+  'name': g.name,
+  'description': g.description,
+  'isPrimary': g.isPrimary,
+  'order': g.order,
+  'multiplier': g.multiplier,
+  'machineFactors': [
+    for (final m in g.perExerciseMultipliers)
+      {
+        'exerciseId': m.exerciseId,
+        'multiplier': m.multiplier,
+        'manual': m.manual,
+        'estimate': m.estimate,
+        'samples': m.samples,
+        'spread': m.spread,
+      },
+  ],
+  'machineSetups': [
+    for (final s in g.machineSetups)
+      {'exerciseId': s.exerciseId, 'note': s.note},
+  ],
+};
+
+Gym _gymFrom(Object? json) {
+  final map = _map(json);
+  return Gym(
+    name: _string(map['name']),
+    description: _stringOrNull(map['description']),
+    isPrimary: _bool(map['isPrimary']),
+    order: _intOrNull(map['order']) ?? -1,
+    multiplier: _doubleOrNull(map['multiplier']) ?? 1,
+    perExerciseMultipliers: [
+      for (final m in _list(map['machineFactors']).map(_map))
+        GymExerciseMultiplier(
+          exerciseId: _int(m['exerciseId']),
+          multiplier: _doubleOrNull(m['multiplier']) ?? 1,
+          manual: _bool(m['manual']),
+          estimate: _doubleOrNull(m['estimate']),
+          samples: _intOrNull(m['samples']) ?? 0,
+          spread: _doubleOrNull(m['spread']) ?? 0,
+        ),
+    ],
+    machineSetups: [
+      for (final s in _list(map['machineSetups']).map(_map))
+        GymMachineSetup(
+          exerciseId: _int(s['exerciseId']),
+          note: _stringOrNull(s['note']) ?? '',
+        ),
+    ],
+  )..id = _int(map['id']);
+}
+
+Map<String, dynamic> _splitJson(WorkoutSplit s) => {
+  'id': s.id,
+  'title': s.title,
+  'description': s.description,
+  'order': s.order,
+  'days': [
+    for (final day in s.splitDays)
+      {
+        'title': day.title,
+        'description': day.description,
+        'order': day.order,
+        'exercises': [
+          for (final item in day.exercises)
+            {
+              'exerciseId': item.exerciseId,
+              'order': item.order,
+              'targetSets': item.targetSets,
+              'targetReps': item.targetReps,
+              'restSeconds': item.restSeconds,
+              'sets': [
+                for (final set in item.sets)
+                  {
+                    'order': set.order,
+                    'minReps': set.minReps,
+                    'maxReps': set.maxReps,
+                    'warmup': set.isWarmup,
+                  },
+              ],
+            },
+        ],
+      },
+  ],
+};
+
+WorkoutSplit _splitFrom(Object? json) {
+  final map = _map(json);
+  return WorkoutSplit(
+    title: _string(map['title']),
+    description: _stringOrNull(map['description']) ?? '',
+    order: _intOrNull(map['order']) ?? -1,
+    splitDays: [
+      for (final day in _list(map['days']).map(_map))
+        WorkoutSplitDay(
+          title: _string(day['title']),
+          description: _stringOrNull(day['description']) ?? '',
+          order: _intOrNull(day['order']) ?? -1,
+          exercises: [
+            for (final item in _list(day['exercises']).map(_map))
+              ExerciseItem(
+                exerciseId: _int(item['exerciseId']),
+                order: _intOrNull(item['order']) ?? 0,
+                targetSets: _intOrNull(item['targetSets']),
+                targetReps: _intOrNull(item['targetReps']),
+                restSeconds: _intOrNull(item['restSeconds']),
+                sets: [
+                  for (final set in _list(item['sets']).map(_map))
+                    PlannedSet(
+                      order: _intOrNull(set['order']) ?? 0,
+                      minReps: _int(set['minReps']),
+                      maxReps: _intOrNull(set['maxReps']),
+                      isWarmup: _bool(set['warmup']),
+                    ),
+                ],
+              ),
+          ],
+        ),
+    ],
+  )..id = _int(map['id']);
+}
+
+Map<String, dynamic> _sessionJson(WorkoutSession s) => {
+  'id': s.id,
+  'title': s.title,
+  'startTime': _time(s.startTime),
+  'endTime': s.endTime == null ? null : _time(s.endTime!),
+  'gymId': s.gymId,
+  'splitId': s.splitId,
+  'splitDayIndex': s.splitDayIndex,
+  'sets': [
+    for (final set in s.sets)
+      {
+        'exerciseId': set.exerciseId,
+        'order': set.order,
+        'type': set.type.name,
+        'weightKg': set.weight,
+        'reps': set.reps,
+        'rpe': set.rpe,
+      },
+  ],
+};
+
+WorkoutSession _sessionFrom(Object? json) {
+  final map = _map(json);
+  final end = map['endTime'];
+  return WorkoutSession(
+    title: _string(map['title']),
+    startTime: _parseTime(map['startTime']),
+    endTime: end == null ? null : _parseTime(end),
+    gymId: _intOrNull(map['gymId']),
+    splitId: _intOrNull(map['splitId']),
+    splitDayIndex: _intOrNull(map['splitDayIndex']),
+    sets: [
+      for (final set in _list(map['sets']).map(_map))
+        WorkoutSet(
+          exerciseId: _int(set['exerciseId']),
+          order: _intOrNull(set['order']) ?? 0,
+          type: _enum(set['type'], SetType.values, SetType.working),
+          weight: _double(set['weightKg']),
+          reps: _double(set['reps']),
+          rpe: _doubleOrNull(set['rpe']),
+        ),
+    ],
+  )..id = _int(map['id']);
+}
+
+// -- Schema -------------------------------------------------------------------
+
+/// `backup.schema.json`: the JSON Schema of `backup.json`, so its types can
+/// be generated for any language (quicktype, datamodel-code-generator,
+/// json-schema-to-typescript...).
+final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
+  r'$schema': 'https://json-schema.org/draft/2020-12/schema',
+  'title': 'TrackerBackup',
+  'description':
+      'A full Tracker backup. Weights are kilograms, times ISO 8601 in UTC. '
+      'Ids are local to the backup and tie records together.',
+  'type': 'object',
+  'required': [
+    'format',
+    'version',
+    'exportedAt',
+    'exercises',
+    'gyms',
+    'splits',
+    'workouts',
+  ],
+  'properties': {
+    'format': {'const': backupFormat},
+    'version': {'const': backupFormatVersion},
+    'exportedAt': {'type': 'string', 'format': 'date-time'},
+    'exercises': {
+      'type': 'array',
+      'items': {r'$ref': r'#/$defs/Exercise'},
+    },
+    'gyms': {
+      'type': 'array',
+      'items': {r'$ref': r'#/$defs/Gym'},
+    },
+    'splits': {
+      'type': 'array',
+      'items': {r'$ref': r'#/$defs/Split'},
+    },
+    'workouts': {
+      'type': 'array',
+      'items': {r'$ref': r'#/$defs/Workout'},
+    },
+    'settings': {
+      'type': 'object',
+      'description': "The app's settings as it saves them; versioned by 'v'.",
+      'additionalProperties': true,
+    },
+  },
+  r'$defs': {
+    'Muscle': {
+      'type': 'string',
+      'enum': [for (final m in Muscle.values) m.name],
+    },
+    'Equipment': {
+      'type': 'string',
+      'enum': [for (final e in Equipment.values) e.name],
+    },
+    'Movement': {
+      'type': 'string',
+      'enum': [for (final m in MovementPattern.values) m.name],
+    },
+    'Exercise': {
+      'type': 'object',
+      'required': [
+        'id',
+        'title',
+        'primaryMuscles',
+        'secondaryMuscles',
+        'equipment',
+        'movement',
+      ],
+      'properties': {
+        'id': {'type': 'integer'},
+        'title': {'type': 'string'},
+        'description': {
+          'type': ['string', 'null'],
+        },
+        'primaryMuscles': {
+          'type': 'array',
+          'items': {r'$ref': r'#/$defs/Muscle'},
+        },
+        'secondaryMuscles': {
+          'type': 'array',
+          'items': {r'$ref': r'#/$defs/Muscle'},
+        },
+        'equipment': {
+          'type': 'array',
+          'items': {r'$ref': r'#/$defs/Equipment'},
+        },
+        'movement': {r'$ref': r'#/$defs/Movement'},
+      },
+    },
+    'Gym': {
+      'type': 'object',
+      'required': [
+        'id',
+        'name',
+        'isPrimary',
+        'order',
+        'multiplier',
+        'machineFactors',
+        'machineSetups',
+      ],
+      'properties': {
+        'id': {'type': 'integer'},
+        'name': {'type': 'string'},
+        'description': {
+          'type': ['string', 'null'],
+        },
+        'isPrimary': {'type': 'boolean'},
+        'order': {'type': 'integer'},
+        'multiplier': {
+          'type': 'number',
+          'description':
+              'Primary-gym kilograms per kilogram here, for machines not '
+              'trained here yet.',
+        },
+        'machineFactors': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'required': ['exerciseId', 'multiplier', 'manual'],
+            'properties': {
+              'exerciseId': {'type': 'integer'},
+              'multiplier': {'type': 'number'},
+              'manual': {'type': 'boolean'},
+              'estimate': {
+                'type': ['number', 'null'],
+              },
+              'samples': {'type': 'integer'},
+              'spread': {'type': 'number'},
+            },
+          },
+        },
+        'machineSetups': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'required': ['exerciseId', 'note'],
+            'properties': {
+              'exerciseId': {'type': 'integer'},
+              'note': {'type': 'string'},
+            },
+          },
+        },
+      },
+    },
+    'PlannedSet': {
+      'type': 'object',
+      'required': ['order', 'minReps', 'warmup'],
+      'properties': {
+        'order': {'type': 'integer'},
+        'minReps': {'type': 'integer'},
+        'maxReps': {
+          'type': ['integer', 'null'],
+          'description': 'Set for a rep range: minReps to maxReps.',
+        },
+        'warmup': {'type': 'boolean'},
+      },
+    },
+    'Split': {
+      'type': 'object',
+      'required': ['id', 'title', 'description', 'order', 'days'],
+      'properties': {
+        'id': {'type': 'integer'},
+        'title': {'type': 'string'},
+        'description': {'type': 'string'},
+        'order': {'type': 'integer'},
+        'days': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'required': ['title', 'description', 'order', 'exercises'],
+            'properties': {
+              'title': {'type': 'string'},
+              'description': {'type': 'string'},
+              'order': {'type': 'integer'},
+              'exercises': {
+                'type': 'array',
+                'items': {
+                  'type': 'object',
+                  'required': ['exerciseId', 'order', 'sets'],
+                  'properties': {
+                    'exerciseId': {'type': 'integer'},
+                    'order': {'type': 'integer'},
+                    'targetSets': {
+                      'type': ['integer', 'null'],
+                    },
+                    'targetReps': {
+                      'type': ['integer', 'null'],
+                    },
+                    'restSeconds': {
+                      'type': ['integer', 'null'],
+                    },
+                    'sets': {
+                      'type': 'array',
+                      'items': {r'$ref': r'#/$defs/PlannedSet'},
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    'Workout': {
+      'type': 'object',
+      'required': ['id', 'title', 'startTime', 'sets'],
+      'properties': {
+        'id': {'type': 'integer'},
+        'title': {'type': 'string'},
+        'startTime': {'type': 'string', 'format': 'date-time'},
+        'endTime': {
+          'type': ['string', 'null'],
+          'format': 'date-time',
+        },
+        'gymId': {
+          'type': ['integer', 'null'],
+        },
+        'splitId': {
+          'type': ['integer', 'null'],
+        },
+        'splitDayIndex': {
+          'type': ['integer', 'null'],
+          'description': "The split day by its position in the split's days.",
+        },
+        'sets': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'required': ['exerciseId', 'order', 'type', 'weightKg', 'reps'],
+            'properties': {
+              'exerciseId': {'type': 'integer'},
+              'order': {'type': 'integer'},
+              'type': {
+                'type': 'string',
+                'enum': [for (final t in SetType.values) t.name],
+              },
+              'weightKg': {'type': 'number'},
+              'reps': {'type': 'number'},
+              'rpe': {
+                'type': ['number', 'null'],
+                'description': 'Effort, 0 to 10. Reps in reserve = 10 - rpe.',
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+});

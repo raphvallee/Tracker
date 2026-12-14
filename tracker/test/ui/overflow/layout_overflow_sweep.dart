@@ -56,6 +56,11 @@ import 'package:tracker/ui/workout/widgets/machine_setup.dart';
 import 'package:tracker/ui/workout/widgets/workout_page.dart';
 
 import '../../../testing/fakes/in_memory_storage.dart';
+
+import 'package:tracker/ui/settings/widgets/data_settings_page.dart';
+import 'package:tracker/ui/splits/widgets/import_split_page.dart';
+import 'package:tracker/ui/splits/widgets/share_split_sheet.dart';
+
 import '../../../testing/test_fixtures.dart';
 import '../../../testing/test_fonts.dart';
 import '../../../testing/test_helpers.dart';
@@ -174,6 +179,12 @@ Future<void> sweepSize(WidgetTester tester, String label, Size size) async {
   await visit('ExercisesPage', const ExercisesPage());
 
   await visit('SettingsPage', const SettingsPage());
+  await visit('DataSettingsPage', const DataSettingsPage());
+  await visit(
+    'ImportSplitPage',
+    const ImportSplitPage(bundle: sharedSplitFixture),
+  );
+  await visit('SplitQrPage', const SplitQrPage(bundle: sharedSplitFixture));
   await visit('WorkoutSettingsPage', const WorkoutSettingsPage());
   await visit('SplitsSettingsPage', const SplitsSettingsPage());
   await visit('GymsPage', const GymsPage());

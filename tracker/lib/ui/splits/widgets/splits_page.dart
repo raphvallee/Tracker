@@ -30,6 +30,7 @@ import 'package:tracker/ui/workout/widgets/start_workout.dart';
 import 'draft_marks.dart';
 import 'new_split_sheet.dart';
 import 'review_changes_sheet.dart';
+import 'share_split_sheet.dart';
 import 'split_day_editor_page.dart';
 
 import 'package:tracker/ui/core/ui/motion.dart';
@@ -314,7 +315,7 @@ class _NoSplits extends StatelessWidget {
   }
 }
 
-enum _SplitAction { makeCurrent, duplicate, delete }
+enum _SplitAction { makeCurrent, duplicate, share, delete }
 
 class _SplitSection extends StatelessWidget {
   const _SplitSection({
@@ -474,6 +475,14 @@ class _SplitSection extends StatelessWidget {
               },
             ),
             .tile(
+              prefix: const Icon(FLucideIcons.share),
+              title: const Text('Share'),
+              onPress: () {
+                controller.hide();
+                _onAction(context, _SplitAction.share, draft);
+              },
+            ),
+            .tile(
               prefix: Icon(FLucideIcons.trash2, color: destructive),
               title: Text(
                 'Delete',
@@ -537,6 +546,11 @@ class _SplitSection extends StatelessWidget {
         } catch (error, stackTrace) {
           AppLog.error('split-duplicate', error, stackTrace);
         }
+      case _SplitAction.share:
+        // What the page shows: the draft, unsaved edits included.
+        final shown = WorkoutSplit()..id = split.id;
+        draft.writeTo(shown);
+        await showShareSplitSheet(context, splits: [shown]);
       case _SplitAction.delete:
         final confirmed = await showConfirmDialog(
           context,

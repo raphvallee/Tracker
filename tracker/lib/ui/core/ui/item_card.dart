@@ -31,3 +31,12 @@ class ItemCard extends StatelessWidget {
     ),
   );
 }
+
+/// A row's title or subtitle that wraps onto more lines instead of being
+/// cut off, for rows that explain what they do.
+Widget wrappingText(String text) => Text(
+  text,
+  softWrap: true,
+  overflow: TextOverflow.visible,
+  style: const TextStyle(height: 1.35),
+);

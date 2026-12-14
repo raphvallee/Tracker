@@ -12,5 +12,91 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "IncomingShares") {
+      IncomingShares.register(with: registrar)
+    }
+  }
+}
+
+/// Hands shared splits to Flutter: a `.tracksplit` file opened from
+/// AirDrop, Files or a chat, or a `trackersplit:` link from a QR code.
+/// Each is kept until Dart takes it ("take"), and Dart is told when one
+/// arrives ("available"), so nothing is lost on a cold start.
+class IncomingShares: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate {
+  private static let maxBytes = 2 * 1024 * 1024
+
+  private let channel: FlutterMethodChannel
+  private var pending: [String] = []
+
+  init(channel: FlutterMethodChannel) {
+    self.channel = channel
+  }
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "tracker/incoming", binaryMessenger: registrar.messenger())
+    let instance = IncomingShares(channel: channel)
+    registrar.addMethodCallDelegate(instance, channel: channel)
+    registrar.addApplicationDelegate(instance)
+    registrar.addSceneDelegate(instance)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "take":
+      result(pending)
+      pending.removeAll()
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  // Scenes (the app uses them): launch and while running.
+  func scene(
+    _ scene: UIScene, willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions?
+  ) -> Bool {
+    guard let contexts = connectionOptions?.urlContexts, !contexts.isEmpty else { return false }
+    return receive(contexts.map { $0.url })
+  }
+
+  func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) -> Bool {
+    return receive(URLContexts.map { $0.url })
+  }
+
+  // Without scenes.
+  func application(
+    _ app: UIApplication, open url: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    return receive([url])
+  }
+
+  private func receive(_ urls: [URL]) -> Bool {
+    var handled = false
+    for url in urls {
+      guard let text = read(url) else { continue }
+      pending.append(text)
+      handled = true
+    }
+    if handled { channel.invokeMethod("available", arguments: nil) }
+    return handled
+  }
+
+  private func read(_ url: URL) -> String? {
+    if url.scheme == "trackersplit" { return url.absoluteString }
+    guard url.isFileURL else { return nil }
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer {
+      if scoped { url.stopAccessingSecurityScopedResource() }
+      // The copy iOS made for the app (AirDrop, Open in) is no longer needed.
+      if url.path.contains("/Documents/Inbox/") { try? FileManager.default.removeItem(at: url) }
+    }
+    guard
+      let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+      size <= IncomingShares.maxBytes,
+      let data = try? Data(contentsOf: url)
+    else { return nil }
+    return String(data: data, encoding: .utf8)
   }
 }

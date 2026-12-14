@@ -21,6 +21,7 @@ import 'package:tracker/routing/home_page.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/test_mode_scope.dart';
+import 'package:tracker/ui/splits/widgets/incoming_splits.dart';
 import 'package:window_size/window_size.dart';
 
 Future<void> main() async {
@@ -147,7 +148,7 @@ class MyApp extends StatelessWidget {
       home: const FScaffold(
         resizeToAvoidBottomInset: false,
         childPad: false,
-        child: HomePage(),
+        child: IncomingSplits(child: HomePage()),
       ),
       theme: navLightTheme.toCustomMaterialTheme(),
       darkTheme: navDarkTheme.toCustomMaterialTheme(),

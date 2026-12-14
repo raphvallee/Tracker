@@ -10,6 +10,7 @@ import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/test_mode_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/settings/widgets/data_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/exercises_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/gyms_page.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
@@ -102,6 +103,12 @@ class _SettingsPageState extends State<SettingsPage> {
           SettingsSection(
             title: 'General',
             children: [
+              SettingsLinkItem(
+                icon: FLucideIcons.hardDrive,
+                title: 'Data',
+                summary: dataSummary,
+                onPress: () => pushTo(context, const DataSettingsPage()),
+              ),
               SettingsChoiceItem<WeightUnit>(
                 title: 'Weight unit',
                 options: weightUnitOptions,

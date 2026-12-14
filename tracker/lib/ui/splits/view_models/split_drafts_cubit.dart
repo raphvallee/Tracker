@@ -112,6 +112,13 @@ class SplitDraftsCubit extends HydratedCubit<SplitDraftsState> {
     emit(SplitDraftsState({...state.entries}..remove(splitId)));
   }
 
+  /// Drops every draft: the splits they edit are gone (a restore that
+  /// replaced everything).
+  void discardAll() {
+    if (state.entries.isEmpty) return;
+    emit(SplitDraftsState(const {}));
+  }
+
   static SplitDraft _fromSplit(WorkoutSplit saved, SetTarget? fallback) =>
       fallback == null
       ? SplitDraft.fromSplit(saved)

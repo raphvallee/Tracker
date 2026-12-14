@@ -109,7 +109,7 @@ class SettingsLinkItem extends StatelessWidget with FItemMixin {
   Widget build(BuildContext context) => FItem(
     prefix: Icon(icon),
     title: Text(title),
-    subtitle: _wrapping(summary),
+    subtitle: wrappingText(summary),
     suffix: const Icon(FLucideIcons.chevronRight),
     onPress: onPress,
   );
@@ -133,7 +133,7 @@ class SettingsSwitchItem extends StatelessWidget with FItemMixin {
   @override
   Widget build(BuildContext context) => FItem(
     title: Text(title),
-    subtitle: description == null ? null : _wrapping(description!),
+    subtitle: description == null ? null : wrappingText(description!),
     suffix: FSwitch(value: value, onChange: onChanged),
     onPress: () => onChanged(!value),
   );
@@ -266,7 +266,7 @@ Future<T?> showChoiceSheet<T>(
                         ? const TextStyle(fontWeight: FontWeight.w600)
                         : null,
                   ),
-                  subtitle: _wrapping(option.description),
+                  subtitle: wrappingText(option.description),
                   suffix: option.value == value
                       ? const Icon(FLucideIcons.check)
                       : const SizedBox(width: 16),
@@ -336,12 +336,5 @@ FItem _valueRow(
 }
 
 /// A row's explanation, wrapped in full: FItem cuts it to one line otherwise.
-Widget _wrapping(String text) => Text(
-  text,
-  softWrap: true,
-  overflow: TextOverflow.visible,
-  style: const TextStyle(height: 1.35),
-);
-
 TextStyle _note(BuildContext context) => context.theme.typography.body.xs
     .copyWith(color: context.theme.colors.mutedForeground, height: 1.35);

@@ -1,0 +1,471 @@
+import 'dart:async';
+
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/services/app_log.dart';
+import 'package:tracker/data/services/data_transfer.dart';
+import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/services/split_share.dart';
+import 'package:tracker/routing/tab_navigation.dart';
+import 'package:tracker/ui/core/ui/custom_app_bar.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/set_badge.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/splits/widgets/share_split_sheet.dart';
+
+/// Opens [text], a shared split from anywhere (a file, a QR code, a pasted
+/// message), on the Import page in the Splits tab; says why when it is not
+/// a split.
+void openSharedSplit(BuildContext context, String text) {
+  final SplitBundle bundle;
+  try {
+    bundle = parseSharedSplits(text);
+  } on SplitShareException catch (error) {
+    showFToast(
+      context: context,
+      title: const Text("Couldn't open the split"),
+      description: Text(error.message),
+      duration: const Duration(seconds: 5),
+    );
+    return;
+  }
+  final page = ImportSplitPage(bundle: bundle);
+  final home = HomePageSingleton();
+  if (home.indexSetState != null && home.navigatorOf != null) {
+    home.pushInTab(TabName.splits, slideRoute(context, page));
+  } else {
+    unawaited(pushTo(context, page));
+  }
+}
+
+/// A shared split before it is saved: its days and exercises, the name it
+/// gets here, which exercises are new to this library. Nothing is written
+/// until Import.
+class ImportSplitPage extends StatefulWidget {
+  const ImportSplitPage({super.key, required this.bundle});
+
+  final SplitBundle bundle;
+
+  @override
+  State<ImportSplitPage> createState() => _ImportSplitPageState();
+}
+
+class _ImportSplitPageState extends State<ImportSplitPage> {
+  SplitImportPlan? _plan;
+  bool _makeCurrent = false;
+  bool _saving = false;
+  bool _didLoad = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didLoad) return;
+    _didLoad = true;
+    final repo = RepositoryScope.maybeOf(context);
+    if (repo == null) {
+      _plan = planSplitImport(
+        widget.bundle,
+        library: const [],
+        splitTitles: const [],
+      );
+      return;
+    }
+    unawaited(
+      planImport(repo, widget.bundle).then((plan) {
+        if (mounted) setState(() => _plan = plan);
+      }),
+    );
+  }
+
+  Future<void> _import() async {
+    final plan = _plan;
+    final repo = RepositoryScope.maybeOf(context);
+    if (plan == null || repo == null) return;
+    setState(() => _saving = true);
+    try {
+      final ids = await importSplits(repo, plan);
+      if (!mounted) return;
+      final settings = SettingsCubit.maybeOf(context);
+      if (_makeCurrent && ids.length == 1 && settings != null) {
+        settings.setCurrentSplit(
+          ids.single,
+          previous: settings.state.currentSplitId,
+        );
+      }
+      showFToast(
+        context: context,
+        title: Text(
+          ids.length == 1
+              ? 'Added ${plan.titles.single} to your splits'
+              : 'Added ${ids.length} splits',
+        ),
+        duration: const Duration(seconds: 3),
+      );
+      Navigator.of(context).pop();
+    } catch (error, stackTrace) {
+      AppLog.error('import-split', error, stackTrace);
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showFToast(
+        context: context,
+        title: const Text("Couldn't import the split."),
+        duration: const Duration(seconds: 4),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = _plan;
+    final bundle = widget.bundle;
+    final several = bundle.splits.length > 1;
+    return Column(
+      children: <Widget>[
+        Expanded(
+          child: CustomScrollView(
+            slivers: <Widget>[
+              CustomAppBar(
+                context,
+                title: several ? 'Import splits' : 'Import split',
+              ),
+              if (plan != null)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  sliver: SliverList.list(
+                    children: <Widget>[
+                      for (final (i, split) in bundle.splits.indexed) ...[
+                        if (i > 0) const SizedBox(height: 24),
+                        MaxWidth(
+                          child: _SplitPreview(
+                            split: split,
+                            title: plan.titles[i],
+                            plan: plan,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      MaxWidth(
+                        child: _Summary(
+                          plan: plan,
+                          makeCurrent: several ? null : _makeCurrent,
+                          onMakeCurrent: (value) =>
+                              setState(() => _makeCurrent = value),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: MaxWidth(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: FButton(
+                      variant: .outline,
+                      onPress: _saving
+                          ? null
+                          : () => Navigator.of(context).maybePop(),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: FButton(
+                      onPress: plan == null || _saving ? null : _import,
+                      child: Text(several ? 'Import splits' : 'Import split'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SplitPreview extends StatelessWidget {
+  const _SplitPreview({
+    required this.split,
+    required this.title,
+    required this.plan,
+  });
+
+  final SharedSplit split;
+  final String title;
+  final SplitImportPlan plan;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final muted = theme.colors.mutedForeground;
+    final renamed = title != split.title;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(
+          title,
+          style: theme.typography.body.lg.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          renamed
+              ? 'You already have a split called ${split.title}, so this '
+                    'one is saved as $title.'
+              : bundleSummary(
+                  SplitBundle(
+                    splits: [split],
+                    exercises: plan.bundle.exercises,
+                  ),
+                ),
+          style: theme.typography.body.xs.copyWith(color: muted),
+        ),
+        if (split.description.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(split.description, style: theme.typography.body.sm),
+        ],
+        const SizedBox(height: 10),
+        if (split.days.isEmpty)
+          Text(
+            'No days yet.',
+            style: theme.typography.body.sm.copyWith(color: muted),
+          )
+        else
+          FCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (final (i, day) in split.days.indexed) ...[
+                  if (i > 0) Container(height: 1, color: theme.colors.border),
+                  _DayPreview(day: day, plan: plan),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _DayPreview extends StatelessWidget {
+  const _DayPreview({required this.day, required this.plan});
+
+  final SharedDay day;
+  final SplitImportPlan plan;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final muted = theme.colors.mutedForeground;
+    final small = theme.typography.body.xs.copyWith(color: muted);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  day.title,
+                  style: theme.typography.body.sm.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                day.items.length == 1
+                    ? '1 exercise'
+                    : '${day.items.length} exercises',
+                style: small,
+              ),
+            ],
+          ),
+          for (final item in day.items) ...[
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        plan.bundle.exercises[item.exercise].title,
+                        style: theme.typography.body.sm.copyWith(
+                          fontWeight: FontWeight.w500,
+                          height: 1.4,
+                        ),
+                      ),
+                      if (plan.isNew(item.exercise))
+                        FBadge(
+                          variant: .outline,
+                          child: const Text('New exercise'),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    for (final (i, line) in setLines(item.sets).indexed)
+                      Padding(
+                        padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+                        child: _SetLine(line: line),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A run of planned sets, "4 × 6-8 reps": the numbers in ink, ending in
+/// one column with every other line's, the unit quiet after them. Warm-ups
+/// carry the app's dashed W and read quieter, as they do while training.
+class _SetLine extends StatelessWidget {
+  const _SetLine({required this.line});
+
+  final ({bool warmup, int count, SetTarget target}) line;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final muted = theme.colors.mutedForeground;
+    return Semantics(
+      label:
+          '${line.count} ${line.warmup ? 'warm-up' : 'working'} '
+          '${line.count == 1 ? 'set' : 'sets'} of ${line.target.description}',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: <Widget>[
+          if (line.warmup) ...[
+            const SetBadge(label: 'W', warmup: true, size: 18),
+            const SizedBox(width: 8),
+          ],
+          Text(
+            '${line.count} × ${line.target.label}',
+            style: theme.typography.body.sm.copyWith(
+              fontWeight: FontWeight.w600,
+              height: 1.4,
+              color: line.warmup ? muted : theme.colors.foreground,
+            ),
+          ),
+          const SizedBox(width: 4),
+          SizedBox(
+            width: 28,
+            child: Text(
+              line.target.unit,
+              style: theme.typography.body.xs.copyWith(color: muted),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Summary extends StatelessWidget {
+  const _Summary({
+    required this.plan,
+    required this.makeCurrent,
+    required this.onMakeCurrent,
+  });
+
+  final SplitImportPlan plan;
+
+  /// Null when importing several splits: none of them is made current.
+  final bool? makeCurrent;
+  final ValueChanged<bool> onMakeCurrent;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = [
+      for (final index in plan.newExercises) plan.bundle.exercises[index].title,
+    ];
+    final current = makeCurrent;
+    return FCard(
+      child: FItemGroup(
+        divider: .full,
+        children: <FItemMixin>[
+          FItem(
+            title: Text(
+              names.isEmpty
+                  ? 'Every exercise is already in your library'
+                  : names.length == 1
+                  ? '1 exercise is new to your library'
+                  : '${names.length} exercises are new to your library',
+            ),
+            subtitle: wrappingText(
+              names.isEmpty
+                  ? 'Matched to yours by name.'
+                  : '${_list(names)} will be added. The rest match yours by '
+                        'name.',
+            ),
+          ),
+          if (current != null)
+            FItem(
+              title: const Text('Make it my current split'),
+              subtitle: wrappingText(
+                'Up next in the Workout tab trains from it',
+              ),
+              suffix: FSwitch(value: current, onChange: onMakeCurrent),
+              onPress: () => onMakeCurrent(!current),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+String _list(List<String> names) {
+  if (names.length <= 4) {
+    if (names.length == 1) return names.single;
+    return '${names.sublist(0, names.length - 1).join(', ')} and '
+        '${names.last}';
+  }
+  return '${names.take(3).join(', ')} and ${names.length - 3} more';
+}
+
+/// An exercise's planned sets as lines: runs of the same target and kind
+/// in a row collapse into one ("4 × 6-8 reps"), warm-ups on their own.
+List<({bool warmup, int count, SetTarget target})> setLines(
+  List<SharedSet> sets,
+) {
+  final lines = <({bool warmup, int count, SetTarget target})>[];
+  for (final set in sets) {
+    final target = SetTarget(set.reps, set.maxReps);
+    final last = lines.lastOrNull;
+    if (last != null && last.warmup == set.warmup && last.target == target) {
+      lines[lines.length - 1] = (
+        warmup: last.warmup,
+        count: last.count + 1,
+        target: target,
+      );
+    } else {
+      lines.add((warmup: set.warmup, count: 1, target: target));
+    }
+  }
+  return lines;
+}
