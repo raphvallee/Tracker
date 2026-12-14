@@ -395,6 +395,9 @@ class _ExerciseList extends StatelessWidget {
     final current = overview.current;
     final entries = overview.entries;
     final reorderable = entries.where((entry) => entry.listed).length;
+    // Straight on the page: the red never shows at rest, and the row's own
+    // background slides over it.
+    final surface = context.theme.colors.background;
     return ReorderableListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       buildDefaultDragHandles: false,
@@ -409,11 +412,16 @@ class _ExerciseList extends StatelessWidget {
           : null,
       children: <Widget>[
         for (final (index, entry) in entries.indexed)
-          _SwipeToRemove(
+          // Removed the way a set is: the first swipe opens the row on a red
+          // Delete, the second slides it out, and it resists past each of
+          // them. The difference is that an exercise asks first, because its
+          // logged sets go with it.
+          SwipeToDelete(
             key: ValueKey('overview-${entry.exercise.exerciseId}'),
-            entryId: entry.exercise.exerciseId,
+            canDelete: true,
             confirm: () => _confirmRemove(context, entry),
-            onRemoved: () => cubit.removeExercise(entry.exercise.exerciseId),
+            onDelete: () => cubit.removeExercise(entry.exercise.exerciseId),
+            surface: surface,
             child: ReorderableDelayedDragStartListener(
               index: index,
               enabled: entry.listed,
@@ -442,64 +450,6 @@ class _ExerciseList extends StatelessWidget {
                 'this workout.',
       confirmLabel: 'Remove',
       destructive: true,
-    );
-  }
-}
-
-/// A row of the overview slid aside to remove it: [Dismissible] moves the row
-/// and asks first, and the red it uncovers is the same rounded button the set
-/// rows inside an exercise open on ([DeleteAction]), drawn only as wide as
-/// the row has moved aside.
-class _SwipeToRemove extends StatefulWidget {
-  const _SwipeToRemove({
-    super.key,
-    required this.entryId,
-    required this.confirm,
-    required this.onRemoved,
-    required this.child,
-  });
-
-  final int entryId;
-
-  /// Asks before the row goes; false in the row slides back.
-  final Future<bool> Function() confirm;
-
-  final VoidCallback onRemoved;
-
-  final Widget child;
-
-  @override
-  State<_SwipeToRemove> createState() => _SwipeToRemoveState();
-}
-
-class _SwipeToRemoveState extends State<_SwipeToRemove> {
-  /// How far the row stands aside: the width the action is drawn at.
-  double _revealed = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    return Dismissible(
-      key: ValueKey('dismiss-${widget.entryId}'),
-      direction: DismissDirection.endToStart,
-      // Slides out like a panel, then its room closes like a fold
-      // (M11); with reduced motion both are immediate.
-      movementDuration: Motion.of(context, Motion.panelOut),
-      resizeDuration: Motion.of(context, Motion.state),
-      // [Dismissible] lays the background across the whole row; the action
-      // itself only paints the revealed width, so its left corners stand
-      // clear of the row instead of running on under it.
-      background: DeleteAction(revealed: _revealed),
-      // Runs on the way out and back, so the action grows and shrinks with
-      // the row instead of standing there once it has snapped shut.
-      onUpdate: (details) {
-        final width = context.size?.width ?? 0;
-        final revealed = details.progress * width;
-        if ((revealed - _revealed).abs() < 0.5) return;
-        setState(() => _revealed = revealed);
-      },
-      confirmDismiss: (_) => widget.confirm(),
-      onDismissed: (_) => widget.onRemoved(),
-      child: widget.child,
     );
   }
 }

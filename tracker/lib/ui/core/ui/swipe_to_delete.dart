@@ -11,7 +11,9 @@ import 'package:tracker/ui/core/ui/motion.dart';
 /// Deletes a row in two swipes, so a stray flick never loses anything: the
 /// first swipe left slides the row open on a red Delete action, the second
 /// (or a tap on Delete) slides it out and removes it. Open, a tap on the row,
-/// a tap anywhere else or a swipe back right closes it again.
+/// a tap anywhere else or a swipe back right closes it again. A [confirm]
+/// asks while the row stands all the way out: a no leaves it shut, as if it
+/// had never been swiped, and a yes folds it away.
 ///
 /// Works off raw [Listener] pointer events rather than the gesture arena:
 /// rows full of text fields would otherwise win the horizontal drag
@@ -26,12 +28,18 @@ class SwipeToDelete extends StatefulWidget {
     this.surface,
     this.ignoreFromStart = 0,
     this.padding = EdgeInsets.zero,
+    this.confirm,
   });
 
   final bool canDelete;
 
   /// Removes the row, once it has slid out.
   final VoidCallback onDelete;
+
+  /// Asked after the second swipe, or a tap on Delete, before the row goes,
+  /// while it stands all the way out: a false slides it back to rest, like a
+  /// row that was never swiped, so nothing goes on a stray swipe.
+  final Future<bool> Function()? confirm;
 
   final Widget child;
 
@@ -75,7 +83,13 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
 
   bool _horizontal = false;
   bool _vertical = false;
+
+  /// Locked: a deletion is under way, or it is asking first.
   bool _deleting = false;
+
+  /// On its way out: the row folds and fades as it goes. Only true once the
+  /// answer is yes, so a question never folds the row away.
+  bool _exiting = false;
   bool _removed = false;
   Offset? _start;
 
@@ -116,6 +130,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     if (_removed) {
       _removed = false;
       _deleting = false;
+      _exiting = false;
       setState(_reset);
     } else if (!widget.canDelete && _open) {
       _close();
@@ -128,6 +143,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     _armed = false;
     _horizontal = false;
     _vertical = false;
+    _exiting = false;
   }
 
   /// Gives way less and less past [over], never beyond [_stretch].
@@ -246,16 +262,41 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     _animateTo(0);
   }
 
-  void _delete() {
-    if (_deleting || !widget.canDelete) return;
-    _deleting = true;
-    _open = false;
+  /// Takes the row all the way off its place, the way the swipe was heading.
+  void _slideOut({VoidCallback? done}) {
     _animateTo(
       -math.max(_rowWidth, -_offset),
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeInCubic,
-      done: widget.onDelete,
+      done: done,
     );
+  }
+
+  Future<void> _delete() async {
+    if (_deleting || !widget.canDelete) return;
+    _deleting = true;
+    final confirm = widget.confirm;
+    if (confirm != null) {
+      // The row goes all the way out and stays out while it asks, exactly
+      // where the second swipe was taking it: the question comes up over the
+      // same red the swipe uncovered, never over a row that slid back as if
+      // the swipe had done nothing.
+      _open = false;
+      _armed = false;
+      _slideOut();
+      final go = await confirm();
+      if (!mounted) return;
+      if (!go) {
+        // Cancelled: all the way back to an ordinary row, as if it had never
+        // been swiped, rather than parked open on its Delete action.
+        _deleting = false;
+        _close();
+        return;
+      }
+    }
+    _open = false;
+    _exiting = true;
+    _slideOut(done: widget.onDelete);
   }
 
   void _onAnimationTick() {
@@ -305,7 +346,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
         final revealed = -_offset;
         // Slid out: the row folds up and fades as it goes, so the gap closes
         // with the exit instead of snapping shut on the parent's rebuild.
-        final folding = _deleting ? _slider.value : 0.0;
+        final folding = _exiting ? _slider.value : 0.0;
         final resting = _open && _start == null && !_deleting;
         return TapRegion(
           onTapOutside: (_) {
