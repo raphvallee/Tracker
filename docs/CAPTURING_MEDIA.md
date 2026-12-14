@@ -10,6 +10,7 @@ document. Two tiers cover every need; pick from the table and execute.
 | Screenshot of a state that needs interaction (typed text, dialog open, mid-flow) | 2 | integration test + `capture-app-media.ps1 -Mode screenshot -Test ...` |
 | Video of a flow, agent-driven | 2 | integration test + `capture-app-media.ps1 -Mode video -Test ...` |
 | Video of a flow, human-driven (agent records while the user demos) | 2 | `capture-app-media.ps1 -Mode video -Seconds 60` |
+| Before/after screenshots for a GitHub release | 1, or 2 for interaction states | follow `docs/RELEASING.md` |
 
 Always verify the result before delivering: PNGs are images, so Read the file
 directly; for videos, extract frames (`ffmpeg -i video.mp4 -vf fps=1 frame%d.png`)
@@ -19,6 +20,10 @@ Output locations (all gitignored under `tracker/build/`):
 
 - Tier 1: `tracker/build/test_screenshots/*.png` + `manifest.json`
 - Tier 2: `tracker/build/captures/*` (logs land here too in `-Test` mode)
+
+For release before/after pairs, use the same captures from the previous tag
+and the release commit. `docs/RELEASING.md` has the worktree commands, the
+viewport choice and the GitHub release asset workflow.
 
 ---
 

@@ -113,6 +113,30 @@ The README records intended refactors/features, not current behavior; several ar
 
 `run-github-actions-locally.ps1` is a cross-platform (Windows/macOS/Linux) PowerShell script that ensures an Internet connection, then installs (if needed) the `act` CLI (nektos/act) and Docker, starts Docker Desktop/systemctl, then runs the GitHub Actions workflow locally. It self-elevates via `sudo`/RunAs. macOS support is partial and untested. Run as: `pwsh run-github-actions-locally.ps1`.
 
+## Creating a GitHub release (read first)
+
+**Before creating or publishing a GitHub release, read `docs/RELEASING.md`
+and follow its checklist.** A release that includes UI changes MUST contain a
+before/after comparison for every changed screen, so the release history works
+as a visual changelog.
+
+In short: list the PRs merged since the previous tag (`gh pr list --state
+merged --search "merged:>=..." --json number,title,url,mergedAt,files`), mark
+the PRs that touch `tracker/lib/ui/**` or the app shell, map each changed
+feature folder to the screenshot sweep labels, capture the previous tag and
+the release commit on the same day, upload the PNGs as release assets, and put
+a `Before | After` Markdown table in the release body under each page name.
+New pages say `Not present` before; removed pages say `Removed` after; a
+refactor with no visual difference keeps the pair and says `No visual change`.
+A release with no UI changes must say `No user-facing UI changes in this
+release.` explicitly.
+
+`gh` has no `--attach` for `gh release create` or `gh release edit` (the flag
+covers issues, PRs and comments). Release images are uploaded with
+`gh release upload` and referenced by their
+`https://github.com/<owner>/<repo>/releases/download/<tag>/<file>` URLs. This
+works for draft releases; upload every asset before publishing.
+
 ## Capturing screenshots/videos of the app (fixed procedure)
 
 **Never research capture methods** - follow `docs/CAPTURING_MEDIA.md`. Static
