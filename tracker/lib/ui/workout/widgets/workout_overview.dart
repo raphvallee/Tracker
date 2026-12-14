@@ -12,6 +12,7 @@ import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -394,6 +395,9 @@ class _ExerciseList extends StatelessWidget {
     final current = overview.current;
     final entries = overview.entries;
     final reorderable = entries.where((entry) => entry.listed).length;
+    // Straight on the page: the red never shows at rest, and the row's own
+    // background slides over it.
+    final surface = context.theme.colors.background;
     return ReorderableListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       buildDefaultDragHandles: false,
@@ -408,16 +412,16 @@ class _ExerciseList extends StatelessWidget {
           : null,
       children: <Widget>[
         for (final (index, entry) in entries.indexed)
-          Dismissible(
+          // Removed the way a set is: the first swipe opens the row on a red
+          // Delete, the second slides it out, and it resists past each of
+          // them. The difference is that an exercise asks first, because its
+          // logged sets go with it.
+          SwipeToDelete(
             key: ValueKey('overview-${entry.exercise.exerciseId}'),
-            direction: DismissDirection.endToStart,
-            // Slides out like a panel, then its room closes like a fold
-            // (M11); with reduced motion both are immediate.
-            movementDuration: Motion.of(context, Motion.panelOut),
-            resizeDuration: Motion.of(context, Motion.state),
-            background: const _RemoveBackground(),
-            confirmDismiss: (_) => _confirmRemove(context, entry),
-            onDismissed: (_) => cubit.removeExercise(entry.exercise.exerciseId),
+            canDelete: true,
+            confirm: () => _confirmRemove(context, entry),
+            onDelete: () => cubit.removeExercise(entry.exercise.exerciseId),
+            surface: surface,
             child: ReorderableDelayedDragStartListener(
               index: index,
               enabled: entry.listed,
@@ -437,33 +441,15 @@ class _ExerciseList extends StatelessWidget {
   }
 
   Future<bool> _confirmRemove(BuildContext context, WorkoutEntry entry) async {
-    if (entry.sets.isEmpty) return true;
     return showConfirmDialog(
       context,
       title: 'Remove ${entry.exercise.name}?',
-      message:
-          'This will delete its ${plural('set', entry.sets.length)} from '
-          'this workout.',
+      message: entry.sets.isEmpty
+          ? 'This will remove it from this workout.'
+          : 'This will delete its ${plural('set', entry.sets.length)} from '
+                'this workout.',
       confirmLabel: 'Remove',
       destructive: true,
-    );
-  }
-}
-
-class _RemoveBackground extends StatelessWidget {
-  const _RemoveBackground();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return Container(
-      alignment: AlignmentDirectional.centerEnd,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: BoxDecoration(
-        color: colors.destructive,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Icon(FLucideIcons.trash2, color: colors.destructiveForeground),
     );
   }
 }

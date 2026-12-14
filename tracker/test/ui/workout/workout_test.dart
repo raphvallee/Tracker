@@ -12,6 +12,7 @@ import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
+import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/workout/widgets/elapsed_clock.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
@@ -218,9 +219,102 @@ void main() {
       expect(cubit.state.isInProgress, isFalse);
     });
 
-    testWidgets('swiping an exercise away asks first when it has sets', (
+    testWidgets('the swipe to remove opens on a rounded Delete action', (
       tester,
     ) async {
+      await pumpPush(tester);
+      await openWorkoutTab(tester);
+
+      // Held mid-swipe the action is there, as wide as the row has moved.
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Bench Press')),
+      );
+      await gesture.moveBy(const Offset(-30, 0));
+      await tester.pump();
+      await gesture.moveBy(const Offset(-600, 0));
+      await tester.pump();
+      final action = find.byType(DeleteAction);
+      expect(action, findsOneWidget);
+      final drawn = find
+          .descendant(of: action, matching: find.byType(DecoratedBox))
+          .first;
+      final width = tester.getSize(drawn).width;
+      final rowWidth = tester.getSize(find.byType(SwipeToDelete).first).width;
+      // Only as wide as the row has moved: the red never runs on under the
+      // row, which is what left one edge square.
+      expect(width, lessThan(rowWidth - 24));
+      // And it keeps giving way less and less past the open width (the
+      // rubber band) instead of following the finger or running on across
+      // the whole row.
+      expect(width, greaterThan(SwipeToDelete.actionWidth));
+      expect(width, lessThanOrEqualTo(SwipeToDelete.actionWidth + 28));
+      final decoration =
+          tester.widget<DecoratedBox>(drawn).decoration as BoxDecoration;
+      final radius = decoration.borderRadius! as BorderRadius;
+      expect(radius.topLeft.x, greaterThan(0));
+      expect(
+        radius.topLeft.x,
+        radius.bottomLeft.x,
+        reason: 'the action is rounded on the side the row left too',
+      );
+
+      // Released, the row rests on the action and asks nothing yet: one
+      // swipe never deletes.
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Remove Bench Press?'), findsNothing);
+      expect(find.text('Delete'), findsOneWidget);
+    });
+
+    testWidgets('the second swipe arms the action before it asks', (
+      tester,
+    ) async {
+      final cubit = await pumpPush(tester);
+      await openWorkoutTab(tester);
+      final restX = tester.getTopLeft(find.text('Bench Press')).dx;
+
+      await tester.drag(find.text('Bench Press'), const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete'), findsOneWidget);
+
+      // Open, the next swipe turns the action into "Release to delete"; let
+      // go before it goes far enough and the row just slides back open.
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Bench Press')),
+      );
+      await gesture.moveBy(const Offset(-30, 0));
+      await tester.pump();
+      await gesture.moveBy(const Offset(-40, 0));
+      await tester.pump();
+      expect(find.text('Release to delete'), findsNothing);
+      await gesture.moveBy(const Offset(-400, 0));
+      await tester.pump();
+      expect(find.text('Release to delete'), findsOneWidget);
+      // Released, the row goes all the way out and the question comes up over
+      // the red the swipe uncovered: it never slides back as if it had not
+      // worked.
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Remove Bench Press?'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Bench Press')).dx,
+        lessThan(0),
+        reason: 'the row stands clear of the screen while it asks',
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.plan, hasLength(2));
+      // Cancelled, it shuts all the way: an ordinary row, no Delete in sight.
+      expect(find.text('Delete'), findsNothing);
+      expect(find.text('Release to delete'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Bench Press')).dx,
+        closeTo(restX, 0.5),
+        reason: 'the row is back where it started',
+      );
+    });
+
+    testWidgets('swiping an exercise away always asks first', (tester) async {
       final cubit = await pumpPush(tester);
       cubit.logSet(
         exerciseId: 1,
@@ -230,17 +324,42 @@ void main() {
       );
       await openWorkoutTab(tester);
 
-      await tester.drag(find.text('Bench Press'), const Offset(-600, 0));
-      await tester.pumpAndSettle();
+      // Two swipes: the first opens the row, the second arms it. An open row
+      // covers its own content with the tap-to-close layer, so the drag lands
+      // on that: it is still the row's swipe.
+      Future<void> swipeAway(String name) async {
+        for (var i = 0; i < 2; i++) {
+          await tester.drag(
+            find.text(name),
+            const Offset(-600, 0),
+            warnIfMissed: false,
+          );
+          await tester.pumpAndSettle();
+        }
+      }
+
+      await swipeAway('Bench Press');
       expect(find.text('Remove Bench Press?'), findsOneWidget);
       await tester.tap(find.text('Remove'));
       await tester.pumpAndSettle();
       expect(cubit.state.plan.map((e) => e.name), ['Overhead Press']);
       expect(cubit.state.sets, isEmpty);
 
-      await tester.drag(find.text('Overhead Press'), const Offset(-600, 0));
+      // With no sets logged it asks too, and Cancel keeps the exercise.
+      await swipeAway('Overhead Press');
+      expect(find.text('Remove Overhead Press?'), findsOneWidget);
+      expect(
+        find.text('This will remove it from this workout.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Remove Overhead'), findsNothing);
+      expect(cubit.state.plan.map((e) => e.name), ['Overhead Press']);
+
+      // Cancelled, the row is shut, so it takes both swipes again.
+      await swipeAway('Overhead Press');
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
       expect(cubit.state.plan, isEmpty);
       expect(
         find.text('Add an exercise to start logging sets.'),
@@ -690,12 +809,17 @@ void main() {
       expect(cubit.state.sets, isEmpty);
     });
 
-    testWidgets('Remove from workout leaves the page', (tester) async {
+    testWidgets('Remove from workout asks, then leaves the page', (
+      tester,
+    ) async {
       final cubit = await pumpPush(tester);
       await openExercise(tester, 'Bench Press');
       await tester.tap(fButtonByTooltip('Exercise options'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Remove from workout'));
+      await tester.pumpAndSettle();
+      expect(find.text('Remove Bench Press?'), findsOneWidget);
+      await tester.tap(find.text('Remove'));
       await tester.pumpAndSettle();
       expect(cubit.state.plan.map((e) => e.name), ['Overhead Press']);
       expect(find.text('Continue Overhead Press'), findsOneWidget);

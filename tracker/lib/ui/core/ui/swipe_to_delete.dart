@@ -11,7 +11,9 @@ import 'package:tracker/ui/core/ui/motion.dart';
 /// Deletes a row in two swipes, so a stray flick never loses anything: the
 /// first swipe left slides the row open on a red Delete action, the second
 /// (or a tap on Delete) slides it out and removes it. Open, a tap on the row,
-/// a tap anywhere else or a swipe back right closes it again.
+/// a tap anywhere else or a swipe back right closes it again. A [confirm]
+/// asks while the row stands all the way out: a no leaves it shut, as if it
+/// had never been swiped, and a yes folds it away.
 ///
 /// Works off raw [Listener] pointer events rather than the gesture arena:
 /// rows full of text fields would otherwise win the horizontal drag
@@ -26,12 +28,18 @@ class SwipeToDelete extends StatefulWidget {
     this.surface,
     this.ignoreFromStart = 0,
     this.padding = EdgeInsets.zero,
+    this.confirm,
   });
 
   final bool canDelete;
 
   /// Removes the row, once it has slid out.
   final VoidCallback onDelete;
+
+  /// Asked after the second swipe, or a tap on Delete, before the row goes,
+  /// while it stands all the way out: a false slides it back to rest, like a
+  /// row that was never swiped, so nothing goes on a stray swipe.
+  final Future<bool> Function()? confirm;
 
   final Widget child;
 
@@ -75,7 +83,13 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
 
   bool _horizontal = false;
   bool _vertical = false;
+
+  /// Locked: a deletion is under way, or it is asking first.
   bool _deleting = false;
+
+  /// On its way out: the row folds and fades as it goes. Only true once the
+  /// answer is yes, so a question never folds the row away.
+  bool _exiting = false;
   bool _removed = false;
   Offset? _start;
 
@@ -116,6 +130,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     if (_removed) {
       _removed = false;
       _deleting = false;
+      _exiting = false;
       setState(_reset);
     } else if (!widget.canDelete && _open) {
       _close();
@@ -128,6 +143,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     _armed = false;
     _horizontal = false;
     _vertical = false;
+    _exiting = false;
   }
 
   /// Gives way less and less past [over], never beyond [_stretch].
@@ -246,16 +262,41 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     _animateTo(0);
   }
 
-  void _delete() {
-    if (_deleting || !widget.canDelete) return;
-    _deleting = true;
-    _open = false;
+  /// Takes the row all the way off its place, the way the swipe was heading.
+  void _slideOut({VoidCallback? done}) {
     _animateTo(
       -math.max(_rowWidth, -_offset),
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeInCubic,
-      done: widget.onDelete,
+      done: done,
     );
+  }
+
+  Future<void> _delete() async {
+    if (_deleting || !widget.canDelete) return;
+    _deleting = true;
+    final confirm = widget.confirm;
+    if (confirm != null) {
+      // The row goes all the way out and stays out while it asks, exactly
+      // where the second swipe was taking it: the question comes up over the
+      // same red the swipe uncovered, never over a row that slid back as if
+      // the swipe had done nothing.
+      _open = false;
+      _armed = false;
+      _slideOut();
+      final go = await confirm();
+      if (!mounted) return;
+      if (!go) {
+        // Cancelled: all the way back to an ordinary row, as if it had never
+        // been swiped, rather than parked open on its Delete action.
+        _deleting = false;
+        _close();
+        return;
+      }
+    }
+    _open = false;
+    _exiting = true;
+    _slideOut(done: widget.onDelete);
   }
 
   void _onAnimationTick() {
@@ -305,7 +346,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
         final revealed = -_offset;
         // Slid out: the row folds up and fades as it goes, so the gap closes
         // with the exit instead of snapping shut on the parent's rebuild.
-        final folding = _deleting ? _slider.value : 0.0;
+        final folding = _exiting ? _slider.value : 0.0;
         final resting = _open && _start == null && !_deleting;
         return TapRegion(
           onTapOutside: (_) {
@@ -340,11 +381,16 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
                                 right: 0,
                                 top: 0,
                                 bottom: 0,
-                                width: math.max(revealed, _actionWidth),
-                                child: _DeleteAction(
+                                // Only the part standing clear of the row: the
+                                // action is a button of its own, rounded on
+                                // every side, not a slab the row was slid off.
+                                width: revealed,
+                                child: DeleteAction(
                                   revealed: revealed,
-                                  armed: _armed,
                                   shake: _shake,
+                                  label: _armed
+                                      ? 'Release to delete'
+                                      : 'Delete',
                                   onPress: _delete,
                                 ),
                               ),
@@ -386,20 +432,30 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
 /// Marks, for the hit test, a part of a row that swipes on its own.
 const Object _ownSwipe = Object();
 
-/// The red action an open row rests on: Delete, then "Release to delete"
-/// once a second swipe has gone far enough.
-class _DeleteAction extends StatelessWidget {
-  const _DeleteAction({
+/// The red action a row slides open on: a button of its own, rounded on every
+/// side and drawn only as wide as the row has moved aside ([revealed]), so a
+/// swipe never uncovers a slab with one sharp edge. It sits against the end
+/// of the room it is given, and [label] words it ("Delete", then "Release to
+/// delete"); without one it is the trash icon alone. It takes taps when
+/// [onPress] is given.
+class DeleteAction extends StatelessWidget {
+  const DeleteAction({
+    super.key,
     required this.revealed,
-    required this.armed,
-    required this.shake,
-    required this.onPress,
+    this.onPress,
+    this.label,
+    this.shake,
   });
 
+  /// How far the row stands aside: the width the action is drawn at.
   final double revealed;
-  final bool armed;
-  final AnimationController shake;
-  final VoidCallback onPress;
+
+  final VoidCallback? onPress;
+
+  final String? label;
+
+  /// The nudge that marks arming: a shake around the icon.
+  final AnimationController? shake;
 
   @override
   Widget build(BuildContext context) {
@@ -407,63 +463,57 @@ class _DeleteAction extends StatelessWidget {
     final foreground = theme.colors.destructiveForeground;
     // Content fades in as the action comes into view.
     final shown = ((revealed - 24) / 40).clamp(0.0, 1.0);
-    return Semantics(
-      button: true,
-      label: 'Delete',
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onPress,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: theme.colors.destructive,
-            borderRadius: theme.style.borderRadius.md,
-          ),
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: SizedBox(
-              width: revealed,
-              child: Opacity(
-                opacity: shown,
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          AnimatedBuilder(
-                            animation: shake,
-                            builder: (context, child) {
-                              final t = shake.value;
-                              final angle =
-                                  math.sin(t * 2 * math.pi * 2) *
-                                  0.12 *
-                                  (1 - t);
-                              return Transform.rotate(
-                                angle: angle,
-                                child: child,
-                              );
-                            },
-                            child: Icon(
-                              FLucideIcons.trash2,
-                              size: 18,
-                              color: foreground,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            armed ? 'Release to delete' : 'Delete',
-                            style: theme.typography.body.xs.copyWith(
-                              color: foreground,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+    // Rounded like the rows around it, the corner easing in as the action is
+    // revealed: a thin sliver cannot carry the full radius, so it starts
+    // nearly square and rounds as it opens.
+    final radius = math.min(
+      theme.style.borderRadius.md.topLeft.x,
+      revealed / 2,
+    );
+    final icon = Icon(FLucideIcons.trash2, size: 18, color: foreground);
+    final shaking = shake;
+    Widget action = SizedBox(
+      width: revealed,
+      height: double.infinity,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colors.destructive,
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        child: Opacity(
+          opacity: shown,
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (shaking == null)
+                      icon
+                    else
+                      AnimatedBuilder(
+                        animation: shaking,
+                        builder: (context, child) {
+                          final t = shaking.value;
+                          final angle =
+                              math.sin(t * 2 * math.pi * 2) * 0.12 * (1 - t);
+                          return Transform.rotate(angle: angle, child: child);
+                        },
+                        child: icon,
                       ),
-                    ),
-                  ),
+                    if (label != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        label!,
+                        style: theme.typography.body.xs.copyWith(
+                          color: foreground,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
@@ -471,6 +521,23 @@ class _DeleteAction extends StatelessWidget {
         ),
       ),
     );
+    final onPress = this.onPress;
+    if (onPress == null) {
+      action = ExcludeSemantics(child: action);
+    } else {
+      action = Semantics(
+        button: true,
+        label: 'Delete',
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onPress,
+          child: action,
+        ),
+      );
+    }
+    // The room is the row's; the button only takes what the row left.
+    return Align(alignment: AlignmentDirectional.centerEnd, child: action);
   }
 }
 
