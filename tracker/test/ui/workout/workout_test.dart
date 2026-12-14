@@ -10,6 +10,7 @@ import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
+import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/workout/widgets/elapsed_clock.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
@@ -128,9 +129,63 @@ void main() {
       expect(cubit.state.isInProgress, isFalse);
     });
 
-    testWidgets('swiping an exercise away asks first when it has sets', (
+    testWidgets('the swipe to remove uncovers a rounded Delete action', (
       tester,
     ) async {
+      final cubit = await pumpPush(tester);
+      await openWorkoutTab(tester);
+
+      // Held mid-swipe the action is there, as wide as the row has moved.
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Bench Press')),
+      );
+      await gesture.moveBy(const Offset(-30, 0));
+      await tester.pump();
+      await gesture.moveBy(const Offset(-120, 0));
+      await tester.pump();
+      final action = find.byType(DeleteAction);
+      expect(action, findsOneWidget);
+      final drawn = find
+          .descendant(of: action, matching: find.byType(DecoratedBox))
+          .first;
+      // Only as wide as the row has moved: the red never runs on under the
+      // row, which is what left one edge square.
+      final rowWidth = tester.getSize(find.byType(Dismissible).first).width;
+      expect(tester.getSize(drawn).width, lessThan(rowWidth - 24));
+      expect(tester.getSize(drawn).width, greaterThan(40));
+      final decoration =
+          tester.widget<DecoratedBox>(drawn).decoration as BoxDecoration;
+      final radius = decoration.borderRadius! as BorderRadius;
+      expect(radius.topLeft.x, greaterThan(0));
+      expect(
+        radius.topLeft.x,
+        radius.bottomLeft.x,
+        reason: 'the action is rounded on the side the row left too',
+      );
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Remove Bench Press?'), findsNothing);
+
+      // Past the dismiss threshold it asks.
+      final further = await tester.startGesture(
+        tester.getCenter(find.text('Bench Press')),
+      );
+      await further.moveBy(const Offset(-40, 0));
+      await tester.pump();
+      await further.moveBy(const Offset(-600, 0));
+      await tester.pump();
+      await further.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Remove Bench Press?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.plan, hasLength(2));
+      // The action slides back with the row instead of staying put.
+      expect(find.byType(DeleteAction), findsNothing);
+    });
+
+    testWidgets('swiping an exercise away always asks first', (tester) async {
       final cubit = await pumpPush(tester);
       cubit.logSet(
         exerciseId: 1,
@@ -148,9 +203,22 @@ void main() {
       expect(cubit.state.plan.map((e) => e.name), ['Overhead Press']);
       expect(cubit.state.sets, isEmpty);
 
+      // With no sets logged it asks too, and Cancel keeps the exercise.
       await tester.drag(find.text('Overhead Press'), const Offset(-600, 0));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Remove Overhead'), findsNothing);
+      expect(find.text('Remove Overhead Press?'), findsOneWidget);
+      expect(
+        find.text('This will remove it from this workout.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.plan.map((e) => e.name), ['Overhead Press']);
+
+      await tester.drag(find.text('Overhead Press'), const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
       expect(cubit.state.plan, isEmpty);
       expect(
         find.text('Add an exercise to start logging sets.'),
@@ -600,12 +668,17 @@ void main() {
       expect(cubit.state.sets, isEmpty);
     });
 
-    testWidgets('Remove from workout leaves the page', (tester) async {
+    testWidgets('Remove from workout asks, then leaves the page', (
+      tester,
+    ) async {
       final cubit = await pumpPush(tester);
       await openExercise(tester, 'Bench Press');
       await tester.tap(fButtonByTooltip('Exercise options'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Remove from workout'));
+      await tester.pumpAndSettle();
+      expect(find.text('Remove Bench Press?'), findsOneWidget);
+      await tester.tap(find.text('Remove'));
       await tester.pumpAndSettle();
       expect(cubit.state.plan.map((e) => e.name), ['Overhead Press']);
       expect(find.text('Continue Overhead Press'), findsOneWidget);

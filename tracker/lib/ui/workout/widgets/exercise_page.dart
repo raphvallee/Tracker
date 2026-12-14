@@ -1014,18 +1014,17 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   Future<void> _removeExercise() async {
     final cubit = context.read<WorkoutCubit>();
     final sets = widget.entry.sets;
-    if (sets.isNotEmpty) {
-      final confirmed = await showConfirmDialog(
-        context,
-        title: 'Remove ${widget.entry.exercise.name}?',
-        message:
-            'This will delete its ${plural('set', sets.length)} from this '
-            'workout.',
-        confirmLabel: 'Remove',
-        destructive: true,
-      );
-      if (!confirmed || !mounted) return;
-    }
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Remove ${widget.entry.exercise.name}?',
+      message: sets.isEmpty
+          ? 'This will remove it from this workout.'
+          : 'This will delete its ${plural('set', sets.length)} from this '
+                'workout.',
+      confirmLabel: 'Remove',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     cubit.removeExercise(_exerciseId);
   }
 

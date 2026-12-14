@@ -12,6 +12,7 @@ import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -408,16 +409,11 @@ class _ExerciseList extends StatelessWidget {
           : null,
       children: <Widget>[
         for (final (index, entry) in entries.indexed)
-          Dismissible(
+          _SwipeToRemove(
             key: ValueKey('overview-${entry.exercise.exerciseId}'),
-            direction: DismissDirection.endToStart,
-            // Slides out like a panel, then its room closes like a fold
-            // (M11); with reduced motion both are immediate.
-            movementDuration: Motion.of(context, Motion.panelOut),
-            resizeDuration: Motion.of(context, Motion.state),
-            background: const _RemoveBackground(),
-            confirmDismiss: (_) => _confirmRemove(context, entry),
-            onDismissed: (_) => cubit.removeExercise(entry.exercise.exerciseId),
+            entryId: entry.exercise.exerciseId,
+            confirm: () => _confirmRemove(context, entry),
+            onRemoved: () => cubit.removeExercise(entry.exercise.exerciseId),
             child: ReorderableDelayedDragStartListener(
               index: index,
               enabled: entry.listed,
@@ -437,33 +433,73 @@ class _ExerciseList extends StatelessWidget {
   }
 
   Future<bool> _confirmRemove(BuildContext context, WorkoutEntry entry) async {
-    if (entry.sets.isEmpty) return true;
     return showConfirmDialog(
       context,
       title: 'Remove ${entry.exercise.name}?',
-      message:
-          'This will delete its ${plural('set', entry.sets.length)} from '
-          'this workout.',
+      message: entry.sets.isEmpty
+          ? 'This will remove it from this workout.'
+          : 'This will delete its ${plural('set', entry.sets.length)} from '
+                'this workout.',
       confirmLabel: 'Remove',
       destructive: true,
     );
   }
 }
 
-class _RemoveBackground extends StatelessWidget {
-  const _RemoveBackground();
+/// A row of the overview slid aside to remove it: [Dismissible] moves the row
+/// and asks first, and the red it uncovers is the same rounded button the set
+/// rows inside an exercise open on ([DeleteAction]), drawn only as wide as
+/// the row has moved aside.
+class _SwipeToRemove extends StatefulWidget {
+  const _SwipeToRemove({
+    super.key,
+    required this.entryId,
+    required this.confirm,
+    required this.onRemoved,
+    required this.child,
+  });
+
+  final int entryId;
+
+  /// Asks before the row goes; false in the row slides back.
+  final Future<bool> Function() confirm;
+
+  final VoidCallback onRemoved;
+
+  final Widget child;
+
+  @override
+  State<_SwipeToRemove> createState() => _SwipeToRemoveState();
+}
+
+class _SwipeToRemoveState extends State<_SwipeToRemove> {
+  /// How far the row stands aside: the width the action is drawn at.
+  double _revealed = 0;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return Container(
-      alignment: AlignmentDirectional.centerEnd,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: BoxDecoration(
-        color: colors.destructive,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Icon(FLucideIcons.trash2, color: colors.destructiveForeground),
+    return Dismissible(
+      key: ValueKey('dismiss-${widget.entryId}'),
+      direction: DismissDirection.endToStart,
+      // Slides out like a panel, then its room closes like a fold
+      // (M11); with reduced motion both are immediate.
+      movementDuration: Motion.of(context, Motion.panelOut),
+      resizeDuration: Motion.of(context, Motion.state),
+      // [Dismissible] lays the background across the whole row; the action
+      // itself only paints the revealed width, so its left corners stand
+      // clear of the row instead of running on under it.
+      background: DeleteAction(revealed: _revealed),
+      // Runs on the way out and back, so the action grows and shrinks with
+      // the row instead of standing there once it has snapped shut.
+      onUpdate: (details) {
+        final width = context.size?.width ?? 0;
+        final revealed = details.progress * width;
+        if ((revealed - _revealed).abs() < 0.5) return;
+        setState(() => _revealed = revealed);
+      },
+      confirmDismiss: (_) => widget.confirm(),
+      onDismissed: (_) => widget.onRemoved(),
+      child: widget.child,
     );
   }
 }
