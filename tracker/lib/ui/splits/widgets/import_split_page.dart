@@ -294,43 +294,28 @@ class _DayPreview extends StatelessWidget {
           ),
           for (final item in day.items) ...[
             const SizedBox(height: 14),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
-                Expanded(
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: <Widget>[
-                      Text(
-                        plan.bundle.exercises[item.exercise].title,
-                        style: theme.typography.body.sm.copyWith(
-                          fontWeight: FontWeight.w500,
-                          height: 1.4,
-                        ),
-                      ),
-                      if (plan.isNew(item.exercise))
-                        FBadge(
-                          variant: .outline,
-                          child: const Text('New exercise'),
-                        ),
-                    ],
+                Text(
+                  plan.bundle.exercises[item.exercise].title,
+                  style: theme.typography.body.sm.copyWith(
+                    fontWeight: FontWeight.w600,
+                    height: 1.4,
                   ),
                 ),
-                const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    for (final (i, line) in setLines(item.sets).indexed)
-                      Padding(
-                        padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
-                        child: _SetLine(line: line),
-                      ),
-                  ],
-                ),
+                if (plan.isNew(item.exercise))
+                  FBadge(variant: .outline, child: const Text('New exercise')),
               ],
             ),
+            const SizedBox(height: 5),
+            for (final (i, line) in setLines(item.sets).indexed)
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : 3),
+                child: _SetLine(line: line),
+              ),
           ],
         ],
       ),
@@ -338,9 +323,11 @@ class _DayPreview extends StatelessWidget {
   }
 }
 
-/// A run of planned sets, "4 × 6-8 reps": the numbers in ink, ending in
-/// one column with every other line's, the unit quiet after them. Warm-ups
-/// carry the app's dashed W and read quieter, as they do while training.
+/// One labelled run of planned sets under its exercise name: the kind
+/// ("Warm-up" with the app's dashed W, or "Working set") quiet on the left,
+/// its count and rep target in ink at one fixed right edge shared by
+/// every line, warm-ups reading quieter. The unit is never repeated,
+/// so no line can overflow beside a long exercise name.
 class _SetLine extends StatelessWidget {
   const _SetLine({required this.line});
 
@@ -356,28 +343,25 @@ class _SetLine extends StatelessWidget {
           '${line.count == 1 ? 'set' : 'sets'} of ${line.target.description}',
       excludeSemantics: true,
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: <Widget>[
-          if (line.warmup) ...[
-            const SetBadge(label: 'W', warmup: true, size: 18),
-            const SizedBox(width: 8),
-          ],
+          if (line.warmup)
+            const SetBadge(label: 'W', warmup: true, size: 18)
+          else
+            const SizedBox(width: 18),
+          const SizedBox(width: 6),
+          Text(
+            line.warmup ? 'Warm-up' : 'Working set',
+            style: theme.typography.body.xs.copyWith(color: muted, height: 1.4),
+          ),
+          const Spacer(),
           Text(
             '${line.count} × ${line.target.label}',
             style: theme.typography.body.sm.copyWith(
               fontWeight: FontWeight.w600,
               height: 1.4,
               color: line.warmup ? muted : theme.colors.foreground,
-            ),
-          ),
-          const SizedBox(width: 4),
-          SizedBox(
-            width: 28,
-            child: Text(
-              line.target.unit,
-              style: theme.typography.body.xs.copyWith(color: muted),
             ),
           ),
         ],
