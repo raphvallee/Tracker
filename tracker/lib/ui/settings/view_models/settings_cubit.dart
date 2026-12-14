@@ -446,6 +446,11 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     emit(state.copyWith(graphs: graphs));
   }
 
+  /// Takes on settings saved elsewhere (a restored backup's), read like
+  /// the app's own saved settings, so an older or damaged copy falls back
+  /// to defaults field by field.
+  void restore(Map<String, dynamic> json) => emit(SettingsState.fromJson(json));
+
   @override
   SettingsState? fromJson(Map<String, dynamic> json) =>
       SettingsState.fromJson(json);

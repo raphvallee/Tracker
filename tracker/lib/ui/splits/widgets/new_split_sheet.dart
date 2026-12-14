@@ -1,21 +1,32 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/models/workout_split_templates.dart';
+import 'package:tracker/domain/services/split_share.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
+import 'package:tracker/ui/core/ui/file_export.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/splits/widgets/import_split_page.dart';
+import 'package:tracker/ui/splits/widgets/scan_split_page.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 const _blank = Object();
 
-/// Asks how to start a split (blank, or from a template) and creates it
-/// straight away: it shows up in the Splits tab ready for its days.
+/// How a split from a friend comes in.
+enum _FromFriend { scan, paste, file }
+
+/// Asks how to start a split (blank, a template, or one a friend shares)
+/// and creates it straight away: it shows up in the Splits tab ready for
+/// its days. A friend's split opens on the Import page first.
 Future<void> showNewSplitSheet(BuildContext context) async {
   final repo = RepositoryScope.maybeOf(context);
   final choice = await showFSheet<Object>(
@@ -38,8 +49,8 @@ Future<void> showNewSplitSheet(BuildContext context) async {
             ),
             const SizedBox(height: 2),
             Text(
-              'Start blank or from a template. You can change everything '
-              'after.',
+              'Start blank, from a template or from a friend. You can change '
+              'everything after.',
               style: theme.typography.body.xs.copyWith(
                 color: theme.colors.mutedForeground,
               ),
@@ -63,11 +74,53 @@ Future<void> showNewSplitSheet(BuildContext context) async {
                   ),
               ],
             ),
+            const SizedBox(height: 16),
+            Text(
+              'From a friend',
+              style: theme.typography.body.sm.copyWith(
+                fontWeight: FontWeight.w600,
+                color: theme.colors.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ItemCard(
+              divider: .full,
+              children: <FItem>[
+                if (canScanSplits)
+                  FItem(
+                    prefix: const Icon(FLucideIcons.scanLine),
+                    title: const Text('Scan a QR code'),
+                    subtitle: const Text('Their phone shows it under Share'),
+                    onPress: () =>
+                        Navigator.of(sheetContext).pop(_FromFriend.scan),
+                  ),
+                FItem(
+                  prefix: const Icon(FLucideIcons.clipboardPaste),
+                  title: const Text('Paste shared text'),
+                  subtitle: const Text('The message they copied in Tracker'),
+                  onPress: () =>
+                      Navigator.of(sheetContext).pop(_FromFriend.paste),
+                ),
+                FItem(
+                  prefix: const Icon(FLucideIcons.fileUp),
+                  title: const Text('Open a file'),
+                  subtitle: const Text(
+                    'A .$splitFileExtension file they sent you',
+                  ),
+                  onPress: () =>
+                      Navigator.of(sheetContext).pop(_FromFriend.file),
+                ),
+              ],
+            ),
           ],
         ),
       );
     },
   );
+  if (choice is _FromFriend) {
+    if (context.mounted) await _receive(context, choice);
+    return;
+  }
   if (choice == null || repo == null || !context.mounted) return;
   final String title;
   final List<WorkoutSplitDay> days;
@@ -95,6 +148,101 @@ Future<void> showNewSplitSheet(BuildContext context) async {
         duration: const Duration(seconds: 4),
       );
     }
+  }
+}
+
+Future<void> _receive(BuildContext context, _FromFriend how) async {
+  final String? text;
+  switch (how) {
+    case _FromFriend.scan:
+      text = await Navigator.of(
+        context,
+        rootNavigator: true,
+      ).push<String>(slideRoute(context, const ScanSplitPage()));
+    case _FromFriend.paste:
+      final clipboard = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      if (clipboard != null && looksLikeSharedSplit(clipboard)) {
+        text = clipboard;
+      } else {
+        if (!context.mounted) return;
+        text = await showEditSheet<String>(
+          context,
+          builder: (_) => const _PasteSheet(),
+        );
+      }
+    case _FromFriend.file:
+      try {
+        final bytes = await pickFileBytes();
+        text = bytes == null ? null : utf8.decode(bytes, allowMalformed: true);
+      } catch (error, stackTrace) {
+        AppLog.error('open-split-file', error, stackTrace);
+        if (context.mounted) {
+          showFToast(
+            context: context,
+            title: const Text("Couldn't open the file."),
+            duration: const Duration(seconds: 4),
+          );
+        }
+        return;
+      }
+  }
+  if (text == null || !context.mounted) return;
+  openSharedSplit(context, text);
+}
+
+/// A field to paste a friend's message into, when the clipboard has no
+/// split in it.
+class _PasteSheet extends StatefulWidget {
+  const _PasteSheet();
+
+  @override
+  State<_PasteSheet> createState() => _PasteSheetState();
+}
+
+class _PasteSheetState extends State<_PasteSheet> {
+  final _text = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _open() {
+    if (!looksLikeSharedSplit(_text.text)) {
+      setState(
+        () => _error =
+            'No split in this text. Paste the whole message your friend '
+            'sent.',
+      );
+      return;
+    }
+    Navigator.of(context).pop(_text.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return EditSheet(
+      title: 'Paste shared text',
+      description:
+          'Your friend taps Share on a split, then Copy as text, and sends '
+          'you the message. Paste all of it here.',
+      actionLabel: 'Open',
+      onAction: _open,
+      child: FTextField(
+        control: FTextFieldControl.managed(
+          controller: _text,
+          onChange: (_) => setState(() => _error = null),
+        ),
+        label: const Text('Message'),
+        hint: '... TRK1.eJy...',
+        autofocus: true,
+        minLines: 3,
+        maxLines: 6,
+        error: _error == null ? null : Text(_error!),
+      ),
+    );
   }
 }
 

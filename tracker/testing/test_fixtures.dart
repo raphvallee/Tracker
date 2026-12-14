@@ -1,9 +1,11 @@
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/split_share.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
 
@@ -209,3 +211,68 @@ void startSweepWorkout(WorkoutCubit cubit, SweepFixtures fixtures) {
     reps: 8,
   );
 }
+
+/// A friend's split as it arrives: two days, one exercise the sweep's
+/// library has (Bench Press) and one it does not, for the Import page.
+const sharedSplitFixture = SplitBundle(
+  splits: [
+    SharedSplit(
+      title: 'Push Pull Legs',
+      description: 'Six days a week, each day twice.',
+      days: [
+        SharedDay(
+          title: 'Push',
+          items: [
+            SharedItem(
+              exercise: 0,
+              sets: [
+                SharedSet(reps: 10, warmup: true),
+                SharedSet(reps: 6, maxReps: 8),
+                SharedSet(reps: 6, maxReps: 8),
+                SharedSet(reps: 6, maxReps: 8),
+              ],
+            ),
+            SharedItem(
+              exercise: 1,
+              sets: [
+                SharedSet(reps: 12, maxReps: 15),
+                SharedSet(reps: 12, maxReps: 15),
+                SharedSet(reps: 12, maxReps: 15),
+              ],
+            ),
+          ],
+        ),
+        SharedDay(
+          title: 'Pull',
+          items: [
+            SharedItem(
+              exercise: 2,
+              sets: [
+                SharedSet(reps: 8),
+                SharedSet(reps: 8),
+                SharedSet(reps: 8),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
+  ],
+  exercises: [
+    SharedExercise(
+      title: 'Bench Press',
+      primaryMuscles: [Muscle.chest],
+      equipment: [Equipment.barbell],
+    ),
+    SharedExercise(
+      title: 'Cable Y raise',
+      primaryMuscles: [Muscle.sideDelts],
+      equipment: [Equipment.cable],
+    ),
+    SharedExercise(
+      title: 'Chest-supported row with a very long name',
+      primaryMuscles: [Muscle.lats],
+      equipment: [Equipment.machine],
+    ),
+  ],
+);

@@ -34,6 +34,9 @@ void main() {
     );
     expect(find.text('Testing'), findsOneWidget);
     expect(find.text('Reset sample data'), findsNothing);
+    // Clear of the bottom edge, where a tap would miss the row.
+    await tester.drag(_scroll, const Offset(0, -400));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Test mode'));
     await tester.pumpAndSettle();

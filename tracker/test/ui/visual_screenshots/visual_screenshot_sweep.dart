@@ -60,6 +60,10 @@ import 'package:tracker/ui/workout/widgets/machine_setup.dart';
 import 'package:tracker/ui/workout/widgets/start_view.dart';
 import 'package:tracker/ui/workout/widgets/workout_page.dart';
 
+import 'package:tracker/ui/settings/widgets/data_settings_page.dart';
+import 'package:tracker/ui/splits/widgets/import_split_page.dart';
+import 'package:tracker/ui/splits/widgets/share_split_sheet.dart';
+
 import '../../../testing/fakes/in_memory_storage.dart';
 import '../../../testing/screenshot_helpers.dart';
 import '../../../testing/test_fixtures.dart';
@@ -308,6 +312,13 @@ Future<void> captureScreensAt(
     const SettingsPage(),
     dataReady: () => tester.any(find.textContaining('Iron Temple')),
   );
+  await visit('Data settings page', const DataSettingsPage());
+  await visit(
+    'Import split page',
+    const ImportSplitPage(bundle: sharedSplitFixture),
+    dataReady: () => tester.any(find.textContaining('your library')),
+  );
+  await visit('Split QR page', const SplitQrPage(bundle: sharedSplitFixture));
   await visit('Workout settings page', const WorkoutSettingsPage());
   await visit('Splits settings page', const SplitsSettingsPage());
   await visit(
@@ -663,6 +674,11 @@ Future<void> captureScreensAt(
   await openAndClose(
     'New split sheet',
     () => showNewSplitSheet(pageContext),
+    root: true,
+  );
+  await openAndClose(
+    'Share split sheet',
+    () => showShareSplitSheet(pageContext, splits: [fixtures.split]),
     root: true,
   );
   await openAndClose(

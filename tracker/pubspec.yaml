@@ -22,6 +22,11 @@ dependencies:
   forui_lucide: ^0.28.0
   material_ui: ^1.11.0
   cupertino_ui: ^1.1.6
+  share_plus: ^13.3.1
+  file_picker: ^13.4.0
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.0
+  archive: ^4.7.1
 
 dev_dependencies:
   flutter_test:

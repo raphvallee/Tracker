@@ -1,0 +1,608 @@
+import 'dart:convert';
+import 'dart:io' show ZLibDecoder, ZLibEncoder;
+import 'dart:typed_data';
+
+import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/models/workout_split.dart';
+
+/// Splits travel between phones with no server: as a `.tracksplit` file
+/// (AirDrop, Quick Share, any chat), as a QR code, or as text pasted in a
+/// chat. All three carry the same JSON; the QR code and the text compress
+/// it into a code that starts with [splitCodePrefix].
+///
+/// Only the plan travels: names, days, exercises and set targets. Weights,
+/// workouts and gyms never leave the phone this way.
+const splitFormat = 'tracker.splits';
+const splitFormatVersion = 1;
+
+/// Starts every compressed code, so the code can be found inside a longer
+/// chat message. The digit is the format version.
+const splitCodePrefix = 'TRK1.';
+
+/// The extension of a shared split file.
+const splitFileExtension = 'tracksplit';
+
+/// The scheme a QR code's link uses, so a phone's camera opens the app.
+const splitLinkScheme = 'trackersplit';
+
+/// Limits that keep a malformed or hostile payload from flooding the app.
+const _maxInflatedBytes = 2 * 1024 * 1024;
+const _maxCodeLength = 512 * 1024;
+const _maxSplits = 50;
+const _maxDays = 30;
+const _maxItems = 60;
+const _maxSets = 50;
+const _maxExercises = 1000;
+const _maxText = 200;
+const _maxReps = 2000;
+
+/// What reading a shared split went wrong on, worded for the person.
+class SplitShareException implements Exception {
+  const SplitShareException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'SplitShareException: $message';
+}
+
+/// An exercise as shared: enough to find it in the other library by name,
+/// or to create it there when it is missing.
+class SharedExercise {
+  const SharedExercise({
+    required this.title,
+    this.description,
+    this.primaryMuscles = const [],
+    this.secondaryMuscles = const [],
+    this.equipment = const [],
+    this.movement = MovementPattern.unspecified,
+  });
+
+  factory SharedExercise.of(Exercise exercise) => SharedExercise(
+    title: exercise.title,
+    description: exercise.description,
+    primaryMuscles: exercise.primaryMuscle,
+    secondaryMuscles: exercise.secondaryMuscle ?? const [],
+    equipment: exercise.equipment,
+    movement: exercise.movementPattern,
+  );
+
+  final String title;
+  final String? description;
+  final List<Muscle> primaryMuscles;
+  final List<Muscle> secondaryMuscles;
+  final List<Equipment> equipment;
+  final MovementPattern movement;
+
+  /// A new library entry for it.
+  Exercise toExercise() => Exercise(
+    title: title,
+    description: description,
+    primaryMuscle: [...primaryMuscles],
+    secondaryMuscle: secondaryMuscles.isEmpty ? null : [...secondaryMuscles],
+    equipment: [...equipment],
+    movementPattern: movement,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    if (description != null && description!.isNotEmpty)
+      'description': description,
+    'primaryMuscles': [for (final m in primaryMuscles) m.name],
+    if (secondaryMuscles.isNotEmpty)
+      'secondaryMuscles': [for (final m in secondaryMuscles) m.name],
+    'equipment': [for (final e in equipment) e.name],
+    'movement': movement.name,
+  };
+
+  static SharedExercise fromJson(Object? json) {
+    final map = _map(json);
+    return SharedExercise(
+      title: _text(map['title'], required: true),
+      description: map['description'] == null
+          ? null
+          : _text(map['description'], max: 2000),
+      primaryMuscles: _enums(map['primaryMuscles'], Muscle.values),
+      secondaryMuscles: _enums(map['secondaryMuscles'], Muscle.values),
+      equipment: _enums(map['equipment'], Equipment.values),
+      movement:
+          _enum(map['movement'], MovementPattern.values) ??
+          MovementPattern.unspecified,
+    );
+  }
+}
+
+/// One planned set: a rep target (or range) and whether it is a warm-up.
+class SharedSet {
+  const SharedSet({required this.reps, this.maxReps, this.warmup = false});
+
+  final int reps;
+  final int? maxReps;
+  final bool warmup;
+
+  Map<String, dynamic> toJson() => {
+    'reps': reps,
+    if (maxReps != null) 'maxReps': maxReps,
+    if (warmup) 'warmup': true,
+  };
+
+  static SharedSet fromJson(Object? json) {
+    final map = _map(json);
+    final reps = _int(map['reps'], min: 0, max: _maxReps);
+    final maxReps = map['maxReps'] == null
+        ? null
+        : _int(map['maxReps'], min: reps, max: _maxReps);
+    final warmup = map['warmup'];
+    if (warmup != null && warmup is! bool) throw _malformed;
+    return SharedSet(reps: reps, maxReps: maxReps, warmup: warmup == true);
+  }
+}
+
+/// An exercise on a day: which exercise (by its place in
+/// [SplitBundle.exercises]) and its planned sets.
+class SharedItem {
+  const SharedItem({required this.exercise, required this.sets});
+
+  final int exercise;
+  final List<SharedSet> sets;
+
+  Map<String, dynamic> toJson() => {
+    'exercise': exercise,
+    'sets': [for (final set in sets) set.toJson()],
+  };
+
+  static SharedItem fromJson(Object? json, int exerciseCount) {
+    final map = _map(json);
+    final sets = _list(map['sets'], _maxSets).map(SharedSet.fromJson).toList();
+    return SharedItem(
+      exercise: _int(map['exercise'], min: 0, max: exerciseCount - 1),
+      sets: sets.isEmpty ? const [SharedSet(reps: 8)] : sets,
+    );
+  }
+}
+
+class SharedDay {
+  const SharedDay({
+    required this.title,
+    this.description = '',
+    this.items = const [],
+  });
+
+  final String title;
+  final String description;
+  final List<SharedItem> items;
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    if (description.isNotEmpty) 'description': description,
+    'exercises': [for (final item in items) item.toJson()],
+  };
+
+  static SharedDay fromJson(Object? json, int exerciseCount) {
+    final map = _map(json);
+    return SharedDay(
+      title: _text(map['title'], required: true),
+      description: _text(map['description'], max: 2000),
+      items: [
+        for (final item in _list(map['exercises'], _maxItems))
+          SharedItem.fromJson(item, exerciseCount),
+      ],
+    );
+  }
+}
+
+class SharedSplit {
+  const SharedSplit({
+    required this.title,
+    this.description = '',
+    this.days = const [],
+  });
+
+  final String title;
+  final String description;
+  final List<SharedDay> days;
+
+  int get exerciseCount => days.fold(0, (sum, day) => sum + day.items.length);
+
+  int get setCount => days.fold(
+    0,
+    (sum, day) => day.items.fold(sum, (s, item) => s + item.sets.length),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    if (description.isNotEmpty) 'description': description,
+    'days': [for (final day in days) day.toJson()],
+  };
+
+  static SharedSplit fromJson(Object? json, int exerciseCount) {
+    final map = _map(json);
+    return SharedSplit(
+      title: _text(map['title'], required: true),
+      description: _text(map['description'], max: 2000),
+      days: [
+        for (final day in _list(map['days'], _maxDays))
+          SharedDay.fromJson(day, exerciseCount),
+      ],
+    );
+  }
+}
+
+/// One or more splits with the exercises they plan.
+class SplitBundle {
+  const SplitBundle({required this.splits, required this.exercises});
+
+  /// The bundle for [splits], naming their exercises from [library]. An
+  /// exercise missing from it (deleted since) is left out of its day.
+  factory SplitBundle.of(
+    List<WorkoutSplit> splits,
+    Map<int, Exercise> library,
+  ) {
+    final exercises = <SharedExercise>[];
+    final indexOf = <int, int>{};
+    int? place(int id) {
+      final exercise = library[id];
+      if (exercise == null) return null;
+      return indexOf.putIfAbsent(id, () {
+        exercises.add(SharedExercise.of(exercise));
+        return exercises.length - 1;
+      });
+    }
+
+    return SplitBundle(
+      splits: [
+        for (final split in splits)
+          SharedSplit(
+            title: split.title,
+            description: split.description,
+            days: [
+              for (final day in [
+                ...split.splitDays,
+              ]..sort((a, b) => a.order.compareTo(b.order)))
+                SharedDay(
+                  title: day.title,
+                  description: day.description,
+                  items: [
+                    for (final item in [
+                      ...day.exercises,
+                    ]..sort((a, b) => a.order.compareTo(b.order)))
+                      if (place(item.exerciseId) case final index?)
+                        SharedItem(
+                          exercise: index,
+                          sets: [
+                            for (final set in [
+                              ...item.sets,
+                            ]..sort((a, b) => a.order.compareTo(b.order)))
+                              SharedSet(
+                                reps: set.minReps,
+                                maxReps: set.maxReps,
+                                warmup: set.isWarmup,
+                              ),
+                          ],
+                        ),
+                  ],
+                ),
+            ],
+          ),
+      ],
+      exercises: exercises,
+    );
+  }
+
+  final List<SharedSplit> splits;
+  final List<SharedExercise> exercises;
+
+  /// What it is called: the split's name, or how many splits.
+  String get label =>
+      splits.length == 1 ? splits.single.title : '${splits.length} splits';
+
+  Map<String, dynamic> toJson() => {
+    'format': splitFormat,
+    'version': splitFormatVersion,
+    'splits': [for (final split in splits) split.toJson()],
+    'exercises': [for (final exercise in exercises) exercise.toJson()],
+  };
+
+  /// Throws [SplitShareException] when [json] is not a split this version
+  /// can read.
+  static SplitBundle fromJson(Object? json) {
+    if (json is! Map) throw _notASplit;
+    if (json['format'] != splitFormat) throw _notASplit;
+    final version = json['version'];
+    if (version is! int) throw _notASplit;
+    if (version > splitFormatVersion) {
+      throw const SplitShareException(
+        'This split was made by a newer version of Tracker. Update the app '
+        'to open it.',
+      );
+    }
+    try {
+      final exercises = [
+        for (final e in _list(json['exercises'], _maxExercises))
+          SharedExercise.fromJson(e),
+      ];
+      final splits = [
+        for (final s in _list(json['splits'], _maxSplits))
+          SharedSplit.fromJson(s, exercises.length),
+      ];
+      if (splits.isEmpty) throw _malformed;
+      return SplitBundle(splits: splits, exercises: exercises);
+    } on SplitShareException {
+      rethrow;
+    } catch (_) {
+      throw _malformed;
+    }
+  }
+
+  /// The file's content: readable JSON.
+  String toFileText() => const JsonEncoder.withIndent('  ').convert(toJson());
+
+  /// The compressed code: [splitCodePrefix] then the JSON, deflated and
+  /// base64url encoded without padding.
+  String toCode() {
+    final bytes = ZLibEncoder(
+      raw: true,
+      level: 9,
+    ).convert(utf8.encode(jsonEncode(toJson())));
+    return '$splitCodePrefix${base64Url.encode(bytes).replaceAll('=', '')}';
+  }
+
+  /// What a QR code holds: a link a phone's camera opens the app with.
+  String toLink() => '$splitLinkScheme:${toCode()}';
+
+  /// A chat message carrying the code, with how to open it.
+  String toMessage() {
+    final what = splits.length == 1
+        ? '${splits.single.title}, a ${_days(splits.single.days.length)} '
+              'split'
+        : '${splits.length} splits';
+    return '$what from Tracker. To add it: copy this whole message, then in '
+        'Tracker go to Splits, +, Paste shared text.\n\n${toCode()}';
+  }
+}
+
+String _days(int count) => count == 1 ? '1-day' : '$count-day';
+
+final _codePattern = RegExp(r'TRK(\d+)\.([A-Za-z0-9_-]+)');
+
+/// Reads a shared split from [text]: a file's JSON, a bare code, a link
+/// from a QR code, or a whole chat message with the code somewhere in it.
+///
+/// Throws [SplitShareException] when there is no split in it.
+SplitBundle parseSharedSplits(String text) {
+  final trimmed = text.trim();
+  if (trimmed.startsWith('{')) {
+    final Object? json;
+    try {
+      json = jsonDecode(trimmed);
+    } catch (_) {
+      throw _notASplit;
+    }
+    return SplitBundle.fromJson(json);
+  }
+  final match = _codePattern.firstMatch(trimmed);
+  if (match == null) throw _notASplit;
+  final version = int.tryParse(match.group(1)!);
+  if (version == null) throw _notASplit;
+  if (version > splitFormatVersion) {
+    throw const SplitShareException(
+      'This split was made by a newer version of Tracker. Update the app to '
+      'open it.',
+    );
+  }
+  final code = match.group(2)!;
+  if (code.length > _maxCodeLength) throw _malformed;
+  final Uint8List deflated;
+  try {
+    deflated = base64Url.decode(base64Url.normalize(code));
+  } catch (_) {
+    throw _cutShort;
+  }
+  final String json;
+  try {
+    json = utf8.decode(_inflate(deflated));
+  } on SplitShareException {
+    rethrow;
+  } catch (_) {
+    throw _cutShort;
+  }
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(json);
+  } catch (_) {
+    throw _cutShort;
+  }
+  return SplitBundle.fromJson(decoded);
+}
+
+/// Whether [text] seems to hold a shared split, without reading it.
+bool looksLikeSharedSplit(String text) =>
+    _codePattern.hasMatch(text) ||
+    (text.trimLeft().startsWith('{') && text.contains(splitFormat));
+
+/// Inflates raw deflate data, giving up past [_maxInflatedBytes] so a tiny
+/// code cannot expand into a huge one.
+List<int> _inflate(List<int> deflated) {
+  final out = _CappedSink(_maxInflatedBytes);
+  final input = ZLibDecoder(raw: true).startChunkedConversion(out);
+  input
+    ..add(deflated)
+    ..close();
+  return out.bytes;
+}
+
+class _CappedSink implements Sink<List<int>> {
+  _CappedSink(this.cap);
+
+  final int cap;
+  final BytesBuilder _builder = BytesBuilder(copy: false);
+
+  List<int> get bytes => _builder.takeBytes();
+
+  @override
+  void add(List<int> data) {
+    if (_builder.length + data.length > cap) throw _malformed;
+    _builder.add(data);
+  }
+
+  @override
+  void close() {}
+}
+
+// -- Import ------------------------------------------------------------------
+
+/// How a shared split lands in this library: the name it is saved under,
+/// which exercises already exist (matched by name) and which are new.
+class SplitImportPlan {
+  const SplitImportPlan({
+    required this.bundle,
+    required this.titles,
+    required this.existing,
+    required this.newExercises,
+  });
+
+  final SplitBundle bundle;
+
+  /// The name each split is saved under: its own, or numbered when this
+  /// library already has a split by that name.
+  final List<String> titles;
+
+  /// Shared exercise (by place) -> the id of the same exercise here.
+  final Map<int, int> existing;
+
+  /// The places of the shared exercises this library does not have yet.
+  final List<int> newExercises;
+
+  bool isNew(int exercise) => !existing.containsKey(exercise);
+
+  /// [split]'s days for saving, with ids from [existing] and, for the new
+  /// exercises, [created] (shared place -> new id).
+  List<WorkoutSplitDay> daysOf(SharedSplit split, Map<int, int> created) => [
+    for (final (i, day) in split.days.indexed)
+      WorkoutSplitDay(
+        title: day.title,
+        description: day.description,
+        order: i,
+        exercises: [
+          for (final (j, item) in day.items.indexed)
+            if ((existing[item.exercise] ?? created[item.exercise])
+                case final id?)
+              ExerciseItem(
+                exerciseId: id,
+                order: j,
+                sets: [
+                  for (final (k, set) in item.sets.indexed)
+                    PlannedSet(
+                      order: k,
+                      minReps: set.reps,
+                      maxReps: set.maxReps,
+                      isWarmup: set.warmup,
+                    ),
+                ],
+              ),
+        ],
+      ),
+  ];
+}
+
+/// Plans importing [bundle] into a library holding [library] and splits
+/// named [splitTitles].
+SplitImportPlan planSplitImport(
+  SplitBundle bundle, {
+  required List<Exercise> library,
+  required Iterable<String> splitTitles,
+}) {
+  final byName = <String, int>{};
+  for (final exercise in library) {
+    byName.putIfAbsent(normalizedName(exercise.title), () => exercise.id);
+  }
+  final existing = <int, int>{};
+  final newExercises = <int>[];
+  for (final (i, exercise) in bundle.exercises.indexed) {
+    final id = byName[normalizedName(exercise.title)];
+    if (id == null) {
+      newExercises.add(i);
+    } else {
+      existing[i] = id;
+    }
+  }
+  final taken = {for (final title in splitTitles) normalizedName(title)};
+  final titles = <String>[];
+  for (final split in bundle.splits) {
+    final title = freeName(split.title, taken);
+    taken.add(normalizedName(title));
+    titles.add(title);
+  }
+  return SplitImportPlan(
+    bundle: bundle,
+    titles: titles,
+    existing: existing,
+    newExercises: newExercises,
+  );
+}
+
+/// A name compared without case or extra spaces.
+String normalizedName(String name) =>
+    name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+/// [name], or [name] numbered from 2 when [taken] (normalized) has it.
+String freeName(String name, Set<String> taken) {
+  if (!taken.contains(normalizedName(name))) return name;
+  for (var n = 2; ; n++) {
+    final candidate = '$name $n';
+    if (!taken.contains(normalizedName(candidate))) return candidate;
+  }
+}
+
+// -- Reading helpers ---------------------------------------------------------
+
+const _notASplit = SplitShareException(
+  "This isn't a shared split. Ask your friend to share it again from "
+  'Tracker.',
+);
+
+const _malformed = SplitShareException(
+  "This split can't be read. Ask your friend to share it again.",
+);
+
+const _cutShort = SplitShareException(
+  'This split looks cut short. Copy the whole message and try again.',
+);
+
+Map<dynamic, dynamic> _map(Object? json) =>
+    json is Map ? json : throw _malformed;
+
+List<Object?> _list(Object? json, int max) {
+  if (json == null) return const [];
+  if (json is! List || json.length > max) throw _malformed;
+  return json;
+}
+
+String _text(Object? json, {bool required = false, int max = _maxText}) {
+  if (json == null && !required) return '';
+  if (json is! String) throw _malformed;
+  final text = json.trim();
+  if (required && text.isEmpty) throw _malformed;
+  return text.length > max ? text.substring(0, max) : text;
+}
+
+int _int(Object? json, {required int min, required int max}) {
+  if (json is! int || json < min || json > max) throw _malformed;
+  return json;
+}
+
+T? _enum<T extends Enum>(Object? json, List<T> values) {
+  if (json is! String) return null;
+  for (final value in values) {
+    if (value.name == json) return value;
+  }
+  return null;
+}
+
+/// Known names only: a muscle a newer app added is skipped, not an error.
+List<T> _enums<T extends Enum>(Object? json, List<T> values) {
+  if (json == null) return const [];
+  if (json is! List || json.length > 50) throw _malformed;
+  return [for (final name in json) ?_enum(name, values)];
+}

@@ -1,0 +1,265 @@
+import 'dart:convert';
+import 'dart:io' show ZLibEncoder;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/split_share.dart';
+
+Exercise _exercise(int id, String title, {Equipment eq = Equipment.barbell}) =>
+    Exercise(
+      title: title,
+      primaryMuscle: [Muscle.chest],
+      secondaryMuscle: [Muscle.triceps],
+      equipment: [eq],
+      movementPattern: MovementPattern.push,
+    )..id = id;
+
+WorkoutSplit _split() => WorkoutSplit(
+  title: 'Push Pull Legs',
+  description: 'Six days',
+  splitDays: [
+    // Saved out of order: the bundle follows `order`.
+    WorkoutSplitDay(
+      title: 'Pull',
+      order: 1,
+      exercises: [
+        ExerciseItem(
+          exerciseId: 3,
+          order: 0,
+          sets: [PlannedSet(order: 0, minReps: 8, maxReps: 12)],
+        ),
+      ],
+    ),
+    WorkoutSplitDay(
+      title: 'Push',
+      order: 0,
+      exercises: [
+        ExerciseItem(
+          exerciseId: 1,
+          order: 1,
+          sets: [PlannedSet(order: 0, minReps: 10)],
+        ),
+        ExerciseItem(
+          exerciseId: 2,
+          order: 0,
+          sets: [
+            PlannedSet(order: 1, minReps: 6, maxReps: 8),
+            PlannedSet(order: 0, minReps: 10, isWarmup: true),
+          ],
+        ),
+        // Deleted from the library since: left out.
+        ExerciseItem(exerciseId: 99, order: 2, sets: [PlannedSet(minReps: 5)]),
+      ],
+    ),
+  ],
+);
+
+final _library = {
+  1: _exercise(1, 'Overhead press'),
+  2: _exercise(2, 'Bench press'),
+  3: _exercise(3, 'Lat pulldown', eq: Equipment.cable),
+};
+
+void main() {
+  group('SplitBundle.of', () {
+    test('follows the saved order and names exercises once each', () {
+      final bundle = SplitBundle.of([_split()], _library);
+      final split = bundle.splits.single;
+      expect(split.days.map((d) => d.title), ['Push', 'Pull']);
+      final push = split.days.first;
+      expect(push.items.map((i) => bundle.exercises[i.exercise].title), [
+        'Bench press',
+        'Overhead press',
+      ]);
+      expect(push.items.first.sets.first.warmup, isTrue);
+      expect(push.items.first.sets.last.maxReps, 8);
+      expect(bundle.exercises, hasLength(3));
+      expect(split.exerciseCount, 3);
+      expect(split.setCount, 4);
+    });
+  });
+
+  group('round trips', () {
+    final bundle = SplitBundle.of([_split()], _library);
+
+    void expectSame(SplitBundle read) {
+      expect(jsonEncode(read.toJson()), jsonEncode(bundle.toJson()));
+    }
+
+    test('the file is readable JSON', () {
+      final text = bundle.toFileText();
+      expect(text, contains('"format": "tracker.splits"'));
+      expectSame(parseSharedSplits(text));
+    });
+
+    test('the code, the QR link and a whole chat message', () {
+      final code = bundle.toCode();
+      expect(code, startsWith(splitCodePrefix));
+      expect(code, isNot(contains('=')));
+      expectSame(parseSharedSplits(code));
+      expectSame(parseSharedSplits(bundle.toLink()));
+      expectSame(parseSharedSplits('Look at this:\n${bundle.toMessage()} 💪'));
+      expect(bundle.toMessage(), contains('a 2-day split'));
+    });
+
+    test('the code is short enough for a QR code', () {
+      expect(bundle.toLink().length, lessThan(1000));
+    });
+
+    test('keeps the exercise details a new library needs', () {
+      final read = parseSharedSplits(bundle.toCode());
+      final exercise = read.exercises.first.toExercise();
+      expect(exercise.primaryMuscle, [Muscle.chest]);
+      expect(exercise.secondaryMuscle, [Muscle.triceps]);
+      expect(exercise.movementPattern, MovementPattern.push);
+    });
+  });
+
+  group('parseSharedSplits refuses', () {
+    void expectRefused(String text, String message) => expect(
+      () => parseSharedSplits(text),
+      throwsA(
+        isA<SplitShareException>().having(
+          (e) => e.message,
+          'message',
+          contains(message),
+        ),
+      ),
+    );
+
+    test('text without a split', () {
+      expectRefused('hello there', "isn't a shared split");
+      expectRefused('{"format": "something else"}', "isn't a shared split");
+      expectRefused('{not json', "isn't a shared split");
+    });
+
+    test('a code cut short', () {
+      final code = SplitBundle.of([_split()], _library).toCode();
+      expectRefused(code.substring(0, code.length ~/ 2), 'cut short');
+    });
+
+    test('a newer format', () {
+      expectRefused('TRK2.abc', 'newer version');
+      expectRefused(
+        '{"format": "tracker.splits", "version": 2, "splits": []}',
+        'newer version',
+      );
+    });
+
+    test('references out of range and missing names', () {
+      String file(Object split) => jsonEncode({
+        'format': splitFormat,
+        'version': 1,
+        'exercises': [
+          {'title': 'Squat'},
+        ],
+        'splits': [split],
+      });
+      expectRefused(
+        file({
+          'title': 'A',
+          'days': [
+            {
+              'title': 'Day',
+              'exercises': [
+                {'exercise': 4, 'sets': <Object>[]},
+              ],
+            },
+          ],
+        }),
+        "can't be read",
+      );
+      expectRefused(file({'title': '  '}), "can't be read");
+    });
+
+    test('a code that inflates far past any split', () {
+      final huge = utf8.encode(
+        '{"format":"tracker.splits","version":1,"x":"${'a' * 5000000}"}',
+      );
+      final code =
+          '$splitCodePrefix'
+          '${base64Url.encode(ZLibEncoder(raw: true).convert(huge))}';
+      expectRefused(code, "can't be read");
+    });
+  });
+
+  test('unknown muscles from a newer app are skipped', () {
+    final read = parseSharedSplits(
+      jsonEncode({
+        'format': splitFormat,
+        'version': 1,
+        'exercises': [
+          {
+            'title': 'Neck curl',
+            'primaryMuscles': ['neck', 'traps'],
+            'movement': 'twist',
+          },
+        ],
+        'splits': [
+          {
+            'title': 'Neck day',
+            'days': [
+              {
+                'title': 'Neck',
+                'exercises': [
+                  {'exercise': 0},
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(read.exercises.single.primaryMuscles, [Muscle.traps]);
+    expect(read.exercises.single.movement, MovementPattern.unspecified);
+    // Every exercise keeps at least one set.
+    expect(read.splits.single.days.single.items.single.sets, hasLength(1));
+  });
+
+  group('planSplitImport', () {
+    final bundle = SplitBundle.of([_split()], _library);
+
+    test('matches exercises by name, ignoring case and spaces', () {
+      final plan = planSplitImport(
+        bundle,
+        library: [
+          _exercise(40, '  bench   PRESS'),
+          _exercise(41, 'Lat pulldown'),
+        ],
+        splitTitles: const [],
+      );
+      final bench = bundle.exercises.indexWhere(
+        (e) => e.title == 'Bench press',
+      );
+      final ohp = bundle.exercises.indexWhere(
+        (e) => e.title == 'Overhead press',
+      );
+      expect(plan.existing[bench], 40);
+      expect(plan.newExercises, [ohp]);
+      expect(plan.isNew(ohp), isTrue);
+
+      final days = plan.daysOf(bundle.splits.single, {ohp: 77});
+      expect(days.first.exercises.map((e) => e.exerciseId), [40, 77]);
+      expect(days.first.exercises.first.sets.first.isWarmup, isTrue);
+      expect(days.last.exercises.single.exerciseId, 41);
+    });
+
+    test('numbers a split whose name is taken', () {
+      final plan = planSplitImport(
+        SplitBundle.of([_split(), _split()], _library),
+        library: const [],
+        splitTitles: const ['push pull legs', 'Push Pull Legs 2'],
+      );
+      expect(plan.titles, ['Push Pull Legs 3', 'Push Pull Legs 4']);
+    });
+  });
+
+  test('looksLikeSharedSplit', () {
+    expect(looksLikeSharedSplit('see TRK1.abc_-'), isTrue);
+    expect(looksLikeSharedSplit('{"format":"tracker.splits"}'), isTrue);
+    expect(looksLikeSharedSplit('TRK.abc'), isFalse);
+    expect(looksLikeSharedSplit('{"a":1}'), isFalse);
+  });
+}

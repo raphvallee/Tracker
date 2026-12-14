@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import split, five designs, Push Pull and Legs</title>
+<style>
+  :root{--ink:#171717;--muted:#6f6f6f;--faint:#9a9a9a;--line:#e7e7e5;--paper:#fff;--wash:#f7f7f6;--blue:#1d5fd6;--amber:#b45309;--radius:14px}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+  .wrap{max-width:480px;margin:0 auto;padding:24px 14px 56px}
+  h1{font-size:25px;line-height:1.15;letter-spacing:-.02em;margin:0 0 8px;font-weight:650}
+  .intro p{font-size:14px;line-height:1.5;color:#444;margin:0 0 6px}
+  .intro .note{font-size:12.5px;color:var(--muted)}
+  nav{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 4px}
+  nav a{font-size:12.5px;font-weight:600;color:var(--ink);text-decoration:none;border:1px solid #d8d8d5;background:#fff;border-radius:999px;padding:6px 11px}
+  section{margin-top:40px}
+  .dhead{margin:0 2px 10px}
+  .dhead h2{font-size:17px;margin:0 0 3px;font-weight:700}
+  .dhead h2 .letter{background:var(--ink);color:#fff;border-radius:7px;padding:2px 8px;font-size:13px;margin-right:8px}
+  .dhead p{font-size:12.5px;line-height:1.45;color:var(--muted);margin:0}
+  .phone{background:var(--paper);border:1px solid #dcdcd9;border-radius:22px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.06)}
+  .bar{display:flex;align-items:center;gap:9px;padding:13px 15px 9px;font-size:14.5px;font-weight:600;border-bottom:1px solid var(--line)}
+  .bar .back{color:var(--blue);font-size:19px;line-height:1}
+  .screen{padding:14px 15px 4px}
+  .splitname{font-size:19px;font-weight:700;margin:1px 0 3px}
+  .sub{font-size:12px;color:var(--muted);margin:0 0 4px;line-height:1.45}
+  .dayhead{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 7px}
+  .dayhead .d{font-size:14px;font-weight:700}
+  .dayhead .d span{color:var(--muted);font-weight:500;font-size:12px;margin-left:7px}
+  .dayhead .c{font-size:11.5px;color:var(--muted)}
+  .badge{display:inline-block;font-size:10.5px;font-weight:600;color:var(--amber);border:1px solid #e8c99a;background:#fdf6ec;border-radius:999px;padding:1px 7px;vertical-align:2px;margin-left:6px;white-space:nowrap}
+  .card{border:1px solid var(--line);border-radius:var(--radius);background:#fff}
+  .foot{padding:11px 15px 15px;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 2fr;gap:8px;background:#fff;margin-top:14px}
+  .btn{border-radius:10px;font-size:13.5px;font-weight:600;padding:10px 0;text-align:center;border:1px solid var(--ink)}
+  .btn.cancel{background:#fff}.btn.go{background:var(--ink);color:#fff}
+  .summary{margin:12px 15px 0;border:1px solid var(--line);border-radius:var(--radius);padding:11px 13px;font-size:13px;line-height:1.45}
+  .summary b{display:block;margin-bottom:2px}.summary span{color:var(--muted)}
+  .cur{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:9px 15px 2px;border:1px solid var(--line);border-radius:var(--radius);padding:11px 13px}
+  .cur .ct{font-size:13px;font-weight:600}.cur .cs{font-size:11.5px;color:var(--muted)}
+  .sw{width:44px;height:26px;border-radius:999px;background:#dcdcd8;position:relative;flex:0 0 auto;border:0;padding:0;cursor:pointer}
+  .sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+  .sw.on{background:var(--blue)}.sw.on::after{left:21px}
+  .wbadge{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1.5px dashed var(--faint);color:var(--muted);font-size:10px;font-weight:700;flex:0 0 auto}
+  .num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .muted{color:var(--muted)}
+  /* A ledger */
+  .lg-head,.lg-row{display:grid;grid-template-columns:minmax(0,1fr) 78px 102px;gap:8px;align-items:baseline}
+  .lg-head{font-size:11px;color:var(--muted);padding:9px 11px 7px;border-bottom:1px solid var(--line)}
+  .lg-head .r,.lg-row .r{text-align:right}
+  .lg-row{padding:10px 11px;border-bottom:1px solid #efefec;font-size:13.5px}
+  .lg-row:last-child{border-bottom:0}
+  .lg-row .name{font-weight:600;line-height:1.3}
+  .lg-row .cell{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .lg-row .cell.warm{color:var(--muted)}.lg-row .cell.none{color:#d5d5d0}.lg-row .cell b{font-weight:700}
+  /* B chips */
+  .bex{padding:11px 12px;border-bottom:1px solid #efefec}.bex:last-child{border-bottom:0}
+  .bex .name{font-size:13.5px;font-weight:600;line-height:1.3}
+  .chiprow{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--wash);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .chip.warm{border-style:dashed;color:var(--muted);font-weight:500;background:#fff}
+  .legend{font-size:11.5px;color:var(--muted);padding:0 2px 7px}.legend .wbadge{width:15px;height:15px;font-size:9px;vertical-align:-3px}
+  /* C labelled lines */
+  .cex{padding:11px 12px 12px;border-bottom:1px solid #efefec}.cex:last-child{border-bottom:0}
+  .cex .name{font-size:13.5px;font-weight:600;line-height:1.3;margin-bottom:5px}
+  .c-line{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:baseline;font-size:13px;padding:2px 0}
+  .c-lab{color:var(--muted);font-size:12px;display:flex;align-items:center;gap:6px}
+  .c-val{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .c-val.warm{color:var(--muted);font-weight:500}
+  /* D blocks */
+  .dlegend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);padding:0 2px 7px}
+  .dlegend i{display:inline-block;width:19px;height:12px;border-radius:4px;border:1.5px solid var(--ink);vertical-align:-2px;margin-right:5px}
+  .dlegend i.w{border-style:dashed;border-color:#a3a3a3}
+  .dex{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #efefec}
+  .dex:last-child{border-bottom:0}
+  .dex .name{font-size:13.5px;font-weight:600;line-height:1.3}
+  .dex .sub2{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .blocks{display:flex;gap:4px;align-items:center;flex-wrap:nowrap}
+  .blk{min-width:29px;height:23px;padding:0 5px;border-radius:6px;border:1.5px solid var(--ink);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:650;font-variant-numeric:tabular-nums;background:#fff;white-space:nowrap}
+  .blk.warm{border-style:dashed;border-color:#a3a3a3;color:var(--muted);background:var(--wash)}
+  .blk.gap{width:8px;min-width:8px;border:0;padding:0}
+  /* E sentences */
+  .eex{padding:11px 12px;border-bottom:1px solid #efefec;font-size:13.5px;line-height:1.5}
+  .eex:last-child{border-bottom:0}
+  .eex b{font-weight:650}.eex .warmtxt{color:var(--muted)}
+  @media (max-width:430px){.lg-head,.lg-row{grid-template-columns:minmax(0,1fr) 64px 92px}.dex{grid-template-columns:minmax(0,1fr)}.blocks{margin-top:8px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="intro">
+    <h1>Import split, Push, Pull and Legs in every design</h1>
+    <p>Same split in all five designs: <strong>Push Pull Legs 2</strong>, saved numbered because that name is taken. Push has 4 exercises, Pull has 4, Legs has 3. The toggle, the summary of new exercises, and the Cancel and Import buttons are identical in each phone.</p>
+    <p class="note">The unit word appears in a column heading or a legend, not on every line. Numbers are tabular, so columns line up at phone widths.</p>
+    <nav>
+      <a href="#a">A Ledger</a><a href="#b">B Chips</a><a href="#c">C Labelled lines</a><a href="#d">D Set blocks</a><a href="#e">E Sentences</a>
+    </nav>
+  </div>
+  <div id="designs"></div>
+  <p style="margin-top:34px;font-size:12.5px;color:var(--muted);line-height:1.5">My take with all three days visible: A stays the most scannable when days repeat, D shows the shape of each day fastest, and C is tallest. Tell me a letter, or mix two, and I will build that version.</p>
+</div>
+<script>
+const DAYS = [
+  {title:"Push", exercises:[
+    {name:"Bench Press", warm:null, work:[4,"6–8"]},
+    {name:"Incline dumbbell press", warm:[1,"12"], work:[3,"10"]},
+    {name:"Overhead press", warm:null, work:[3,"8–12"]},
+    {name:"Cable Y raise", isNew:true, warm:null, work:[3,"12–15"]},
+    // warmup for bench added below by patch object
+  ]},
+  {title:"Pull", exercises:[
+    {name:"Lat pulldown", warm:[2,"10"], work:[4,"8–10"]},
+    {name:"Chest-supported row with a very long name", isNew:true, warm:[1,"12"], work:[3,"10–12"]},
+    {name:"Seated cable row", warm:null, work:[3,"10"]},
+    {name:"Barbell curl", warm:null, work:[3,"12–15"]},
+  ]},
+  {title:"Legs", exercises:[
+    {name:"Squat", warm:[2,"8"], work:[4,"5–8"]},
+    {name:"Leg press", warm:null, work:[3,"10–12"]},
+    {name:"Romanian deadlift", warm:null, work:[3,"8–10"]},
+  ]},
+];
+DAYS[0].exercises[0].warm = [2,"10"];
+
+const META = [
+  ["A","Ledger","One heading row per day, then columns that never move. Best when Push, Pull and Legs all repeat the same structure."],
+  ["B","Chips","Name first, its sets as pills underneath. Warm-up pills are dashed. Handles long names by wrapping the pills."],
+  ["C","Labelled lines","Closest to the current page, with warm-up and working values ending in one fixed right hand column."],
+  ["D","Set blocks","One block per set, the number inside is its rep target. Dashed and grey is a warm-up. Shows day volume at a glance."],
+  ["E","Sentences","One plain sentence per exercise. Warmest to read, slowest to compare numbers across exercises."],
+];
+
+function badge(e){ return e.isNew ? '<span class="badge">New</span>' : ''; }
+function warmCell(e){ return e.warm ? '<span class="cell warm">'+e.warm[0]+' × '+e.warm[1]+'</span>' : '<span class="cell none">–</span>'; }
+function setText(w){ return w ? w[0]+' × '+w[1] : ''; }
+
+function renderA(){
+  return DAYS.map(function(day){
+    var rows = day.exercises.map(function(e){
+      return '<div class="lg-row"><span class="name">'+e.name+badge(e)+'</span>'+warmCell(e)+'<span class="cell r"><b>'+e.work[0]+' × '+e.work[1]+'</b></span></div>';
+    }).join('');
+    return '<div class="dayhead"><span class="d">'+day.title+'<span>'+day.exercises.length+' exercises</span></span></div>'
+      + '<div class="card"><div class="lg-head"><span>Exercise</span><span class="r">Warm-up</span><span class="r">Working sets × reps</span></div>'+rows+'</div>';
+  }).join('');
+}
+function renderB(){
+  return '<p class="legend"><span class="wbadge">W</span> warm-up × reps, solid pill is working sets</p>' + DAYS.map(function(day){
+    var rows = day.exercises.map(function(e){
+      var chips = '';
+      if(e.warm) chips += '<span class="chip warm"><span class="wbadge">W</span>'+setText(e.warm)+'</span>';
+      chips += '<span class="chip">'+e.work[0]+' × '+e.work[1]+'</span>';
+      return '<div class="bex"><span class="name">'+e.name+badge(e)+'</span><div class="chiprow">'+chips+'</div></div>';
+    }).join('');
+    return '<div class="dayhead"><span class="d">'+day.title+'<span>'+day.exercises.length+' exercises</span></span></div><div class="card">'+rows+'</div>';
+  }).join('');
+}
+function renderC(){
+  return DAYS.map(function(day){
+    var rows = day.exercises.map(function(e){
+      var lines = '';
+      if(e.warm) lines += '<div class="c-line"><span class="c-lab"><span class="wbadge">W</span>Warm-up</span><span class="c-val warm">'+setText(e.warm)+'</span></div>';
+      lines += '<div class="c-line"><span class="c-lab">Working</span><span class="c-val">'+e.work[0]+' × '+e.work[1]+'</span></div>';
+      return '<div class="cex"><div class="name">'+e.name+badge(e)+'</div>'+lines+'</div>';
+    }).join('');
+    return '<div class="dayhead"><span class="d">'+day.title+'<span>'+day.exercises.length+' exercises</span></span></div><div class="card">'+rows+'</div>';
+  }).join('');
+}
+function blocksFor(e){
+  var out = '';
+  if(e.warm){ for(var i=0;i<e.warm[0];i++) out += '<span class="blk warm">'+e.warm[1]+'</span>'; out += '<span class="blk gap"></span>'; }
+  for(var j=0;j<e.work[0];j++) out += '<span class="blk">'+e.work[1]+'</span>';
+  return out;
+}
+function renderD(){
+  return '<div class="dlegend"><span><i class="w"></i>Warm-up set</span><span><i></i>Working set</span><span>Number is reps</span></div>' + DAYS.map(function(day){
+    var rows = day.exercises.map(function(e){
+      var sub = (e.warm ? e.warm[0]+(e.warm[0]===1?' warm-up, ':' warm-ups, ') : '') + e.work[0]+' working';
+      return '<div class="dex"><div><div class="name">'+e.name+badge(e)+'</div><div class="sub2">'+sub+'</div></div><div class="blocks">'+blocksFor(e)+'</div></div>';
+    }).join('');
+    return '<div class="dayhead"><span class="d">'+day.title+'<span>'+day.exercises.length+' exercises</span></span></div><div class="card">'+rows+'</div>';
+  }).join('');
+}
+function renderE(){
+  return DAYS.map(function(day){
+    var rows = day.exercises.map(function(e){
+      var warmPart = e.warm ? '<span class="warmtxt">'+e.warm[0]+(e.warm[0]===1?' warm-up':' warm-ups')+' of '+repWords(e.warm[1])+', then</span> ' : '';
+      return '<div class="eex"><b>'+e.name+'</b>'+badge(e)+'<b>.</b> '+warmPart+e.work[0]+' sets of '+repWords(e.work[1])+' reps.</div>';
+    }).join('');
+    return '<div class="dayhead"><span class="d">'+day.title+'<span>'+day.exercises.length+' exercises</span></span></div><div class="card">'+rows+'</div>';
+  }).join('');
+}
+function repWords(r){ return r.replace('–',' to '); }
+
+const RENDERERS = [renderA, renderB, renderC, renderD, renderE];
+const container = document.getElementById('designs');
+META.forEach(function(m, idx){
+  var sec = document.createElement('section');
+  sec.id = m[0].toLowerCase();
+  sec.innerHTML = '<div class="dhead"><h2><span class="letter">'+m[0]+'</span>'+m[1]+'</h2><p>'+m[2]+'</p></div>'
+    + '<div class="phone"><div class="bar"><span class="back">‹</span> Import split</div>'
+    + '<div class="screen"><div class="splitname">Push Pull Legs 2</div>'
+    + '<p class="sub">You already have a split called Push Pull Legs, so this one is saved as Push Pull Legs 2. 3 days, 11 exercises.</p>'
+    + RENDERERS[idx]()
+    + '</div>'
+    + '<div class="summary"><b>2 exercises are new to your library</b><span>Cable Y raise and Chest-supported row with a very long name will be added. The rest match yours by name.</span></div>'
+    + '<div class="cur"><div><div class="ct">Make it my current split</div><div class="cs">Up next in the Workout tab trains from it</div></div><button class="sw" type="button" aria-label="Make it my current split"></button></div>'
+    + '<div class="foot"><div class="btn cancel">Cancel</div><div class="btn go">Import split</div></div></div>';
+  container.appendChild(sec);
+});
+document.querySelectorAll('.sw').forEach(function(s){ s.addEventListener('click', function(){ s.classList.toggle('on'); }); });
+</script>
+</body>
+</html>

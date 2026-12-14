@@ -9,6 +9,9 @@ class ExerciseRepository {
 
   Future<List<Exercise>> getAll() => _isar.exercises.where().findAll();
 
+  /// The whole library at once, for a sheet that opens on the tap.
+  List<Exercise> getAllSync() => _isar.exercises.where().findAllSync();
+
   Future<Exercise?> getById(int id) => _isar.exercises.get(id);
 
   /// Names of the exercises with [ids] that exist, read at once: small
