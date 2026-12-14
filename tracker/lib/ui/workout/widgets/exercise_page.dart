@@ -42,6 +42,7 @@ import 'finish_workout.dart';
 import 'gym_conversion_card.dart';
 import 'machine_setup.dart';
 import 'plan_bar.dart';
+import 'rest_time.dart';
 import 'set_comparison.dart';
 import 'workout_dock.dart';
 import 'workout_entries.dart';
@@ -99,6 +100,7 @@ class _ExercisePageState extends State<ExercisePage> {
             isPlan: state.planTitle != null,
             startTime: state.startTime ?? DateTime.now(),
             lastSetAt: state.lastSetAt,
+            rest: restTimerLength(state, settings),
             previous: atGym?.previous,
             atGym: atGym,
             prefill: settings.prefillSets,
@@ -114,7 +116,9 @@ class _ExercisePageState extends State<ExercisePage> {
               a.prefillSets != b.prefillSets ||
               a.numberEntry != b.numberEntry ||
               a.effortScale != b.effortScale ||
-              a.unit != b.unit,
+              a.unit != b.unit ||
+              a.restClock != b.restClock ||
+              a.defaultRestSeconds != b.defaultRestSeconds,
           builder: (context, settings) => body(settings),
         );
       },
@@ -193,6 +197,7 @@ class _ExerciseBody extends StatefulWidget {
     required this.isPlan,
     required this.startTime,
     required this.lastSetAt,
+    required this.rest,
     required this.previous,
     required this.atGym,
     required this.prefill,
@@ -216,6 +221,10 @@ class _ExerciseBody extends StatefulWidget {
 
   /// When the workout's last set was logged: the rest clock counts from it.
   final DateTime? lastSetAt;
+
+  /// The rest the timer counts down from [lastSetAt]; null while the rest
+  /// clock is a stopwatch.
+  final Duration? rest;
 
   /// Last time's sets as they read at this workout's gym.
   final PreviousPerformance? previous;
@@ -597,10 +606,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final logKey = (logged ? 'done' : 'log', focused.row);
     // The keypad covers the dock: the rest clock comes along beside Log.
     final lastSetAt = context.read<WorkoutCubit>().state.lastSetAt;
-    final restClock = lastSetAt == null ? null : _RestClock(since: lastSetAt);
+    final restClock = lastSetAt == null
+        ? null
+        : RestTime(since: lastSetAt, rest: widget.rest);
     final restTime = lastSetAt == null
         ? null
-        : _RestClock(since: lastSetAt, compact: true);
+        : RestTime(since: lastSetAt, rest: widget.rest, compact: true);
     final isWeight = focused.kind == _Kind.weight;
     if (widget.entryMode.usesKeypad) {
       final unit = weightUnitOf(context).symbol;
@@ -2153,62 +2164,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       );
     }
     return WorkoutDock(
-      leading: lastSetAt == null ? null : _RestClock(since: lastSetAt),
+      leading: lastSetAt == null
+          ? null
+          : RestTime(since: lastSetAt, rest: widget.rest),
       child: button,
-    );
-  }
-}
-
-/// How long since the workout's last set, beside the next step: counts up,
-/// nothing to set. [compact] is the time alone, for the bar on the phone
-/// keyboard.
-class _RestClock extends StatelessWidget {
-  const _RestClock({required this.since, this.compact = false});
-
-  final DateTime since;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final accents = TrackerAccents.of(context);
-    if (compact) {
-      return Semantics(
-        label: 'Resting',
-        child: ElapsedClock(
-          start: since,
-          style: theme.typography.body.sm.copyWith(
-            color: accents.live,
-            fontWeight: FontWeight.w700,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      );
-    }
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 52),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          ElapsedClock(
-            start: since,
-            style: theme.typography.body.lg.copyWith(
-              color: accents.live,
-              fontWeight: FontWeight.w700,
-              height: 1.15,
-            ),
-          ),
-          Text(
-            'Resting',
-            style: theme.typography.body.xs.copyWith(
-              fontSize: 11,
-              height: 1.2,
-              color: theme.colors.mutedForeground,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:tracker/domain/models/exercises_layout.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
+import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -164,7 +165,7 @@ void main() {
         notificationsEnabled: false,
       );
       final json = state.toJson();
-      expect(json['v'], 5);
+      expect(json['v'], 6);
       final restored = SettingsState.fromJson(json);
       expect(restored, state);
     });
@@ -284,6 +285,44 @@ void main() {
         SettingsState.fromJson({'v': 5, 'effectiveReps': 'yes'}).effectiveReps,
         isFalse,
       );
+    });
+
+    test('v6 carries the rest clock and default rest; older read defaults', () {
+      final state = SettingsState(
+        restClock: RestClock.timer,
+        defaultRestSeconds: 90,
+      );
+      final restored = SettingsState.fromJson(state.toJson());
+      expect(restored, state);
+      expect(restored.restClock, RestClock.timer);
+      expect(restored.defaultRestSeconds, 90);
+      expect(state, isNot(SettingsState()));
+
+      final v5 = SettingsState.fromJson({'v': 5});
+      expect(v5.restClock, RestClock.stopwatch, reason: 'as before');
+      expect(v5.defaultRestSeconds, 120);
+
+      final junk = SettingsState.fromJson({
+        'v': 6,
+        'restClock': 'sundial',
+        'defaultRestSeconds': 4000,
+      });
+      expect(junk.restClock, RestClock.stopwatch);
+      expect(junk.defaultRestSeconds, 120);
+    });
+
+    test('setDefaultRest keeps rests in range on a 15 second step', () {
+      HydratedBloc.storage = InMemoryStorage();
+      final cubit = SettingsCubit();
+      addTearDown(cubit.close);
+      cubit.setRestClock(RestClock.timer);
+      expect(cubit.state.restClock, RestClock.timer);
+      cubit.setDefaultRest(95);
+      expect(cubit.state.defaultRestSeconds, 90);
+      cubit.setDefaultRest(5);
+      expect(cubit.state.defaultRestSeconds, 15);
+      cubit.setDefaultRest(9000);
+      expect(cubit.state.defaultRestSeconds, 600);
     });
 
     test('setEffectiveReps turns effective reps on and off', () {

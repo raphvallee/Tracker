@@ -7,8 +7,11 @@ import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/number_entry.dart';
+import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/rest_sheet.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
@@ -48,12 +51,38 @@ const effortScaleOptions = <SettingOption<EffortScale>>[
   ),
 ];
 
+const restClockOptions = <SettingOption<RestClock>>[
+  SettingOption(
+    RestClock.stopwatch,
+    'Stopwatch',
+    'Counts up from the set you just logged.',
+  ),
+  SettingOption(
+    RestClock.timer,
+    'Timer',
+    'Counts down, buzzes, counts up again.',
+  ),
+];
+
 /// One line on the Settings page saying how sets are logged.
 String workoutSummary(SettingsState state) =>
     '${optionOf(numberEntryOptions, state.numberEntry).label} entry, '
     '${state.prefillSets ? 'prefilled sets' : 'no prefill'}, '
     '${state.effortScale.label}'
-    '${state.effectiveReps ? ', effective reps' : ''}';
+    '${state.effectiveReps ? ', effective reps' : ''}'
+    '${state.restClock == RestClock.timer ? ', ${restLabel(state.defaultRestSeconds)} rest timer' : ''}';
+
+/// Edits the rest exercises without one of their own count down.
+Future<void> _editDefaultRest(BuildContext context, SettingsState state) async {
+  final cubit = context.read<SettingsCubit>();
+  final choice = await showRestSheet(
+    context,
+    title: 'Default rest',
+    description: 'For exercises without a rest of their own',
+    initial: state.defaultRestSeconds,
+  );
+  if (choice?.seconds case final seconds?) cubit.setDefaultRest(seconds);
+}
 
 /// Effective reps in [scale]'s words: what a rated set counts as.
 String effectiveRepsExample(EffortScale scale) => scale == EffortScale.rpe
@@ -121,6 +150,32 @@ class WorkoutSettingsPage extends StatelessWidget {
                       'Switching keeps every rating you logged: RIR is 10 '
                       'minus RPE.',
                 ),
+              ],
+            ),
+            SettingsSection(
+              title: 'Rest',
+              footer: state.restClock == RestClock.timer
+                  ? 'Give an exercise its own rest in its split day.'
+                  : null,
+              children: [
+                SettingsChoiceItem<RestClock>(
+                  title: 'Rest clock',
+                  description: 'What runs after you log a set',
+                  options: restClockOptions,
+                  value: state.restClock,
+                  onChanged: cubit.setRestClock,
+                  sheetNote:
+                      'An exercise rests for the time set in its split day, '
+                      'or the default rest.',
+                ),
+                // Only the timer counts to a rest.
+                if (state.restClock == RestClock.timer)
+                  SettingsValueItem(
+                    title: 'Default rest',
+                    description: 'For exercises without a rest of their own',
+                    value: restLabel(state.defaultRestSeconds),
+                    onPress: () => _editDefaultRest(context, state),
+                  ),
               ],
             ),
             SettingsSection(

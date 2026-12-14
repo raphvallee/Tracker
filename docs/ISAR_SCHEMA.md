@@ -68,7 +68,7 @@ schema changes):
 | --- | --- |
 | `WorkoutSet` | `exerciseId int`, `weight double`, `reps int`, `type SetType @enumerated`, `order int`, `rpe double?` (effort as RPE 0-10, null = not rated; RIR is shown as 10 - RPE) |
 | `WorkoutSplitDay` | `title String`, `description String`, `exercises List<ExerciseItem>`, `order int` |
-| `ExerciseItem` | `exerciseId int`, `order int`, `sets List<PlannedSet>`, plus legacy `targetSets int?`, `targetReps int?`, `restSeconds int?` (no longer written by the editor) |
+| `ExerciseItem` | `exerciseId int`, `order int`, `sets List<PlannedSet>`, `restSeconds int?` (the exercise's own rest in seconds for the rest timer; null or 0 follows the default), plus legacy `targetSets int?`, `targetReps int?` |
 | `PlannedSet` | `order int`, `minReps int` (fixed reps), `maxReps int?` (null = fixed, non-null = range `minReps..maxReps`), `isWarmup bool` (planned warm-up; older sets read false) |
 | `GymExerciseMultiplier` | `exerciseId int`, `multiplier double` (the factor in use), `manual bool` (set by hand: estimates never overwrite `multiplier`; older rows read false), `estimate double?` (latest estimate; older rows read null and count `multiplier` as the estimate), `samples int` (workouts the estimate came from), `spread double` (how far they typically sit from it) |
 | `GymMachineSetup` | `exerciseId int`, `note String` ("Seat 4, back pad 2") |

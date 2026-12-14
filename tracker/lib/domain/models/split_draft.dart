@@ -133,6 +133,9 @@ class ExerciseDraft {
   // Legacy plan fields, carried through untouched.
   final int? targetSets;
   final int? targetReps;
+
+  /// The rest after each set, in seconds; null (or 0, in old splits)
+  /// follows the default rest.
   final int? restSeconds;
 
   ExerciseDraft copyWith({List<SetTarget>? sets, bool? reordered}) =>
@@ -145,6 +148,22 @@ class ExerciseDraft {
         targetReps: targetReps,
         restSeconds: restSeconds,
       );
+
+  /// The exercise resting [seconds] after each set; null follows the
+  /// default rest. Old splits hold 0 for the default: it stays as it is.
+  ExerciseDraft withRest(int? seconds) {
+    int? own(int? value) => value != null && value > 0 ? value : null;
+    if (own(seconds) == own(restSeconds)) return this;
+    return ExerciseDraft(
+      exerciseId: exerciseId,
+      origin: origin,
+      reordered: reordered,
+      sets: sets,
+      targetSets: targetSets,
+      targetReps: targetReps,
+      restSeconds: own(seconds),
+    );
+  }
 
   ExerciseDraft withSet(int index, SetTarget target) {
     if (index < 0 || index >= sets.length) return this;

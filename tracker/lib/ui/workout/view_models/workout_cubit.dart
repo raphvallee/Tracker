@@ -99,6 +99,7 @@ class PlanExercise {
     required this.name,
     this.order = 0,
     this.sets = const [],
+    this.restSeconds,
   });
 
   factory PlanExercise.fromJson(Map<String, dynamic> json) {
@@ -118,6 +119,7 @@ class PlanExercise {
                 .map(_plannedSetFromJson)
                 .toList(growable: false)
           : const [],
+      restSeconds: _intValueOrNull(json['restSeconds']),
     );
   }
 
@@ -144,15 +146,28 @@ class PlanExercise {
       exerciseId == other.exerciseId &&
       name == other.name &&
       order == other.order &&
+      restSeconds == other.restSeconds &&
       _listEquals(sets, other.sets);
 
   @override
   int get hashCode =>
-      Object.hash(exerciseId, name, order, Object.hashAll(sets));
+      Object.hash(exerciseId, name, order, restSeconds, Object.hashAll(sets));
   final int exerciseId;
   final String name;
   final int order;
   final List<PlannedSet> sets;
+
+  /// The rest its split day plans after each set; null for the default.
+  final int? restSeconds;
+
+  /// The same exercise at another place in the plan.
+  PlanExercise withOrder(int order) => PlanExercise(
+    exerciseId: exerciseId,
+    name: name,
+    order: order,
+    sets: sets,
+    restSeconds: restSeconds,
+  );
 
   Map<String, dynamic> toJson() => {
     'exerciseId': exerciseId,
@@ -167,6 +182,7 @@ class PlanExercise {
           'warmup': set.isWarmup,
         },
     ],
+    'restSeconds': restSeconds,
   };
 }
 
@@ -329,6 +345,7 @@ class WorkoutState {
     this.splitDayIndex,
     this.nextGymId,
     this.lastSetAt,
+    this.restSeconds,
     this.saveError,
     this.savedSnapshot,
     this.savedSessionId,
@@ -345,7 +362,8 @@ class WorkoutState {
     // v1 = the original shape; v2 adds the restorable last-saved snapshot;
     // v3 adds the split link, the split title, set ratings (`rpe`) and
     // planned warm-ups (`warmup`); v4 adds the gym picked for the next
-    // workout and when the last set was logged. v3's `lastGymId` (the last
+    // workout and when the last set was logged; v5 adds the rest the last
+    // set's exercise plans. v3's `lastGymId` (the last
     // gym used, which the next workout started at) is dropped: workouts
     // start at the home gym.
     // Payloads written before versioning have no 'v' key and read as v1.
@@ -360,6 +378,8 @@ class WorkoutState {
         return _fromV3(json);
       case 4:
         return _fromV4(json);
+      case 5:
+        return _fromV5(json);
       default:
         return WorkoutState.initial();
     }
@@ -394,6 +414,9 @@ class WorkoutState {
             ? DateTime.tryParse(json['lastSetAt'] as String)
             : null,
       );
+
+  static WorkoutState _fromV5(Map<String, dynamic> json) =>
+      _fromV4(json).copyWith(restSeconds: _nullableInt(json['restSeconds']));
 
   static WorkoutState _fromV1(Map<String, dynamic> json) {
     return WorkoutState(
@@ -448,6 +471,10 @@ class WorkoutState {
   /// When the running workout's last set was logged: the rest clock counts
   /// from here.
   final DateTime? lastSetAt;
+
+  /// The rest the exercise of the last logged set plans in its split day;
+  /// null for the default rest.
+  final int? restSeconds;
 
   /// Set when the final Isar write in [WorkoutCubit.endWorkout] failed. Purely
   /// transient UI feedback - deliberately excluded from hydration JSON, so a
@@ -507,6 +534,7 @@ class WorkoutState {
       splitDayIndex == other.splitDayIndex &&
       nextGymId == other.nextGymId &&
       lastSetAt == other.lastSetAt &&
+      restSeconds == other.restSeconds &&
       saveError == other.saveError &&
       savedSnapshot == other.savedSnapshot &&
       savedSessionId == other.savedSessionId &&
@@ -528,6 +556,7 @@ class WorkoutState {
     splitDayIndex,
     nextGymId,
     lastSetAt,
+    restSeconds,
     saveError,
     savedSnapshot,
     savedSessionId,
@@ -553,7 +582,7 @@ class WorkoutState {
   static WorkoutState initial() => WorkoutState(isInProgress: false);
 
   Map<String, dynamic> toJson() => {
-    'v': 4,
+    'v': 5,
     'isInProgress': isInProgress,
     'startTime': startTime?.toIso8601String(),
     'gymId': gymId,
@@ -564,6 +593,7 @@ class WorkoutState {
     'splitDayIndex': splitDayIndex,
     'nextGymId': nextGymId,
     'lastSetAt': lastSetAt?.toIso8601String(),
+    'restSeconds': restSeconds,
     'plan': plan.map((e) => e.toJson()).toList(),
     'sets': sets.map((s) => s.toJson()).toList(),
     // Restorable last-saved workout (v2). The discarded snapshot is
@@ -584,6 +614,7 @@ class WorkoutState {
     Object? splitDayIndex = _unset,
     Object? nextGymId = _unset,
     Object? lastSetAt = _unset,
+    Object? restSeconds = _unset,
     Object? saveError = _unset,
     Object? savedSnapshot = _unset,
     Object? savedSessionId = _unset,
@@ -616,6 +647,9 @@ class WorkoutState {
       lastSetAt: identical(lastSetAt, _unset)
           ? this.lastSetAt
           : lastSetAt as DateTime?,
+      restSeconds: identical(restSeconds, _unset)
+          ? this.restSeconds
+          : restSeconds as int?,
       saveError: identical(saveError, _unset)
           ? this.saveError
           : saveError as String?,
@@ -666,6 +700,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         splitDayIndex: null,
         nextGymId: null,
         lastSetAt: null,
+        restSeconds: null,
         saveError: null,
         plan: const [],
         sets: const [],
@@ -696,6 +731,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         splitDayIndex: splitDayIndex,
         nextGymId: null,
         lastSetAt: null,
+        restSeconds: null,
         saveError: null,
         plan: exercises,
         sets: const [],
@@ -725,15 +761,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     plan.insert(newIndex.clamp(0, plan.length), moved);
     emit(
       state.copyWith(
-        plan: [
-          for (var i = 0; i < plan.length; i++)
-            PlanExercise(
-              exerciseId: plan[i].exerciseId,
-              name: plan[i].name,
-              order: i,
-              sets: plan[i].sets,
-            ),
-        ],
+        plan: [for (var i = 0; i < plan.length; i++) plan[i].withOrder(i)],
       ),
     );
   }
@@ -774,15 +802,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     ];
     emit(
       state.copyWith(
-        plan: [
-          for (var i = 0; i < plan.length; i++)
-            PlanExercise(
-              exerciseId: plan[i].exerciseId,
-              name: plan[i].name,
-              order: i,
-              sets: plan[i].sets,
-            ),
-        ],
+        plan: [for (var i = 0; i < plan.length; i++) plan[i].withOrder(i)],
         sets: [
           for (var i = 0; i < sets.length; i++) sets[i].copyWith(order: i),
         ],
@@ -810,7 +830,17 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         rpe: rpe,
       ),
     ];
-    emit(state.copyWith(sets: sets, lastSetAt: _now()));
+    PlanExercise? planned;
+    for (final exercise in state.plan) {
+      if (exercise.exerciseId == exerciseId) planned = exercise;
+    }
+    emit(
+      state.copyWith(
+        sets: sets,
+        lastSetAt: _now(),
+        restSeconds: planned?.restSeconds,
+      ),
+    );
   }
 
   void removeSet(int order) {
@@ -854,6 +884,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         isInProgress: false,
         startTime: null,
         lastSetAt: null,
+        restSeconds: null,
         gymId: null,
         gymName: null,
         planTitle: null,
@@ -941,6 +972,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         isInProgress: false,
         startTime: null,
         lastSetAt: null,
+        restSeconds: null,
         gymId: null,
         gymName: null,
         planTitle: null,

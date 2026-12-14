@@ -1,18 +1,21 @@
 // No Isar here: the cubit's persistence and the repository-backed flows live
 // one per file in workout_*_test.dart (docs/TESTING_ISAR_CI.md).
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/number_entry.dart';
+import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/workout/widgets/elapsed_clock.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
+import 'package:tracker/ui/workout/widgets/rest_time.dart';
 import 'package:tracker/ui/workout/widgets/workout_overview.dart';
 
 import '../../../testing/fakes/in_memory_storage.dart';
@@ -52,6 +55,93 @@ Finder logButton() => find.textContaining(RegExp(r'^Log '));
 
 void main() {
   setUp(() => HydratedBloc.storage = InMemoryStorage());
+
+  group('Rest clock', () {
+    testWidgets(
+      'the timer counts the rest down beside Log and buzzes at 0:00',
+      (tester) async {
+        final buzzes = <String>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method.startsWith('HapticFeedback')) {
+              buzzes.add(call.method);
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+        final cubit = await pumpPush(tester);
+        settingsOf(tester)
+          ..setRestClock(RestClock.timer)
+          ..setDefaultRest(15);
+        await openWorkoutTab(tester);
+        cubit.logSet(
+          exerciseId: 1,
+          exerciseName: 'Bench Press',
+          weight: 60,
+          reps: 8,
+        );
+        await tester.tap(find.text('Continue Bench Press'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Rest left'), findsOneWidget);
+        expect(find.text('Resting'), findsNothing, reason: 'not the stopwatch');
+        expect(find.textContaining(RegExp(r'^0:1[45]$')), findsOneWidget);
+
+        await tester.pump(const Duration(seconds: 14));
+        expect(buzzes.where((m) => m == 'HapticFeedback.vibrate'), isEmpty);
+        await tester.pump(const Duration(seconds: 2));
+        expect(buzzes, ['HapticFeedback.vibrate'], reason: 'once, at 0:00');
+        await tester.pump(const Duration(seconds: 30));
+        expect(buzzes, hasLength(1));
+
+        // Back to the stopwatch: as before, nothing to count to.
+        settingsOf(tester).setRestClock(RestClock.stopwatch);
+        await tester.pumpAndSettle();
+        expect(find.text('Resting'), findsOneWidget);
+        expect(find.text('Rest left'), findsNothing);
+      },
+    );
+
+    testWidgets('a rest that ran out shows the whole rest so far, in ink', (
+      tester,
+    ) async {
+      await pumpAppPage(
+        tester,
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              RestTime(
+                since: DateTime.now().subtract(const Duration(seconds: 30)),
+                rest: const Duration(minutes: 2),
+              ),
+              RestTime(
+                since: DateTime.now().subtract(const Duration(seconds: 127)),
+                rest: const Duration(minutes: 2),
+              ),
+              RestTime(
+                since: DateTime.now().subtract(const Duration(seconds: 127)),
+                rest: const Duration(minutes: 2),
+                compact: true,
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(find.text('1:30'), findsOneWidget);
+      expect(find.text('Rest left'), findsOneWidget);
+      expect(find.text('2:07'), findsNWidgets(2), reason: 'not 0:07');
+      expect(find.text('Rest done'), findsOneWidget);
+      expect(labelled('Rest done'), findsOneWidget, reason: 'the bare time');
+    });
+  });
 
   group('Overview', () {
     testWidgets('lists the plan with the next exercise first in line', (

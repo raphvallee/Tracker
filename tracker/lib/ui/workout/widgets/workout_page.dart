@@ -3,16 +3,22 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
+import 'rest_time.dart';
 import 'start_view.dart';
 import 'workout_overview.dart';
 
 /// The Workout tab: what to train next before a workout, the running
-/// workout's exercises during one.
+/// workout's exercises during one. It also buzzes when a rest timer runs
+/// out, on any screen ([RestAlarm]).
 class WorkoutPage extends StatelessWidget {
   const WorkoutPage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    return RestAlarm(child: _content());
+  }
+
+  Widget _content() {
     return BlocListener<WorkoutCubit, WorkoutState>(
       listenWhen: (previous, current) =>
           current.saveError != null && current.saveError != previous.saveError,

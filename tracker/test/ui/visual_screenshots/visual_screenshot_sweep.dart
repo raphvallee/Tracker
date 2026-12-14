@@ -18,6 +18,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/number_entry.dart';
+import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -34,6 +35,7 @@ import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/effort_sheet.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/rest_sheet.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
 import 'package:tracker/ui/feed/widgets/feed_page.dart';
@@ -320,6 +322,12 @@ Future<void> captureScreensAt(
   );
   await visit('Split QR page', const SplitQrPage(bundle: sharedSplitFixture));
   await visit('Workout settings page', const WorkoutSettingsPage());
+  SettingsCubit.maybeOf(navigator.context)?.setRestClock(RestClock.timer);
+  await visit(
+    'Workout settings page (rest timer)',
+    const WorkoutSettingsPage(),
+  );
+  SettingsCubit.maybeOf(navigator.context)?.setRestClock(RestClock.stopwatch);
   await visit('Splits settings page', const SplitsSettingsPage());
   await visit(
     'Gyms page',
@@ -541,11 +549,41 @@ Future<void> captureScreensAt(
       await settle();
     }
   });
+  await guarded('Exercise page (rest timer)', () async {
+    final settings = SettingsCubit.maybeOf(navigator.context)!
+      ..setRestClock(RestClock.timer);
+    unawaited(
+      pushTo<void>(
+        navigator.context,
+        ExercisePage(exerciseId: fixtures.benchId),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await settleForData(() => tester.any(find.text('82.5')));
+    try {
+      await recorder.capture('Exercise page (rest timer)');
+    } finally {
+      navigator.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await settle();
+      settings.setRestClock(RestClock.stopwatch);
+    }
+  });
   await visit(
     'Split day editor',
     SplitDayEditorPage(splitId: fixtures.split.id, dayIndex: 0),
     dataReady: () => tester.any(find.text('Bench Press')),
   );
+  // With the timer, each exercise shows its rest beside its menu.
+  SettingsCubit.maybeOf(navigator.context)?.setRestClock(RestClock.timer);
+  await visit(
+    'Split day editor (rest timer)',
+    SplitDayEditorPage(splitId: fixtures.split.id, dayIndex: 0),
+    dataReady: () => tester.any(find.text('Bench Press')),
+  );
+  SettingsCubit.maybeOf(navigator.context)?.setRestClock(RestClock.stopwatch);
   await visit(
     'Exercise picker page',
     const ExercisePickerPage(),
@@ -679,6 +717,18 @@ Future<void> captureScreensAt(
   await openAndClose(
     'Share split sheet',
     () => showShareSplitSheet(pageContext, splits: [fixtures.split]),
+    root: true,
+  );
+  await openAndClose(
+    'Rest sheet',
+    () => showRestSheet(
+      pageContext,
+      title: 'Bench Press, rest',
+      description: 'Push Day. Saved as 3:00.',
+      initial: 180,
+      defaultRest: 120,
+      actionLabel: 'Done',
+    ),
     root: true,
   );
   await openAndClose(

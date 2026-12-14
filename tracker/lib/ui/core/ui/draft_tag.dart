@@ -23,22 +23,29 @@ class DraftTag extends StatelessWidget {
 
   final String label;
 
+  /// The room on each side of the label.
+  static const horizontalPadding = 7.0;
+
+  /// The label's style, for laying out around a tag.
+  static TextStyle textStyle(BuildContext context) =>
+      context.theme.typography.body.xs3.copyWith(
+        color: TrackerAccents.of(context).draftInk,
+        fontWeight: FontWeight.w600,
+      );
+
   @override
   Widget build(BuildContext context) {
     final accents = TrackerAccents.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+      padding: const EdgeInsets.symmetric(
+        horizontal: horizontalPadding,
+        vertical: 1,
+      ),
       decoration: BoxDecoration(
         color: accents.draftSoft,
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(
-        label,
-        style: context.theme.typography.body.xs3.copyWith(
-          color: accents.draftInk,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+      child: Text(label, style: textStyle(context)),
     );
   }
 }

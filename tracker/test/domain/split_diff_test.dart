@@ -42,6 +42,45 @@ void main() {
     expect(diff.changedDays, isEmpty);
   });
 
+  test("an exercise's rest, set, changed or put back on the default", () {
+    final draft = _base.updateDay(
+      0,
+      (day) => day
+          .updateExercise(0, (e) => e.withRest(180))
+          .updateExercise(1, (e) => e.withRest(0)),
+    );
+    final diff = diffSplit(_base, draft, nameOf: _nameOf);
+    expect(_rows(diff), [
+      (
+        SplitChangeKind.changed,
+        'Push',
+        'Bench Press, rest',
+        'Default',
+        '3:00',
+        null,
+      ),
+    ], reason: 'a rest of 0 is the default, no change');
+    expect(diff.isChangedRest(0, 0), isTrue);
+    expect(diff.isChangedRest(0, 1), isFalse);
+    expect(diff.isChangedExercise(0, 0), isTrue);
+    expect(
+      diff.isChangedSet(0, 0, 0),
+      isFalse,
+      reason: 'its sets are as saved',
+    );
+
+    final saved = diffSplit(draft, _base, nameOf: _nameOf);
+    expect(_rows(saved).single.$4, '3:00');
+    expect(_rows(saved).single.$5, 'Default');
+
+    final back = draft.updateDay(
+      0,
+      (day) => day.updateExercise(0, (e) => e.withRest(null)),
+    );
+    expect(diffSplit(_base, back, nameOf: _nameOf).isEmpty, isTrue);
+    expect(back, _base, reason: 'the draft is the saved split again');
+  });
+
   test('every kind of change, worded with old and new values', () {
     final draft = _base
         .copyWith(title: 'Push Pull Legs')

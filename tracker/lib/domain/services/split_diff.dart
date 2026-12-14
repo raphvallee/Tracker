@@ -1,4 +1,5 @@
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 
 enum SplitChangeKind { added, removed, changed, moved }
 
@@ -52,6 +53,9 @@ class SplitDiff {
   /// Per draft day, per draft exercise: set indexes that changed or are new.
   final Map<int, Map<int, Set<int>>> changedSets = {};
 
+  /// Per draft day index: draft exercise indexes whose rest changed.
+  final Map<int, Set<int>> changedRests = {};
+
   int get count => changes.length;
 
   bool get isEmpty => changes.isEmpty;
@@ -61,6 +65,9 @@ class SplitDiff {
 
   bool isChangedExercise(int day, int exercise) =>
       changedExercises[day]?.contains(exercise) ?? false;
+
+  bool isChangedRest(int day, int exercise) =>
+      changedRests[day]?.contains(exercise) ?? false;
 
   bool isChangedSet(int day, int exercise, int set) =>
       newDays.contains(day) ||
@@ -290,8 +297,26 @@ void _diffDay(
         ((diff.changedSets[dayIndex] ??= {})[k] ??= {}).add(s);
       }
     }
+    final savedRest = ownRest(baseDay.exercises[origin].restSeconds);
+    final rest = ownRest(exercise.restSeconds);
+    if (savedRest != rest) {
+      changes.add(
+        SplitChange(
+          kind: SplitChangeKind.changed,
+          group: group,
+          title: '$name, rest',
+          before: _rest(savedRest),
+          after: _rest(rest),
+        ),
+      );
+      (diff.changedExercises[dayIndex] ??= {}).add(k);
+      (diff.changedRests[dayIndex] ??= {}).add(k);
+    }
   }
 }
+
+/// A planned rest for the review: its time, or the default.
+String _rest(int? seconds) => seconds == null ? 'Default' : restLabel(seconds);
 
 /// A move from saved position [from] to draft position [to]. When both read
 /// the same (items came and went around it), it says what the item now sits
