@@ -5,21 +5,44 @@ import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
 
+/// Reads and writes workout sessions.
+///
+/// [since] returns a scoped copy of this repository whose read queries
+/// only see sessions started at or after a training block's start: the
+/// filter is part of every Isar read query, never applied in Dart after
+/// loading. `since(null)` sees everything, exactly like this repository.
+/// Writes, [getById], [getByIdsSync], [watchChanges] and
+/// [countLoggingSessions] are never scoped: history keeps everything, and
+/// a session can always be found or deleted by its id.
 class WorkoutSessionRepository {
-  WorkoutSessionRepository(this._isar);
+  WorkoutSessionRepository(this._isar) : _since = null;
+
+  /// A copy of the repository at [isar] seeing only sessions from [since].
+  WorkoutSessionRepository._scoped(this._isar, this._since);
 
   final Isar _isar;
 
+  /// The block start this copy is scoped to, or null for all sessions.
+  final DateTime? _since;
+
+  /// A repository like this one, scoped to sessions starting at or after
+  /// [start] (a training block's start): `repo.sessions.since(blockStart)`.
+  /// Null scopes to everything.
+  WorkoutSessionRepository since(DateTime? start) =>
+      WorkoutSessionRepository._scoped(_isar, start);
+
+  /// Every (visible) session by end time, oldest first.
   Future<List<WorkoutSession>> getAll() =>
-      _isar.workoutSessions.where().sortByEndTime().findAll();
+      (_since == null
+              ? _isar.workoutSessions.where().sortByEndTime()
+              : _scopedFilter().sortByEndTime())
+          .findAll();
 
   Future<List<WorkoutSession>> getRecent({int limit = 5}) {
     if (limit < 1) {
       throw ArgumentError.value(limit, 'limit', 'must be at least 1');
     }
-    return _isar.workoutSessions
-        .where()
-        .filter()
+    return _filtered()
         .endTimeIsNotNull()
         .sortByEndTimeDesc()
         .limit(limit)
@@ -30,9 +53,7 @@ class WorkoutSessionRepository {
     if (limit < 1) {
       throw ArgumentError.value(limit, 'limit', 'must be at least 1');
     }
-    return _isar.workoutSessions
-        .where()
-        .filter()
+    return _filtered()
         .endTimeIsNotNull()
         .sortByEndTimeDesc()
         .limit(limit)
@@ -42,8 +63,7 @@ class WorkoutSessionRepository {
   Future<List<WorkoutSession>> getForDate(DateTime date) {
     final start = DateTime(date.year, date.month, date.day);
     final end = start.add(const Duration(days: 1));
-    return _isar.workoutSessions
-        .filter()
+    return _filtered()
         .startTimeBetween(start, end, includeUpper: false)
         .sortByStartTimeDesc()
         .findAll();
@@ -53,8 +73,7 @@ class WorkoutSessionRepository {
     if (end.isBefore(start)) {
       throw ArgumentError.value(end, 'end', 'must not be before start');
     }
-    return _isar.workoutSessions
-        .filter()
+    return _filtered()
         .startTimeBetween(start, end)
         .sortByStartTimeDesc()
         .findAll();
@@ -79,15 +98,15 @@ class WorkoutSessionRepository {
     return sessions.length;
   }
 
-  /// The split day of every session started from one, newest first. Reads
-  /// four properties only: no session sets are loaded.
+  /// The split day of every (visible) session started from one, newest
+  /// first. Reads four properties only: no session sets are loaded. All
+  /// four queries share one builder, so they stay aligned.
   Future<List<SplitDayVisit>> getSplitVisits() async {
-    QueryBuilder<WorkoutSession, WorkoutSession, QAfterSortBy> query() => _isar
-        .workoutSessions
-        .filter()
-        .splitIdIsNotNull()
-        .splitDayIndexIsNotNull()
-        .sortByStartTimeDesc();
+    QueryBuilder<WorkoutSession, WorkoutSession, QAfterSortBy> query() =>
+        _filtered()
+            .splitIdIsNotNull()
+            .splitDayIndexIsNotNull()
+            .sortByStartTimeDesc();
     final (splitIds, dayIndexes, startTimes, endTimes) = await (
       query().splitIdProperty().findAll(),
       query().splitDayIndexProperty().findAll(),
@@ -108,14 +127,34 @@ class WorkoutSessionRepository {
     ];
   }
 
-  /// [exerciseId]'s sets in the most recent session that logged it, or null
-  /// when no session did.
+  /// [exerciseId]'s sets in the most recent (visible) session that logged
+  /// it, or null when no session did.
   Future<PreviousPerformance?> getPreviousPerformance(int exerciseId) async {
-    final session = await _isar.workoutSessions
-        .filter()
+    final session = await _filtered()
         .setsElement((set) => set.exerciseIdEqualTo(exerciseId))
         .sortByStartTimeDesc()
         .findFirst();
+    return _previousOf(session, exerciseId);
+  }
+
+  /// [exerciseId]'s sets in the most recent session that logged it
+  /// strictly before [before], or null when none did. On a scoped
+  /// repository the session must also be visible (at or after its start),
+  /// so a block's carry-over reads the last performance before the block
+  /// from the unscoped repository.
+  Future<PreviousPerformance?> getPreviousPerformanceBefore(
+    int exerciseId,
+    DateTime before,
+  ) async {
+    final session = await _filtered()
+        .startTimeLessThan(before)
+        .setsElement((set) => set.exerciseIdEqualTo(exerciseId))
+        .sortByStartTimeDesc()
+        .findFirst();
+    return _previousOf(session, exerciseId);
+  }
+
+  PreviousPerformance? _previousOf(WorkoutSession? session, int exerciseId) {
     if (session == null) return null;
     final sets = [
       for (final set in session.sets)
@@ -138,32 +177,29 @@ class WorkoutSessionRepository {
     return {for (final (i, previous) in found.indexed) ids[i]: ?previous};
   }
 
-  Stream<List<WorkoutSession>> watchAll() => _isar.workoutSessions
-      .where()
-      .sortByStartTimeDesc()
-      .watch(fireImmediately: true);
+  Stream<List<WorkoutSession>> watchAll() =>
+      _visibleSortedByStartTimeDesc().watch(fireImmediately: true);
 
   /// Fires after every change to the sessions collection.
   Stream<void> watchChanges() => _isar.workoutSessions.watchLazy();
 
-  /// Every session, newest first.
+  /// Every (visible) session, newest first.
   List<WorkoutSession> getAllSync() =>
-      _isar.workoutSessions.where().sortByStartTimeDesc().findAllSync();
+      _visibleSortedByStartTimeDesc().findAllSync();
 
-  /// Start times of every session, newest first. A property query skips
-  /// decoding titles and sets, so it is cheap enough to run inside a frame.
-  List<DateTime> getStartTimesSync() => _isar.workoutSessions
-      .where()
-      .sortByStartTimeDesc()
-      .startTimeProperty()
-      .findAllSync();
+  /// Start times of every (visible) session, newest first. A property
+  /// query skips decoding titles and sets, so it is cheap enough to run
+  /// inside a frame.
+  List<DateTime> getStartTimesSync() =>
+      _visibleSortedByStartTimeDesc().startTimeProperty().findAllSync();
 
-  /// Ids and start times of every session, newest first: the same query
-  /// twice, so both lists come in the same order. Two property queries: no
-  /// titles or sets are decoded, so even a long history reads within a frame.
+  /// Ids and start times of every (visible) session, newest first: the
+  /// same query twice, so both lists come in the same order and stay
+  /// aligned. Two property queries: no titles or sets are decoded, so
+  /// even a long history reads within a frame.
   ({List<int> ids, List<DateTime> starts}) getTimelineSync() {
     QueryBuilder<WorkoutSession, WorkoutSession, QAfterSortBy> query() =>
-        _isar.workoutSessions.where().sortByStartTimeDesc();
+        _visibleSortedByStartTimeDesc();
     return (
       ids: query().idProperty().findAllSync(),
       starts: query().startTimeProperty().findAllSync(),
@@ -174,13 +210,13 @@ class WorkoutSessionRepository {
   List<WorkoutSession?> getByIdsSync(List<int> ids) =>
       _isar.workoutSessions.getAllSync(ids);
 
-  /// Sessions starting on [day]'s local calendar date, newest first.
+  /// (Visible) sessions starting on [day]'s local calendar date, newest
+  /// first.
   ///
   /// The query window is padded by a day on each side and the results are
   /// matched on their local date, so 23 h and 25 h DST days are exact.
   List<WorkoutSession> getOnLocalDaySync(DateTime day) {
-    final sessions = _isar.workoutSessions
-        .filter()
+    final sessions = _filtered()
         .startTimeBetween(
           DateTime.utc(day.year, day.month, day.day - 1),
           DateTime.utc(day.year, day.month, day.day + 2),
@@ -195,4 +231,29 @@ class WorkoutSessionRepository {
           session,
     ];
   }
+
+  /// The scope filter alone: sessions starting at or after [_since]. Only
+  /// called on a scoped copy.
+  QueryBuilder<WorkoutSession, WorkoutSession, QAfterFilterCondition>
+  _scopedFilter() => _isar.workoutSessions.filter().startTimeGreaterThan(
+    _since!,
+    include: true,
+  );
+
+  /// The base of every scoped read query that adds a filter of its own:
+  /// all sessions, filtered to those starting at or after [_since] when
+  /// this copy is scoped. The filter lives in the Isar query, ahead of
+  /// each method's own filters and sorts, so counts, limits and property
+  /// queries all see the same set.
+  QueryBuilder<WorkoutSession, WorkoutSession, QFilterCondition> _filtered() {
+    final since = _since;
+    return since == null ? _isar.workoutSessions.filter() : _scopedFilter();
+  }
+
+  /// Visible sessions sorted by start time, newest first, for the reads
+  /// that sort without filtering of their own.
+  QueryBuilder<WorkoutSession, WorkoutSession, QAfterSortBy>
+  _visibleSortedByStartTimeDesc() => _since == null
+      ? _isar.workoutSessions.where().sortByStartTimeDesc()
+      : _scopedFilter().sortByStartTimeDesc();
 }

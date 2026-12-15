@@ -23,6 +23,7 @@ class GymConversionCard extends StatelessWidget {
     required this.date,
     required this.conversion,
     this.homeName,
+    this.carryOverPercent,
   });
 
   final int exerciseId;
@@ -33,6 +34,10 @@ class GymConversionCard extends StatelessWidget {
   final DateTime date;
   final GymConversion conversion;
   final String? homeName;
+
+  /// Set when [top] is a previous block's performance carried over at this
+  /// percent, so the card names that instead of a date.
+  final int? carryOverPercent;
 
   @override
   Widget build(BuildContext context) {
@@ -48,10 +53,17 @@ class GymConversionCard extends StatelessWidget {
     final range = conversion.rangeOf(top.weight);
     final low = roundToLoad(range.low, unit);
     final high = roundToLoad(range.high, unit);
+    final carried = carryOverPercent;
+    final heading = carried == null
+        ? 'Last time'
+        : 'From your last block at $carried%';
+    final where = carried == null
+        ? '${conversion.from.name}, ${dayLabel(date)}'
+        : '${conversion.from.name}, from your last block at $carried%';
     return Semantics(
       container: true,
       label:
-          'Last time ${shown(top.weight)} ${unit.symbol} at '
+          '$heading ${shown(top.weight)} ${unit.symbol} at '
           '${conversion.from.name}, about ${shown(here)} ${unit.symbol} here',
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
@@ -70,7 +82,7 @@ class GymConversionCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Last time', style: label),
+                        Text(heading, style: label),
                         const SizedBox(height: 2),
                         Text(
                           '${shown(top.weight)} ${unit.symbol} × '
@@ -81,7 +93,7 @@ class GymConversionCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '${conversion.from.name}, ${dayLabel(date)}',
+                          where,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: label,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/graph_config.dart';
@@ -7,8 +9,11 @@ import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/analytics/widgets/graph_panel.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
+import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 
 class ProgressionPage extends StatefulWidget {
   const ProgressionPage({super.key});
@@ -34,18 +39,37 @@ class _ProgressionPageState extends State<ProgressionPage> {
   GraphSeries? _volume;
   GraphSeries? _best1rm;
 
+  DateTime? _blockStart;
+  StreamSubscription<DateTime?>? _blockSub;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_didLoad) {
       _didLoad = true;
+      _blockStart = blockStartOf(context);
       _loading = true;
+      // A new (or undone) block re-reads this page scoped to it.
+      _blockSub = SettingsCubit.maybeOf(context)?.stream
+          .map((state) => state.blockStart)
+          .distinct()
+          .listen((start) {
+            if (start == _blockStart) return;
+            _blockStart = start;
+            unawaited(_load());
+          });
       // didChangeDependencies runs during the mount/build phase. Defer the
       // first state update until that phase completes.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _load();
       });
     }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_blockSub?.cancel() ?? Future.value());
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -57,8 +81,11 @@ class _ProgressionPageState extends State<ProgressionPage> {
     }
     try {
       final repo = RepositoryScope.maybeOf(context);
-      final sessions =
-          await repo?.sessions.getAll() ?? const <WorkoutSession>[];
+      _blockStart ??= blockStartOf(context);
+      final sessionsRepo = repo == null || _blockStart == null
+          ? repo?.sessions
+          : repo.sessions.since(_blockStart);
+      final sessions = await sessionsRepo?.getAll() ?? const <WorkoutSession>[];
       final gyms = await repo?.gyms.getAll() ?? const [];
       final exercises = await repo?.exercises.getAll() ?? const [];
       if (!mounted) return;
@@ -78,6 +105,7 @@ class _ProgressionPageState extends State<ProgressionPage> {
           metric: metric,
           range: GraphTimeframe.all,
           now: DateTime.now(),
+          notBefore: _blockStart,
           exerciseMultipliers: exerciseMultipliers,
         );
         _volume = series(GraphMetric.volume);
@@ -129,6 +157,16 @@ class _ProgressionPageState extends State<ProgressionPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        if (_sessions.isEmpty && _blockStart != null) ...[
+          Text(
+            'No workouts in this block yet. This block started '
+            '${shortDateLabel(_blockStart!)}.',
+            style: theme.typography.body.sm.copyWith(
+              color: theme.colors.mutedForeground,
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,

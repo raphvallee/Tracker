@@ -13,13 +13,21 @@ class SetComparison {
 
 /// Compares a set with the one at its place last time. Weights are in the
 /// displayed unit, named by [unit]. Null when both values are the same.
+///
+/// With [carryOverPercent] the set compared against is not real data but a
+/// previous block's last performance scaled for this block, so the verdict
+/// reads "than your last block at 80%" instead of "than last time".
 SetComparison? compareWithLast({
   required double weight,
   required double reps,
   required double lastWeight,
   required double lastReps,
   required String unit,
+  int? carryOverPercent,
 }) {
+  final reference = carryOverPercent == null
+      ? 'last time'
+      : 'your last block at $carryOverPercent%';
   // Two decimals is all the fields hold: no float dust in the difference.
   double diff(double now, double last) =>
       ((now - last) * 100).roundToDouble() / 100;
@@ -32,17 +40,17 @@ SetComparison? compareWithLast({
       '${formatDecimal(byReps.abs())} ${byReps.abs() == 1 ? 'rep' : 'reps'}';
   final String text;
   if (byReps == 0) {
-    text = '$weightPart ${byWeight > 0 ? 'more' : 'less'} than last time';
+    text = '$weightPart ${byWeight > 0 ? 'more' : 'less'} than $reference';
   } else if (byWeight == 0) {
-    text = '$repsPart ${byReps > 0 ? 'more' : 'fewer'} than last time';
+    text = '$repsPart ${byReps > 0 ? 'more' : 'fewer'} than $reference';
   } else if (byWeight > 0 == byReps > 0) {
     text =
         '$weightPart and $repsPart ${byWeight > 0 ? 'more' : 'less'} '
-        'than last time';
+        'than $reference';
   } else {
     text =
         '$weightPart ${byWeight > 0 ? 'more' : 'less'}, '
-        '$repsPart ${byReps > 0 ? 'more' : 'fewer'} than last time';
+        '$repsPart ${byReps > 0 ? 'more' : 'fewer'} than $reference';
   }
   return SetComparison(text, isAhead: byWeight >= 0 && byReps >= 0);
 }

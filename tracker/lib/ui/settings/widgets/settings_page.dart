@@ -15,6 +15,7 @@ import 'package:tracker/ui/settings/widgets/exercises_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/gyms_page.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
 import 'package:tracker/ui/settings/widgets/splits_settings_page.dart';
+import 'package:tracker/ui/settings/widgets/training_block_page.dart';
 import 'package:tracker/ui/settings/widgets/workout_settings_page.dart';
 
 const weightUnitOptions = <SettingOption<WeightUnit>>[
@@ -103,6 +104,12 @@ class _SettingsPageState extends State<SettingsPage> {
           SettingsSection(
             title: 'General',
             children: [
+              SettingsLinkItem(
+                icon: FLucideIcons.flag,
+                title: 'Training block',
+                summary: trainingBlockSummary(state),
+                onPress: () => pushTo(context, const TrainingBlockPage()),
+              ),
               SettingsLinkItem(
                 icon: FLucideIcons.hardDrive,
                 title: 'Data',

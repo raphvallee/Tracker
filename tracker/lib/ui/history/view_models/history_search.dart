@@ -29,9 +29,16 @@ class HistorySearchData {
     required this.gymsByUse,
   });
 
-  /// Reads every workout of [repo], newest first.
-  factory HistorySearchData.read(TrackerRepository repo) {
-    final sessions = repo.sessions.getAllSync();
+  /// Reads every workout of [repo], newest first. With [blockStart] only
+  /// the current training block's workouts are read (null reads all).
+  factory HistorySearchData.read(
+    TrackerRepository repo, {
+    DateTime? blockStart,
+  }) {
+    final sessionsRepo = blockStart == null
+        ? repo.sessions
+        : repo.sessions.since(blockStart);
+    final sessions = sessionsRepo.getAllSync();
     final splits = {for (final s in repo.splits.getAllSync()) s.id: s};
     final gymNames = {for (final g in repo.gyms.getAllSync()) g.id: g.name};
     final exerciseNames = repo.exercises.getTitlesSync({

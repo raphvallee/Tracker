@@ -9,25 +9,46 @@ import 'package:tracker/domain/services/gym_equivalence.dart';
 
 /// What the graphs are drawn from: every session, exercise and gym, read
 /// once. Each graph's series is worked out once per range and day.
+///
+/// When [blockStart] is given, the sessions are those of the current
+/// training block only (filtered in Isar by [load], and by [blockStart]
+/// again in each series, so a directly built [AnalyticsData] carrying
+/// older sessions still restarts its records at the block).
 class AnalyticsData {
   AnalyticsData({
     this.sessions = const [],
     this.exercises = const [],
     this.gyms = const [],
+    this.blockStart,
   });
 
-  static Future<AnalyticsData> load(TrackerRepository repo) async {
+  static Future<AnalyticsData> load(
+    TrackerRepository repo, {
+    DateTime? blockStart,
+  }) async {
+    final sessionsRepo = blockStart == null
+        ? repo.sessions
+        : repo.sessions.since(blockStart);
     final (sessions, exercises, gyms) = await (
-      repo.sessions.getAll(),
+      sessionsRepo.getAll(),
       repo.exercises.getAll(),
       repo.gyms.getAll(),
     ).wait;
-    return AnalyticsData(sessions: sessions, exercises: exercises, gyms: gyms);
+    return AnalyticsData(
+      sessions: sessions,
+      exercises: exercises,
+      gyms: gyms,
+      blockStart: blockStart,
+    );
   }
 
   final List<WorkoutSession> sessions;
   final List<Exercise> exercises;
   final List<Gym> gyms;
+
+  /// When the training block these sessions belong to started; null when
+  /// there is none (everything counts).
+  final DateTime? blockStart;
 
   /// Machine and cable weights at other gyms, brought home by their
   /// factors; plates and dumbbells weigh the same anywhere.
@@ -53,29 +74,38 @@ class AnalyticsData {
     return null;
   }
 
-  final Map<(int?, GraphMetric, GraphTimeframe, DateTime), GraphSeries>
+  final Map<
+    (int?, GraphMetric, GraphTimeframe, DateTime, DateTime?),
+    GraphSeries
+  >
   _series = {};
 
   /// [metric] of [exerciseId] (every exercise when null) over [range] up
-  /// to [now], worked out once per day.
+  /// to [now], worked out once per day. [notBefore] overrides the block
+  /// start this data was loaded with, for a page opened since the block
+  /// moved.
   GraphSeries series({
     required int? exerciseId,
     required GraphMetric metric,
     required GraphTimeframe range,
     DateTime? now,
+    DateTime? notBefore,
   }) {
     final at = now ?? DateTime.now();
+    final from = notBefore ?? blockStart;
     return _series[(
       exerciseId,
       metric,
       range,
       DateTime(at.year, at.month, at.day),
+      from,
     )] ??= graphSeries(
       sessions: sessions,
       exerciseId: exerciseId,
       metric: metric,
       range: range,
       now: at,
+      notBefore: from,
       exerciseMultipliers: exerciseMultipliers,
     );
   }

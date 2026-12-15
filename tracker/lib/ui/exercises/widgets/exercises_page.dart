@@ -12,6 +12,7 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/exercises/widgets/library_open_tiles.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 import 'package:tracker/ui/exercises/widgets/library_rows.dart';
@@ -88,14 +89,22 @@ class _ExercisesPageState extends State<ExercisesPage> {
         repo.sessions.watchChanges().listen((_) => _read(), onError: onError),
       )
       ..add(repo.splits.watchAll().listen((_) => _read(), onError: onError));
-    // Making another split current changes what is in the split.
+    // Making another split current changes what is in the split, and a new
+    // (or undone) training block changes whose workouts count.
     if (SettingsCubit.maybeOf(context) case final settings?) {
-      _subs.add(
-        settings.stream
-            .map((state) => state.currentSplitId)
-            .distinct()
-            .listen((_) => _read()),
-      );
+      _subs
+        ..add(
+          settings.stream
+              .map((state) => state.currentSplitId)
+              .distinct()
+              .listen((_) => _read()),
+        )
+        ..add(
+          settings.stream
+              .map((state) => state.blockStart)
+              .distinct()
+              .listen((_) => _read()),
+        );
     }
   }
 
@@ -113,9 +122,13 @@ class _ExercisesPageState extends State<ExercisesPage> {
     if (repo == null) return;
     final read = ++_reads;
     try {
+      final blockStart = blockStartOf(context);
+      final sessionsRepo = blockStart == null
+          ? repo.sessions
+          : repo.sessions.since(blockStart);
       final (exercises, sessions, splits) = await (
         repo.exercises.getAll(),
-        repo.sessions.getAll(),
+        sessionsRepo.getAll(),
         repo.splits.getAll(),
       ).wait;
       if (!mounted || read != _reads) return;

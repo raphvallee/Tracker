@@ -18,6 +18,7 @@ import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
+import 'block_previous.dart';
 import 'elapsed_clock.dart';
 import 'exercise_at_gym.dart';
 import 'exercise_page.dart';
@@ -499,10 +500,15 @@ class _EntryTile extends StatelessWidget {
           final detail = _upcomingDetail(entry);
           // Converted from another gym's machine: about that much here.
           final about = atGym?.conversion == null ? '' : '≈ ';
+          final carried = carryOverLabel(atGym?.previous);
           return Text(
             top == null
                 ? detail
-                : '$detail, last $about${formatWeight(context, top.weight)} × '
+                : carried == null
+                ? '$detail, last $about${formatWeight(context, top.weight)} × '
+                      '${formatReps(top.reps)}'
+                : '$detail, ${carried[0].toLowerCase()}${carried.substring(1)}: '
+                      '$about${formatWeight(context, top.weight)} × '
                       '${formatReps(top.reps)}',
             style: muted,
             maxLines: 1,

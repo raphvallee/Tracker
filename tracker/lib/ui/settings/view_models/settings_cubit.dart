@@ -8,6 +8,7 @@ import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 
@@ -19,7 +20,8 @@ class SettingsState {
     // read as v1. v3 adds the range every graph shows; its graphs each name
     // an exercise (older ones without one are dropped). v4 adds how the
     // Exercises tab is laid out. v5 adds effective reps. v6 adds the rest
-    // clock (stopwatch or timer) and the default rest. Unknown future
+    // clock (stopwatch or timer) and the default rest. v7 adds training
+    // blocks and when the new-block prompt was dismissed. Unknown future
     // versions fall back to defaults instead of crashing.
     switch (json['v'] as int? ?? 1) {
       case 1:
@@ -34,6 +36,8 @@ class SettingsState {
         return _fromV5(json);
       case 6:
         return _fromV6(json);
+      case 7:
+        return _fromV7(json);
       default:
         return SettingsState();
     }
@@ -60,8 +64,11 @@ class SettingsState {
     this.effectiveReps = false,
     this.restClock = RestClock.stopwatch,
     this.defaultRestSeconds = initialDefaultRestSeconds,
+    List<TrainingBlock> trainingBlocks = const [],
+    this.blockPromptDismissedAt,
   }) : splitsUsedAt = Map.unmodifiable(splitsUsedAt),
-       graphs = List.unmodifiable(graphs);
+       graphs = List.unmodifiable(graphs),
+       trainingBlocks = List.unmodifiable(_sortedBlocks(trainingBlocks));
 
   static const RepMode initialDefaultRepMode = RepMode.range;
 
@@ -174,6 +181,23 @@ class SettingsState {
     );
   }
 
+  static SettingsState _fromV7(Map<String, dynamic> json) =>
+      _fromV6(json).copyWith(
+        trainingBlocks: _trainingBlocks(json['trainingBlocks']),
+        blockPromptDismissedAt: json['blockPromptDismissedAt'] is String
+            ? DateTime.tryParse(json['blockPromptDismissedAt'] as String)
+            : null,
+      );
+
+  static List<TrainingBlock> _trainingBlocks(Object? json) {
+    if (json is! List) return const [];
+    return [for (final entry in json) ?TrainingBlock.tryFromJson(entry)];
+  }
+
+  /// [blocks] by start, the order they are kept in.
+  static List<TrainingBlock> _sortedBlocks(List<TrainingBlock> blocks) =>
+      [...blocks]..sort((a, b) => a.start.compareTo(b.start));
+
   static Map<int, DateTime> _splitsUsedAt(Object? json) {
     if (json is! Map) return const {};
     return {
@@ -232,6 +256,25 @@ class SettingsState {
   /// The rest the timer counts down for exercises without one of their own.
   final int defaultRestSeconds;
 
+  /// Every training block ever started, by start. Empty means everything
+  /// is in view (no block). A block is only a filter: sessions before the
+  /// current block's start are hidden by screens, never deleted.
+  final List<TrainingBlock> trainingBlocks;
+
+  /// When the "start a new block" prompt was last dismissed; null when it
+  /// never was. It stays dismissed for the gap it was dismissed in.
+  final DateTime? blockPromptDismissedAt;
+
+  /// The block in force at [now]: the latest whose start is not after it.
+  TrainingBlock? currentBlockAt(DateTime now) =>
+      currentBlockOf(trainingBlocks, now);
+
+  /// The block in force now.
+  TrainingBlock? get currentBlock => currentBlockAt(DateTime.now());
+
+  /// When the current block started; null without one (everything counts).
+  DateTime? get blockStart => currentBlock?.start;
+
   SettingsState copyWith({
     WeightUnit? unit,
     bool? notificationsEnabled,
@@ -253,6 +296,8 @@ class SettingsState {
     bool? effectiveReps,
     RestClock? restClock,
     int? defaultRestSeconds,
+    List<TrainingBlock>? trainingBlocks,
+    Object? blockPromptDismissedAt = _unset,
   }) {
     return SettingsState(
       unit: unit ?? this.unit,
@@ -278,6 +323,10 @@ class SettingsState {
       effectiveReps: effectiveReps ?? this.effectiveReps,
       restClock: restClock ?? this.restClock,
       defaultRestSeconds: defaultRestSeconds ?? this.defaultRestSeconds,
+      trainingBlocks: trainingBlocks ?? this.trainingBlocks,
+      blockPromptDismissedAt: identical(blockPromptDismissedAt, _unset)
+          ? this.blockPromptDismissedAt
+          : blockPromptDismissedAt as DateTime?,
     );
   }
 
@@ -303,7 +352,9 @@ class SettingsState {
       exercisesLayout == other.exercisesLayout &&
       effectiveReps == other.effectiveReps &&
       restClock == other.restClock &&
-      defaultRestSeconds == other.defaultRestSeconds;
+      defaultRestSeconds == other.defaultRestSeconds &&
+      _listEquals(trainingBlocks, other.trainingBlocks) &&
+      blockPromptDismissedAt == other.blockPromptDismissedAt;
 
   @override
   int get hashCode => Object.hash(
@@ -328,7 +379,12 @@ class SettingsState {
     exercisesLayout,
     effectiveReps,
     restClock,
-    defaultRestSeconds,
+    // Object.hash takes at most 20 arguments, so the last fields nest.
+    Object.hash(
+      defaultRestSeconds,
+      Object.hashAll(trainingBlocks),
+      blockPromptDismissedAt,
+    ),
   );
 
   static const _unset = Object();
@@ -350,7 +406,7 @@ class SettingsState {
   }
 
   Map<String, dynamic> toJson() => {
-    'v': 6,
+    'v': 7,
     'unit': unit.name,
     'notificationsEnabled': notificationsEnabled,
     'analyticsEnabled': analyticsEnabled,
@@ -374,6 +430,8 @@ class SettingsState {
     'effectiveReps': effectiveReps,
     'restClock': restClock.name,
     'defaultRestSeconds': defaultRestSeconds,
+    'trainingBlocks': [for (final block in trainingBlocks) block.toJson()],
+    'blockPromptDismissedAt': blockPromptDismissedAt?.toIso8601String(),
   };
 }
 
@@ -483,6 +541,69 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   /// exercises without one of their own.
   void setDefaultRest(int seconds) =>
       emit(state.copyWith(defaultRestSeconds: clampRest(seconds)));
+
+  /// Starts a block at [start] (today, or backdated when the user came
+  /// back a while ago). Ignored when [start] is in the future or before
+  /// the current block's start; a block already starting at [start] is
+  /// replaced. [name] blank reads as no name, [carryOverPercent] null
+  /// starts weights blank.
+  void startTrainingBlock({
+    required DateTime start,
+    String? name,
+    int? carryOverPercent,
+  }) {
+    final now = _now();
+    if (start.isAfter(now)) return;
+    final current = state.currentBlockAt(now);
+    if (current != null && start.isBefore(current.start)) return;
+    final block = TrainingBlock(
+      start: start,
+      carryOverPercent: carryOverPercent,
+    ).withName(name);
+    emit(
+      state.copyWith(
+        trainingBlocks: [
+          for (final existing in state.trainingBlocks)
+            if (!existing.start.isAtSameMomentAs(start)) existing,
+          block,
+        ],
+      ),
+    );
+  }
+
+  /// Renames the current block; a blank [name] clears it. Without a
+  /// current block there is nothing to rename.
+  void renameTrainingBlock(String? name) {
+    final current = state.currentBlockAt(_now());
+    if (current == null) return;
+    emit(
+      state.copyWith(
+        trainingBlocks: [
+          for (final block in state.trainingBlocks)
+            if (block == current) block.withName(name) else block,
+        ],
+      ),
+    );
+  }
+
+  /// Undo recording a new block: drops the latest one (the current block),
+  /// so the previous block, or everything, is back in view.
+  void undoTrainingBlock() {
+    if (state.trainingBlocks.isEmpty) return;
+    emit(
+      state.copyWith(
+        trainingBlocks: state.trainingBlocks.sublist(
+          0,
+          state.trainingBlocks.length - 1,
+        ),
+      ),
+    );
+  }
+
+  /// Remembers when the new-block prompt was dismissed, so it does not
+  /// come back for the same gap.
+  void dismissBlockPrompt() =>
+      emit(state.copyWith(blockPromptDismissedAt: _now()));
 
   void removeGraph(int index) {
     if (index < 0 || index >= state.graphs.length) return;
