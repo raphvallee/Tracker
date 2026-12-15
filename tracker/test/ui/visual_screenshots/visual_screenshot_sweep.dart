@@ -44,7 +44,9 @@ import 'package:tracker/ui/history/widgets/session_detail_page.dart';
 import 'package:tracker/ui/history/widgets/session_edit_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/gyms_page.dart';
+import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
+import 'package:tracker/ui/settings/widgets/training_block_page.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
 import 'package:tracker/ui/settings/widgets/splits_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/workout_settings_page.dart';
@@ -334,6 +336,17 @@ Future<void> captureScreensAt(
     const GymsPage(),
     dataReady: () => tester.any(find.text('Iron Temple')),
   );
+  final blockNow = DateTime.now();
+  SettingsCubit.maybeOf(navigator.context)
+    ?..startTrainingBlock(
+      start: blockNow.subtract(const Duration(days: 200)),
+      name: 'Base building',
+    )
+    ..startTrainingBlock(start: blockNow.subtract(const Duration(days: 35)));
+  await visit('Training block page', const TrainingBlockPage());
+  SettingsCubit.maybeOf(navigator.context)
+    ?..undoTrainingBlock()
+    ..undoTrainingBlock();
   await visit(
     'Graph page',
     GraphPage(
@@ -832,6 +845,13 @@ Future<void> captureScreensAt(
     await tester.pump(const Duration(milliseconds: 350));
     await settle();
   });
+
+  // The workout just ended, so the sheet no longer refuses to open.
+  await openAndClose(
+    'New block sheet',
+    () => showNewBlockSheet(pageContext),
+    root: true,
+  );
 
   await guarded('Workout tab (idle)', () async {
     switchTab(2);

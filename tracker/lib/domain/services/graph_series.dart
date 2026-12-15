@@ -188,17 +188,25 @@ class GraphSeries {
 /// The graph of [metric] for [exerciseId] (every exercise when null) over
 /// [range] up to [now]. Warm-ups are left out and weights are normalized by
 /// each gym's multiplier.
+///
+/// [notBefore], when given, is a training block's start: sessions before it
+/// are left out entirely, so records and bests restart there, and the time
+/// axis never starts before it, however far back [range] reaches. "All"
+/// then means since [notBefore].
 GraphSeries graphSeries({
   required List<WorkoutSession> sessions,
   required int? exerciseId,
   required GraphMetric metric,
   required GraphTimeframe range,
   required DateTime now,
+  DateTime? notBefore,
   Map<int, double> multipliers = const {},
   PerGymExerciseMultipliers exerciseMultipliers = const {},
 }) {
-  final ordered = [...sessions]
-    ..sort((a, b) => a.startTime.compareTo(b.startTime));
+  final ordered = [
+    for (final session in sessions)
+      if (notBefore == null || !session.startTime.isBefore(notBefore)) session,
+  ]..sort((a, b) => a.startTime.compareTo(b.startTime));
   final all = <GraphSession>[];
   var best = double.negativeInfinity;
   for (final session in ordered) {
@@ -233,6 +241,10 @@ GraphSeries graphSeries({
       : GraphPeriod.month;
   var from =
       graphRangeStart(range, now) ?? (all.isEmpty ? now : all.first.date);
+  // A block start later than the range start clamps the axis (and, for
+  // volume, the first bucket) to the block, so no empty weeks or months
+  // stand before it.
+  if (notBefore != null && notBefore.isAfter(from)) from = notBefore;
   from = period == null
       ? DateTime(from.year, from.month, from.day)
       : graphPeriodStart(from, period);

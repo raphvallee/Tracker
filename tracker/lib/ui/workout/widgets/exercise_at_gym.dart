@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
@@ -10,6 +11,8 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
+
+import 'block_previous.dart';
 
 /// What an exercise brings to a workout at one gym: last time's sets as
 /// they read there, how they were converted, and how its machine is set up.
@@ -141,19 +144,21 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym> {
   PreviousPerformance? _logged;
   Exercise? _exercise;
   int? _loadedFor;
+  TrainingBlock? _loadedForBlock;
+  WeightUnit? _loadedForUnit;
   bool _loaded = false;
   bool _noRepository = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _load();
+    _load(currentBlockIn(context), weightUnitOf(context));
   }
 
   @override
   void didUpdateWidget(covariant WithExerciseAtGym oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _load();
+    _load(currentBlockIn(context), weightUnitOf(context));
   }
 
   @override
@@ -162,9 +167,15 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym> {
     super.dispose();
   }
 
-  void _load() {
-    if (_loadedFor == widget.exerciseId) return;
+  void _load(TrainingBlock? block, WeightUnit unit) {
+    if (_loadedFor == widget.exerciseId &&
+        _loadedForBlock == block &&
+        _loadedForUnit == unit) {
+      return;
+    }
     _loadedFor = widget.exerciseId;
+    _loadedForBlock = block;
+    _loadedForUnit = unit;
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) {
       _noRepository = true;
@@ -176,10 +187,10 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym> {
     final id = widget.exerciseId;
     _loaded = false;
     (
-      repo.sessions.getPreviousPerformance(id),
+      blockPreviousPerformance(repo, id, block: block, unit: unit),
       repo.exercises.getById(id),
     ).wait.then((loaded) {
-      if (!mounted || _loadedFor != id) return;
+      if (!mounted || _loadedFor != id || _loadedForBlock != block) return;
       final (logged, exercise) = loaded;
       setState(() {
         _logged = logged;
@@ -191,6 +202,13 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym> {
 
   @override
   Widget build(BuildContext context) {
+    // Listening here reloads when the block (or the unit its carry-over was
+    // rounded in) changes under us.
+    final block = currentBlockIn(context, listen: true);
+    final unit = weightUnitOf(context);
+    if (!_noRepository && RepositoryScope.maybeOf(context) != null) {
+      _load(block, unit);
+    }
     if (_noRepository) return widget.builder(context, const ExerciseAtGym());
     final gyms = _gyms;
     if (!_loaded || gyms == null) return widget.builder(context, null);
@@ -209,7 +227,6 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym> {
       fromGymId: logged?.gymId,
       toGymId: widget.gymId,
     );
-    final unit = weightUnitOf(context);
     return widget.builder(
       context,
       ExerciseAtGym(

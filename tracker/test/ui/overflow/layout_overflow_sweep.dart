@@ -41,7 +41,9 @@ import 'package:tracker/ui/history/widgets/session_detail_page.dart';
 import 'package:tracker/ui/history/widgets/session_edit_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/gyms_page.dart';
+import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
+import 'package:tracker/ui/settings/widgets/training_block_page.dart';
 import 'package:tracker/ui/settings/widgets/splits_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/workout_settings_page.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
@@ -188,6 +190,17 @@ Future<void> sweepSize(WidgetTester tester, String label, Size size) async {
   await visit('WorkoutSettingsPage', const WorkoutSettingsPage());
   await visit('SplitsSettingsPage', const SplitsSettingsPage());
   await visit('GymsPage', const GymsPage());
+  final blockNow = DateTime.now();
+  SettingsCubit.maybeOf(navigator.context)
+    ?..startTrainingBlock(
+      start: blockNow.subtract(const Duration(days: 200)),
+      name: 'Base building',
+    )
+    ..startTrainingBlock(start: blockNow.subtract(const Duration(days: 35)));
+  await visit('TrainingBlockPage', const TrainingBlockPage());
+  SettingsCubit.maybeOf(navigator.context)
+    ?..undoTrainingBlock()
+    ..undoTrainingBlock();
   await visit('ProgressionPage', const ProgressionPage());
   await visit(
     'GraphPage',
@@ -402,6 +415,13 @@ Future<void> sweepSize(WidgetTester tester, String label, Size size) async {
     ),
   );
   _mark('done @ $label');
+
+  // The workout just ended, so the sheet no longer refuses to open.
+  await openAndClose(
+    'New block sheet',
+    () => showNewBlockSheet(pageContext),
+    root: true,
+  );
 
   // A free workout builds its exercise cards as they are added.
   cubit.startWorkout();

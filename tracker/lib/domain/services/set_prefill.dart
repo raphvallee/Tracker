@@ -10,12 +10,19 @@ class PreviousPerformance {
     required this.date,
     required this.sets,
     this.gymId,
+    this.carryOverPercent,
   });
 
   final DateTime date;
 
   /// The gym it was done at; null for sessions logged without one.
   final int? gymId;
+
+  /// Set when these sets are not real data but a previous block's last
+  /// performance scaled for a new block (see `carriedOver` in
+  /// training_blocks.dart): weights start at this percent of them. Null
+  /// means the sets were really lifted as shown.
+  final int? carryOverPercent;
 
   /// In logged order.
   final List<WorkoutSet> sets;
@@ -51,6 +58,7 @@ class PreviousPerformance {
       PreviousPerformance(
         date: date,
         gymId: gymId,
+        carryOverPercent: carryOverPercent,
         sets: [
           for (final set in sets)
             WorkoutSet(

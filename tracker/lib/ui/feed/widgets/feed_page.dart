@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,7 +14,9 @@ import 'package:tracker/ui/analytics/widgets/graph_tile.dart';
 import 'package:tracker/ui/analytics/widgets/progression_page.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/feed/view_models/feed_cubit.dart';
 import 'package:tracker/ui/history/widgets/session_detail_page.dart';
@@ -39,11 +43,15 @@ class _FeedPageState extends State<FeedPage> {
 
   SettingsCubit? get _settings => SettingsCubit.maybeOf(context);
 
+  /// The block the feed currently shows; null reads everything.
+  DateTime? _blockStart;
+  StreamSubscription<DateTime?>? _blockSub;
+
   Future<void> _loadAnalyticsData() async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
     try {
-      final data = await AnalyticsData.load(repo);
+      final data = await AnalyticsData.load(repo, blockStart: _blockStart);
       if (!mounted) return;
       setState(() {
         _analytics = data;
@@ -147,10 +155,21 @@ class _FeedPageState extends State<FeedPage> {
     super.didChangeDependencies();
     if (!_didLoad) {
       _didLoad = true;
+      _blockStart = blockStartOf(context);
       final repo = RepositoryScope.maybeOf(context);
       if (repo != null) {
-        _cubit = FeedCubit(repository: repo)..load();
+        _cubit = FeedCubit(repository: repo)..load(blockStart: _blockStart);
       }
+      // A new (or undone) block re-scopes the recent list and the graphs.
+      _blockSub = _settings?.stream
+          .map((state) => state.blockStart)
+          .distinct()
+          .listen((start) {
+            if (start == _blockStart) return;
+            _blockStart = start;
+            _cubit?.setBlockStart(start);
+            unawaited(_loadAnalyticsData());
+          });
       _loadGyms();
       _loadAnalyticsData();
     }
@@ -163,6 +182,7 @@ class _FeedPageState extends State<FeedPage> {
 
   @override
   void dispose() {
+    unawaited(_blockSub?.cancel() ?? Future.value());
     _cubit?.close();
     super.dispose();
   }
@@ -233,7 +253,9 @@ class _FeedPageState extends State<FeedPage> {
       case FeedStatus.ready:
         final sessions = state.sessions;
         if (sessions.isEmpty) {
-          slivers.add(const SliverToBoxAdapter(child: _FeedEmpty()));
+          slivers.add(
+            SliverToBoxAdapter(child: _FeedEmpty(blockStart: _blockStart)),
+          );
         } else {
           slivers.add(
             SliverPadding(
@@ -292,26 +314,41 @@ class _FeedPageState extends State<FeedPage> {
 }
 
 class _FeedEmpty extends StatelessWidget {
-  const _FeedEmpty();
+  const _FeedEmpty({this.blockStart});
+
+  /// When the current block started; null without one.
+  final DateTime? blockStart;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: FCard(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: const [
-            Icon(FLucideIcons.dumbbell, size: 40),
-            SizedBox(height: 8),
-            Text('No workouts logged yet.'),
-            SizedBox(height: 4),
-            Text('Complete a workout to see activity here.'),
-          ],
+  Widget build(BuildContext context) {
+    final inBlock = blockStart;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: FCard(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              const Icon(FLucideIcons.dumbbell, size: 40),
+              const SizedBox(height: 8),
+              Text(
+                inBlock == null
+                    ? 'No workouts logged yet.'
+                    : 'No workouts in this block yet.',
+              ),
+              const SizedBox(height: 4),
+              Text(
+                inBlock == null
+                    ? 'Complete a workout to see activity here.'
+                    : 'This block started ${shortDateLabel(inBlock)}. '
+                          'Complete a workout to see activity here.',
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _FeedMessage extends StatelessWidget {

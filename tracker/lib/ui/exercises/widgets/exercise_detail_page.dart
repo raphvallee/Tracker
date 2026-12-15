@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/exercise.dart';
@@ -11,8 +13,11 @@ import 'package:tracker/ui/analytics/widgets/graph_panel.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/exercises/widgets/across_gyms.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
 
@@ -38,25 +43,53 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
     revision: null,
   );
   GraphSeries? _best1rm;
-  List<WorkoutSession> _sessions = const [];
+
+  /// Every session, for Across gyms: machine factors keep learning from
+  /// all history, block or not.
+  List<WorkoutSession> _allSessions = const [];
   List<Gym> _gyms = const [];
+
+  DateTime? _blockStart;
+  StreamSubscription<DateTime?>? _blockSub;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_didLoad) {
       _didLoad = true;
+      _blockStart = blockStartOf(context);
+      _blockSub = SettingsCubit.maybeOf(context)?.stream
+          .map((state) => state.blockStart)
+          .distinct()
+          .listen((start) {
+            if (start == _blockStart) return;
+            _blockStart = start;
+            unawaited(_load());
+          });
       _load();
     }
   }
 
+  @override
+  void dispose() {
+    unawaited(_blockSub?.cancel() ?? Future.value());
+    super.dispose();
+  }
+
   Future<void> _load() async {
     final repo = RepositoryScope.maybeOf(context);
-    final sessions = await repo?.sessions.getAll() ?? const <WorkoutSession>[];
+    _blockStart ??= blockStartOf(context);
+    final sessionsRepo = repo == null || _blockStart == null
+        ? repo?.sessions
+        : repo.sessions.since(_blockStart);
+    final sessions = await sessionsRepo?.getAll() ?? const <WorkoutSession>[];
+    final allSessions = _blockStart == null
+        ? sessions
+        : await repo?.sessions.getAll() ?? const <WorkoutSession>[];
     final gyms = await repo?.gyms.getAll() ?? const [];
     if (!mounted) return;
     setState(() {
-      _sessions = sessions;
+      _allSessions = allSessions;
       _gyms = gyms;
       final exerciseMultipliers = machineFactors(gyms, [_exercise]);
       _snapshot = _analytics.snapshot(
@@ -72,6 +105,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
         metric: GraphMetric.best1rm,
         range: GraphTimeframe.all,
         now: DateTime.now(),
+        notBefore: _blockStart,
         exerciseMultipliers: exerciseMultipliers,
       );
     });
@@ -157,6 +191,19 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                  if (_blockStart case final started?) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      summary.sessionCount == 0
+                          ? 'No workouts in this block yet. This block '
+                                'started ${shortDateLabel(started)}.'
+                          : 'Since this block started '
+                                '${shortDateLabel(started)}.',
+                      style: theme.typography.body.xs.copyWith(
+                        color: theme.colors.mutedForeground,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   IntrinsicHeight(
                     child: Row(
@@ -190,7 +237,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                     const SizedBox(height: 24),
                     AcrossGyms(
                       exercise: exercise,
-                      sessions: _sessions,
+                      sessions: _allSessions,
                       gyms: _gyms,
                       onChanged: _load,
                     ),

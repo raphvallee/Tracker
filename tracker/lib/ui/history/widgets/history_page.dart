@@ -20,9 +20,11 @@ import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/history/view_models/history_search.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'calendar/history_calendar.dart';
@@ -52,6 +54,23 @@ class _HistoryPageState extends State<HistoryPage> {
 
   TrackerRepository? _repo;
   StreamSubscription<void>? _changes;
+  StreamSubscription<DateTime?>? _blockSub;
+
+  /// When the current training block started at the last load; null reads
+  /// everything.
+  DateTime? _blockStart;
+
+  /// Earlier (pre-block) workouts revealed from the divider row. Lasts
+  /// while the page lives; a new block hides them again.
+  bool _showEarlier = false;
+
+  /// Workouts before the block, from the unscoped timeline (a cheap
+  /// property query): what "Show N earlier workouts" offers.
+  int _earlierCount = 0;
+
+  /// Workouts at or after the block start in the timeline currently shown.
+  int _blockCount = 0;
+
   bool _didLoad = false;
   bool _active = true;
   bool _stale = false;
@@ -99,6 +118,23 @@ class _HistoryPageState extends State<HistoryPage> {
         (_) => _onSessionsChanged(),
         onError: _onLoadError,
       );
+      // A new (or undone) block re-scopes the list (and search, if open).
+      _blockSub = SettingsCubit.maybeOf(context)?.stream
+          .map((state) => state.blockStart)
+          .distinct()
+          .listen((start) {
+            if (start == _blockStart) return;
+            _showEarlier = false;
+            if (!_active) {
+              _stale = true;
+              return;
+            }
+            if (!mounted) return;
+            setState(() {
+              _load();
+              if (_searching) _readSearch();
+            });
+          });
       // Synchronous reads, so the very first frame already shows the list
       // instead of a loading spinner.
       _load(includeGyms: true);
@@ -113,6 +149,7 @@ class _HistoryPageState extends State<HistoryPage> {
   @override
   void dispose() {
     _changes?.cancel();
+    unawaited(_blockSub?.cancel() ?? Future.value());
     _unmark?.cancel();
     _scroll.dispose();
     _queryText.dispose();
@@ -145,10 +182,36 @@ class _HistoryPageState extends State<HistoryPage> {
       if (includeGyms) {
         _gymNames = {for (final g in repo.gyms.getAllSync()) g.id: g.name};
       }
-      final timeline = repo.sessions.getTimelineSync();
-      final count = math.min(timeline.ids.length, timeline.starts.length);
-      _ids = timeline.ids.sublist(0, count);
-      _index = WorkoutDateIndex(timeline.starts.sublist(0, count));
+      final blockStart = blockStartOf(context);
+      _blockStart = blockStart;
+      if (blockStart == null) {
+        _showEarlier = false;
+        final timeline = repo.sessions.getTimelineSync();
+        final count = math.min(timeline.ids.length, timeline.starts.length);
+        _ids = timeline.ids.sublist(0, count);
+        _index = WorkoutDateIndex(timeline.starts.sublist(0, count));
+        _earlierCount = 0;
+        _blockCount = _ids.length;
+      } else {
+        // The unscoped timeline (two property queries) says how many
+        // workouts precede the block; the scoped one is what the list
+        // shows until they are revealed.
+        final all = repo.sessions.getTimelineSync();
+        final allCount = math.min(all.ids.length, all.starts.length);
+        final allStarts = all.starts.sublist(0, allCount);
+        _earlierCount = allStarts.where((s) => s.isBefore(blockStart)).length;
+        _blockCount = allCount - _earlierCount;
+        if (_showEarlier) {
+          _ids = all.ids.sublist(0, allCount);
+          _index = WorkoutDateIndex(allStarts);
+        } else {
+          final timeline = repo.sessions.since(blockStart).getTimelineSync();
+          final count = math.min(timeline.ids.length, timeline.starts.length);
+          _ids = timeline.ids.sublist(0, count);
+          _index = WorkoutDateIndex(timeline.starts.sublist(0, count));
+          _blockCount = _ids.length;
+        }
+      }
       _pages.clear();
       _names.clear();
       _error = null;
@@ -187,7 +250,12 @@ class _HistoryPageState extends State<HistoryPage> {
     final repo = _repo;
     if (repo == null) return;
     try {
-      _search = HistorySearchData.read(repo);
+      // Search follows what the list shows: the block, until the earlier
+      // workouts are revealed.
+      _search = HistorySearchData.read(
+        repo,
+        blockStart: _showEarlier ? null : _blockStart,
+      );
     } on Object catch (error, stackTrace) {
       AppLog.error('history', error, stackTrace);
       _search = HistorySearchData.empty;
@@ -290,11 +358,55 @@ class _HistoryPageState extends State<HistoryPage> {
   // Layout: rows have known heights, so a calendar jump knows where a day's
   // workout sits without building the rows above it.
 
-  _Metrics _metrics(BuildContext context) => _Metrics.of(context);
+  _Metrics _metrics(BuildContext context) =>
+      _Metrics.of(context, divider: _dividerLabel(_blockStart));
 
   double _extentAt(int index, _Metrics metrics, [WorkoutDateIndex? dates]) =>
       metrics.row +
       ((dates ?? _index).startsMonth(index) ? metrics.heading : 0);
+
+  /// Whether the block divider stands in the list: a block is in force and
+  /// workouts precede it.
+  bool get _hasDivider => _blockStart != null && _earlierCount > 0;
+
+  /// Rows in the list sliver: the workouts, plus the divider and (until
+  /// tapped) the "show earlier" row.
+  int get _displayCount {
+    if (!_hasDivider) return _ids.length;
+    return _showEarlier ? _ids.length + 1 : _ids.length + 2;
+  }
+
+  /// The workout [_sessionIndexAtDisplay] points at, -1 for the block
+  /// divider and -2 for the show-earlier row.
+  int _sessionIndexAtDisplay(int display) {
+    if (!_hasDivider) return display;
+    if (display < _blockCount) return display;
+    if (display == _blockCount) return -1;
+    if (!_showEarlier) return -2;
+    return display - 1;
+  }
+
+  /// The display row a workout index sits on (for a calendar jump).
+  int _displayIndexOfSession(int sessionIndex) {
+    if (!_hasDivider || sessionIndex < _blockCount) return sessionIndex;
+    return sessionIndex + 1;
+  }
+
+  double _extentAtDisplay(int display, _Metrics metrics) {
+    final session = _sessionIndexAtDisplay(display);
+    if (session == -1) return metrics.divider;
+    if (session == -2) return metrics.showRow;
+    if (session < 0 || session >= _ids.length) return metrics.row;
+    return _extentAt(session, metrics);
+  }
+
+  void _revealEarlier() {
+    setState(() {
+      _showEarlier = true;
+      _load();
+      if (_searching) _readSearch();
+    });
+  }
 
   Future<void> _openCalendar() async {
     final day = await showHistoryCalendar(context, index: _index);
@@ -302,9 +414,10 @@ class _HistoryPageState extends State<HistoryPage> {
     final target = _index.firstIndexOn(day);
     if (target == null) return;
     final metrics = _metrics(context);
+    final displayTarget = _displayIndexOfSession(target);
     var offset = 0.0;
-    for (var i = 0; i < target; i++) {
-      offset += _extentAt(i, metrics);
+    for (var i = 0; i < displayTarget; i++) {
+      offset += _extentAtDisplay(i, metrics);
     }
     // The list scrolls under the pinned app bar, right after the restore
     // strip: only the strip scrolls away before it.
@@ -379,27 +492,57 @@ class _HistoryPageState extends State<HistoryPage> {
                   'back to try again.',
             ),
           )
-        else if (_index.isEmpty)
-          const SliverFillRemaining(
+        else if (_index.isEmpty && !_hasDivider)
+          SliverFillRemaining(
             hasScrollBody: false,
-            child: _HistoryMessage(
-              icon: FLucideIcons.history,
-              title: 'No workouts logged yet',
-              message:
-                  'Finish a workout in the Workout tab and it shows up '
-                  'here, with every set you logged.',
-            ),
+            child: _blockStart != null
+                ? _HistoryMessage(
+                    icon: FLucideIcons.history,
+                    title: 'No workouts in this block yet',
+                    message:
+                        'This block started '
+                        '${shortDateLabel(_blockStart!)}. '
+                        'Finish a workout in the Workout tab and it shows '
+                        'up here.',
+                  )
+                : const _HistoryMessage(
+                    icon: FLucideIcons.history,
+                    title: 'No workouts logged yet',
+                    message:
+                        'Finish a workout in the Workout tab and it shows up '
+                        'here, with every set you logged.',
+                  ),
           )
-        else
+        else ...[
+          // An empty block with earlier workouts still offers the divider
+          // and its reveal row under this note.
+          if (_index.isEmpty && _blockStart != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: MaxWidth(
+                  child: Text(
+                    'No workouts in this block yet. This block started '
+                    '${shortDateLabel(_blockStart!)}.',
+                    style: context.theme.typography.body.sm.copyWith(
+                      color: context.theme.colors.mutedForeground,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           SliverPadding(
             padding: const EdgeInsets.only(bottom: 32),
             sliver: SliverVariedExtentList.builder(
-              itemCount: _ids.length,
-              itemExtentBuilder: (index, _) =>
-                  index < _ids.length ? _extentAt(index, metrics) : null,
-              itemBuilder: (context, index) => _row(context, index, metrics),
+              itemCount: _displayCount,
+              itemExtentBuilder: (index, _) => index < _displayCount
+                  ? _extentAtDisplay(index, metrics)
+                  : null,
+              itemBuilder: (context, index) =>
+                  _displayRow(context, index, metrics),
             ),
           ),
+        ],
       ],
     );
   }
@@ -504,6 +647,76 @@ class _HistoryPageState extends State<HistoryPage> {
     );
   }
 
+  /// Display row [display] of the list: a workout, the block divider, or
+  /// the row that reveals the workouts before the block.
+  Widget _displayRow(BuildContext context, int display, _Metrics metrics) {
+    final session = _sessionIndexAtDisplay(display);
+    if (session == -1) {
+      return MaxWidth(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SizedBox(
+            height: metrics.divider,
+            child: _BlockDivider(label: _dividerLabel(_blockStart)),
+          ),
+        ),
+      );
+    }
+    if (session == -2) {
+      final theme = context.theme;
+      final label = _earlierCount == 1
+          ? 'Show 1 earlier workout'
+          : 'Show $_earlierCount earlier workouts';
+      return MaxWidth(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Semantics(
+            button: true,
+            label: label,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _revealEarlier,
+              child: AnimatedContainer(
+                duration: Motion.of(context, Motion.state),
+                curve: Motion.enter,
+                height: metrics.showRow,
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: theme.colors.border),
+                  ),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      FLucideIcons.chevronDown,
+                      size: 18,
+                      color: theme.colors.mutedForeground,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.typography.body.sm.copyWith(
+                          color: theme.colors.foreground,
+                          fontWeight: FontWeight.w600,
+                          height: _rowLine,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return _row(context, session, metrics);
+  }
+
   /// Row [index] of the list: of the whole history, or of [dates], the
   /// dates of what search shows, with its [session].
   Widget _row(
@@ -550,14 +763,83 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 }
 
+/// The block divider's words: when the block in view started.
+String _dividerLabel(DateTime? started) => started == null
+    ? 'Training block'
+    : 'Training block started ${shortDateLabel(started)}';
+
+/// The style of the block divider's label.
+TextStyle _dividerStyle(FThemeData theme) => theme.typography.body.xs.copyWith(
+  color: theme.colors.mutedForeground,
+  fontWeight: FontWeight.w600,
+  height: _rowLine,
+);
+
+/// The least room the divider's rule keeps beside its label, gap included.
+const double _dividerRule = 12 + 24;
+
+/// Where this block starts: its label on the left, in line with the month
+/// headings, and a rule running from it to the edge, as a line drawn under
+/// what came before. The label always shows whole: it takes the width it
+/// needs first, the rule gets the rest, and on a narrow screen with large
+/// text it wraps rather than cut off ([_Metrics.divider] makes room).
+class _BlockDivider extends StatelessWidget {
+  const _BlockDivider({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: <Widget>[
+          const SizedBox(width: 2),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: math.max(0, constraints.maxWidth - 2 - _dividerRule),
+            ),
+            child: Text(label, style: _dividerStyle(theme)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: SizedBox(
+              height: 1,
+              child: ColoredBox(color: theme.colors.border),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Row and heading heights, from the text they hold at the current text
 /// size, so every row of the list has a height known before it is built.
 class _Metrics {
-  const _Metrics({required this.row, required this.heading});
+  const _Metrics({
+    required this.row,
+    required this.heading,
+    required this.divider,
+    required this.showRow,
+  });
 
-  factory _Metrics.of(BuildContext context) {
-    final type = context.theme.typography.body;
+  /// [divider] is the block divider's label: the divider grows a line for
+  /// every line its label wraps to at this screen's width.
+  factory _Metrics.of(BuildContext context, {required String divider}) {
+    final theme = context.theme;
+    final type = theme.typography.body;
     final scaler = MediaQuery.textScalerOf(context);
+    final listWidth =
+        math.min(MediaQuery.sizeOf(context).width, MaxWidth.defaultMaxWidth) -
+        32;
+    final dividerText = TextPainter(
+      text: TextSpan(text: divider, style: _dividerStyle(theme)),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+    )..layout(maxWidth: math.max(1, listWidth - 2 - _dividerRule));
+    final dividerHeight = dividerText.height;
+    dividerText.dispose();
     double line(TextStyle style, double height) =>
         scaler.scale(style.fontSize ?? 14) * height;
     final middle = line(type.sm, _rowLine) + 2 + line(type.xs, _rowLine);
@@ -566,11 +848,22 @@ class _Metrics {
       row: (math.max(math.max(middle, gutter), 40) + 2 * _rowPadding + 1)
           .ceilToDouble(),
       heading: (line(type.xs, _rowLine) + 26).ceilToDouble(),
+      divider: (dividerHeight + 28).ceilToDouble(),
+      showRow: math.max(
+        (line(type.sm, _rowLine) + 2 * _rowPadding + 1).ceilToDouble(),
+        44,
+      ),
     );
   }
 
   final double row;
   final double heading;
+
+  /// The block divider between this block and everything before it.
+  final double divider;
+
+  /// The "show earlier workouts" row under the divider.
+  final double showRow;
 }
 
 const double _rowPadding = 10;

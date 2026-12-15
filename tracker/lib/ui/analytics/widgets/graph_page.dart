@@ -19,6 +19,7 @@ import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/history/widgets/session_detail_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -43,11 +44,18 @@ class _GraphPageState extends State<GraphPage> {
   late AnalyticsData _data = widget.data;
   int? _read;
 
+  /// The block start a reload was last scheduled for, so a block that moved
+  /// since [widget.data] was read re-reads once, not on every build.
+  DateTime? _scheduledReloadFor;
+
   Future<void> _reload() async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
     try {
-      final data = await AnalyticsData.load(repo);
+      final data = await AnalyticsData.load(
+        repo,
+        blockStart: blockStartOf(context),
+      );
       if (!mounted) return;
       setState(() {
         _data = data;
@@ -118,12 +126,31 @@ class _GraphPageState extends State<GraphPage> {
           return const SizedBox.shrink();
         }
         final config = state.graphs[widget.index];
-        return _body(context, config, _data.graph(config, state.graphRange));
+        if (state.blockStart != _data.blockStart &&
+            state.blockStart != _scheduledReloadFor) {
+          _scheduledReloadFor = state.blockStart;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _reload();
+          });
+        }
+        // Rebuilds with the settings, block included: a block that moved
+        // since this page's data was read re-clamps the series to it.
+        return _body(
+          context,
+          config,
+          _data.series(
+            exerciseId: config.exerciseId,
+            metric: config.metric,
+            range: state.graphRange,
+            notBefore: state.blockStart,
+          ),
+        );
       },
     );
   }
 
   Widget _body(BuildContext context, GraphConfig config, GraphSeries series) {
+    final started = blockStartOf(context) ?? _data.blockStart;
     final theme = context.theme;
     final name = _data.exerciseName(config.exerciseId);
     final sessions = series.sessions.reversed.toList();
@@ -158,7 +185,12 @@ class _GraphPageState extends State<GraphPage> {
                       child: Center(
                         child: Text(
                           series.bestBefore == null
-                              ? 'Log $name in a workout to fill this graph.'
+                              ? (started != null
+                                    ? 'No workouts in this block yet. This '
+                                          'block started '
+                                          '${shortDateLabel(started)}. Log '
+                                          '$name in a workout to fill this graph.'
+                                    : 'Log $name in a workout to fill this graph.')
                               : 'Nothing in this range. Try a longer one.',
                           textAlign: TextAlign.center,
                           style: theme.typography.body.sm.copyWith(

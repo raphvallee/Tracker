@@ -36,6 +36,7 @@ import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/decimal_input.dart';
 import 'package:tracker/utils/form_validators.dart';
 
+import 'block_previous.dart';
 import 'elapsed_clock.dart';
 import 'exercise_at_gym.dart';
 import 'finish_workout.dart';
@@ -118,6 +119,7 @@ class _ExercisePageState extends State<ExercisePage> {
               a.effortScale != b.effortScale ||
               a.unit != b.unit ||
               a.restClock != b.restClock ||
+              a.currentBlock != b.currentBlock ||
               a.defaultRestSeconds != b.defaultRestSeconds,
           builder: (context, settings) => body(settings),
         );
@@ -1107,6 +1109,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                       children: <Widget>[
                         _position(context),
                         ..._atGym(context),
+                        ..._carryOverNote(context),
                         _columnHeader(context),
                         for (var i = 0; i < _rows.length; i++)
                           KeyedSubtree(
@@ -1213,6 +1216,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             date: logged.date,
             conversion: conversion,
             homeName: atGym.home?.name,
+            carryOverPercent: logged.carryOverPercent,
           ),
         ),
       Padding(
@@ -1223,6 +1227,29 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           exerciseId: _exerciseId,
           exerciseName: name,
           note: atGym.setupNote,
+        ),
+      ),
+    ];
+  }
+
+  /// Names a carried-over placeholder where the small last-time values sit
+  /// under the numbers: they are a previous block's sets scaled, not a date
+  /// to point at. A converted machine's card already says it.
+  List<Widget> _carryOverNote(BuildContext context) {
+    final label = carryOverLabel(widget.previous);
+    if (label == null || widget.atGym?.conversion != null) return const [];
+    final theme = context.theme;
+    return <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 16, 4),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            label,
+            style: theme.typography.body.xs.copyWith(
+              color: theme.colors.mutedForeground,
+            ),
+          ),
         ),
       ),
     ];
@@ -1776,6 +1803,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       lastWeight: displayWeightOf(context, last.weight),
       lastReps: last.reps,
       unit: weightUnitOf(context).symbol,
+      carryOverPercent: widget.previous?.carryOverPercent,
     );
   }
 

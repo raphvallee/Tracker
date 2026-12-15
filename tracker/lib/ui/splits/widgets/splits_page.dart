@@ -20,6 +20,7 @@ import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/peek.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/sliding_column.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -102,13 +103,27 @@ class _SplitsPageState extends State<SplitsPage>
         ),
       )
       ..add(repo.sessions.watchChanges().listen((_) => _loadVisits()));
+    // A new (or undone) block reorders by what was trained in it.
+    if (SettingsCubit.maybeOf(context) case final settings?) {
+      _subscriptions.add(
+        settings.stream
+            .map((state) => state.blockStart)
+            .distinct()
+            .listen((_) => _loadVisits()),
+      );
+    }
     _loadVisits();
   }
 
   Future<void> _loadVisits() async {
-    final visits = await RepositoryScope.maybeOf(context)?.sessions
-        .getSplitVisits();
-    if (!mounted || visits == null) return;
+    final repo = RepositoryScope.maybeOf(context);
+    if (repo == null) return;
+    final blockStart = blockStartOf(context);
+    final sessionsRepo = blockStart == null
+        ? repo.sessions
+        : repo.sessions.since(blockStart);
+    final visits = await sessionsRepo.getSplitVisits();
+    if (!mounted) return;
     setState(() => _visits = visits);
   }
 

@@ -7,6 +7,7 @@ import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 
@@ -165,7 +166,7 @@ void main() {
         notificationsEnabled: false,
       );
       final json = state.toJson();
-      expect(json['v'], 6);
+      expect(json['v'], 7);
       final restored = SettingsState.fromJson(json);
       expect(restored, state);
     });
@@ -464,6 +465,95 @@ void main() {
         ..setDefaultSetTarget(const SetTarget(0))
         ..setDefaultSetTarget(const SetTarget(9, 4));
       expect(cubit.state, before);
+    });
+  });
+
+  group('training blocks', () {
+    setUp(() => HydratedBloc.storage = InMemoryStorage());
+
+    test('a v6 payload reads with empty blocks and no dismissal', () {
+      final restored = SettingsState.fromJson({'v': 6, 'unit': 'pounds'});
+      expect(restored.trainingBlocks, isEmpty);
+      expect(restored.blockPromptDismissedAt, isNull);
+    });
+
+    test(
+      'a v7 payload round-trips blocks sorted by start, plus the dismissal',
+      () {
+        final state = SettingsState(
+          trainingBlocks: [
+            TrainingBlock(
+              start: DateTime(2026, 11, 3),
+              name: 'Comeback',
+              carryOverPercent: 80,
+            ),
+            TrainingBlock(start: DateTime(2026, 1, 5)),
+          ],
+          blockPromptDismissedAt: DateTime(2026, 12, 1, 10),
+        );
+        final restored = SettingsState.fromJson(state.toJson());
+        expect(restored.trainingBlocks.map((b) => b.start), [
+          DateTime(2026, 1, 5),
+          DateTime(2026, 11, 3),
+        ]);
+        expect(restored.trainingBlocks.last.name, 'Comeback');
+        expect(restored.trainingBlocks.last.carryOverPercent, 80);
+        expect(restored.blockPromptDismissedAt, DateTime(2026, 12, 1, 10));
+      },
+    );
+
+    test('malformed block entries are skipped, not fatal', () {
+      final restored = SettingsState.fromJson({
+        'v': 7,
+        'trainingBlocks': [
+          {'start': '2026-11-03T09:00:00.000', 'name': 'Kept'},
+          {'name': 'No start'},
+          'junk',
+          null,
+        ],
+        'blockPromptDismissedAt': 'soon',
+      });
+      expect(restored.trainingBlocks, [
+        TrainingBlock(start: DateTime(2026, 11, 3, 9), name: 'Kept'),
+      ]);
+      expect(restored.blockPromptDismissedAt, isNull);
+      expect(
+        SettingsState.fromJson({'v': 7, 'trainingBlocks': 'junk'})
+            .trainingBlocks,
+        isEmpty,
+      );
+    });
+
+    test('startTrainingBlock ignores a future start and one before the current block', () {
+      final cubit = SettingsCubit(now: () => DateTime(2026, 12, 10, 9));
+      addTearDown(cubit.close);
+
+      cubit.startTrainingBlock(start: DateTime(2026, 12, 11));
+      expect(cubit.state.trainingBlocks, isEmpty, reason: 'in the future');
+
+      cubit.startTrainingBlock(start: DateTime(2026, 11, 3));
+      final before = cubit.state;
+      cubit.startTrainingBlock(start: DateTime(2026, 11, 2));
+      expect(cubit.state, before, reason: 'before the current block');
+    });
+
+    test('restore carries the blocks from a backup payload', () {
+      final cubit = SettingsCubit(now: () => DateTime(2026, 12, 10));
+      addTearDown(cubit.close);
+      final backupSettings = SettingsState(
+        trainingBlocks: [
+          TrainingBlock(
+            start: DateTime(2026, 11, 3),
+            name: 'Comeback',
+            carryOverPercent: 80,
+          ),
+        ],
+        blockPromptDismissedAt: DateTime(2026, 11, 20),
+      ).toJson();
+
+      cubit.restore(backupSettings);
+      expect(cubit.state.trainingBlocks.single.name, 'Comeback');
+      expect(cubit.state.blockPromptDismissedAt, DateTime(2026, 11, 20));
     });
   });
 }

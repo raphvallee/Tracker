@@ -21,20 +21,41 @@ class FeedCubit extends Cubit<FeedState> {
 
   StreamSubscription<List<WorkoutSession>>? _subscription;
 
-  void load({int limit = 3}) {
+  /// The training block the current subscription reads from, and its limit,
+  /// so [retry] and a block change re-subscribe the same way.
+  DateTime? _blockStart;
+  int _limit = 3;
+
+  void load({int limit = 3, DateTime? blockStart}) {
     final repo = repository;
     if (repo == null) return;
-    unawaited(_subscribe(repo, limit));
+    _limit = limit;
+    _blockStart = blockStart;
+    unawaited(_subscribe(repo, limit, blockStart));
   }
 
-  void retry() => load();
+  void retry() => load(limit: _limit, blockStart: _blockStart);
 
-  Future<void> _subscribe(TrackerRepository repo, int limit) async {
+  /// Re-subscribes scoped to a new training block start (null reads
+  /// everything), unless it is the one already in view.
+  void setBlockStart(DateTime? blockStart) {
+    if (blockStart == _blockStart && _subscription != null) return;
+    load(limit: _limit, blockStart: blockStart);
+  }
+
+  Future<void> _subscribe(
+    TrackerRepository repo,
+    int limit,
+    DateTime? blockStart,
+  ) async {
     await _subscription?.cancel();
     _subscription = null;
     emit(const FeedState());
     try {
-      final stream = repo.sessions.watchRecent(limit: limit);
+      final sessionsRepo = blockStart == null
+          ? repo.sessions
+          : repo.sessions.since(blockStart);
+      final stream = sessionsRepo.watchRecent(limit: limit);
       _subscription = stream.listen(
         (sessions) =>
             emit(FeedState(status: FeedStatus.ready, sessions: sessions)),

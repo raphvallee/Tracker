@@ -44,6 +44,7 @@ import 'package:tracker/ui/core/ui/unsaved_changes_dialog.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/workout/widgets/block_previous.dart';
 import 'package:tracker/ui/workout/widgets/exercise_picker_page.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 import 'package:tracker/utils/decimal_input.dart';
@@ -390,8 +391,16 @@ class _SessionEditPageState extends State<SessionEditPage> {
       _addSet(exercise.id);
       return;
     }
-    // Start from last time's top set, so the new set needs a nudge at most.
-    final previous = await repo?.sessions.getPreviousPerformance(exercise.id);
+    // Start from last time's top set (inside the current block, or carried
+    // over from the last block), so the new set needs a nudge at most.
+    final previous = repo == null
+        ? null
+        : await blockPreviousPerformance(
+            repo,
+            exercise.id,
+            block: settings?.currentBlock,
+            unit: settings?.unit ?? WeightUnit.kilograms,
+          );
     if (!mounted) return;
     final top = previous?.topSet;
     _addSet(

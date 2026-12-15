@@ -5,16 +5,21 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/training_block.dart';
+import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
+import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
+import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
+import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
@@ -23,9 +28,11 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
 import 'package:tracker/ui/splits/widgets/new_split_sheet.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
+import 'block_previous.dart';
 import 'exercise_at_gym.dart';
 import 'gym_picker.dart';
 import 'plan_bar.dart';
@@ -66,11 +73,23 @@ class _StartViewState extends State<StartView> {
   Map<int, PreviousPerformance> _last = const {};
   final Set<int> _lastAsked = {};
 
+  /// The block (and unit) the cached visits and last performances were
+  /// read for, so a block change reloads them instead of showing stale
+  /// out-of-block data.
+  TrainingBlock? _scopedBlock;
+  WeightUnit? _scopedUnit;
+
+  /// The newest session's start, unscoped: the comeback prompt measures
+  /// its gap from it.
+  DateTime? _lastWorkoutStart;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_didLoad) return;
     _didLoad = true;
+    _scopedBlock = currentBlockIn(context);
+    _scopedUnit = weightUnitOf(context);
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) {
       _splits = const [];
@@ -111,31 +130,51 @@ class _StartViewState extends State<StartView> {
   }
 
   Future<void> _loadVisits() async {
-    final visits = await RepositoryScope.maybeOf(context)?.sessions
-        .getSplitVisits();
-    if (!mounted || visits == null) return;
-    setState(() => _visits = visits);
+    final repo = RepositoryScope.maybeOf(context);
+    if (repo == null) return;
+    final block = _scopedBlock;
+    // Rotation follows the block: a fresh block starts the split again.
+    final visits = await repo.sessions.since(block?.start).getSplitVisits();
+    DateTime? lastWorkout;
+    try {
+      final starts = repo.sessions.getStartTimesSync();
+      lastWorkout = starts.isEmpty ? null : starts.first;
+    } on Object {
+      lastWorkout = null;
+    }
+    if (!mounted || _scopedBlock != block) return;
+    setState(() {
+      _visits = visits;
+      _lastWorkoutStart = lastWorkout;
+    });
   }
 
-  /// Loads what [exerciseIds] did last time, once per exercise.
+  /// Loads what [exerciseIds] did last time inside the block (or carried
+  /// over from before it), once per exercise per block.
   void _ensureLast(Iterable<int> exerciseIds) {
     final missing = [
       for (final id in exerciseIds)
         if (_lastAsked.add(id)) id,
     ];
     if (missing.isEmpty) return;
-    RepositoryScope.maybeOf(context)?.sessions
-        .getPreviousPerformances(missing)
-        .then((found) {
-          if (!mounted) return;
-          setState(
-            () => _last = {
-              for (final MapEntry(:key, :value) in _last.entries)
-                if (!missing.contains(key)) key: value,
-              ...found,
-            },
-          );
-        });
+    final repo = RepositoryScope.maybeOf(context);
+    if (repo == null) return;
+    final block = _scopedBlock;
+    blockPreviousPerformances(
+      repo,
+      missing,
+      block: block,
+      unit: _scopedUnit ?? weightUnitOf(context),
+    ).then((found) {
+      if (!mounted || _scopedBlock != block) return;
+      setState(
+        () => _last = {
+          for (final MapEntry(:key, :value) in _last.entries)
+            if (!missing.contains(key)) key: value,
+          ...found,
+        },
+      );
+    });
   }
 
   @override
@@ -180,6 +219,29 @@ class _StartViewState extends State<StartView> {
 
   @override
   Widget build(BuildContext context) {
+    // Listening to the block reloads the scoped reads when it changes;
+    // listening to the dismissal lets the prompt leave at once.
+    final block = currentBlockIn(context, listen: true);
+    final dismissedAt = blockPromptDismissedIn(context, listen: true);
+    final unit = weightUnitOf(context);
+    if (_didLoad && (block != _scopedBlock || unit != _scopedUnit)) {
+      _scopedBlock = block;
+      _scopedUnit = unit;
+      _lastAsked.clear();
+      _last = const {};
+      _loadVisits();
+    }
+    final settings = SettingsCubit.maybeOf(context)?.state;
+    final lastWorkout = _lastWorkoutStart;
+    final showPrompt =
+        settings != null &&
+        lastWorkout != null &&
+        suggestsNewBlock(
+          lastWorkout: lastWorkout,
+          blockStart: settings.blockStart,
+          dismissedAt: dismissedAt ?? settings.blockPromptDismissedAt,
+          now: DateTime.now(),
+        );
     final splits = _splits;
     if (splits == null) {
       return CustomScrollView(slivers: <Widget>[_header(context)]);
@@ -190,6 +252,7 @@ class _StartViewState extends State<StartView> {
           : upNext(splits, _visits, currentSplitId: currentSplitId);
       final shown = _shownOf(splits, current);
       final dayIndex = _dayOf(shown);
+      final promptLast = showPrompt ? lastWorkout : null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -204,6 +267,20 @@ class _StartViewState extends State<StartView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
+                          AnimatedReveal(
+                            child: promptLast == null
+                                ? null
+                                : _inset(
+                                    _NewBlockStrip(
+                                      lastWorkout: promptLast,
+                                      onStart: () => showNewBlockSheet(context),
+                                      onDismiss: () =>
+                                          SettingsCubit.maybeOf(context)
+                                              ?.dismissBlockPrompt(),
+                                    ),
+                                    top: 10,
+                                  ),
+                          ),
                           if (shown == null || current == null)
                             _inset(const _FirstRun(), top: 4)
                           else ...[
@@ -430,7 +507,9 @@ class _StartViewState extends State<StartView> {
     final muted = theme.typography.body.xs.copyWith(
       color: theme.colors.mutedForeground,
     );
-    final top = _last[exercise.exerciseId]?.topSet;
+    final previous = _last[exercise.exerciseId];
+    final top = previous?.topSet;
+    final carried = carryOverLabel(previous);
     final here = top == null || conversion == null
         ? null
         : convertedLoad(conversion, top.weight, weightUnitOf(context));
@@ -467,17 +546,30 @@ class _StartViewState extends State<StartView> {
                 ),
                 if (top != null && here != null) ...[
                   Text(
-                    'Last ≈ ${formatWeight(context, here)} × '
-                    '${formatReps(top.reps)}',
+                    carried == null
+                        ? 'Last ≈ ${formatWeight(context, here)} × '
+                              '${formatReps(top.reps)}'
+                        : '≈ ${formatWeight(context, here)} × '
+                              '${formatReps(top.reps)}',
                     style: muted,
                   ),
                   Text(
-                    '${formatWeight(context, top.weight)} at '
-                    '${conversion!.from.name}',
+                    carried == null
+                        ? '${formatWeight(context, top.weight)} at '
+                              '${conversion!.from.name}'
+                        : '$carried, ${formatWeight(context, top.weight)} '
+                              'at ${conversion!.from.name}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: muted,
                   ),
+                ] else if (top != null && carried != null) ...[
+                  Text(
+                    '${formatWeight(context, top.weight)} × '
+                    '${formatReps(top.reps)}',
+                    style: muted,
+                  ),
+                  Text(carried, style: muted),
                 ] else if (top != null)
                   Text(
                     'Last ${formatWeight(context, top.weight)} × '
@@ -571,6 +663,62 @@ class _StartViewState extends State<StartView> {
       _shownSplitId = picked;
       _pickedDay = null;
     });
+  }
+}
+
+/// The comeback prompt: a long gap since the last workout, quietly offered
+/// a new block. Ink and outlined, like a note on the page: blue is a live
+/// workout and amber unsaved edits, and this is neither.
+class _NewBlockStrip extends StatelessWidget {
+  const _NewBlockStrip({
+    required this.lastWorkout,
+    required this.onStart,
+    required this.onDismiss,
+  });
+
+  final DateTime lastWorkout;
+  final VoidCallback onStart;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final weeks = DateTime.now().difference(lastWorkout).inDays ~/ 7;
+    final span = weeks == 1 ? '1 week' : '$weeks weeks';
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+      decoration: BoxDecoration(
+        color: theme.colors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colors.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              'It has been $span since your last workout. '
+              'Start a new training block?',
+              style: theme.typography.body.xs.copyWith(height: 1.3),
+            ),
+          ),
+          const SizedBox(width: 8),
+          FButton(
+            variant: .outline,
+            size: .sm,
+            mainAxisSize: .min,
+            onPress: onStart,
+            child: const Text('Start new block'),
+          ),
+          AppIconButton(
+            icon: FLucideIcons.x,
+            tooltip: 'Dismiss new block prompt',
+            onPress: onDismiss,
+            compact: true,
+          ),
+        ],
+      ),
+    );
   }
 }
 
