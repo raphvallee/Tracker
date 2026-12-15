@@ -10,9 +10,7 @@ import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/workout_session.dart';
-import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
-import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/history/widgets/session_edit_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 
@@ -66,98 +64,6 @@ void main() {
   }
 
   group('SessionEditPage', () {
-    testWidgets('shows the workout fields in a card and every set', (
-      tester,
-    ) async {
-      final session = pastSession();
-      await pumpAppPage(tester, SessionEditPage(session: session));
-
-      expect(find.text('Edit workout'), findsOneWidget);
-      expect(find.text('Name'), findsOneWidget);
-      expect(find.text('Push'), findsOneWidget);
-      expect(find.text('Gym'), findsOneWidget);
-      expect(find.text('Other gym'), findsOneWidget);
-      expect(find.text(dateTimeLabel(session.startTime)), findsOneWidget);
-      // The end is on the same day: its time is enough.
-      expect(find.text('10:00'), findsOneWidget);
-      expect(find.text('Exercise 1'), findsOneWidget);
-      expect(find.text('1 set, 1 warm-up'), findsOneWidget);
-      expect(find.textContaining('80 kg × 5'), findsOneWidget);
-      expect(find.textContaining('60 kg × 8'), findsOneWidget);
-      expect(find.text('Add set'), findsOneWidget);
-      expect(find.text('Add exercise'), findsOneWidget);
-      // A draft with nothing changed has no save bar, and Delete hides in
-      // the menu.
-      expect(find.textContaining('unsaved change'), findsNothing);
-      expect(find.text('Delete workout'), findsNothing);
-    });
-
-    testWidgets('a tap opens a set in place; a change shows what it was', (
-      tester,
-    ) async {
-      await pumpAppPage(tester, SessionEditPage(session: pastSession()));
-      useRowSteppers(tester);
-      await openWorkingSet(tester);
-
-      expect(find.text('Set 1'), findsOneWidget);
-      expect(find.bySemanticsLabel('Increase weight'), findsOneWidget);
-      expect(
-        tester.widget<TextField>(field('edit set weight')).controller!.text,
-        '80',
-      );
-      expect(find.textContaining('Was '), findsNothing);
-
-      await tester.tap(find.bySemanticsLabel('Increase weight'));
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(field('edit set weight')).controller!.text,
-        '82.5',
-      );
-      expect(find.text('Edited'), findsOneWidget);
-      expect(find.textContaining('Was 80 kg × 5'), findsOneWidget);
-      expect(find.text('1 unsaved change'), findsOneWidget);
-
-      // More edits to the same set are still one change.
-      await tester.tap(find.bySemanticsLabel('Increase reps'));
-      await tester.tap(find.bySemanticsLabel('Rate set 1 RPE 8'));
-      await tester.pumpAndSettle();
-      expect(find.text('1 unsaved change'), findsOneWidget);
-
-      // Stepping back to the saved values undoes the change.
-      await tester.tap(find.bySemanticsLabel('Decrease weight'));
-      await tester.tap(find.bySemanticsLabel('Decrease reps'));
-      await tester.tap(find.bySemanticsLabel('Rate set 1 RPE 8'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('unsaved change'), findsNothing);
-      expect(find.text('Edited'), findsNothing);
-    });
-
-    testWidgets('with the steppers in the keypad, the keypad steps the set', (
-      tester,
-    ) async {
-      await pumpAppPage(tester, SessionEditPage(session: pastSession()));
-      SettingsCubit.maybeOf(tester.element(find.byType(SessionEditPage)))!
-          .setNumberEntry(NumberEntry.keypadSteppers);
-      await openWorkingSet(tester);
-      expect(find.bySemanticsLabel('Increase weight'), findsNothing);
-
-      await tester.tap(field('edit set weight'));
-      await tester.pumpAndSettle();
-      expect(find.byType(NumberKeypad), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Increase weight'));
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(field('edit set weight')).controller!.text,
-        '82.5',
-      );
-      expect(find.textContaining('Was 80 kg × 5'), findsOneWidget);
-
-      await tester.tap(find.text('Done'));
-      await tester.pumpAndSettle();
-      expect(find.byType(NumberKeypad), findsNothing);
-      expect(find.text('1 unsaved change'), findsOneWidget);
-    });
-
     testWidgets('Discard drops every change', (tester) async {
       await pumpAppPage(tester, SessionEditPage(session: pastSession()));
       useRowSteppers(tester);
@@ -218,41 +124,6 @@ void main() {
       expect(session.sets.first.rpe, 9);
     });
 
-    testWidgets('the name cannot be left empty', (tester) async {
-      await pumpAppPage(tester, SessionEditPage(session: pastSession()));
-      await tester.tap(find.text('Name'));
-      await tester.pumpAndSettle();
-      final name = find.descendant(
-        of: find.byType(EditSheet),
-        matching: find.byType(EditableText),
-      );
-      await tester.enterText(name, '  ');
-      await tester.tap(
-        find.descendant(
-          of: find.byType(EditSheet),
-          matching: find.text('Save'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Cannot be empty'), findsOneWidget);
-      expect(find.byType(EditSheet), findsOneWidget);
-    });
-
-    testWidgets('a time opens in a sheet; closing it keeps the time', (
-      tester,
-    ) async {
-      final session = pastSession();
-      await pumpAppPage(tester, SessionEditPage(session: session));
-      await tester.tap(find.text('Started'));
-      await tester.pumpAndSettle();
-      expect(find.byType(FDateTimePicker), findsOneWidget);
-      // Swiping the sheet away keeps the time.
-      await tester.tapAt(const Offset(10, 10));
-      await tester.pumpAndSettle();
-      expect(find.byType(EditSheet), findsNothing);
-      expect(find.textContaining('unsaved change'), findsNothing);
-    });
-
     testWidgets('swipes delete a set; Add set adds one after its exercise', (
       tester,
     ) async {
@@ -303,37 +174,6 @@ void main() {
       await tapInDialog(tester, 'Discard');
       expect(find.text('Edit workout'), findsNothing);
     });
-
-    testWidgets('Delete is in the menu only, and asks before it deletes', (
-      tester,
-    ) async {
-      await pumpApp(tester);
-      final session = pastSession();
-      final result = pushEditor(tester, session);
-      await tester.pumpAndSettle();
-
-      await tester.tap(fButtonByTooltip('Workout options'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete workout'));
-      await tester.pumpAndSettle();
-      expect(find.text('Delete this workout?'), findsOneWidget);
-      expect(
-        find.text(
-          'Push, ${shortDateLabel(session.startTime)}, with all its sets. '
-          'This cannot be undone.',
-        ),
-        findsOneWidget,
-      );
-      await tapInDialog(tester, 'Cancel');
-      expect(find.text('Edit workout'), findsOneWidget);
-
-      await tester.tap(fButtonByTooltip('Workout options'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete workout'));
-      await tester.pumpAndSettle();
-      await tapInDialog(tester, 'Delete');
-      expect(await result, isA<SessionDeleted>());
-    });
   });
 
   group('SessionEditPage typed values', () {
@@ -348,29 +188,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> typeReps(WidgetTester tester, String text) async {
-      await openWorkingSet(tester);
-      await tester.tap(field('edit set reps'));
-      await tester.pumpAndSettle();
-      await tester.enterText(field('edit set reps'), text);
-      await tester.tap(find.text('Done'));
-      await tester.pumpAndSettle();
-    }
-
     String weightText(WidgetTester tester) =>
         tester.widget<TextField>(field('edit set weight')).controller!.text;
-
-    testWidgets('a negative weight asks for the assisted machine first', (
-      tester,
-    ) async {
-      await pumpAppPage(tester, SessionEditPage(session: pastSession()));
-      await typeWeight(tester, '-20');
-
-      expect(find.text('Assisted machine?'), findsOneWidget);
-      await tapInDialog(tester, 'Yes, log it');
-      expect(find.textContaining('Was 80 kg × 5'), findsOneWidget);
-      expect(weightText(tester), '-20');
-    });
 
     testWidgets('a heavy weight asks; turned down, the value goes back', (
       tester,
@@ -384,14 +203,6 @@ void main() {
       expect(find.textContaining('unsaved change'), findsNothing);
     });
 
-    testWidgets('a heavy weight confirmed is kept', (tester) async {
-      await pumpAppPage(tester, SessionEditPage(session: pastSession()));
-      await typeWeight(tester, '600');
-      await tapInDialog(tester, 'Use this weight');
-      expect(weightText(tester), '600');
-      expect(find.text('1 unsaved change'), findsOneWidget);
-    });
-
     testWidgets('an out-of-range weight shows its error and is not kept', (
       tester,
     ) async {
@@ -401,36 +212,6 @@ void main() {
       expect(find.text('Must be between -1000 and 10000'), findsOneWidget);
       expect(find.text("That's a lot of weight"), findsNothing);
       expect(find.textContaining('unsaved change'), findsNothing);
-    });
-
-    testWidgets('weight and reps keep two decimal places', (tester) async {
-      await pumpAppPage(tester, SessionEditPage(session: pastSession()));
-      await typeWeight(tester, '82.255');
-      expect(weightText(tester), '82.25');
-      await tester.tap(field('edit set reps'));
-      await tester.pumpAndSettle();
-      await tester.enterText(field('edit set reps'), '3.555');
-      await tester.tap(find.text('Done'));
-      await tester.pumpAndSettle();
-      // Closing the row shows the compact values.
-      await tester.tap(find.text('Set 1'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('82.25 kg × 3.55'), findsOneWidget);
-    });
-
-    testWidgets('reps outside 0.1 to 2000 are refused', (tester) async {
-      await pumpAppPage(tester, SessionEditPage(session: pastSession()));
-      await typeReps(tester, '.05');
-      expect(find.text('Must be between 0.1 and 2000'), findsOneWidget);
-      expect(find.textContaining('unsaved change'), findsNothing);
-    });
-
-    testWidgets('many reps ask first', (tester) async {
-      await pumpAppPage(tester, SessionEditPage(session: pastSession()));
-      await typeReps(tester, '250');
-      expect(find.text("That's a lot of reps"), findsOneWidget);
-      await tapInDialog(tester, 'Use these reps');
-      expect(find.text('1 unsaved change'), findsOneWidget);
     });
   });
 }

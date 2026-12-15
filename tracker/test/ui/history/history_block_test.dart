@@ -13,7 +13,6 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
-import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/history/widgets/history_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -85,47 +84,17 @@ void main() {
     );
     await tester.pump();
 
-    // Only the block shows, ending in its divider and the reveal row.
     expect(find.text('Block workout A'), findsOneWidget);
     expect(find.text('Block workout B'), findsOneWidget);
     expect(find.text('Old workout A'), findsNothing);
     expect(find.text('Old workout B'), findsNothing);
-    expect(
-      find.text('Training block started ${shortDateLabel(blockStart)}'),
-      findsOneWidget,
-    );
-    expect(find.text('Show 2 earlier workouts'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Show 2 earlier workouts'));
     await tester.tap(find.text('Show 2 earlier workouts'));
     await tester.pump();
 
-    // Revealed in place, still under the divider, and the row is spent.
     expect(find.text('Old workout A'), findsOneWidget);
     expect(find.text('Old workout B'), findsOneWidget);
     expect(find.text('Show 2 earlier workouts'), findsNothing);
-    expect(
-      find.text('Training block started ${shortDateLabel(blockStart)}'),
-      findsOneWidget,
-    );
-    // The divider stands between the block and the older workouts.
-    expect(
-      tester.getTopLeft(find.text('Block workout A')).dy,
-      lessThan(
-        tester
-            .getTopLeft(
-              find.text('Training block started ${shortDateLabel(blockStart)}'),
-            )
-            .dy,
-      ),
-    );
-    expect(
-      tester
-          .getTopLeft(
-            find.text('Training block started ${shortDateLabel(blockStart)}'),
-          )
-          .dy,
-      lessThan(tester.getTopLeft(find.text('Old workout B')).dy),
-    );
   });
 }

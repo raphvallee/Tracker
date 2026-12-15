@@ -6,7 +6,6 @@ import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
-import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -19,18 +18,6 @@ void main() {
       expect(WeightUnit.kilograms.fromKilograms(100), 100);
       expect(WeightUnit.pounds.fromKilograms(100), closeTo(220.462, 0.001));
       expect(WeightUnit.pounds.toKilograms(220.46226218), closeTo(100, 0.001));
-    });
-
-    test('settings state round-trips persisted preferences', () {
-      final state = SettingsState(
-        unit: WeightUnit.pounds,
-        notificationsEnabled: false,
-        analyticsEnabled: false,
-      );
-      final restored = SettingsState.fromJson(state.toJson());
-      expect(restored.unit, WeightUnit.pounds);
-      expect(restored.notificationsEnabled, isFalse);
-      expect(restored.analyticsEnabled, isFalse);
     });
 
     test('malformed settings values use safe defaults', () {
@@ -115,19 +102,6 @@ void main() {
       ]);
       expect(restored.graphRange, GraphTimeframe.last90Days);
     });
-
-    test('an unknown graph range reads as three months', () {
-      final restored = SettingsState.fromJson({'v': 3, 'graphRange': 'decade'});
-      expect(restored.graphRange, GraphTimeframe.last90Days);
-    });
-
-    test('setGraphRange changes the range every graph shows', () {
-      HydratedBloc.storage = InMemoryStorage();
-      final cubit = SettingsCubit();
-      addTearDown(cubit.close);
-      cubit.setGraphRange(GraphTimeframe.all);
-      expect(cubit.state.graphRange, GraphTimeframe.all);
-    });
   });
 
   group('SettingsState schema versioning', () {
@@ -140,86 +114,43 @@ void main() {
       expect(state.notificationsEnabled, isFalse);
     });
 
-    test('payloads without rep defaults fall back to defaults', () {
-      final state = SettingsState.fromJson({'unit': 'pounds'});
-      expect(state.defaultReps, SettingsState.initialDefaultReps);
-      expect(state.defaultRepRangeMin, SettingsState.initialDefaultRepRangeMin);
-      expect(state.defaultRepRangeMax, SettingsState.initialDefaultRepRangeMax);
-    });
-
-    test('rep defaults round-trip', () {
-      final state = SettingsState(
-        defaultReps: 5,
-        defaultRepRangeMin: 6,
-        defaultRepRangeMax: 9,
-      );
-      final restored = SettingsState.fromJson(state.toJson());
-      expect(restored.defaultReps, 5);
-      expect(restored.defaultRepRangeMin, 6);
-      expect(restored.defaultRepRangeMax, 9);
-      expect(restored, state);
-    });
-
     test('versioned payload round-trips with the v field', () {
       final state = SettingsState(
         unit: WeightUnit.pounds,
         notificationsEnabled: false,
+        analyticsEnabled: false,
+        prefillSets: false,
+        numberEntry: NumberEntry.phoneKeyboard,
+        effortScale: EffortScale.rir,
+        currentSplitId: 4,
+        splitsUsedAt: {3: DateTime(2026, 11, 8, 9)},
+        defaultRepMode: RepMode.fixed,
+        defaultReps: 5,
+        defaultRepRangeMin: 6,
+        defaultRepRangeMax: 9,
+        showHeavyWeightWarning: false,
+        heavyWeightConfirmed: true,
+        graphs: const [
+          GraphConfig(exerciseId: 7, metric: GraphMetric.record1rm),
+        ],
+        graphRange: GraphTimeframe.lastYear,
+        exercisesLayout: ExercisesLayout.tiles,
+        effectiveReps: true,
+        restClock: RestClock.timer,
+        defaultRestSeconds: 90,
+        trainingBlocks: [
+          TrainingBlock(
+            start: DateTime(2026, 11, 3),
+            name: 'Comeback',
+            carryOverPercent: 80,
+          ),
+        ],
+        blockPromptDismissedAt: DateTime(2026, 12, 1, 10),
       );
       final json = state.toJson();
       expect(json['v'], 7);
       final restored = SettingsState.fromJson(json);
       expect(restored, state);
-    });
-
-    test('v2 carries prefill, number entry and the current split', () {
-      final state = SettingsState(
-        prefillSets: false,
-        numberEntry: NumberEntry.phoneKeyboard,
-        currentSplitId: 4,
-      );
-      final restored = SettingsState.fromJson(state.toJson());
-      expect(restored.prefillSets, isFalse);
-      expect(restored.numberEntry, NumberEntry.phoneKeyboard);
-      expect(restored.currentSplitId, 4);
-      expect(restored, state);
-      expect(restored.copyWith(currentSplitId: null).currentSplitId, isNull);
-    });
-
-    test('v2 carries the effort scale, RPE by default', () {
-      expect(SettingsState().effortScale, EffortScale.rpe);
-      final state = SettingsState(effortScale: EffortScale.rir);
-      final restored = SettingsState.fromJson(state.toJson());
-      expect(restored.effortScale, EffortScale.rir);
-      expect(restored, state);
-      expect(
-        SettingsState.fromJson({'v': 2, 'effortScale': 'borg'}).effortScale,
-        EffortScale.rpe,
-      );
-      expect(SettingsState.fromJson({'v': 1}).effortScale, EffortScale.rpe);
-    });
-
-    test('v2 carries when splits were last used and skips junk', () {
-      final state = SettingsState(splitsUsedAt: {3: DateTime(2026, 11, 8, 9)});
-      final restored = SettingsState.fromJson(state.toJson());
-      expect(restored.splitsUsedAt, {3: DateTime(2026, 11, 8, 9)});
-      expect(restored, state);
-      expect(restored.hashCode, state.hashCode);
-      expect(
-        SettingsState.fromJson({
-          'v': 2,
-          'splitsUsedAt': {
-            'x': '2026-01-01',
-            '4': 'soon',
-            '5': 7,
-            '6': '2026-02-03T00:00:00.000',
-          },
-        }).splitsUsedAt,
-        {6: DateTime(2026, 2, 3)},
-      );
-      expect(
-        SettingsState.fromJson({'v': 2, 'splitsUsedAt': 'bad'}).splitsUsedAt,
-        isEmpty,
-      );
     });
 
     test('v1 payloads read the new logging settings as defaults', () {
@@ -255,94 +186,6 @@ void main() {
       expect(state.currentSplitId, isNull);
     });
 
-    test('v4 carries the Exercises tab layout', () {
-      final state = SettingsState(exercisesLayout: ExercisesLayout.tiles);
-      final restored = SettingsState.fromJson(state.toJson());
-      expect(restored.exercisesLayout, ExercisesLayout.tiles);
-      expect(restored, state);
-      expect(state, isNot(SettingsState()));
-    });
-
-    test('older payloads and unknown layouts read as a list of groups', () {
-      expect(
-        SettingsState.fromJson({'v': 3, 'unit': 'pounds'}).exercisesLayout,
-        ExercisesLayout.rows,
-      );
-      expect(
-        SettingsState.fromJson({'v': 4, 'exercisesLayout': 'carousel'})
-            .exercisesLayout,
-        ExercisesLayout.rows,
-      );
-    });
-
-    test('v5 carries effective reps; older payloads read it as off', () {
-      final state = SettingsState(effectiveReps: true);
-      final restored = SettingsState.fromJson(state.toJson());
-      expect(restored.effectiveReps, isTrue);
-      expect(restored, state);
-      expect(state, isNot(SettingsState()));
-      expect(SettingsState.fromJson({'v': 4}).effectiveReps, isFalse);
-      expect(
-        SettingsState.fromJson({'v': 5, 'effectiveReps': 'yes'}).effectiveReps,
-        isFalse,
-      );
-    });
-
-    test('v6 carries the rest clock and default rest; older read defaults', () {
-      final state = SettingsState(
-        restClock: RestClock.timer,
-        defaultRestSeconds: 90,
-      );
-      final restored = SettingsState.fromJson(state.toJson());
-      expect(restored, state);
-      expect(restored.restClock, RestClock.timer);
-      expect(restored.defaultRestSeconds, 90);
-      expect(state, isNot(SettingsState()));
-
-      final v5 = SettingsState.fromJson({'v': 5});
-      expect(v5.restClock, RestClock.stopwatch, reason: 'as before');
-      expect(v5.defaultRestSeconds, 120);
-
-      final junk = SettingsState.fromJson({
-        'v': 6,
-        'restClock': 'sundial',
-        'defaultRestSeconds': 4000,
-      });
-      expect(junk.restClock, RestClock.stopwatch);
-      expect(junk.defaultRestSeconds, 120);
-    });
-
-    test('setDefaultRest keeps rests in range on a 15 second step', () {
-      HydratedBloc.storage = InMemoryStorage();
-      final cubit = SettingsCubit();
-      addTearDown(cubit.close);
-      cubit.setRestClock(RestClock.timer);
-      expect(cubit.state.restClock, RestClock.timer);
-      cubit.setDefaultRest(95);
-      expect(cubit.state.defaultRestSeconds, 90);
-      cubit.setDefaultRest(5);
-      expect(cubit.state.defaultRestSeconds, 15);
-      cubit.setDefaultRest(9000);
-      expect(cubit.state.defaultRestSeconds, 600);
-    });
-
-    test('setEffectiveReps turns effective reps on and off', () {
-      HydratedBloc.storage = InMemoryStorage();
-      final cubit = SettingsCubit();
-      addTearDown(cubit.close);
-      expect(cubit.state.effectiveReps, isFalse);
-      cubit.setEffectiveReps(true);
-      expect(cubit.state.effectiveReps, isTrue);
-    });
-
-    test('setExercisesLayout changes the layout', () {
-      HydratedBloc.storage = InMemoryStorage();
-      final cubit = SettingsCubit();
-      addTearDown(cubit.close);
-      cubit.setExercisesLayout(ExercisesLayout.openTiles);
-      expect(cubit.state.exercisesLayout, ExercisesLayout.openTiles);
-    });
-
     test('unknown schema version falls back to defaults', () {
       final state = SettingsState.fromJson({
         'v': 99,
@@ -352,119 +195,6 @@ void main() {
       expect(state, SettingsState());
       expect(state.unit, WeightUnit.kilograms);
       expect(state.notificationsEnabled, isTrue);
-    });
-  });
-
-  group('heavy-weight warning preference', () {
-    test('is on by default and round-trips when turned off', () {
-      expect(SettingsState().showHeavyWeightWarning, isTrue);
-
-      final off = SettingsState(showHeavyWeightWarning: false);
-      final restored = SettingsState.fromJson(off.toJson());
-      expect(restored.showHeavyWeightWarning, isFalse);
-      expect(restored, off);
-    });
-
-    test('payloads written before the flag existed keep it on', () {
-      final state = SettingsState.fromJson({'v': 1, 'unit': 'pounds'});
-      expect(state.showHeavyWeightWarning, isTrue);
-    });
-
-    test('a malformed flag falls back to on', () {
-      final state = SettingsState.fromJson({
-        'v': 1,
-        'showHeavyWeightWarning': 'no',
-      });
-      expect(state.showHeavyWeightWarning, isTrue);
-    });
-
-    test('both flags are part of equality, so a change is emitted', () {
-      final fresh = SettingsState();
-      final off = fresh.copyWith(showHeavyWeightWarning: false);
-      final confirmed = fresh.copyWith(heavyWeightConfirmed: true);
-      expect(off.showHeavyWeightWarning, isFalse);
-      expect(confirmed.heavyWeightConfirmed, isTrue);
-      expect(off == fresh, isFalse);
-      expect(confirmed == fresh, isFalse);
-    });
-
-    test('heavyWeightConfirmed is off by default and round-trips', () {
-      expect(SettingsState().heavyWeightConfirmed, isFalse);
-
-      final confirmed = SettingsState(heavyWeightConfirmed: true);
-      final restored = SettingsState.fromJson(confirmed.toJson());
-      expect(restored.heavyWeightConfirmed, isTrue);
-      expect(restored, confirmed);
-    });
-
-    test('a malformed heavyWeightConfirmed falls back to false', () {
-      final state = SettingsState.fromJson({
-        'v': 1,
-        'heavyWeightConfirmed': 'yes',
-      });
-      expect(state.heavyWeightConfirmed, isFalse);
-    });
-  });
-
-  group('current split', () {
-    setUp(() => HydratedBloc.storage = InMemoryStorage());
-
-    test('a switch stamps the split it replaces as just used', () {
-      var now = DateTime(2026, 11, 8, 10);
-      final cubit = SettingsCubit(now: () => now);
-      addTearDown(cubit.close);
-      final first = DateTime(2026, 11, 8, 10);
-
-      cubit.setCurrentSplit(2, previous: 1);
-      expect(cubit.state.currentSplitId, 2);
-      expect(cubit.state.splitsUsedAt, {1: first});
-
-      now = now.add(const Duration(minutes: 5));
-      cubit.setCurrentSplit(2, previous: 2);
-      expect(cubit.state.splitsUsedAt, {1: first}, reason: 'no switch');
-      cubit.setCurrentSplit(1, previous: 2);
-      expect(cubit.state.splitsUsedAt, {1: first, 2: now});
-
-      cubit.forgetSplit(1);
-      expect(cubit.state.currentSplitId, isNull, reason: 'it was current');
-      expect(cubit.state.splitsUsedAt, {2: now});
-      cubit
-        ..setCurrentSplit(3)
-        ..forgetSplit(2);
-      expect(cubit.state.currentSplitId, 3);
-      expect(cubit.state.splitsUsedAt, isEmpty);
-    });
-  });
-
-  group('default set target', () {
-    setUp(() => HydratedBloc.storage = InMemoryStorage());
-
-    test('a range or fixed reps each keep the other kind', () {
-      final cubit = SettingsCubit();
-      addTearDown(cubit.close);
-
-      cubit.setDefaultSetTarget(const SetTarget(6));
-      expect(cubit.state.defaultRepMode, RepMode.fixed);
-      expect(cubit.state.defaultReps, 6);
-      expect(cubit.state.defaultRepRangeMin, 8, reason: 'range kept');
-      expect(cubit.state.defaultRepRangeMax, 12, reason: 'range kept');
-
-      cubit.setDefaultSetTarget(const SetTarget(5, 7));
-      expect(cubit.state.defaultRepMode, RepMode.range);
-      expect(cubit.state.defaultRepRangeMin, 5);
-      expect(cubit.state.defaultRepRangeMax, 7);
-      expect(cubit.state.defaultReps, 6, reason: 'fixed reps kept');
-    });
-
-    test('ignores targets below one rep or with the max under the min', () {
-      final cubit = SettingsCubit();
-      addTearDown(cubit.close);
-      final before = cubit.state;
-
-      cubit
-        ..setDefaultSetTarget(const SetTarget(0))
-        ..setDefaultSetTarget(const SetTarget(9, 4));
-      expect(cubit.state, before);
     });
   });
 

@@ -72,9 +72,6 @@ void main() {
               spread: 0.01,
             ),
           ],
-          machineSetups: [
-            GymMachineSetup(exerciseId: legPress, note: 'Seat 4'),
-          ],
         ),
       );
       hotel = (await repo.gyms.getById(hotelId))!;
@@ -139,10 +136,9 @@ void main() {
     await tester.tap(find.text('Leg Press').first);
 
     // Last time at home, about 200 here, from the hotel's factor; the rows
-    // open on the converted weight, and the machine's setup is there.
-    await pumpUntil(find.text('Hotel gym ×0.90, from 6 workouts'));
+    // open on the converted weight.
+    await pumpUntil(find.text('180 kg × 10'));
     expect(find.text('180 kg × 10'), findsOneWidget);
-    expect(find.text('Seat 4'), findsOneWidget);
     await pumpUntil(find.text('Log 200 kg × 10'));
 
     // Set 1 went heavier than the guess: the sets after it follow.

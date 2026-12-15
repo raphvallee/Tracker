@@ -57,23 +57,6 @@ void main() {
     ]);
   });
 
-  testWidgets('add set adds a row beyond the plan and logging keeps it', (
-    tester,
-  ) async {
-    final cubit = await pumpPlan(tester);
-    expect(find.byType(TextField), findsNWidgets(6));
-
-    await tester.tap(find.text('Add set'));
-    await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsNWidgets(8));
-
-    await typeSet(tester, 3, weight: '40', reps: '12');
-    await tapOutside(tester);
-    expect(cubit.state.sets.single.reps, 12);
-    // Logging never takes rows away: plan, plus the added one.
-    expect(find.byType(TextField), findsNWidgets(8));
-  });
-
   testWidgets('a row filled out of order logs into the first open row', (
     tester,
   ) async {

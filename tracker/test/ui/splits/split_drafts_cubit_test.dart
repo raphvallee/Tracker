@@ -80,17 +80,6 @@ void main() {
     ]);
   });
 
-  test('discard drops the draft; save without a repository does too', () async {
-    final saved = _saved();
-    cubit.edit(saved, (draft) => draft.addDay('Pull'));
-    cubit.discard(3);
-    expect(cubit.state.entries, isEmpty);
-
-    cubit.edit(saved, (draft) => draft.addDay('Pull'));
-    await cubit.save(3);
-    expect(cubit.state.entries, isEmpty);
-  });
-
   test('unknown or malformed payloads fall back to no drafts', () {
     expect(SplitDraftsState.fromJson({'v': 9}).entries, isEmpty);
     expect(

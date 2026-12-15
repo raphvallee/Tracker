@@ -43,8 +43,7 @@ For a screenshot of one specific page:
    content async from Isar, or the capture shows the loading state.
 2. Run `pwsh run-visual-tests.ps1`.
 3. Read the PNG for your label at the size(s) you need; keep the `visit()`
-   line if the page belongs in the permanent sweep (it also gains overflow
-   regression coverage), otherwise remove it.
+   line if the page belongs in the permanent sweep, otherwise remove it.
 
 Notes that come from hard-won experience (do not re-derive):
 

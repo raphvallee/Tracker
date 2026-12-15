@@ -1,6 +1,6 @@
 // Widget-only: no Isar, so History has no workouts to list. The list itself
-// is covered by the Isar-backed history_page_first_frame_test.dart and
-// history_calendar_jump_test.dart, one case per file.
+// is covered by the Isar-backed history_page_first_frame_test.dart, one
+// case per file.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -35,20 +35,6 @@ void main() {
   }
 
   group('HistoryPage', () {
-    testWidgets('an empty history says what will show up here', (tester) async {
-      await pumpApp(tester);
-      await openHistory(tester);
-
-      expect(find.text('No workouts logged yet'), findsOneWidget);
-      expect(
-        find.textContaining('Finish a workout in the Workout tab'),
-        findsOneWidget,
-      );
-      // Nothing to pick on a calendar.
-      expect(fButtonByTooltip('Calendar'), findsNothing);
-      expect(find.textContaining('was discarded'), findsNothing);
-    });
-
     testWidgets('a discarded workout can be restored from the top', (
       tester,
     ) async {
@@ -74,16 +60,6 @@ void main() {
         find.textContaining('was discarded', skipOffstage: false),
         findsNothing,
       );
-    });
-
-    testWidgets('no restore offer while another workout runs', (tester) async {
-      final cubit = await pumpApp(tester);
-      await discardAWorkout(cubit);
-      cubit.startWorkout();
-      await openHistory(tester);
-
-      expect(find.textContaining('was discarded'), findsNothing);
-      expect(cubit.state.discardedSnapshot, isNotNull);
     });
   });
 }

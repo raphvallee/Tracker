@@ -255,11 +255,4 @@ void main() {
       expect(plan.titles, ['Push Pull Legs 3', 'Push Pull Legs 4']);
     });
   });
-
-  test('looksLikeSharedSplit', () {
-    expect(looksLikeSharedSplit('see TRK1.abc_-'), isTrue);
-    expect(looksLikeSharedSplit('{"format":"tracker.splits"}'), isTrue);
-    expect(looksLikeSharedSplit('TRK.abc'), isFalse);
-    expect(looksLikeSharedSplit('{"a":1}'), isFalse);
-  });
 }

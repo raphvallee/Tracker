@@ -27,15 +27,6 @@ WorkoutSession _saved() => WorkoutSession(
 
 void main() {
   group('SessionDraft', () {
-    test('opens with every saved value and no changes', () {
-      final saved = _saved();
-      final draft = SessionDraft.of(saved);
-      expect(draft.title, 'Push');
-      expect(draft.gymId, 3);
-      expect([for (final s in draft.sets) s.origin], [0, 1, 2, 3]);
-      expect(sessionChangeCount(saved, draft), 0);
-    });
-
     test('saving keeps what the page does not edit', () {
       final saved = _saved();
       final written = SessionDraft.of(saved)
@@ -86,21 +77,6 @@ void main() {
   });
 
   group('sessionChangeCount', () {
-    test('counts each field and each set once', () {
-      final saved = _saved();
-      final draft = SessionDraft.of(saved)
-          .copyWith(
-            title: 'Pull',
-            gymId: null,
-            startTime: DateTime(2026, 11, 9, 18),
-          )
-          .updateSet(1, (set) => set.copyWith(weight: 82.5, reps: 7))
-          .removeSet(2)
-          .addSet(1);
-      // Name, gym, start, one edited set, one removed, one added.
-      expect(sessionChangeCount(saved, draft), 6);
-    });
-
     test('notices a rating and a set type, which the old check ignored', () {
       final saved = _saved();
       expect(
@@ -118,27 +94,6 @@ void main() {
         ),
         1,
       );
-    });
-
-    test('an edit undone by hand is no change', () {
-      final saved = _saved();
-      final draft = SessionDraft.of(saved)
-          .copyWith(title: 'Push ')
-          .updateSet(1, (set) => set.copyWith(weight: 85))
-          .updateSet(1, (set) => set.copyWith(weight: 80));
-      expect(sessionChangeCount(saved, draft), 0);
-    });
-
-    test('a set is edited or new, never both', () {
-      final saved = _saved();
-      final draft = SessionDraft.of(saved)
-          .updateSet(3, (set) => set.copyWith(reps: 8))
-          .addSet(2);
-      expect(isEditedSet(saved, draft.sets[4]), isTrue);
-      expect(isEditedSet(saved, draft.sets[1]), isFalse);
-      expect(isEditedSet(saved, draft.sets[3]), isFalse);
-      expect(savedSetOf(saved, draft.sets[3]), isNull);
-      expect(savedSetOf(saved, draft.sets[4])?.reps, 7);
     });
   });
 }

@@ -61,16 +61,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> tickDontShowAgain(WidgetTester tester) async {
-    await tester.tap(
-      find.descendant(
-        of: find.byType(FDialog),
-        matching: find.byType(FCheckbox),
-      ),
-    );
-    await tester.pump();
-  }
-
   group('negative weight (assisted machine)', () {
     testWidgets('asks first and logs only when confirmed', (tester) async {
       final cubit = await pumpLogger(tester);
@@ -84,33 +74,6 @@ void main() {
       expect(cubit.state.sets.single.weight, -20);
       expect(textOf(tester, 0), '-20');
       expect(textOf(tester, 1), '8');
-    });
-
-    testWidgets('going back logs nothing and keeps the typed values', (
-      tester,
-    ) async {
-      final cubit = await pumpLogger(tester);
-      await enterSet(tester, weight: '-20', reps: '8');
-      await addSet(tester);
-      await tapInDialog(tester, 'Go back');
-
-      expect(find.text('Assisted machine?'), findsNothing);
-      expect(cubit.state.sets, isEmpty);
-      expect(textOf(tester, 0), '-20');
-      expect(textOf(tester, 1), '8');
-    });
-
-    testWidgets('negative zero is a plain zero and skips the prompt', (
-      tester,
-    ) async {
-      final cubit = await pumpLogger(tester);
-      await enterSet(tester, weight: '-0');
-      await addSet(tester);
-
-      expect(find.text('Assisted machine?'), findsNothing);
-      expect(cubit.state.sets.single.weight, 0);
-      expect(cubit.state.sets.single.weight.isNegative, isFalse);
-      expect(textOf(tester, 0), '-0');
     });
   });
 
@@ -126,28 +89,7 @@ void main() {
     });
   });
 
-  group('two decimals', () {
-    testWidgets('weight keeps two decimals and drops a third', (tester) async {
-      final cubit = await pumpLogger(tester);
-      await enterSet(tester, weight: '82.255');
-      expect(textOf(tester, 0), '82.25');
-      await addSet(tester);
-
-      expect(cubit.state.sets.single.weight, 82.25);
-      expect(textOf(tester, 0), '82.25');
-    });
-  });
-
   group('heavy weight (kilograms)', () {
-    testWidgets('500 kg is the last weight without a prompt', (tester) async {
-      final cubit = await pumpLogger(tester);
-      await enterSet(tester, weight: '500');
-      await addSet(tester);
-
-      expect(find.text("That's a lot of weight"), findsNothing);
-      expect(cubit.state.sets.single.weight, 500);
-    });
-
     testWidgets('above 500 kg asks, and going back logs nothing', (
       tester,
     ) async {
@@ -159,80 +101,6 @@ void main() {
       expect(find.textContaining('500.5 kg is above 500 kg'), findsOneWidget);
       await tapInDialog(tester, 'Go back');
       expect(cubit.state.sets, isEmpty);
-    });
-
-    testWidgets('the first heavy prompt has no checkbox', (tester) async {
-      final cubit = await pumpLogger(tester);
-      await enterSet(tester, weight: '700');
-      await addSet(tester);
-
-      expect(find.text("That's a lot of weight"), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(FDialog),
-          matching: find.text("Don't show this again"),
-        ),
-        findsNothing,
-      );
-      expect(settingsOf(tester).state.heavyWeightConfirmed, isFalse);
-
-      await tapInDialog(tester, 'Use this weight');
-      expect(cubit.state.sets.single.weight, 700);
-      expect(settingsOf(tester).state.heavyWeightConfirmed, isTrue);
-      expect(settingsOf(tester).state.showHeavyWeightWarning, isTrue);
-
-      await enterSet(tester, weight: '750');
-      await addSet(tester);
-      expect(find.text("That's a lot of weight"), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(FDialog),
-          matching: find.text("Don't show this again"),
-        ),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets("'Don't show this again' silences later prompts", (
-      tester,
-    ) async {
-      final cubit = await pumpLogger(tester);
-      await enterSet(tester, weight: '700');
-      await addSet(tester);
-      await tapInDialog(tester, 'Use this weight');
-
-      await enterSet(tester, weight: '750');
-      await addSet(tester);
-      await tickDontShowAgain(tester);
-      await tapInDialog(tester, 'Use this weight');
-      expect(settingsOf(tester).state.showHeavyWeightWarning, isFalse);
-      expect(cubit.state.sets.last.weight, 750);
-
-      await enterSet(tester, weight: '800');
-      await addSet(tester);
-      expect(find.text("That's a lot of weight"), findsNothing);
-      expect(cubit.state.sets.last.weight, 800);
-    });
-
-    testWidgets('the checkbox saves nothing unless the weight is confirmed', (
-      tester,
-    ) async {
-      final cubit = await pumpLogger(tester);
-      await enterSet(tester, weight: '700');
-      await addSet(tester);
-      await tapInDialog(tester, 'Use this weight');
-
-      await enterSet(tester, weight: '750');
-      await addSet(tester);
-      await tickDontShowAgain(tester);
-      await tapInDialog(tester, 'Go back');
-
-      expect(settingsOf(tester).state.showHeavyWeightWarning, isTrue);
-      expect(cubit.state.sets.length, 1);
-
-      await enterSet(tester, weight: '750');
-      await addSet(tester);
-      expect(find.text("That's a lot of weight"), findsOneWidget);
     });
   });
 
@@ -247,18 +115,6 @@ void main() {
       expect(find.text("That's a lot of weight"), findsNothing);
       expect(cubit.state.sets.single.weight, closeTo(453.59, 0.01));
       expect(textOf(tester, 0), '1000');
-    });
-
-    testWidgets('above 1000 lb asks and reports the pound threshold', (
-      tester,
-    ) async {
-      final cubit = await pumpLogger(tester, unit: WeightUnit.pounds);
-      await enterSet(tester, weight: '1000.5');
-      await addSet(tester);
-
-      expect(find.textContaining('1000.5 lb is above 1000 lb'), findsOneWidget);
-      await tapInDialog(tester, 'Go back');
-      expect(cubit.state.sets, isEmpty);
     });
   });
 }

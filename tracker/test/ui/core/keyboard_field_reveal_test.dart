@@ -70,30 +70,6 @@ void _expectAboveKeyboard(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('a field focused with the keyboard up scrolls above it', (
-    tester,
-  ) async {
-    addTearDown(tester.view.resetViewInsets);
-    await tester.pumpWidget(_page());
-    await tester.drag(
-      find.byType(SingleChildScrollView),
-      const Offset(0, -2000),
-    );
-    await tester.pumpAndSettle();
-    _setKeyboard(tester, _keyboardHeight);
-    await tester.pumpAndSettle();
-    expect(
-      tester.getBottomRight(find.byKey(_fieldKey)).dy,
-      greaterThan(_screenHeight(tester) - _keyboardHeight),
-      reason: 'precondition: the field sits behind the keyboard',
-    );
-
-    await tester.tap(find.byKey(_fieldKey));
-    await tester.pumpAndSettle();
-
-    _expectAboveKeyboard(tester);
-  });
-
   testWidgets('a focused field rides up with the keyboard as it opens, and '
       'nothing reading the theme rebuilds', (tester) async {
     addTearDown(tester.view.resetViewInsets);

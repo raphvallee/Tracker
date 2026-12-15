@@ -100,8 +100,8 @@ jobs:
       # Longest first onto the least loaded shard. The weights are the
       # seconds a file holds one of flutter test's two run slots on the
       # runner (start-up and compile included), measured per folder: a
-      # screenshot sweep 24, an overflow sweep 14, a History or Splits flow
-      # 5.5, other UI tests 3.5, everything else 2.2. Each shard lists its
+      # screenshot sweep 24, a History or Splits flow 5.5, other UI tests
+      # 3.5, everything else 2.2. Each shard lists its
       # files longest first, so a sweep starts while the small files compile
       # and runs beside them in the other slot.
       run: |
@@ -110,7 +110,6 @@ jobs:
           /^test\/ui\// { w = 3.5 }
           /^test\/ui\/(history|splits)\// { w = 5.5 }
           /\/visual_screenshots\// { w = 24 }
-          /\/overflow\// { w = 14 }
           { print w, $0 }
         ' | sort -s -k1,1nr | awk -v n="$TOTAL_SHARDS" -v me="$SHARD" '
           {

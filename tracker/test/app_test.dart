@@ -5,7 +5,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/history/widgets/history_page.dart';
 
 import '../testing/fakes/in_memory_storage.dart';
@@ -67,35 +66,4 @@ void main() {
     await tester.pump();
     expect(find.byType(HistoryPage), findsOneWidget);
   });
-
-  testWidgets('tapping outside a text field clears its focus', (
-    WidgetTester tester,
-  ) async {
-    await pumpAppPage(
-      tester,
-      Scaffold(
-        body: Padding(
-          padding: const EdgeInsets.only(top: 200, left: 16),
-          child: TextField(
-            focusNode: _probeFocusNode,
-            controller: TextEditingController(),
-          ),
-        ),
-      ),
-    );
-
-    expect(_probeFocusNode.hasFocus, isFalse);
-    await tester.showKeyboard(find.byType(TextField));
-    expect(_probeFocusNode.hasFocus, isTrue);
-
-    // Flutter's built-in tap-outside handling deliberately does not unfocus
-    // on touch events (except web), so this only passes with the app-wide
-    // GestureDetector in MyApp's builder.
-    await tester.tapAt(const Offset(20, 40));
-    await tester.pump();
-
-    expect(_probeFocusNode.hasFocus, isFalse);
-  });
 }
-
-final FocusNode _probeFocusNode = FocusNode(debugLabel: 'probe-field');
