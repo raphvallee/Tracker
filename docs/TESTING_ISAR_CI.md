@@ -36,8 +36,9 @@ The original occurrence is documented in commit `36405dd` ("Fix Test Suite
 running on 4 vCPU failing"). It split the overflow sweep into one
 `*_test.dart` file per window size, with the comment: "libisar's native worker
 pool is sized to the CPU count (4 on the CI runner), and one process running 6
-size cases in a row wedges native IO around the 5th case." See
-`tracker/test/ui/overflow/layout_overflow_sweep.dart`.
+size cases in a row wedges native IO around the 5th case." That sweep has
+since been removed; the screenshot sweep in
+`tracker/test/ui/visual_screenshots/` is split the same way.
 
 ## Rules
 

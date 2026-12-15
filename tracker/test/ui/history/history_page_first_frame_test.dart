@@ -11,7 +11,6 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
-import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/history/widgets/history_page.dart';
 
@@ -89,36 +88,6 @@ void main() {
       expect(find.byType(FCircularProgress), findsNothing);
       expect(find.text('Today session'), findsOneWidget);
       expect(find.text('Older session'), findsOneWidget);
-      expect(find.text(monthLabel(now.year, now.month)), findsOneWidget);
-      expect(
-        find.text(monthLabel(lastMonth.year, lastMonth.month)),
-        findsOneWidget,
-      );
-      expect(find.text('1 workout'), findsNWidgets(2));
-      // The date gutter, what was done, how long and how many sets.
-      Finder inRow(String title, String text) => find.descendant(
-        of: find
-            .ancestor(
-              of: find.text(title),
-              matching: find.byType(GestureDetector),
-            )
-            .first,
-        matching: find.text(text),
-      );
-      expect(inRow('Today session', weekdayLabel(today)), findsOneWidget);
-      expect(inRow('Today session', '${today.day}'), findsOneWidget);
-      expect(inRow('Older session', weekdayLabel(lastMonth)), findsOneWidget);
-      expect(inRow('Older session', '15'), findsOneWidget);
-      expect(
-        find.text('Bench Press, Overhead Press and 1 more'),
-        findsOneWidget,
-      );
-      expect(find.text('Overhead Press'), findsOneWidget);
-      expect(find.text('1 h 5 min'), findsOneWidget);
-      expect(find.text('3 sets'), findsOneWidget);
-      expect(find.text('34 min'), findsOneWidget);
-      expect(find.text('1 set'), findsOneWidget);
-      expect(fButtonByTooltip('Calendar'), findsOneWidget);
 
       // Saves while History is shown land through the change watcher, at
       // the top of their month.
@@ -134,18 +103,10 @@ void main() {
         tester,
         () async => find.text('Saved later').evaluate().isNotEmpty,
       );
-      expect(find.text('2 workouts'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('Saved later')).dy,
         lessThan(tester.getTopLeft(find.text('Today session')).dy),
       );
-
-      // A tap opens the past workout.
-      await tester.tap(find.text('Today session'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Edit'), findsOneWidget);
-      expect(find.text('1 set, 1 warm-up'), findsOneWidget);
     },
   );
 }

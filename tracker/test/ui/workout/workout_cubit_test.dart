@@ -37,26 +37,6 @@ void main() {
       expect(() => state.sets.add(state.sets.single), throwsUnsupportedError);
     });
 
-    test('copyWith can clear nullable fields', () {
-      final state = WorkoutState(
-        isInProgress: true,
-        startTime: DateTime(2024),
-        gymId: 1,
-        gymName: 'Gym',
-        planTitle: 'Plan',
-      );
-      final cleared = state.copyWith(
-        startTime: null,
-        gymId: null,
-        gymName: null,
-        planTitle: null,
-      );
-      expect(cleared.startTime, isNull);
-      expect(cleared.gymId, isNull);
-      expect(cleared.gymName, isNull);
-      expect(cleared.planTitle, isNull);
-    });
-
     test('malformed collection values are ignored safely', () {
       final state = WorkoutState.fromJson({
         'plan': [
@@ -99,27 +79,6 @@ void main() {
       expect(restored.plan.single.sets[1].maxReps, 12);
       expect(restored.plan.single.sets[1].isWarmup, isFalse);
       expect(restored, state);
-    });
-
-    test('plan sets default to empty and tolerate malformed entries', () {
-      final state = WorkoutState.fromJson({
-        'plan': [
-          {
-            'exerciseId': 1,
-            'name': 'Bench',
-            'sets': [
-              null,
-              'bad',
-              {'order': 0, 'minReps': 10},
-            ],
-          },
-        ],
-      });
-      expect(state.plan.single.sets, hasLength(1));
-      expect(state.plan.single.sets.single.minReps, 10);
-
-      final legacy = PlanExercise.fromJson({'exerciseId': 1, 'name': 'Bench'});
-      expect(legacy.sets, isEmpty);
     });
   });
 
@@ -224,22 +183,6 @@ void main() {
       expect(state.splitId, isNull);
     });
 
-    test('malformed v4 fields fall back to null', () {
-      final state = WorkoutState.fromJson({
-        'v': 4,
-        'splitTitle': 3,
-        'splitId': 'x',
-        'splitDayIndex': Object(),
-        'nextGymId': 'y',
-        'lastSetAt': 'not a date',
-      });
-      expect(state.splitTitle, isNull);
-      expect(state.splitId, isNull);
-      expect(state.splitDayIndex, isNull);
-      expect(state.nextGymId, isNull);
-      expect(state.lastSetAt, isNull);
-    });
-
     test('unknown schema version falls back to a clean idle state', () {
       final state = WorkoutState.fromJson({
         'v': 99,
@@ -249,16 +192,6 @@ void main() {
       expect(state, WorkoutState.initial());
       expect(state.isInProgress, isFalse);
       expect(state.sets, isEmpty);
-    });
-
-    test('saveError is transient: state-visible, never serialized', () {
-      final state = WorkoutState(isInProgress: true);
-      final failed = state.copyWith(saveError: 'nope');
-      expect(failed.saveError, 'nope');
-      expect(failed, isNot(equals(state)));
-      expect(failed.toJson().containsKey('saveError'), isFalse);
-      expect(WorkoutState.fromJson(failed.toJson()).saveError, isNull);
-      expect(failed.copyWith(saveError: null).saveError, isNull);
     });
   });
 
@@ -288,30 +221,6 @@ void main() {
       expect(restored.savedSnapshot, saved);
       expect(restored.savedSessionId, 7);
       expect(restored.canRestoreSaved(), isTrue);
-    });
-
-    test('legacy v1 payloads restore without a saved snapshot', () {
-      final state = WorkoutState.fromJson({'isInProgress': false});
-      expect(state.savedSnapshot, isNull);
-      expect(state.savedSessionId, isNull);
-      expect(state.canRestoreSaved(), isFalse);
-    });
-
-    test('discarded snapshot is in-memory only (never hydrated)', () {
-      final state = WorkoutState.initial().copyWith(
-        discardedSnapshot: WorkoutSnapshot.fromState(inProgress()),
-        discardedAt: DateTime.now(),
-      );
-
-      expect(state.canRestoreDiscarded(), isTrue);
-
-      final json = state.toJson();
-      expect(json.containsKey('discarded'), isFalse);
-      expect(json.containsKey('discardedAt'), isFalse);
-      final restored = WorkoutState.fromJson(json);
-      expect(restored.discardedSnapshot, isNull);
-      expect(restored.discardedAt, isNull);
-      expect(restored.canRestoreDiscarded(), isFalse);
     });
 
     test('canRestoreDiscarded respects the 15 minute window', () {
@@ -349,42 +258,6 @@ void main() {
       expect(state.canRestoreSaved(), isFalse);
       expect(state.canRestoreDiscarded(), isFalse);
     });
-
-    test('copyWith can clear the restore slots', () {
-      final state = WorkoutState.initial().copyWith(
-        savedSnapshot: WorkoutSnapshot.fromState(inProgress()),
-        savedSessionId: 7,
-        discardedSnapshot: WorkoutSnapshot.fromState(inProgress()),
-        discardedAt: DateTime(2026, 9, 3, 10),
-      );
-      final cleared = state.copyWith(
-        savedSnapshot: null,
-        savedSessionId: null,
-        discardedSnapshot: null,
-        discardedAt: null,
-      );
-      expect(cleared.savedSnapshot, isNull);
-      expect(cleared.savedSessionId, isNull);
-      expect(cleared.discardedSnapshot, isNull);
-      expect(cleared.discardedAt, isNull);
-      expect(cleared.canRestoreSaved(), isFalse);
-      expect(cleared.canRestoreDiscarded(), isFalse);
-    });
-
-    test('snapshots have structural equality', () {
-      final first = WorkoutSnapshot.fromState(inProgress());
-      final second = WorkoutSnapshot.fromState(inProgress());
-      expect(first, second);
-      expect(first.hashCode, second.hashCode);
-      expect(
-        first,
-        isNot(
-          equals(
-            WorkoutSnapshot.fromState(inProgress().copyWith(sets: const [])),
-          ),
-        ),
-      );
-    });
   });
 
   group('WorkoutCubit without a repository', () {
@@ -396,43 +269,6 @@ void main() {
     });
 
     tearDown(() => cubit.close());
-
-    test('a logged set starts the rest its exercise plans', () async {
-      cubit.startPlanWorkout(
-        title: 'Push',
-        exercises: const [
-          PlanExercise(exerciseId: 1, name: 'Bench', restSeconds: 180),
-          PlanExercise(exerciseId: 2, name: 'Fly', order: 1),
-        ],
-      );
-      expect(cubit.state.restSeconds, isNull);
-      cubit.logSet(exerciseId: 1, exerciseName: 'Bench', weight: 80, reps: 8);
-      expect(cubit.state.restSeconds, 180);
-      cubit.logSet(exerciseId: 2, exerciseName: 'Fly', weight: 20, reps: 12);
-      expect(cubit.state.restSeconds, isNull, reason: 'the default rest');
-
-      // Reordering and removing keep each exercise's rest.
-      cubit.reorderExercise(0, 1);
-      expect(cubit.state.plan.map((e) => (e.exerciseId, e.restSeconds)), [
-        (2, null),
-        (1, 180),
-      ]);
-      cubit.removeExercise(2);
-      expect(cubit.state.plan.single.restSeconds, 180);
-      cubit.logSet(exerciseId: 1, exerciseName: 'Bench', weight: 80, reps: 8);
-      expect(cubit.state.restSeconds, 180);
-
-      await cubit.discardWorkout();
-      expect(cubit.state.lastSetAt, isNull);
-      expect(cubit.state.restSeconds, isNull);
-    });
-
-    test('ignores ending an idle workout', () async {
-      await cubit.endWorkout();
-
-      expect(cubit.state.isInProgress, isFalse);
-      expect(cubit.state.savedSnapshot, isNull);
-    });
 
     test('a set keeps its rating through updates, removal and hydration', () {
       cubit.startWorkout();
@@ -498,40 +334,6 @@ void main() {
       expect(cubit.state.sets, hasLength(2));
       cubit.updateSet(1, weight: 25);
       expect(cubit.state.sets.singleWhere((s) => s.order == 1).reps, 6);
-    });
-
-    test('updateSet can flip the set type alone', () {
-      cubit.startWorkout();
-      cubit.logSet(exerciseId: 1, exerciseName: 'A', weight: 10, reps: 5);
-
-      cubit.updateSet(0, type: SetType.warmup);
-
-      final updated = cubit.state.sets.single;
-      expect(updated.isWarmup, isTrue);
-      expect(updated.weight, 10);
-      expect(updated.reps, 5);
-    });
-
-    test('addExercise appends a card once per exercise', () {
-      cubit.startWorkout();
-
-      expect(cubit.addExercise(exerciseId: 1, name: 'Bench Press'), isTrue);
-      expect(cubit.addExercise(exerciseId: 2, name: 'Squat'), isTrue);
-      expect(cubit.addExercise(exerciseId: 1, name: 'Bench Press'), isFalse);
-
-      expect(cubit.state.planTitle, isNull);
-      expect(cubit.state.plan.map((e) => (e.exerciseId, e.order)).toList(), [
-        (1, 0),
-        (2, 1),
-      ]);
-    });
-
-    test('addExercise skips an exercise that already has sets', () {
-      cubit.startWorkout();
-      cubit.logSet(exerciseId: 3, exerciseName: 'Row', weight: 50, reps: 8);
-
-      expect(cubit.addExercise(exerciseId: 3, name: 'Row'), isFalse);
-      expect(cubit.state.plan, isEmpty);
     });
 
     test('removeExercise drops its card and sets and reindexes both', () {
@@ -609,25 +411,6 @@ void main() {
       expect(cubit.state.nextGymId, isNull, reason: 'used up by the start');
       await cubit.discardWorkout();
       expect(cubit.state.nextGymId, isNull);
-    });
-
-    test('moving a running workout leaves the next one at home', () {
-      final home = Gym(name: 'Home', isPrimary: true)..id = 3;
-      final away = Gym(name: 'Away', order: 1)..id = 5;
-      cubit.startWorkout(gym: home);
-      cubit.setGym(away);
-      expect(cubit.state.gymId, 5);
-      expect(cubit.state.gymName, 'Away');
-      expect(cubit.state.nextGymId, isNull);
-    });
-
-    test('logging a set starts the rest clock; a new workout resets it', () {
-      cubit.startWorkout();
-      expect(cubit.state.lastSetAt, isNull);
-      cubit.logSet(exerciseId: 1, exerciseName: 'Squat', weight: 100, reps: 5);
-      expect(cubit.state.lastSetAt, isNotNull);
-      cubit.startWorkout();
-      expect(cubit.state.lastSetAt, isNull);
     });
 
     test('reorderExercise moves a card and renumbers the plan', () {

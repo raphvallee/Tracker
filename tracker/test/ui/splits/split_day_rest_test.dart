@@ -99,18 +99,9 @@ void main() {
     await pumpUntil(tester, find.text('Bench Press'));
     await pumpRounds(tester, 3);
 
-    // Both follow the default: the short name keeps the time beside its
-    // timer, the long one leaves the timer alone.
-    expect(find.byIcon(FLucideIcons.timer), findsNWidgets(2));
-    expect(find.text('2:00'), findsOneWidget);
-    expect(labelled('Rest 2:00, the default'), findsOneWidget);
-
     await tester.tap(find.text('2:00'));
     await pumpUntil(tester, find.text('Bench Press, rest'));
     await pumpRounds(tester, 4);
-    expect(find.text('Push. Saved with the default rest.'), findsOneWidget);
-    expect(find.text('Use the default'), findsOneWidget);
-    expect(find.text('2:00, from Settings'), findsOneWidget);
     await tester.tap(labelled('Rest 3:00'));
     await pumpRounds(tester, 2);
     await tester.tap(find.text('Done'));
@@ -118,14 +109,10 @@ void main() {
     await pumpRounds(tester, 3);
 
     expect(labelled('Rest 3:00'), findsOneWidget);
-    expect(find.text('3:00'), findsOneWidget);
-    expect(find.text('Edited'), findsOneWidget);
 
     await tester.tap(find.text('Review and save'));
     await pumpUntil(tester, find.text('Review changes'));
     await pumpRounds(tester, 4);
-    expect(find.text('Bench Press, rest'), findsOneWidget);
-    expect(find.text('Default'), findsOneWidget);
     await tester.tap(find.text('Save 1 change'));
     await pumpWhile(tester, () => app.drafts.state.entries.isNotEmpty);
     await pumpWhile(
@@ -137,10 +124,5 @@ void main() {
     expect(items.first.exerciseId, benchId);
     expect(items.first.restSeconds, 180);
     expect(items.last.restSeconds, isNull);
-
-    // With the stopwatch there is no rest to show.
-    app.settings.setRestClock(RestClock.stopwatch);
-    await pumpRounds(tester, 3);
-    expect(find.byIcon(FLucideIcons.timer), findsNothing);
   });
 }

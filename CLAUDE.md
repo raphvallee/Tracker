@@ -69,7 +69,7 @@ and the plain-`sh` hook is LF-pinned via `.gitattributes`
 (`.husky/** text eol=lf`) so Windows CRLF autoconversion can't break it on
 any of Windows / macOS / Linux.
 
-Tests live under `tracker/test/`, mirroring `lib/`: `test/domain/` (analytics, split templates), `test/utils/` (form validators), `test/data/` (Isar repositories/CRUD), `test/ui/<feature>/` (cubit state/flows, page widgets), plus `test/app_test.dart` (app shell). Shared test infrastructure lives in the top-level `tracker/testing/` directory (sibling of `test/`, imported via relative paths): `test_helpers.dart` (Isar core init, temp Isar open, `pumpApp`, watcher polling), `test_fixtures.dart` (seed data shared with the sweep tests), `test_fonts.dart` (loads Inter/Lucide/MaterialIcons/Roboto from the pub cache and Flutter SDK - the test env ships no real fonts), `screenshot_helpers.dart` (PNG capture + manifest), and `fakes/in_memory_storage.dart` (in-memory `HydratedBloc` `Storage` fake). CI (`dart.yml`) runs on `ubuntu-latest` in parallel jobs: `analyze` (`flutter analyze`), `codegen` (generated-code verification, generated-file drift detection, dependency validation) and `test`, seven shards that split the test files by file, the screenshot and overflow sweeps spread first (their weights live in the workflow's shard step). `.github/actions/setup-flutter` sets Flutter up from a slimmed SDK cache (only what analysis, code generation and Linux host tests use, one commit of history); `build_runner`'s compiled builders and the test kernel (`build/test_cache`) are cached too.
+Tests live under `tracker/test/`, mirroring `lib/`: `test/domain/` (analytics, planning, drafts, backup and sharing), `test/utils/` (form validators), `test/data/` (Isar repositories/CRUD), `test/ui/<feature>/` (cubit state/flows, page widgets), plus `test/app_test.dart` (app shell). Shared test infrastructure lives in the top-level `tracker/testing/` directory (sibling of `test/`, imported via relative paths): `test_helpers.dart` (Isar core init, temp Isar open, `pumpApp`, watcher polling), `test_fixtures.dart` (seed data shared with the sweep tests), `test_fonts.dart` (loads Inter/Lucide/MaterialIcons/Roboto from the pub cache and Flutter SDK - the test env ships no real fonts), `screenshot_helpers.dart` (PNG capture + manifest), and `fakes/in_memory_storage.dart` (in-memory `HydratedBloc` `Storage` fake). CI (`dart.yml`) runs on `ubuntu-latest` in parallel jobs: `analyze` (`flutter analyze`), `codegen` (generated-code verification, generated-file drift detection, dependency validation) and `test`, seven shards that split the test files by file, the screenshot sweeps spread first (their weights live in the workflow's shard step). `.github/actions/setup-flutter` sets Flutter up from a slimmed SDK cache (only what analysis, code generation and Linux host tests use, one commit of history); `build_runner`'s compiled builders and the test kernel (`build/test_cache`) are cached too.
 
 ## State management & persistence
 
@@ -98,7 +98,7 @@ Tests live under `tracker/test/`, mirroring `lib/`: `test/domain/` (analytics, s
 **Placeholder/known-incomplete code** (present in the scaffold, not implemented):
 
 - `ExerciseDetailPage` shows best-1RM chart and summary stats; deeper performance-log detail is optional polish.
-- Malformed hydration defaults, idle cubit behavior, Isar watcher updates, and settings persistence are covered across `test/`.
+- Malformed hydration defaults, Isar watcher updates, and settings persistence are covered across `test/`.
 - Platform release builds require local signing/toolchains; CI does not claim store-ready artifacts.
 - Hardware directories (`ios/`, `android/`, `macos/`, `windows/`, `linux/`) are stock Flutter platform runners; `tracker/ios/Podfile.lock` and `build/` are committed and may be stale.
 
@@ -109,6 +109,23 @@ The README records intended refactors/features, not current behavior; several ar
 ## Writing tests (read first)
 
 **Before writing any test that opens a real Isar database, read `docs/TESTING_ISAR_CI.md`.** Isar-backed cases must each get their own `*_test.dart` file, or they hang on the 4-vCPU CI runner while passing locally. Every Isar-backed file in `test/` follows this today (e.g. `test/data/*_test.dart`, `test/ui/workout/workout_*_test.dart`); keep it that way.
+
+### What to test
+
+**Proof is not a permanent test.** Every fix needs proof recorded in the PR's Verification section: a repro command, a temporary test, a scenario run, a runtime trace, or before/after captures. Delete temporary proof tests before committing unless they clear the keep bar. Zero new tests is a valid, expected outcome for a narrow fix.
+
+**Keep bar.** Commit a new test (or table row) only when both are true:
+
+1. It catches a realistic regression that Dart's types, lint and the existing tests miss.
+2. Normal users would hit it and we would drop work to hotfix it, or it guards a high-consequence area: data loss or corruption, a lost or stuck workout, migrations (Isar, hydrated payloads), protocol correctness (backups, shared splits), security, or a documented perf guard.
+
+**Leave out:** what types already guarantee, trivial logic, smoke runs, mock-call mirrors, callback wiring, static text and props, exotic edges, cosmetic / copy / ordering / threshold / focus / scroll / animation tweaks, one-off typo or null guards, dev and CI tooling, and redundant rows that take the same branch as a kept one.
+
+- Changes to main flows of persistence, workout logging, migrations, backup or split sharing ship with focused tests.
+- **Extend before you add.** When an existing test covers the behavior, add a row or an assertion there. Almost never create a new test file for a single bug fix (an Isar-backed case that clears the bar is the exception: it needs its own file, see above).
+- **Test at one layer**, the lowest one that fails on `main`. When a shared helper fixes several call sites, test one representative caller.
+- **Widget tests are expensive**, Isar-backed ones most of all. Add one only when the behavior clears the bar and needs real widgets; logic a widget calls gets a unit test in `test/domain/` or a cubit test. Visual, layout and focus polish gets before/after captures as proof and no test.
+- **In review**, a request for a test must name the realistic regression and why existing checks miss it. Never request tests for exotic edges, cosmetic tweaks or optional nits. Flag any new test that breaks these rules and name the fix: delete it, fold it into an existing case, keep one layer, or move pure logic out of a widget test.
 
 ## Running GitHub Actions locally (repo root)
 
@@ -151,4 +168,4 @@ A working Tier 2 template lives at `tracker/integration_test/capture_smoke_test.
 `pwsh run-visual-tests.ps1` (repo root) renders every app page, dialog and sheet at 320x568, 800x600 and 1280x720 with real Inter text and Lucide/Material icon fonts, writing ~66 PNGs plus `manifest.json` to `tracker/build/test_screenshots/` (gitignored). Exit code = flutter test exit code. The sweep also runs on Linux CI via bare `flutter test`.
 
 - **Vision-analysis loop** (for Claude Code, after UI changes): run the script -> read `manifest.json` (or glob `tracker/build/test_screenshots/*.png`) -> inspect the images with the Read tool for overflow, clipped text, misalignment or tofu glyphs -> fix -> re-run. Files suffixed `_FAIL` are auto-captures of the screen that threw a render exception; the test output's `SCREENSHOT-SWEEP:` / `SCREENSHOT:` lines map captures to pages.
-- Under the hood: `test/ui/visual_screenshots/visual_screenshot_sweep.dart` (the sweep body) + one `visual_screenshots_<size>_test.dart` per size, `test/ui/overflow/layout_overflow_sweep.dart` + one `layout_overflow_<size>_test.dart` per extra window size (480x800, 640x720, 1920x1080 - the sweep's own 320x568/800x600/1280x720 already fail on render exceptions, so they have no overflow file; overflow assertions over the same pages; one file per size so each runs in its own process — libisar's native worker pool wedges multi-case sweeps on 4-CPU CI runners), and the shared infra in `testing/` (`screenshot_helpers.dart`, `test_fixtures.dart`, `test_fonts.dart`, `test_helpers.dart`). The output directory is disposable; `-NoClean` keeps previous captures.
+- Under the hood: `test/ui/visual_screenshots/visual_screenshot_sweep.dart` (the sweep body) + one `visual_screenshots_<size>_test.dart` per size (a render exception, overflow included, fails it; one file per size so each runs in its own process — libisar's native worker pool wedges multi-case sweeps on 4-CPU CI runners), and the shared infra in `testing/` (`screenshot_helpers.dart`, `test_fixtures.dart`, `test_fonts.dart`, `test_helpers.dart`). The output directory is disposable; `-NoClean` keeps previous captures.

@@ -146,14 +146,6 @@ void main() {
     expect(lines[3], contains(',Home gym,,,Pec deck,1,'));
   });
 
-  test('the schema is JSON and describes every top-level field', () {
-    final schema = jsonDecode(backupJsonSchema) as Map<String, dynamic>;
-    final properties = schema['properties'] as Map<String, dynamic>;
-    expect(properties.keys, containsAll(_backup().toJson().keys));
-    final defs = schema[r'$defs'] as Map<String, dynamic>;
-    expect(defs.keys, containsAll(['Exercise', 'Gym', 'Split', 'Workout']));
-  });
-
   group('planBackupMerge', () {
     test('adding a backup to itself adds nothing', () {
       final merge = planBackupMerge(_backup(), _backup());

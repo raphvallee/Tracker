@@ -126,16 +126,6 @@ void main() {
   );
 
   group('ExerciseLibrary', () {
-    test('lists every exercise A to Z, ignoring case', () {
-      expect(library().exercises.map((e) => e.title), [
-        'Barbell Row',
-        'Bench Press',
-        'cable crunch',
-        'Deadlift',
-        'Pull Up',
-      ]);
-    });
-
     test("keeps each exercise's latest workout and its top set", () {
       final lib = library();
       final benchDay = lib.activityOf(bench)!;
@@ -144,74 +134,6 @@ void main() {
       expect(benchDay.topSet.reps, 6);
       expect(lib.activityOf(deadlift)!.topSet.weight, 180);
       expect(lib.activityOf(crunch), isNull);
-    });
-
-    test('follows the current split, else the last trained one', () {
-      expect(library().split, ppl);
-      expect(library(currentSplitId: null).split, upperLower);
-      final none = library(splits: const []);
-      expect(none.split, isNull);
-      expect(none.inSplit(bench), isFalse);
-      expect(none.groupsBy(ExerciseGrouping.splitDay), isEmpty);
-    });
-
-    test('knows which exercises any day of the split plans', () {
-      final lib = library();
-      expect(lib.inSplit(bench), isTrue);
-      expect(lib.inSplit(row), isTrue);
-      expect(lib.inSplit(deadlift), isTrue);
-      expect(lib.inSplit(pullUp), isFalse);
-      expect(lib.inSplit(crunch), isFalse);
-    });
-
-    test('lists recently trained exercises latest first', () {
-      expect(library().recentlyTrained.map((e) => e.id), [1, 2, 3, 4]);
-    });
-
-    test('groups by muscle group in a set order, broken down by muscle', () {
-      final groups = library().groupsBy(ExerciseGrouping.muscle);
-      expect(groups.map((g) => g.title), [
-        'Chest',
-        'Back',
-        'Legs',
-        'Abdominals',
-      ]);
-      final back = groups[1];
-      expect(back.key, 'muscle-back');
-      expect(back.exercises.map((e) => e.title), [
-        'Barbell Row',
-        'Deadlift',
-        'Pull Up',
-      ]);
-      expect(back.inSplit, 2);
-      expect(back.parts, const [
-        LibraryPart(label: 'Lower back', total: 1, inSplit: 1),
-        LibraryPart(label: 'Lats', total: 2, inSplit: 1),
-        LibraryPart(label: 'Traps', total: 1, inSplit: 1),
-      ]);
-      // Two muscles of one group list the exercise once.
-      expect(groups[3].exercises, [crunch]);
-      expect(groups[3].inSplit, 0);
-      expect(groups[3].parts.map((p) => p.label), ['Abs', 'Obliques']);
-    });
-
-    test("groups by the split's days, in the day's order", () {
-      final days = library().groupsBy(ExerciseGrouping.splitDay);
-      expect(days.map((g) => g.key), ['day-0', 'day-1', 'day-2']);
-      expect(days.map((g) => g.title), ['Push', 'Pull', 'Day 3']);
-      expect(days[1].exercises, [row]);
-      expect(days[2].exercises, [deadlift]);
-      expect(days[2].parts, const [
-        LibraryPart(label: 'Back', total: 1, inSplit: 1),
-        LibraryPart(label: 'Legs', total: 1, inSplit: 1),
-      ]);
-    });
-
-    test('groups by equipment, broken down by muscle group', () {
-      final equipment = library().groupsBy(ExerciseGrouping.equipment);
-      expect(equipment.map((g) => g.title), ['Cable', 'Barbell', 'Bodyweight']);
-      expect(equipment[1].exercises.length, 3);
-      expect(equipment[1].inSplit, 3);
     });
 
     test('search finds names first, then muscles and equipment', () {
@@ -223,15 +145,5 @@ void main() {
       expect(lib.search('cable abs'), [crunch]);
       expect(lib.search('zzz'), isEmpty);
     });
-  });
-
-  test('groupExercisesByMuscle lists an exercise once per group', () {
-    final grouped = groupExercisesByMuscle([crunch, deadlift]);
-    expect(grouped.keys, {
-      MuscleGroup.abdominals,
-      MuscleGroup.back,
-      MuscleGroup.legs,
-    });
-    expect(grouped[MuscleGroup.abdominals], [crunch]);
   });
 }

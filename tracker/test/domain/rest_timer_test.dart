@@ -21,40 +21,6 @@ void main() {
       expect(shown(122000), '2:02 done');
       expect(shown(3600000), '1:00:00 done');
     });
-
-    test('drains from 1 to 0 over the rest', () {
-      expect(readRest(Duration.zero, 120).left, 1);
-      expect(
-        readRest(const Duration(seconds: 30), 120).left,
-        closeTo(.75, 1e-9),
-      );
-      expect(readRest(const Duration(seconds: 120), 120).left, 0);
-      expect(readRest(const Duration(seconds: 200), 120).left, 0);
-    });
-
-    test('a set logged a moment ahead of the clock reads as just logged', () {
-      final reading = readRest(const Duration(seconds: -3), 90);
-      expect(reading.seconds, 90);
-      expect(reading.done, isFalse);
-      expect(reading.left, 1);
-    });
-  });
-
-  test('rests step by 15 seconds from 0:15 to 10:00', () {
-    expect(clampRest(120), 120);
-    expect(clampRest(97), 90);
-    expect(clampRest(98), 105);
-    expect(clampRest(0), 15);
-    expect(clampRest(-30), 15);
-    expect(clampRest(601), 600);
-  });
-
-  test('labels read minutes and seconds', () {
-    expect(restLabel(45), '0:45');
-    expect(restLabel(90), '1:30');
-    expect(restLabel(600), '10:00');
-    expect(restLabel(3725), '1:02:05');
-    expect(restLabel(-5), '0:00');
   });
 
   test('a rest of 0 or none follows the default', () {

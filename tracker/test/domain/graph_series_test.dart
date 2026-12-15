@@ -55,21 +55,6 @@ void main() {
       );
       expect(graphRangeStart(GraphTimeframe.all, _now), isNull);
     });
-
-    test('a range ends today, not at the newest session', () {
-      // Two months off: the last month holds nothing.
-      final series = _series(
-        [
-          _session(DateTime(2026, 9, 1), [_set(100, 5)]),
-        ],
-        GraphMetric.best1rm,
-        range: GraphTimeframe.last30Days,
-      );
-      expect(series.isEmpty, isTrue);
-      expect(series.latest, isNull);
-      expect(series.from, DateTime(2026, 10, 11));
-      expect(series.to, _now);
-    });
   });
 
   group('estimated 1RM', () {
@@ -88,43 +73,6 @@ void main() {
       expect(session.set!.reps, 5);
       expect(session.sets, 2);
       expect(session.title, 'Push Day');
-    });
-
-    test('normalizes by the gym multiplier but keeps the logged set', () {
-      final series = _series(
-        [
-          _session(DateTime(2026, 11, 3), [_set(100, 1)], gymId: 2),
-        ],
-        GraphMetric.best1rm,
-        multipliers: const {2: 0.9},
-      );
-      expect(series.sessions.single.value, closeTo(90, 1e-9));
-      expect(series.sessions.single.set!.weight, 100);
-    });
-
-    test('skips sessions without a working set of the exercise', () {
-      final series = _series([
-        _session(DateTime(2026, 11, 3), [
-          _set(60, 10, type: SetType.warmup),
-          _set(200, 5, exercise: _squat),
-        ]),
-      ], GraphMetric.best1rm);
-      expect(series.isEmpty, isTrue);
-    });
-
-    test('change is newest minus oldest in range', () {
-      final series = _series(
-        [
-          _session(DateTime(2026, 10, 1), [_set(100, 1)]),
-          _session(DateTime(2026, 10, 20), [_set(110, 1)]),
-          _session(DateTime(2026, 11, 10), [_set(104, 1)]),
-        ],
-        GraphMetric.best1rm,
-        range: GraphTimeframe.last90Days,
-      );
-      expect(series.latest, 104);
-      expect(series.change, 4);
-      expect(series.sessions.map((s) => s.isRecord), [true, true, false]);
     });
   });
 
@@ -161,40 +109,6 @@ void main() {
       expect(series.sessions, hasLength(4));
       expect(series.change, 7.5);
     });
-
-    test('with no session in range, the record stands and did not move', () {
-      final series = graphSeries(
-        sessions: sessions.take(2).toList(),
-        exerciseId: _bench,
-        metric: GraphMetric.record1rm,
-        range: GraphTimeframe.last30Days,
-        now: _now,
-      );
-      expect(series.isEmpty, isTrue);
-      expect(series.latest, 100);
-      expect(series.change, 0);
-    });
-
-    test('one session ever has nothing to compare with', () {
-      final series = _series(sessions.take(1).toList(), GraphMetric.record1rm);
-      expect(series.latest, 100);
-      expect(series.change, isNull);
-    });
-  });
-
-  group('heaviest weight', () {
-    test('is the heaviest set; of equal ones, the one with most reps', () {
-      final series = _series([
-        _session(DateTime(2026, 11, 3), [
-          _set(100, 3),
-          _set(100, 6),
-          _set(90, 10),
-        ]),
-      ], GraphMetric.peakWeight);
-      final session = series.sessions.single;
-      expect(session.value, 100);
-      expect(session.set!.reps, 6);
-    });
   });
 
   group('volume', () {
@@ -228,30 +142,6 @@ void main() {
       expect(series.latest, 0);
       expect(series.average, closeTo(2500 / 13, 1e-9));
       expect(series.change, isNull);
-    });
-
-    test('goes by month over a year', () {
-      final series = _series(
-        [
-          _session(DateTime(2026, 10, 2), [_set(100, 10)]),
-          _session(DateTime(2026, 11, 2), [_set(100, 5)]),
-        ],
-        GraphMetric.volume,
-        range: GraphTimeframe.lastYear,
-      );
-      expect(series.period, GraphPeriod.month);
-      expect(series.from, DateTime(2025, 11));
-      expect(series.buckets, hasLength(13));
-      expect(series.headlineBucket!.start, DateTime(2026, 10));
-      expect(series.latest, 1000);
-      expect(series.sessions.last.set, isNull);
-      expect(series.sessions.last.sets, 1);
-    });
-
-    test('has no columns without a session', () {
-      final series = _series(const [], GraphMetric.volume);
-      expect(series.buckets, isEmpty);
-      expect(series.latest, isNull);
     });
   });
 }

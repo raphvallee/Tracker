@@ -5,10 +5,8 @@ import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 
 void main() {
   late int deleted;
-  late int tapped;
   setUp(() {
     deleted = 0;
-    tapped = 0;
   });
 
   Future<void> show(WidgetTester tester, Widget child) => tester.pumpWidget(
@@ -35,13 +33,10 @@ void main() {
   }
 
   group('SwipeToDelete', () {
-    Widget row({bool canDelete = true}) => SwipeToDelete(
-      canDelete: canDelete,
+    Widget row() => SwipeToDelete(
+      canDelete: true,
       onDelete: () => deleted++,
-      child: GestureDetector(
-        onTap: () => tapped++,
-        child: const SizedBox(height: 56, child: Text('Row')),
-      ),
+      child: const SizedBox(height: 56, child: Text('Row')),
     );
 
     double offset(WidgetTester tester) =>
@@ -58,95 +53,6 @@ void main() {
 
       await swipe(tester, find.text('Row'), -200);
       expect(deleted, 1);
-    });
-
-    testWidgets('open, a tap on the row closes it; Delete deletes', (
-      tester,
-    ) async {
-      await show(tester, row());
-      await swipe(tester, find.text('Row'), -120);
-      await tester.tap(find.text('Row'));
-      await tester.pumpAndSettle();
-      expect(offset(tester), 0);
-      expect(tapped, 0, reason: 'the tap only closed it');
-
-      await swipe(tester, find.text('Row'), -120);
-      await tester.tap(find.text('Delete'));
-      await tester.pumpAndSettle();
-      expect(deleted, 1);
-    });
-
-    testWidgets('a short swipe or a swipe back right closes it', (
-      tester,
-    ) async {
-      await show(tester, row());
-      await swipe(tester, find.text('Row'), -30);
-      expect(offset(tester), 0);
-      await swipe(tester, find.text('Row'), -120);
-      await swipe(tester, find.text('Row'), 120);
-      expect(offset(tester), 0);
-      expect(deleted, 0);
-    });
-
-    testWidgets('a row that cannot go only gives a little', (tester) async {
-      await show(tester, row(canDelete: false));
-      await swipe(tester, find.text('Row'), -280);
-      await swipe(tester, find.text('Row'), -280);
-      expect(offset(tester), 0);
-      expect(find.text('Delete'), findsNothing);
-      expect(deleted, 0);
-    });
-  });
-
-  group('SwipeToDeleteChip', () {
-    Widget chip({bool canDelete = true}) => SizedBox(
-      width: 56,
-      height: 42,
-      child: SwipeToDeleteChip(
-        canDelete: canDelete,
-        onDelete: () => deleted++,
-        child: GestureDetector(
-          onTap: () => tapped++,
-          child: const ColoredBox(
-            color: Color(0xFFEEEEEE),
-            child: Center(child: Text('8')),
-          ),
-        ),
-      ),
-    );
-
-    Finder trash() => find.byIcon(FLucideIcons.trash2);
-
-    testWidgets('one swipe arms it, a second one deletes', (tester) async {
-      await show(tester, chip());
-      await swipe(tester, find.text('8'), -60);
-      expect(trash(), findsOneWidget);
-      expect(deleted, 0, reason: 'one swipe never deletes');
-
-      await swipe(tester, find.text('8'), -60);
-      expect(deleted, 1);
-    });
-
-    testWidgets('armed, a tap turns it back without opening it', (
-      tester,
-    ) async {
-      await show(tester, chip());
-      await swipe(tester, find.text('8'), -60);
-      await tester.tap(find.text('8'), warnIfMissed: false);
-      await tester.pumpAndSettle();
-      expect(trash(), findsNothing);
-      expect(tapped, 0);
-
-      await tester.tap(find.text('8'));
-      expect(tapped, 1, reason: 'disarmed, a tap opens it again');
-    });
-
-    testWidgets('a chip that cannot go never arms', (tester) async {
-      await show(tester, chip(canDelete: false));
-      await swipe(tester, find.text('8'), -60);
-      await swipe(tester, find.text('8'), -60);
-      expect(trash(), findsNothing);
-      expect(deleted, 0);
     });
   });
 

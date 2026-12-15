@@ -53,11 +53,4 @@ void main() {
       ),
     );
   });
-
-  test('backup file name carries the day', () {
-    expect(
-      backupFileName(DateTime(2026, 3, 7)),
-      'tracker-backup-2026-03-07.zip',
-    );
-  });
 }

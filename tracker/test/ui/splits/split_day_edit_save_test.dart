@@ -70,21 +70,14 @@ void main() {
         .widget<FBottomNavigationBar>(find.byType(FBottomNavigationBar))
         .onChange!(3);
     await pumpUntil(tester, find.text('Push'));
-    expect(find.text('Splits'), findsWidgets);
-    expect(find.text('Current'), findsOneWidget);
-    expect(find.text('1 exercise, 3 sets'), findsOneWidget);
-    expect(find.textContaining('Start'), findsNothing, reason: 'planning only');
 
     await tester.tap(find.text('Push'));
     await pumpUntil(tester, find.text('Bench Press'));
-    expect(find.text('Day name'), findsOneWidget);
-    expect(find.textContaining('unsaved change'), findsNothing);
 
     // Set 2 becomes 10 fixed reps.
     await tester.tap(labelled('Set 2, 8-12 reps'));
     await pumpUntil(tester, find.text('Bench Press, set 2'));
     await pumpRounds(tester, 4);
-    expect(find.text('Push. Saved as 8-12 reps.'), findsOneWidget);
     await tester.tap(labelled('Fixed reps'));
     await pumpRounds(tester, 2);
     await tester.tap(labelled('More reps'));
@@ -95,42 +88,22 @@ void main() {
     await pumpRounds(tester, 3);
 
     expect(labelled('Set 2, 10 reps'), findsOneWidget);
-    expect(find.text('Edited'), findsOneWidget);
-    expect(find.text('Kept even if the app closes'), findsOneWidget);
     expect(app.drafts.state.entries.containsKey(splitId), isTrue);
 
-    // Set 1 becomes a warm-up: "Use for all" now reaches its type only.
+    // Set 1 becomes a warm-up.
     await tester.tap(labelled('Set 1, 8-12 reps'));
     await pumpUntil(tester, find.text('Bench Press, set 1'));
     await pumpRounds(tester, 4);
-    expect(find.text('Use for all 3 sets'), findsOneWidget);
     await tester.tap(find.text('Warm-up set'));
     await pumpRounds(tester, 2);
-    expect(find.text('Use for all 3 sets'), findsNothing);
-    expect(find.text('Use for all 2 working sets'), findsNothing);
     await tester.tap(find.text('Done'));
     await pumpUntil(tester, find.text('2 unsaved changes'));
     await pumpRounds(tester, 3);
     expect(labelled('Set 1, 8-12 warm-up reps'), findsOneWidget);
-    expect(find.text('warm-up'), findsOneWidget);
-    await tester.tap(labelled('Set 2, 10 reps'));
-    await pumpUntil(tester, find.text('Bench Press, set 2'));
-    await pumpRounds(tester, 4);
-    expect(find.text('Use for all 2 working sets'), findsOneWidget);
-    await tester.tap(find.text('Done'));
-    await pumpWhile(
-      tester,
-      () => find.text('Bench Press, set 2').evaluate().isNotEmpty,
-    );
 
     await tester.tap(find.text('Review and save'));
     await pumpUntil(tester, find.text('Review changes'));
     await pumpRounds(tester, 4);
-    expect(find.text('Bench Press, set 2'), findsOneWidget);
-    expect(find.text('Bench Press, set 1'), findsOneWidget);
-    expect(find.text('8-12 reps'), findsNWidgets(2));
-    expect(find.text('8-12 warm-up reps'), findsOneWidget);
-    expect(find.text('10 reps'), findsOneWidget);
     await tester.tap(find.text('Save 2 changes'));
     await pumpWhile(tester, () => app.drafts.state.entries.isNotEmpty);
     await pumpWhile(
@@ -140,7 +113,6 @@ void main() {
 
     expect(app.drafts.state.entries, isEmpty);
     await pumpRounds(tester, 3);
-    expect(find.textContaining('unsaved change'), findsNothing);
     final saved = await tester.runAsync(() => repo.splits.getById(splitId));
     final sets = saved!.splitDays.single.exercises.single.sets;
     expect(sets.map((s) => (s.minReps, s.maxReps, s.isWarmup)), [

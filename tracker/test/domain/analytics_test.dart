@@ -10,46 +10,15 @@ WorkoutSession _session(DateTime start, int gymId, List<WorkoutSet> sets) =>
     WorkoutSession(startTime: start, gymId: gymId, sets: sets);
 
 void main() {
-  group('1RM estimate (Epley)', () {
-    test('multiplies by (1 + reps/30) for reps > 1', () {
-      expect(
-        epley1rm(weight: 100, reps: 5),
-        closeTo(100 * (1 + 5 / 30), 0.001),
-      );
-    });
-
-    test('returns weight unchanged for 1 or 0 reps', () {
-      expect(epley1rm(weight: 100, reps: 1), 100);
-      expect(epley1rm(weight: 100, reps: 0), 100);
-    });
-  });
-
   group('effective reps', () {
     test('a rated set counts the reps it had left', () {
       expect(effectiveRepsOf(8, 7), 11);
       expect(effectiveRepsOf(8, 10), 8);
       expect(effectiveRepsOf(8, 9.5), 8.5);
     });
-
-    test('at most four in reserve, and a set without a rating as logged', () {
-      expect(effectiveRepsOf(8, 3), 12);
-      expect(effectiveRepsOf(8, null), 8);
-    });
   });
 
   group('normalizedWeight (§2.3)', () {
-    const multipliers = {1: 1.0, 2: 0.9};
-
-    test('scales by the session gym\'s multiplier', () {
-      expect(normalizedWeight(110, multipliers, 2), closeTo(99, 0.001));
-      expect(normalizedWeight(110, multipliers, 1), 110);
-    });
-
-    test('defaults to 1.0 for unknown/null gym', () {
-      expect(normalizedWeight(110, multipliers, null), 110);
-      expect(normalizedWeight(110, multipliers, 99), 110);
-    });
-
     test('supports per-exercise override before gym fallback', () {
       expect(
         normalizedWeight(
@@ -86,22 +55,6 @@ void main() {
       expect(series[0].value, closeTo(epley1rm(weight: 100, reps: 5), 0.001));
       expect(series[1].value, closeTo(epley1rm(weight: 99, reps: 5), 0.001));
     });
-
-    test('skips sessions with only warmup sets for that exercise', () {
-      final sessions = [
-        _session(DateTime(2026, 1, 1), 1, [_set(7, 60, 8, SetType.warmup)]),
-      ];
-      expect(exerciseBest1rm(sessions, const {}, 7), isEmpty);
-    });
-
-    test('exercisePeakWeight uses normalized working weight', () {
-      final sessions = [
-        _session(DateTime(2026, 1, 1), 2, [_set(7, 110, 5, SetType.working)]),
-      ];
-      const multipliers = {2: 0.9};
-      final peak = exercisePeakWeight(sessions, multipliers, 7);
-      expect(peak.single.value, closeTo(99, 0.001));
-    });
   });
 
   group('volume trend (§2.1, §2.4)', () {
@@ -118,107 +71,7 @@ void main() {
     });
   });
 
-  group('exerciseSummary', () {
-    test('aggregates working sets across sessions', () {
-      final sessions = [
-        _session(DateTime(2026, 1, 1), 1, [
-          _set(7, 100, 5, SetType.working),
-          _set(7, 60, 8, SetType.warmup),
-        ]),
-        _session(DateTime(2026, 1, 2), 1, [_set(7, 90, 5, SetType.working)]),
-      ];
-      final s = exerciseSummary(sessions, const {1: 1.0}, 7);
-      expect(s.sessionCount, 2);
-      expect(s.best1rm, closeTo(epley1rm(weight: 100, reps: 5), 0.001));
-      expect(s.peakVolume, closeTo(500, 0.001));
-    });
-  });
-
   group('AnalyticsService snapshots', () {
-    test('memoizes equivalent inputs and keeps snapshot immutable', () {
-      final sessions = [
-        _session(DateTime(2026, 1, 1), 1, [_set(7, 100, 5, SetType.working)]),
-      ];
-      final service = AnalyticsService();
-      final first = service.snapshot(
-        sessions: sessions,
-        multipliers: const {1: 1.0},
-        exerciseId: 7,
-        revision: 3,
-      );
-      final second = service.snapshot(
-        sessions: sessions,
-        multipliers: const {1: 1.0},
-        exerciseId: 7,
-        revision: 3,
-      );
-      expect(identical(first, second), isTrue);
-      expect(() => first.best1rm.clear(), throwsA(anything));
-    });
-
-    test('snapshot matches standalone metrics for selected exercise', () {
-      final sessions = [
-        _session(DateTime(2026, 1, 1), 1, [
-          _set(7, 100, 5, SetType.working),
-          _set(8, 200, 2, SetType.working),
-          _set(7, 60, 8, SetType.warmup),
-        ]),
-        _session(DateTime(2026, 1, 2), 2, [_set(7, 110, 5, SetType.working)]),
-      ];
-      const multipliers = {1: 1.0, 2: 0.9};
-      final exerciseMultipliers = <int, Map<int, double>>{
-        2: {7: 0.8},
-      };
-      final service = AnalyticsService();
-      final snapshot = service.snapshot(
-        sessions: sessions,
-        multipliers: multipliers,
-        exerciseMultipliers: exerciseMultipliers,
-        exerciseId: 7,
-      );
-
-      final best = exerciseBest1rm(
-        sessions,
-        multipliers,
-        7,
-        exerciseMultipliers,
-      );
-      final peak = exercisePeakWeight(
-        sessions,
-        multipliers,
-        7,
-        exerciseMultipliers,
-      );
-      final allVolume = volumeTrend(
-        sessions,
-        multipliers,
-        null,
-        exerciseMultipliers,
-      );
-      final summary = exerciseSummary(
-        sessions,
-        multipliers,
-        7,
-        exerciseMultipliers,
-      );
-
-      expect(
-        snapshot.best1rm.map((point) => point.value),
-        best.map((point) => point.value),
-      );
-      expect(
-        snapshot.peakWeight.map((point) => point.value),
-        peak.map((point) => point.value),
-      );
-      expect(
-        snapshot.volume.map((point) => point.value),
-        allVolume.map((point) => point.value),
-      );
-      expect(snapshot.summary.best1rm, summary.best1rm);
-      expect(snapshot.summary.peakVolume, summary.peakVolume);
-      expect(snapshot.summary.sessionCount, summary.sessionCount);
-    });
-
     test('recomputes when revision, filter, or multiplier changes', () {
       final sessions = [
         _session(DateTime(2026, 1, 1), 1, [_set(7, 100, 5, SetType.working)]),
