@@ -123,10 +123,7 @@ class _SlideRoute<T> extends PageRoute<T> {
   ) => SlideTransition(
     position: popGestureInProgress ? _underFinger : _slide,
     textDirection: Directionality.of(context),
-    // TEMP, do not commit: Android is here to try the swipe on the emulator.
-    child:
-        defaultTargetPlatform == TargetPlatform.iOS ||
-            defaultTargetPlatform == TargetPlatform.android
+    child: defaultTargetPlatform == TargetPlatform.iOS
         ? _BackSwipeDetector(route: this, child: child)
         : child,
   );
