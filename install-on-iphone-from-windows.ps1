@@ -72,11 +72,20 @@ function Get-CommitIpa {
         }
         if (-not $id) { Stop-Script 'The build was started but its run did not show up. Run this again.' }
     }
-    Write-Step "Waiting for build $id (usually about 10 minutes)"
+    Write-Step "Waiting for build $id$(Get-LastBuildTime)"
     gh run watch $id --exit-status --interval 30 | Out-Null
     if ($LASTEXITCODE) { Stop-Script "The build did not succeed. Read it with: gh run view $id --log-failed" }
     if (-not (Save-RunIpa $id $dir)) { Stop-Script "Build $id has no tracker-ios artifact to download." }
     return (Get-ChildItem $dir -Filter *.ipa)[0].FullName
+}
+
+# How long the last successful iOS build took, on any branch. Empty when there
+# is none or gh cannot tell: not knowing must not stop the install.
+function Get-LastBuildTime {
+    $last = gh run list --workflow ios.yml --status success -L 1 --json startedAt,updatedAt | ConvertFrom-Json
+    if (-not $last) { return '' }
+    $took = $last[0].updatedAt - $last[0].startedAt
+    return " (the last one took $([math]::Floor($took.TotalMinutes)) min $($took.Seconds) s)"
 }
 
 # Downloads beside the final folder and moves it in place, so a download cut
