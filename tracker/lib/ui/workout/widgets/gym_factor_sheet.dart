@@ -238,5 +238,5 @@ String factorMeaning(
   final symbol = unit.symbol;
   final atHome = formatDecimal((hundred * factor * 10).round() / 10);
   return '${formatDecimal(hundred)} $symbol at $gym counts as $atHome '
-      '$symbol at ${home ?? 'your primary gym'}.';
+      '$symbol at ${home ?? 'your home gym'}.';
 }

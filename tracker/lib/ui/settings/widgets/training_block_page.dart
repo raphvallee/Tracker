@@ -7,27 +7,19 @@ import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
-import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
 
-/// One line on the Settings page saying which block is in view.
-String trainingBlockSummary(SettingsState state) {
-  final block = state.currentBlock;
-  if (block == null) return 'All workouts';
-  return 'Since ${shortDateLabel(block.start)}, '
-      'week ${weeksIntoBlock(block.start, DateTime.now())}';
-}
-
 /// How many workouts [count] words: "1 workout", "12 workouts".
 String _workouts(int count) => '$count ${count == 1 ? 'workout' : 'workouts'}';
 
-/// The training blocks: the one in view, starting another and undoing it,
-/// and the blocks before it. A block only filters what is shown, so this
-/// page never deletes anything.
+/// The training blocks as a timeline, newest first: the one in view, with
+/// its name and its undo, then the ones before it; starting another is
+/// docked under it. A block only filters what is shown, so this page never
+/// deletes anything.
 class TrainingBlockPage extends StatelessWidget {
   const TrainingBlockPage({super.key});
 
@@ -84,80 +76,194 @@ class TrainingBlockPage extends StatelessWidget {
             ? null
             : sinceCount(null)! - sinceCount(blocks.first.start)!;
 
+        String? workouts(int? count) => count == null ? null : _workouts(count);
+        final entries = <_TimelineEntry>[
+          if (current == null)
+            _TimelineEntry(
+              current: true,
+              title: 'All workouts are in view',
+              lines: ['No block started', ?workouts(sinceCount(null))],
+            )
+          else
+            _TimelineEntry(
+              current: true,
+              title: current.name ?? 'Current block',
+              lines: [
+                'Started ${shortDateLabel(current.start, now: now)}, '
+                    'week ${weeksIntoBlock(current.start, now)}',
+                ?workouts(sinceCount(current.start)),
+              ],
+              actions: [
+                ('Rename', () => unawaited(_rename(context, current))),
+                ('Undo new block', () => unawaited(_undo(context))),
+              ],
+            ),
+          for (final index in earlier)
+            _TimelineEntry(
+              title: blocks[index].name ?? 'Block ${index + 1}',
+              lines: [
+                '${shortDateLabel(blocks[index].start, now: now)} to '
+                    '${shortDateLabel(_dayBefore(blocks[index + 1].start), now: now)}',
+                ?workouts(betweenCount(index)),
+              ],
+            ),
+          if (beforeFirst != null && beforeFirst > 0)
+            _TimelineEntry(
+              title: 'Before your first block',
+              lines: [_workouts(beforeFirst)],
+            ),
+        ];
+
         return SettingsScaffold(
           title: 'Training block',
           sections: <Widget>[
-            SettingsSection(
-              title: 'Current block',
-              children: [
-                if (current == null)
-                  FItem(
-                    title: const Text('All workouts are in view'),
-                    subtitle: wrappingText(
-                      'There is no current block, so graphs, records and '
-                      'suggested weights include every workout.',
-                    ),
-                  )
-                else
-                  FItem(
-                    title: Text(current.name ?? 'Current block'),
-                    subtitle: wrappingText(
-                      'Started ${shortDateLabel(current.start, now: now)}, '
-                      'week ${weeksIntoBlock(current.start, now)}'
-                      '${currentIndex >= 0 && repo != null ? ' · ${_workouts(sinceCount(current.start)!)}' : ''}',
-                    ),
-                    suffix: const Icon(FLucideIcons.chevronRight),
-                    onPress: () => unawaited(_rename(context, current)),
-                  ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (final (i, entry) in entries.indexed)
+                  _TimelineRow(entry: entry, last: i == entries.length - 1),
               ],
             ),
-            SettingsSection(
-              children: [
-                SettingsLinkItem(
-                  icon: FLucideIcons.flag,
-                  title: 'Start a new block',
-                  summary: 'Today, or backdated to when you came back',
-                  onPress: () => unawaited(showNewBlockSheet(context)),
-                ),
-                if (current != null)
-                  FItem(
-                    prefix: const Icon(FLucideIcons.rotateCcw),
-                    title: const Text('Undo new block'),
-                    subtitle: wrappingText(
-                      'Your graphs and suggestions include those workouts '
-                      'again.',
-                    ),
-                    onPress: () => unawaited(_undo(context)),
-                  ),
-              ],
-            ),
-            if (earlier.isNotEmpty || (beforeFirst != null && beforeFirst > 0))
-              SettingsSection(
-                title: 'Earlier blocks',
-                children: [
-                  for (final index in earlier)
-                    FItem(
-                      title: Text(blocks[index].name ?? 'Block ${index + 1}'),
-                      subtitle: wrappingText(
-                        '${shortDateLabel(blocks[index].start, now: now)} to '
-                        '${shortDateLabel(DateTime(blocks[index + 1].start.year, blocks[index + 1].start.month, blocks[index + 1].start.day - 1), now: now)}'
-                        '${repo != null ? ' · ${_workouts(betweenCount(index)!)}' : ''}',
-                      ),
-                    ),
-                  if (beforeFirst != null && beforeFirst > 0)
-                    FItem(
-                      title: const Text('Before your first block'),
-                      subtitle: wrappingText(
-                        'Before '
-                        '${shortDateLabel(blocks.first.start, now: now)}'
-                        '${repo != null ? ' · ${_workouts(beforeFirst)}' : ''}',
-                      ),
-                    ),
-                ],
-              ),
           ],
+          dock: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                "Graphs, records and suggested weights count from a block's "
+                'start. Nothing is deleted.',
+                style: context.theme.typography.body.xs.copyWith(
+                  color: context.theme.colors.mutedForeground,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 10),
+              FButton(
+                onPress: () => unawaited(showNewBlockSheet(context)),
+                child: const Text('Start a new block'),
+              ),
+            ],
+          ),
         );
       },
+    );
+  }
+}
+
+DateTime _dayBefore(DateTime day) => DateTime(day.year, day.month, day.day - 1);
+
+/// A block on the timeline: its name, its dates and workouts, and what can
+/// be done to it.
+class _TimelineEntry {
+  const _TimelineEntry({
+    required this.title,
+    required this.lines,
+    this.current = false,
+    this.actions = const [],
+  });
+
+  final String title;
+  final List<String> lines;
+
+  /// The block in view: its dot is filled and its name bigger.
+  final bool current;
+  final List<(String, VoidCallback)> actions;
+}
+
+/// [entry] beside its dot, a line running down to the next one.
+class _TimelineRow extends StatelessWidget {
+  const _TimelineRow({required this.entry, required this.last});
+
+  final _TimelineEntry entry;
+  final bool last;
+
+  static const double _dot = 11;
+  static const double _gutter = 32;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final colors = theme.colors;
+    final title = entry.current
+        ? theme.typography.body.lg.copyWith(
+            fontWeight: FontWeight.w700,
+            height: 1.3,
+          )
+        : theme.typography.body.md.copyWith(
+            fontWeight: FontWeight.w600,
+            height: 1.3,
+          );
+    // The dot sits on the middle of the name's first line.
+    final top =
+        (MediaQuery.textScalerOf(context).scale(title.fontSize!) * 1.3 - _dot) /
+        2;
+    return Stack(
+      children: <Widget>[
+        if (!last)
+          Positioned(
+            top: top + _dot / 2,
+            // To the next dot, whose own fill covers the end.
+            bottom: 0,
+            left: 4 + _dot / 2,
+            width: 1,
+            child: ColoredBox(color: colors.border),
+          ),
+        Positioned(
+          top: top,
+          left: 4,
+          child: Container(
+            width: _dot,
+            height: _dot,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: entry.current ? colors.foreground : colors.background,
+              border: Border.all(
+                width: 2,
+                color: entry.current
+                    ? colors.foreground
+                    : colors.mutedForeground,
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.only(left: _gutter, bottom: last ? 0 : 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(entry.title, style: title),
+              for (final line in entry.lines)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    line,
+                    style: theme.typography.body.sm.copyWith(
+                      color: colors.mutedForeground,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              if (entry.actions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      for (final (label, onPress) in entry.actions)
+                        FButton(
+                          variant: .outline,
+                          mainAxisSize: .min,
+                          onPress: onPress,
+                          child: Text(label),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

@@ -193,7 +193,7 @@ class AcrossGyms extends StatelessWidget {
 
 /// Where a gym's factor for one machine comes from, in a row.
 String gymFactorLabel(GymFactor factor) => switch (factor.source) {
-  FactorSource.home => 'Primary, the baseline',
+  FactorSource.home => 'Home gym, the baseline',
   FactorSource.manual => 'Set by you',
   FactorSource.estimated =>
     factor.samples == 0

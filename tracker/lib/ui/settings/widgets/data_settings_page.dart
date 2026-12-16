@@ -22,9 +22,6 @@ import 'package:tracker/ui/splits/widgets/share_split_sheet.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
 
-/// What the Data row on the Settings page says.
-const dataSummary = 'Back up, restore and export';
-
 /// The app's data as files: a full backup to keep on a computer and restore
 /// on any device, every set as a spreadsheet, every split to share.
 class DataSettingsPage extends StatefulWidget {
@@ -253,7 +250,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
   @override
   Widget build(BuildContext context) {
     return SettingsScaffold(
-      title: 'Data',
+      title: 'Backup and export',
       sections: <Widget>[
         SettingsSection(
           title: 'Backup',
@@ -284,7 +281,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
           ],
         ),
         SettingsSection(
-          title: 'Spreadsheets',
+          title: 'Use it elsewhere',
           children: [
             FItem(
               prefix: const Icon(FLucideIcons.sheet),
@@ -295,11 +292,6 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
               enabled: !_busy,
               onPress: _exportCsv,
             ),
-          ],
-        ),
-        SettingsSection(
-          title: 'Splits',
-          children: [
             FItem(
               prefix: const Icon(FLucideIcons.share),
               title: const Text('Share all splits'),

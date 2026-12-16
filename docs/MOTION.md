@@ -141,7 +141,8 @@ a page past halfway leaves, anything less settles back, both on a spring
 that starts at the finger's speed (`AnimationController.fling`), never from
 rest on a fixed curve. Where letting go would lose something (a `PopScope`
 that refuses), the page gives way less and less, then settles back and
-asks. Sideways drags on the page (a chart scrub, the keypad's ruler, a text
+asks. Sideways drags on the page (a chart scrub, the keypad's ruler, a
+segmented control's slide, a text
 field's caret, an open swipe-to-delete row) keep their swipes; the leading
 edge always goes back.
 

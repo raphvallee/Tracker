@@ -15,6 +15,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/seed.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/exercises_layout.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/number_entry.dart';
@@ -49,8 +50,8 @@ import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
 import 'package:tracker/ui/settings/widgets/training_block_page.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
-import 'package:tracker/ui/settings/widgets/splits_settings_page.dart';
-import 'package:tracker/ui/settings/widgets/workout_settings_page.dart';
+import 'package:tracker/ui/settings/widgets/rest_settings_page.dart';
+import 'package:tracker/ui/settings/widgets/logging_settings_page.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/splits/widgets/new_split_sheet.dart';
 import 'package:tracker/ui/splits/widgets/review_changes_sheet.dart';
@@ -325,14 +326,20 @@ Future<void> captureScreensAt(
     dataReady: () => tester.any(find.textContaining('your library')),
   );
   await visit('Split QR page', const SplitQrPage(bundle: sharedSplitFixture));
-  await visit('Workout settings page', const WorkoutSettingsPage());
+  await visit('Logging settings page', const LoggingSettingsPage());
+  for (final (entry, label) in const [
+    (NumberEntry.keypadRuler, 'Logging settings page (ruler)'),
+    (NumberEntry.phoneKeyboard, 'Logging settings page (phone keyboard)'),
+  ]) {
+    SettingsCubit.maybeOf(navigator.context)?.setNumberEntry(entry);
+    await visit(label, const LoggingSettingsPage());
+  }
+  SettingsCubit.maybeOf(navigator.context)
+      ?.setNumberEntry(NumberEntry.keypadSteppers);
+  await visit('Rest settings page', const RestSettingsPage());
   SettingsCubit.maybeOf(navigator.context)?.setRestClock(RestClock.timer);
-  await visit(
-    'Workout settings page (rest timer)',
-    const WorkoutSettingsPage(),
-  );
+  await visit('Rest settings page (timer)', const RestSettingsPage());
   SettingsCubit.maybeOf(navigator.context)?.setRestClock(RestClock.stopwatch);
-  await visit('Splits settings page', const SplitsSettingsPage());
   await visit(
     'Gyms page',
     const GymsPage(),
@@ -649,7 +656,9 @@ Future<void> captureScreensAt(
     'Edit gym sheet',
     () => editGymSheet(
       pageContext,
-      title: 'Edit Gym',
+      title: 'Edit gym',
+      homeName: 'Iron Temple',
+      actions: GymAction.values.toSet(),
       initial: Gym(
         name: 'Very Long Gym Name - Westfield Century City',
         description: 'Busy hours',
@@ -708,13 +717,11 @@ Future<void> captureScreensAt(
   );
   await openAndClose(
     'Settings choice sheet',
-    () => showChoiceSheet<NumberEntry>(
+    () => showChoiceSheet<ExercisesLayout>(
       pageContext,
-      title: 'Number entry',
-      description: 'What opens when you tap a weight or reps',
-      options: numberEntryOptions,
-      value: NumberEntry.keypadSteppers,
-      note: 'Also used for planned sets in Splits.',
+      title: 'Exercises tab',
+      options: exercisesLayoutOptions,
+      value: ExercisesLayout.rows,
     ),
     root: true,
   );

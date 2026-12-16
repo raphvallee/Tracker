@@ -211,7 +211,7 @@ class _ProgressionPageState extends State<ProgressionPage> {
         const SizedBox(height: 16),
         Text(
           'Warm-up sets are excluded. Machine and cable weights from other '
-          'gyms count as at your primary gym.',
+          'gyms count as at your home gym.',
           style: theme.typography.body.xs.copyWith(
             color: theme.colors.mutedForeground,
           ),

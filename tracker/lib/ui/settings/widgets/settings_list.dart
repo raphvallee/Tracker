@@ -3,38 +3,74 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 
 // The building blocks every settings page is made of: a page of
 // SettingsSections, each a card of rows. A row is a link to another page
-// (SettingsLinkItem), a switch (SettingsSwitchItem), a choice that opens a
-// sheet of explained options (SettingsChoiceItem) or a value with its own
-// editor (SettingsValueItem). A new setting is one row in a section; a
-// section that outgrows its page moves to a page of its own behind a link.
+// (SettingsLinkItem), a switch (SettingsSwitchItem), two short choices picked
+// on the row (SettingsSegmentItem), a choice that opens a sheet of explained
+// options (SettingsChoiceItem) or a value with its own editor
+// (SettingsValueItem). What is no row (a preview, a big control) goes in a
+// SettingsBlock. A new setting is one row in a section; a section that
+// outgrows its page moves to a page of its own behind a link.
 
 /// A settings page: a pinned header over its sections, at a readable width.
+/// [dock] stays at the bottom while the sections scroll.
 class SettingsScaffold extends StatelessWidget {
   const SettingsScaffold({
     super.key,
     required this.title,
     required this.sections,
+    this.dock,
   });
 
   final String title;
   final List<Widget> sections;
+  final Widget? dock;
 
   @override
   Widget build(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final dock = this.dock;
+    if (dock == null) return _page(context, bottom);
+    final colors = context.theme.colors;
+    return Column(
+      children: <Widget>[
+        Expanded(child: _page(context, 0)),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.background,
+            border: Border(top: BorderSide(color: colors.border)),
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, 10, 16, 12 + bottom),
+            // As tall as its content: MaxWidth's Center would fill the page.
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: MaxWidth.defaultMaxWidth,
+                    ),
+                    child: dock,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _page(BuildContext context, double bottom) {
     return CustomScrollView(
       slivers: <Widget>[
         CustomAppBar(context, title: title),
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            8,
-            16,
-            24 + MediaQuery.paddingOf(context).bottom,
-          ),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + bottom),
           sliver: SliverList.separated(
             itemCount: sections.length,
             itemBuilder: (context, i) => MaxWidth(child: sections[i]),
@@ -61,6 +97,27 @@ class SettingsSection extends StatelessWidget {
   final List<FItemMixin> children;
 
   @override
+  Widget build(BuildContext context) => SettingsBlock(
+    title: title,
+    footer: footer,
+    child: ItemCard(children: children),
+  );
+}
+
+/// [child] with a section's heading and note, for what is not a card of rows.
+class SettingsBlock extends StatelessWidget {
+  const SettingsBlock({
+    super.key,
+    this.title,
+    this.footer,
+    required this.child,
+  });
+
+  final String? title;
+  final String? footer;
+  final Widget child;
+
+  @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     return Column(
@@ -79,7 +136,7 @@ class SettingsSection extends StatelessWidget {
               ),
             ),
           ),
-        ItemCard(children: children),
+        child,
         if (footer case final footer?)
           Padding(
             padding: const EdgeInsets.fromLTRB(_textInset, 8, _textInset, 0),
@@ -96,20 +153,20 @@ class SettingsLinkItem extends StatelessWidget with FItemMixin {
     super.key,
     required this.icon,
     required this.title,
-    required this.summary,
+    this.summary,
     required this.onPress,
   });
 
   final IconData icon;
   final String title;
-  final String summary;
+  final String? summary;
   final VoidCallback onPress;
 
   @override
   Widget build(BuildContext context) => FItem(
     prefix: Icon(icon),
     title: Text(title),
-    subtitle: wrappingText(summary),
+    subtitle: summary == null ? null : wrappingText(summary!),
     suffix: const Icon(FLucideIcons.chevronRight),
     onPress: onPress,
   );
@@ -136,6 +193,60 @@ class SettingsSwitchItem extends StatelessWidget with FItemMixin {
     subtitle: description == null ? null : wrappingText(description!),
     suffix: FSwitch(value: value, onChange: onChanged),
     onPress: () => onChanged(!value),
+  );
+}
+
+/// A row with two short choices beside its title, picked without leaving it.
+class SettingsSegmentItem<T> extends StatelessWidget with FItemMixin {
+  const SettingsSegmentItem({
+    super.key,
+    required this.title,
+    this.description,
+    required this.segments,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String title;
+  final String? description;
+  final List<Segment<T>> segments;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => FItem.raw(
+    child: Row(
+      children: <Widget>[
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(title, softWrap: true, overflow: TextOverflow.visible),
+              if (description case final description?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    description,
+                    softWrap: true,
+                    overflow: TextOverflow.visible,
+                    style: _note(context),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 112,
+          child: Segmented<T>(
+            height: 36,
+            segments: segments,
+            value: value,
+            onChange: onChanged,
+          ),
+        ),
+      ],
+    ),
   );
 }
 

@@ -7,6 +7,7 @@ import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
+import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 
@@ -312,7 +313,14 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
             ),
           ),
           const SizedBox(height: 14),
-          _Segmented(range: _range, onChanged: _setRange),
+          Segmented<bool>(
+            segments: const [
+              Segment(false, 'Fixed reps'),
+              Segment(true, 'Rep range'),
+            ],
+            value: _range,
+            onChange: _setRange,
+          ),
           const SizedBox(height: 14),
           Row(
             children: <Widget>[
@@ -534,69 +542,6 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
       behavior: HitTestBehavior.opaque,
       onTap: () => _focusOf(bound).requestFocus(),
       child: group,
-    );
-  }
-}
-
-/// Fixed reps or a rep range.
-class _Segmented extends StatelessWidget {
-  const _Segmented({required this.range, required this.onChanged});
-
-  final bool range;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    Widget segment(String label, bool value) {
-      final selected = value == range;
-      return Expanded(
-        child: FTappable(
-          semanticsLabel: label,
-          selected: selected,
-          onPress: () => onChanged(value),
-          child: Container(
-            height: 36,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: selected ? theme.colors.background : null,
-              borderRadius: BorderRadius.circular(6),
-              boxShadow: selected
-                  ? const [
-                      BoxShadow(
-                        color: Color(0x1A000000),
-                        blurRadius: 2,
-                        offset: Offset(0, 1),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Text(
-              label,
-              style: theme.typography.body.xs.copyWith(
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected
-                    ? theme.colors.foreground
-                    : theme.colors.mutedForeground,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: theme.colors.muted,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: <Widget>[
-          segment('Fixed reps', false),
-          segment('Rep range', true),
-        ],
-      ),
     );
   }
 }
