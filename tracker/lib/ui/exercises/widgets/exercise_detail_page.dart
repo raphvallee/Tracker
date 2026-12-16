@@ -159,8 +159,12 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                     const SizedBox(height: 16),
                   ],
                   _InfoRow(
-                    label: 'Movement pattern',
-                    value: MovementPatternLabel.label(exercise.movementPattern),
+                    label: 'Movement',
+                    value: exercise.movementPatterns.isEmpty
+                        ? 'None'
+                        : exercise.movementPatterns
+                              .map((m) => m.label)
+                              .join(', '),
                   ),
                   _InfoRow(
                     label: 'Primary muscles',
@@ -316,15 +320,4 @@ class _InfoRow extends StatelessWidget {
       ),
     );
   }
-}
-
-class MovementPatternLabel {
-  static String label(MovementPattern m) => switch (m) {
-    MovementPattern.unspecified => 'Unspecified',
-    MovementPattern.push => 'Push',
-    MovementPattern.pull => 'Pull',
-    MovementPattern.legs => 'Legs',
-    MovementPattern.core => 'Core',
-    MovementPattern.fullBody => 'Full body',
-  };
 }

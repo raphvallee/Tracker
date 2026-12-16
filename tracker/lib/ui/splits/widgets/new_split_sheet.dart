@@ -17,6 +17,7 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/splits/widgets/import_split_page.dart';
 import 'package:tracker/ui/splits/widgets/scan_split_page.dart';
+import 'package:tracker/ui/workout/widgets/start_workout.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 const _blank = Object();
@@ -76,6 +77,32 @@ Future<void> showNewSplitSheet(BuildContext context) async {
             ),
             const SizedBox(height: 16),
             Text(
+              'Choose exercises as you train',
+              style: theme.typography.body.sm.copyWith(
+                fontWeight: FontWeight.w600,
+                color: theme.colors.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ItemCard(
+              divider: .full,
+              children: <FItem>[
+                for (final template in movementSplitTemplates)
+                  FItem(
+                    key: ValueKey('movement-split-${template.title}'),
+                    prefix: const Icon(FLucideIcons.shuffle),
+                    title: Text(template.title),
+                    subtitle: Text(
+                      template.days.length == 1
+                          ? '${template.days.single.$2.length} movements'
+                          : template.days.map((day) => day.$1).join(', '),
+                    ),
+                    onPress: () => Navigator.of(sheetContext).pop(template),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(
               'From a friend',
               style: theme.typography.body.sm.copyWith(
                 fontWeight: FontWeight.w600,
@@ -127,6 +154,9 @@ Future<void> showNewSplitSheet(BuildContext context) async {
   if (choice is WorkoutSplitTemplate) {
     title = choice.title;
     days = choice.createDays();
+  } else if (choice is MovementSplitTemplate) {
+    title = choice.title;
+    days = choice.createDays(defaultSetTargetOf(context));
   } else {
     final named = await editSplitDetails(
       context,
@@ -236,7 +266,7 @@ class _PasteSheetState extends State<_PasteSheet> {
           onChange: (_) => setState(() => _error = null),
         ),
         label: const Text('Message'),
-        hint: '... TRK1.eJy...',
+        hint: '... ${splitCodePrefix}eJy...',
         autofocus: true,
         minLines: 3,
         maxLines: 6,

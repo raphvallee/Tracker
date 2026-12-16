@@ -1,6 +1,9 @@
 import 'package:isar_community/isar.dart';
 
+import 'movement_pattern.dart';
 import 'muscle.dart';
+
+export 'movement_pattern.dart';
 
 part 'exercise.g.dart';
 
@@ -12,7 +15,7 @@ class Exercise {
     required this.equipment,
     this.description,
     this.secondaryMuscle,
-    this.movementPattern = MovementPattern.unspecified,
+    this.movementPatterns = const [],
   });
 
   Id id = Isar.autoIncrement;
@@ -24,11 +27,11 @@ class Exercise {
   List<Muscle>? secondaryMuscle;
   @enumerated
   List<Equipment> equipment;
-  @enumerated
-  MovementPattern movementPattern;
-}
 
-enum MovementPattern { unspecified, push, pull, legs, core, fullBody }
+  /// The movements it can stand for in a split day; none when it fits none.
+  @Enumerated(EnumType.name)
+  List<MovementPattern> movementPatterns;
+}
 
 enum Equipment {
   dumbbell(displayName: 'Dumbbell'),

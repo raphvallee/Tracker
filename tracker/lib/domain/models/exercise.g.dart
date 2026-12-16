@@ -28,11 +28,11 @@ const ExerciseSchema = CollectionSchema(
       type: IsarType.byteList,
       enumMap: _ExerciseequipmentEnumValueMap,
     ),
-    r'movementPattern': PropertySchema(
+    r'movementPatterns': PropertySchema(
       id: 2,
-      name: r'movementPattern',
-      type: IsarType.byte,
-      enumMap: _ExercisemovementPatternEnumValueMap,
+      name: r'movementPatterns',
+      type: IsarType.stringList,
+      enumMap: _ExercisemovementPatternsEnumValueMap,
     ),
     r'primaryMuscle': PropertySchema(
       id: 3,
@@ -77,6 +77,13 @@ int _exerciseEstimateSize(
     }
   }
   bytesCount += 3 + object.equipment.length;
+  bytesCount += 3 + object.movementPatterns.length * 3;
+  {
+    for (var i = 0; i < object.movementPatterns.length; i++) {
+      final value = object.movementPatterns[i];
+      bytesCount += value.name.length * 3;
+    }
+  }
   bytesCount += 3 + object.primaryMuscle.length;
   {
     final value = object.secondaryMuscle;
@@ -99,7 +106,10 @@ void _exerciseSerialize(
     offsets[1],
     object.equipment.map((e) => e.index).toList(),
   );
-  writer.writeByte(offsets[2], object.movementPattern.index);
+  writer.writeStringList(
+    offsets[2],
+    object.movementPatterns.map((e) => e.name).toList(),
+  );
   writer.writeByteList(
     offsets[3],
     object.primaryMuscle.map((e) => e.index).toList(),
@@ -127,11 +137,16 @@ Exercise _exerciseDeserialize(
             )
             .toList() ??
         [],
-    movementPattern:
-        _ExercisemovementPatternValueEnumMap[reader.readByteOrNull(
-          offsets[2],
-        )] ??
-        MovementPattern.unspecified,
+    movementPatterns:
+        reader
+            .readStringList(offsets[2])
+            ?.map(
+              (e) =>
+                  _ExercisemovementPatternsValueEnumMap[e] ??
+                  MovementPattern.chestPress,
+            )
+            .toList() ??
+        const [],
     primaryMuscle:
         reader
             .readByteList(offsets[3])
@@ -172,10 +187,15 @@ P _exerciseDeserializeProp<P>(
               [])
           as P;
     case 2:
-      return (_ExercisemovementPatternValueEnumMap[reader.readByteOrNull(
-                offset,
-              )] ??
-              MovementPattern.unspecified)
+      return (reader
+                  .readStringList(offset)
+                  ?.map(
+                    (e) =>
+                        _ExercisemovementPatternsValueEnumMap[e] ??
+                        MovementPattern.chestPress,
+                  )
+                  .toList() ??
+              const [])
           as P;
     case 3:
       return (reader
@@ -219,21 +239,59 @@ const _ExerciseequipmentValueEnumMap = {
   3: Equipment.bodyweight,
   4: Equipment.cable,
 };
-const _ExercisemovementPatternEnumValueMap = {
-  'unspecified': 0,
-  'push': 1,
-  'pull': 2,
-  'legs': 3,
-  'core': 4,
-  'fullBody': 5,
+const _ExercisemovementPatternsEnumValueMap = {
+  r'chestPress': r'chestPress',
+  r'chestFly': r'chestFly',
+  r'row': r'row',
+  r'verticalPull': r'verticalPull',
+  r'straightArmPulldown': r'straightArmPulldown',
+  r'shrug': r'shrug',
+  r'backExtension': r'backExtension',
+  r'squat': r'squat',
+  r'hipHinge': r'hipHinge',
+  r'kneeFlexion': r'kneeFlexion',
+  r'kneeExtension': r'kneeExtension',
+  r'straightLegCalfRaise': r'straightLegCalfRaise',
+  r'bentLegCalfRaise': r'bentLegCalfRaise',
+  r'lunge': r'lunge',
+  r'hipThrust': r'hipThrust',
+  r'hipAbduction': r'hipAbduction',
+  r'hipAdduction': r'hipAdduction',
+  r'shoulderPress': r'shoulderPress',
+  r'lateralRaise': r'lateralRaise',
+  r'rearDeltFly': r'rearDeltFly',
+  r'bicepsCurl': r'bicepsCurl',
+  r'tricepsExtension': r'tricepsExtension',
+  r'coreFlexion': r'coreFlexion',
+  r'coreRotation': r'coreRotation',
+  r'coreStability': r'coreStability',
 };
-const _ExercisemovementPatternValueEnumMap = {
-  0: MovementPattern.unspecified,
-  1: MovementPattern.push,
-  2: MovementPattern.pull,
-  3: MovementPattern.legs,
-  4: MovementPattern.core,
-  5: MovementPattern.fullBody,
+const _ExercisemovementPatternsValueEnumMap = {
+  r'chestPress': MovementPattern.chestPress,
+  r'chestFly': MovementPattern.chestFly,
+  r'row': MovementPattern.row,
+  r'verticalPull': MovementPattern.verticalPull,
+  r'straightArmPulldown': MovementPattern.straightArmPulldown,
+  r'shrug': MovementPattern.shrug,
+  r'backExtension': MovementPattern.backExtension,
+  r'squat': MovementPattern.squat,
+  r'hipHinge': MovementPattern.hipHinge,
+  r'kneeFlexion': MovementPattern.kneeFlexion,
+  r'kneeExtension': MovementPattern.kneeExtension,
+  r'straightLegCalfRaise': MovementPattern.straightLegCalfRaise,
+  r'bentLegCalfRaise': MovementPattern.bentLegCalfRaise,
+  r'lunge': MovementPattern.lunge,
+  r'hipThrust': MovementPattern.hipThrust,
+  r'hipAbduction': MovementPattern.hipAbduction,
+  r'hipAdduction': MovementPattern.hipAdduction,
+  r'shoulderPress': MovementPattern.shoulderPress,
+  r'lateralRaise': MovementPattern.lateralRaise,
+  r'rearDeltFly': MovementPattern.rearDeltFly,
+  r'bicepsCurl': MovementPattern.bicepsCurl,
+  r'tricepsExtension': MovementPattern.tricepsExtension,
+  r'coreFlexion': MovementPattern.coreFlexion,
+  r'coreRotation': MovementPattern.coreRotation,
+  r'coreStability': MovementPattern.coreStability,
 };
 const _ExerciseprimaryMuscleEnumValueMap = {
   'abdominals': 0,
@@ -252,6 +310,7 @@ const _ExerciseprimaryMuscleEnumValueMap = {
   'soleus': 13,
   'hamstrings': 14,
   'quadriceps': 15,
+  'adductors': 16,
 };
 const _ExerciseprimaryMuscleValueEnumMap = {
   0: Muscle.abdominals,
@@ -270,6 +329,7 @@ const _ExerciseprimaryMuscleValueEnumMap = {
   13: Muscle.soleus,
   14: Muscle.hamstrings,
   15: Muscle.quadriceps,
+  16: Muscle.adductors,
 };
 const _ExercisesecondaryMuscleEnumValueMap = {
   'abdominals': 0,
@@ -288,6 +348,7 @@ const _ExercisesecondaryMuscleEnumValueMap = {
   'soleus': 13,
   'hamstrings': 14,
   'quadriceps': 15,
+  'adductors': 16,
 };
 const _ExercisesecondaryMuscleValueEnumMap = {
   0: Muscle.abdominals,
@@ -306,6 +367,7 @@ const _ExercisesecondaryMuscleValueEnumMap = {
   13: Muscle.soleus,
   14: Muscle.hamstrings,
   15: Muscle.quadriceps,
+  16: Muscle.adductors,
 };
 
 Id _exerciseGetId(Exercise object) {
@@ -730,56 +792,204 @@ extension ExerciseQueryFilter
   }
 
   QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
-  movementPatternEqualTo(MovementPattern value) {
+  movementPatternsElementEqualTo(
+    MovementPattern value, {
+    bool caseSensitive = true,
+  }) {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
-        FilterCondition.equalTo(property: r'movementPattern', value: value),
+        FilterCondition.equalTo(
+          property: r'movementPatterns',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
       );
     });
   }
 
   QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
-  movementPatternGreaterThan(MovementPattern value, {bool include = false}) {
+  movementPatternsElementGreaterThan(
+    MovementPattern value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.greaterThan(
           include: include,
-          property: r'movementPattern',
+          property: r'movementPatterns',
           value: value,
+          caseSensitive: caseSensitive,
         ),
       );
     });
   }
 
   QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
-  movementPatternLessThan(MovementPattern value, {bool include = false}) {
+  movementPatternsElementLessThan(
+    MovementPattern value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.lessThan(
           include: include,
-          property: r'movementPattern',
+          property: r'movementPatterns',
           value: value,
+          caseSensitive: caseSensitive,
         ),
       );
     });
   }
 
   QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
-  movementPatternBetween(
+  movementPatternsElementBetween(
     MovementPattern lower,
     MovementPattern upper, {
     bool includeLower = true,
     bool includeUpper = true,
+    bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.between(
-          property: r'movementPattern',
+          property: r'movementPatterns',
           lower: lower,
           includeLower: includeLower,
           upper: upper,
           includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
         ),
+      );
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  movementPatternsElementStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'movementPatterns',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  movementPatternsElementEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'movementPatterns',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  movementPatternsElementContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'movementPatterns',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  movementPatternsElementMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'movementPatterns',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  movementPatternsElementIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'movementPatterns', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  movementPatternsElementIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'movementPatterns', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  movementPatternsLengthEqualTo(int length) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'movementPatterns', length, true, length, true);
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  movementPatternsIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'movementPatterns', 0, true, 0, true);
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  movementPatternsIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'movementPatterns', 0, false, 999999, true);
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  movementPatternsLengthLessThan(int length, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'movementPatterns', 0, true, length, include);
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  movementPatternsLengthGreaterThan(int length, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'movementPatterns',
+        length,
+        include,
+        999999,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  movementPatternsLengthBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'movementPatterns',
+        lower,
+        includeLower,
+        upper,
+        includeUpper,
       );
     });
   }
@@ -1190,18 +1400,6 @@ extension ExerciseQuerySortBy on QueryBuilder<Exercise, Exercise, QSortBy> {
     });
   }
 
-  QueryBuilder<Exercise, Exercise, QAfterSortBy> sortByMovementPattern() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'movementPattern', Sort.asc);
-    });
-  }
-
-  QueryBuilder<Exercise, Exercise, QAfterSortBy> sortByMovementPatternDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'movementPattern', Sort.desc);
-    });
-  }
-
   QueryBuilder<Exercise, Exercise, QAfterSortBy> sortByTitle() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'title', Sort.asc);
@@ -1241,18 +1439,6 @@ extension ExerciseQuerySortThenBy
     });
   }
 
-  QueryBuilder<Exercise, Exercise, QAfterSortBy> thenByMovementPattern() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'movementPattern', Sort.asc);
-    });
-  }
-
-  QueryBuilder<Exercise, Exercise, QAfterSortBy> thenByMovementPatternDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'movementPattern', Sort.desc);
-    });
-  }
-
   QueryBuilder<Exercise, Exercise, QAfterSortBy> thenByTitle() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'title', Sort.asc);
@@ -1282,9 +1468,9 @@ extension ExerciseQueryWhereDistinct
     });
   }
 
-  QueryBuilder<Exercise, Exercise, QDistinct> distinctByMovementPattern() {
+  QueryBuilder<Exercise, Exercise, QDistinct> distinctByMovementPatterns() {
     return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'movementPattern');
+      return query.addDistinctBy(r'movementPatterns');
     });
   }
 
@@ -1330,10 +1516,10 @@ extension ExerciseQueryProperty
     });
   }
 
-  QueryBuilder<Exercise, MovementPattern, QQueryOperations>
-  movementPatternProperty() {
+  QueryBuilder<Exercise, List<MovementPattern>, QQueryOperations>
+  movementPatternsProperty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'movementPattern');
+      return query.addPropertyName(r'movementPatterns');
     });
   }
 

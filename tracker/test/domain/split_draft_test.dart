@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 
@@ -17,7 +18,10 @@ WorkoutSplit _saved() => WorkoutSplit(
             PlannedSet(order: 1, minReps: 6, maxReps: 6),
           ],
         ),
-        ExerciseItem(exerciseId: 2, targetSets: 3, targetReps: 10),
+        ExerciseItem(
+          pattern: MovementPattern.kneeFlexion,
+          sets: [PlannedSet(minReps: 10)],
+        ),
         ExerciseItem(exerciseId: 3),
       ],
     ),
@@ -34,13 +38,13 @@ void main() {
       expect(draft.days.first.exercises.map((e) => e.origin), [0, 1, 2]);
     });
 
-    test('reads degenerate ranges as fixed reps and seeds legacy items', () {
+    test('reads degenerate ranges as fixed reps and seeds missing sets', () {
       final exercises = SplitDraft.fromSplit(
         _saved(),
         fallback: const SetTarget(5),
       ).days.first.exercises;
       expect(exercises[0].sets, const [SetTarget(8, 12), SetTarget(6)]);
-      expect(exercises[1].sets, List.filled(3, const SetTarget(10)));
+      expect(exercises[1].sets, const [SetTarget(10)]);
       expect(exercises[2].sets, const [SetTarget(5)]);
     });
   });
@@ -89,8 +93,8 @@ void main() {
     expect(saved.splitDays.map((d) => d.title), ['Pull', 'Push']);
     expect(saved.splitDays.map((d) => d.order), [0, 1]);
     final push = saved.splitDays[1];
-    expect(push.exercises.map((e) => e.exerciseId), [1, 2]);
-    expect(push.exercises[1].targetSets, 3);
+    expect(push.exercises.map((e) => e.exerciseId), [1, null]);
+    expect(push.exercises[1].pattern, MovementPattern.kneeFlexion);
     expect(push.exercises.first.sets.map((s) => (s.order, s.maxReps)), [
       (0, 12),
       (1, null),

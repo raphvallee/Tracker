@@ -4,9 +4,11 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/data/services/seed.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/models/workout_split_templates.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 
 /// What [seedSampleData] made, for what is set up around it (test mode's
@@ -110,7 +112,7 @@ const _upperLower = <(String, List<_Planned>)>[
 /// Fills an empty database with fourteen months of training up to [now]:
 /// the exercise library, two gyms, two splits and the sessions trained from
 /// them, with warm-ups, ratings, a break, a few free workouts and steady
-/// progress. The same [now] always gives the same data.
+/// progress, and a third split that plans movements. The same [now] always gives the same data.
 Future<SampleData> seedSampleData(
   TrackerRepository repo, {
   DateTime? now,
@@ -170,6 +172,15 @@ Future<SampleData> seedSampleData(
   final upperLower = split('Upper Lower', 'Four days a week', 1, _upperLower);
   await repo.splits.put(ppl);
   await repo.splits.put(upperLower);
+  final movements = movementSplitTemplates.first;
+  await repo.splits.put(
+    WorkoutSplit(
+      title: '${movements.title} by movement',
+      description: 'Exercises chosen at each workout',
+      order: 2,
+      splitDays: movements.createDays(const SetTarget(8, 12)),
+    ),
+  );
 
   final random = math.Random(42);
   const span = 425;

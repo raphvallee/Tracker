@@ -53,15 +53,7 @@ String muscleLabel(Muscle muscle) => switch (muscle) {
   Muscle.soleus => 'Soleus',
   Muscle.hamstrings => 'Hamstrings',
   Muscle.quadriceps => 'Quads',
-};
-
-String movementLabel(MovementPattern pattern) => switch (pattern) {
-  MovementPattern.unspecified => 'Other',
-  MovementPattern.push => 'Push',
-  MovementPattern.pull => 'Pull',
-  MovementPattern.legs => 'Legs',
-  MovementPattern.core => 'Core',
-  MovementPattern.fullBody => 'Full body',
+  Muscle.adductors => 'Adductors',
 };
 
 /// [exercises] under each muscle group their target muscles belong to: an
@@ -199,7 +191,7 @@ class ExerciseLibrary {
        ),
        _inSplit = {
          for (final day in split?.splitDays ?? const <WorkoutSplitDay>[])
-           for (final item in day.exercises) item.exerciseId,
+           for (final item in day.exercises) ?item.exerciseId,
        };
 
   /// The library from what is saved. Its split is the one the Workout tab
@@ -342,7 +334,7 @@ class ExerciseLibrary {
   }
 
   /// The exercises [text] finds: each typed word must find a word of the
-  /// name, the equipment, a target muscle, its group or its movement, typos
+  /// name, the equipment, a target muscle, its group or its movements, typos
   /// forgiven. Names that match come first; each part A to Z.
   List<Exercise> search(String text) {
     final query = FuzzyQuery(text);
@@ -365,7 +357,7 @@ class ExerciseLibrary {
       for (final equipment in exercise.equipment) equipment.displayName,
       for (final muscle in exercise.primaryMuscle) muscleLabel(muscle),
       for (final group in _groupsOf(exercise)) muscleGroupLabel(group),
-      movementLabel(exercise.movementPattern),
+      for (final pattern in exercise.movementPatterns) pattern.label,
     ].join(' '),
   );
 }

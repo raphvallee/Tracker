@@ -44,13 +44,25 @@ List<PlanExercise> planOf(
   final day = SplitDraft.fromSplit(split, fallback: fallback).days[dayIndex];
   return [
     for (final (i, exercise) in day.exercises.indexed)
-      PlanExercise(
-        exerciseId: exercise.exerciseId,
-        name: names[exercise.exerciseId] ?? 'Exercise ${exercise.exerciseId}',
-        order: i,
-        sets: [for (final (k, set) in exercise.sets.indexed) set.toPlanned(k)],
-        restSeconds: ownRest(exercise.restSeconds),
-      ),
+      if (exercise.pattern case final pattern?)
+        PlanExercise.open(
+          pattern,
+          order: i,
+          sets: [
+            for (final (k, set) in exercise.sets.indexed) set.toPlanned(k),
+          ],
+          restSeconds: ownRest(exercise.restSeconds),
+        )
+      else
+        PlanExercise(
+          exerciseId: exercise.exerciseId ?? 0,
+          name: exercise.nameWith((id) => names[id] ?? 'Exercise $id'),
+          order: i,
+          sets: [
+            for (final (k, set) in exercise.sets.indexed) set.toPlanned(k),
+          ],
+          restSeconds: ownRest(exercise.restSeconds),
+        ),
   ];
 }
 

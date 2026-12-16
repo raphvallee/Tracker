@@ -226,7 +226,7 @@ void _diffDay(
       SplitChange(
         kind: SplitChangeKind.removed,
         group: group,
-        title: 'Removed ${nameOf(gone.exerciseId)}',
+        title: 'Removed ${gone.nameWith(nameOf)}',
         detail: 'It had ${_lowerFirst(setsSummary(gone.sets))}',
       ),
     );
@@ -238,7 +238,7 @@ void _diffDay(
   ]);
   for (var k = 0; k < day.exercises.length; k++) {
     final exercise = day.exercises[k];
-    final name = nameOf(exercise.exerciseId);
+    final name = exercise.nameWith(nameOf);
     final origin = exercise.origin;
     if (origin == null || origin >= baseDay.exercises.length) {
       (diff.newExercises[dayIndex] ??= {}).add(k);
@@ -260,7 +260,7 @@ void _diffDay(
           title: 'Moved $name',
           from: origin,
           to: k,
-          below: () => nameOf(day.exercises[k - 1].exerciseId),
+          below: () => day.exercises[k - 1].nameWith(nameOf),
         ),
       );
     }

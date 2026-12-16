@@ -1,0 +1,52 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/movement_picks.dart';
+
+Exercise _exercise(int id, String title, MovementPattern pattern) => Exercise(
+  title: title,
+  primaryMuscle: const [],
+  equipment: const [],
+  movementPatterns: [pattern],
+)..id = id;
+
+WorkoutSession _session(int day, List<int> ids) => WorkoutSession(
+  startTime: DateTime(2026, 11, day),
+  sets: [for (final id in ids) WorkoutSet(exerciseId: id)],
+);
+
+void main() {
+  test('the most done lately come first, then the latest, then A to Z', () {
+    const squat = MovementPattern.squat;
+    final picks = movementPicks(
+      squat,
+      library: [
+        _exercise(1, 'Front Squat', squat),
+        _exercise(2, 'Belt Squat', squat),
+        _exercise(3, 'Goblet Squat', squat),
+        _exercise(4, 'Squat', squat),
+        _exercise(5, 'Leg Press', squat),
+        _exercise(6, 'Leg Extension', MovementPattern.kneeExtension),
+      ],
+      recent: [
+        // Many sets in one workout count once.
+        _session(9, [4, 4, 4, 4, 6]),
+        _session(7, [5]),
+        _session(5, [5, 6]),
+      ],
+      lastDone: {
+        3: DateTime(2026, 3),
+        4: DateTime(2026, 11, 9),
+        5: DateTime(2026, 11, 7),
+      },
+    );
+    expect(picks.map((e) => e.title), [
+      'Leg Press',
+      'Squat',
+      'Goblet Squat',
+      'Belt Squat',
+      'Front Squat',
+    ]);
+  });
+}

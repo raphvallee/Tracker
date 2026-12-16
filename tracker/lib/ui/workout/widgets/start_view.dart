@@ -22,6 +22,7 @@ import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -408,7 +409,11 @@ class _StartViewState extends State<StartView> {
       _names,
       fallback: defaultSetTargetOf(context),
     );
-    _ensureLast(plan.map((exercise) => exercise.exerciseId));
+    _ensureLast([
+      for (final exercise in plan)
+        if (!exercise.isOpen) exercise.exerciseId,
+    ]);
+    final figures = plan.any((exercise) => exercise.isOpen);
     final working = [
       for (final exercise in plan)
         exercise.sets.where((set) => !set.isWarmup).length,
@@ -475,6 +480,7 @@ class _StartViewState extends State<StartView> {
                       exercise,
                       conversion: conversions[i],
                       isLast: i == plan.length - 1,
+                      figures: figures,
                     ),
                 ],
               );
@@ -502,6 +508,7 @@ class _StartViewState extends State<StartView> {
     PlanExercise exercise, {
     required GymConversion? conversion,
     required bool isLast,
+    required bool figures,
   }) {
     final theme = context.theme;
     final muted = theme.typography.body.xs.copyWith(
@@ -524,12 +531,14 @@ class _StartViewState extends State<StartView> {
       child: Row(
         children: <Widget>[
           SizedBox(
-            width: 24,
-            child: Text(
-              '${index + 1}',
-              textAlign: TextAlign.center,
-              style: muted,
-            ),
+            width: figures ? 40 : 24,
+            child: exercise.isOpen
+                ? MovementFigure(exercise.pattern!, size: 40)
+                : Text(
+                    '${index + 1}',
+                    textAlign: TextAlign.center,
+                    style: muted,
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -544,7 +553,9 @@ class _StartViewState extends State<StartView> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (top != null && here != null) ...[
+                if (exercise.isOpen)
+                  Text('You choose the exercise', style: muted)
+                else if (top != null && here != null) ...[
                   Text(
                     carried == null
                         ? 'Last ≈ ${formatWeight(context, here)} × '

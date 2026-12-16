@@ -5,6 +5,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -93,6 +94,10 @@ class ActiveSet {
       value is num ? value.toDouble() : double.tryParse('$value') ?? 0;
 }
 
+/// One exercise of the running workout, fixed by the plan or chosen for a
+/// movement ([pattern]). Until a movement's exercise is chosen the row
+/// [isOpen]: [exerciseId] is then a stand-in below zero, unique in the plan,
+/// and [name] the movement's.
 class PlanExercise {
   const PlanExercise({
     required this.exerciseId,
@@ -100,7 +105,17 @@ class PlanExercise {
     this.order = 0,
     this.sets = const [],
     this.restSeconds,
+    this.pattern,
   });
+
+  /// The row at [order] of a plan, whose exercise is still to be chosen.
+  PlanExercise.open(
+    MovementPattern this.pattern, {
+    required this.order,
+    this.sets = const [],
+    this.restSeconds,
+  }) : exerciseId = -(order + 1),
+       name = pattern.label;
 
   factory PlanExercise.fromJson(Map<String, dynamic> json) {
     // Bind to a local first: type promotion lets `.whereType().map()` dispatch
@@ -120,6 +135,7 @@ class PlanExercise {
                 .toList(growable: false)
           : const [],
       restSeconds: _intValueOrNull(json['restSeconds']),
+      pattern: MovementPattern.values.asNameMap()[json['pattern']],
     );
   }
 
@@ -147,11 +163,18 @@ class PlanExercise {
       name == other.name &&
       order == other.order &&
       restSeconds == other.restSeconds &&
+      pattern == other.pattern &&
       _listEquals(sets, other.sets);
 
   @override
-  int get hashCode =>
-      Object.hash(exerciseId, name, order, restSeconds, Object.hashAll(sets));
+  int get hashCode => Object.hash(
+    exerciseId,
+    name,
+    order,
+    restSeconds,
+    pattern,
+    Object.hashAll(sets),
+  );
   final int exerciseId;
   final String name;
   final int order;
@@ -160,6 +183,12 @@ class PlanExercise {
   /// The rest its split day plans after each set; null for the default.
   final int? restSeconds;
 
+  /// The movement the split day plans here; null for a fixed exercise.
+  final MovementPattern? pattern;
+
+  /// A movement whose exercise is not chosen yet.
+  bool get isOpen => exerciseId < 0;
+
   /// The same exercise at another place in the plan.
   PlanExercise withOrder(int order) => PlanExercise(
     exerciseId: exerciseId,
@@ -167,6 +196,17 @@ class PlanExercise {
     order: order,
     sets: sets,
     restSeconds: restSeconds,
+    pattern: pattern,
+  );
+
+  /// The same movement done with another exercise.
+  PlanExercise withExercise(int exerciseId, String name) => PlanExercise(
+    exerciseId: exerciseId,
+    name: name,
+    order: order,
+    sets: sets,
+    restSeconds: restSeconds,
+    pattern: pattern,
   );
 
   Map<String, dynamic> toJson() => {
@@ -183,6 +223,7 @@ class PlanExercise {
         },
     ],
     'restSeconds': restSeconds,
+    'pattern': pattern?.name,
   };
 }
 
@@ -363,7 +404,7 @@ class WorkoutState {
     // v3 adds the split link, the split title, set ratings (`rpe`) and
     // planned warm-ups (`warmup`); v4 adds the gym picked for the next
     // workout and when the last set was logged; v5 adds the rest the last
-    // set's exercise plans. v3's `lastGymId` (the last
+    // set's exercise plans; v6 adds the plan's movements (`pattern`). v3's `lastGymId` (the last
     // gym used, which the next workout started at) is dropped: workouts
     // start at the home gym.
     // Payloads written before versioning have no 'v' key and read as v1.
@@ -379,6 +420,7 @@ class WorkoutState {
       case 4:
         return _fromV4(json);
       case 5:
+      case 6:
         return _fromV5(json);
       default:
         return WorkoutState.initial();
@@ -582,7 +624,7 @@ class WorkoutState {
   static WorkoutState initial() => WorkoutState(isInProgress: false);
 
   Map<String, dynamic> toJson() => {
-    'v': 5,
+    'v': 6,
     'isInProgress': isInProgress,
     'startTime': startTime?.toIso8601String(),
     'gymId': gymId,
@@ -784,6 +826,35 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
             name: name,
             order: state.plan.length,
           ),
+        ],
+      ),
+    );
+    return true;
+  }
+
+  /// Chooses the exercise for the movement at [slotId] (the row's current
+  /// [PlanExercise.exerciseId]). Returns false (and changes nothing) when
+  /// the exercise is already elsewhere in the workout, or the row is not a
+  /// movement without logged sets.
+  bool chooseExercise(
+    int slotId, {
+    required int exerciseId,
+    required String name,
+  }) {
+    final slot = state.plan.where((e) => e.exerciseId == slotId).firstOrNull;
+    if (slot?.pattern == null || state.setsByExercise.containsKey(slotId)) {
+      return false;
+    }
+    if (exerciseId != slotId &&
+        (state.plan.any((e) => e.exerciseId == exerciseId) ||
+            state.setsByExercise.containsKey(exerciseId))) {
+      return false;
+    }
+    emit(
+      state.copyWith(
+        plan: [
+          for (final e in state.plan)
+            e.exerciseId == slotId ? e.withExercise(exerciseId, name) : e,
         ],
       ),
     );

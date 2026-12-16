@@ -300,13 +300,16 @@ class _DayPreview extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 Text(
-                  plan.bundle.exercises[item.exercise].title,
+                  item.movement?.label ??
+                      plan.bundle.exercises[item.exercise!].title,
                   style: theme.typography.body.sm.copyWith(
                     fontWeight: FontWeight.w600,
                     height: 1.4,
                   ),
                 ),
-                if (plan.isNew(item.exercise))
+                if (item.movement != null)
+                  FBadge(variant: .outline, child: const Text('Your choice'))
+                else if (plan.isNew(item.exercise!))
                   FBadge(variant: .outline, child: const Text('New exercise')),
               ],
             ),

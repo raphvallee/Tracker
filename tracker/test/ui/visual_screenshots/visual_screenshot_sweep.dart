@@ -34,6 +34,7 @@ import 'package:tracker/ui/analytics/widgets/progression_page.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/effort_sheet.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
+import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/rest_sheet.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
@@ -56,6 +57,7 @@ import 'package:tracker/ui/splits/widgets/review_changes_sheet.dart';
 import 'package:tracker/ui/splits/widgets/set_target_sheet.dart';
 import 'package:tracker/ui/splits/widgets/split_day_editor_page.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
+import 'package:tracker/ui/workout/widgets/choose_exercise_page.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
 import 'package:tracker/ui/workout/widgets/exercise_picker_page.dart';
 import 'package:tracker/ui/workout/widgets/gym_factor_sheet.dart';
@@ -931,6 +933,39 @@ Future<void> captureScreensAt(
     await tester.tapAt(const Offset(4, 4));
     await settle();
   });
+
+  await guarded('Workout tab (movements)', () async {
+    cubit.startPlanWorkout(
+      title: 'Legs',
+      exercises: [
+        for (final (i, pattern) in const [
+          MovementPattern.squat,
+          MovementPattern.straightLegCalfRaise,
+        ].indexed)
+          PlanExercise.open(
+            pattern,
+            order: i,
+            sets: [PlannedSet(minReps: 8, maxReps: 12)],
+          ),
+      ],
+    );
+    await settle();
+    await recorder.capture('Workout tab (movements)');
+  });
+  await visit(
+    'Choose exercise page',
+    ChooseExercisePage(slotId: cubit.state.plan.first.exerciseId),
+    dataReady: () => tester.any(find.text('Use Squat')),
+  );
+  await tester.runAsync(cubit.discardWorkout);
+  await visit(
+    'Movement picker page',
+    MovementPickerPage(
+      title: 'Add movements',
+      actionLabel: (count) => 'Add $count movements',
+      initial: const [MovementPattern.squat, MovementPattern.hipHinge],
+    ),
+  );
 
   await guarded('Workout tab (free workout)', () async {
     cubit.startWorkout();

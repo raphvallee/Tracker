@@ -1,3 +1,4 @@
+import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 
 /// A planned set's rep target: fixed reps ([maxReps] null) or a range, for
@@ -90,20 +91,51 @@ String _summary(List<SetTarget> sets, String noun) {
   return '$count: ${sets.map((set) => set.label).join(', ')} reps';
 }
 
-/// One exercise of a [DayDraft].
+/// One row of a [DayDraft]: a fixed exercise, or a movement whose exercise
+/// is chosen at each workout.
 class ExerciseDraft {
   const ExerciseDraft({
-    required this.exerciseId,
+    required int this.exerciseId,
     this.origin,
     this.reordered = false,
     this.sets = const [],
-    this.targetSets,
-    this.targetReps,
+    this.restSeconds,
+  }) : pattern = null;
+
+  const ExerciseDraft.movement(
+    MovementPattern this.pattern, {
+    this.sets = const [],
+  }) : exerciseId = null,
+       origin = null,
+       reordered = false,
+       restSeconds = null;
+
+  const ExerciseDraft._({
+    required this.exerciseId,
+    required this.pattern,
+    this.origin,
+    this.reordered = false,
+    this.sets = const [],
     this.restSeconds,
   });
 
-  factory ExerciseDraft.fromJson(Map<String, dynamic> json) => ExerciseDraft(
-    exerciseId: json['exerciseId'] is int ? json['exerciseId'] as int : 0,
+  factory ExerciseDraft.fromItem(
+    ExerciseItem item, {
+    int? origin,
+    required SetTarget fallback,
+  }) => ExerciseDraft._(
+    exerciseId: item.exerciseId,
+    pattern: item.pattern,
+    origin: origin,
+    sets: item.sets.isEmpty
+        ? [fallback]
+        : [for (final set in item.sets) SetTarget.fromPlanned(set)],
+    restSeconds: item.restSeconds,
+  );
+
+  factory ExerciseDraft.fromJson(Map<String, dynamic> json) => ExerciseDraft._(
+    exerciseId: json['exerciseId'] is int ? json['exerciseId'] as int : null,
+    pattern: MovementPattern.values.asNameMap()[json['pattern']],
     origin: json['origin'] is int ? json['origin'] as int : null,
     reordered: json['reordered'] == true,
     sets: json['sets'] is List
@@ -112,12 +144,18 @@ class ExerciseDraft {
               .whereType<SetTarget>()
               .toList(growable: false)
         : const [],
-    targetSets: json['targetSets'] is int ? json['targetSets'] as int : null,
-    targetReps: json['targetReps'] is int ? json['targetReps'] as int : null,
     restSeconds: json['restSeconds'] is int ? json['restSeconds'] as int : null,
   );
 
-  final int exerciseId;
+  /// The fixed exercise; null for a movement.
+  final int? exerciseId;
+
+  /// The movement planned in place of an exercise; null for an exercise.
+  final MovementPattern? pattern;
+
+  /// What the row is called; [nameOf] names an exercise by id.
+  String nameWith(String Function(int exerciseId) nameOf) =>
+      pattern?.label ?? nameOf(exerciseId ?? 0);
 
   /// Position in the saved day this exercise came from; null when it was
   /// added in the draft.
@@ -130,22 +168,17 @@ class ExerciseDraft {
 
   final List<SetTarget> sets;
 
-  // Legacy plan fields, carried through untouched.
-  final int? targetSets;
-  final int? targetReps;
-
   /// The rest after each set, in seconds; null (or 0, in old splits)
   /// follows the default rest.
   final int? restSeconds;
 
   ExerciseDraft copyWith({List<SetTarget>? sets, bool? reordered}) =>
-      ExerciseDraft(
+      ExerciseDraft._(
         exerciseId: exerciseId,
+        pattern: pattern,
         origin: origin,
         reordered: reordered ?? this.reordered,
         sets: sets ?? this.sets,
-        targetSets: targetSets,
-        targetReps: targetReps,
         restSeconds: restSeconds,
       );
 
@@ -154,13 +187,12 @@ class ExerciseDraft {
   ExerciseDraft withRest(int? seconds) {
     int? own(int? value) => value != null && value > 0 ? value : null;
     if (own(seconds) == own(restSeconds)) return this;
-    return ExerciseDraft(
+    return ExerciseDraft._(
       exerciseId: exerciseId,
+      pattern: pattern,
       origin: origin,
       reordered: reordered,
       sets: sets,
-      targetSets: targetSets,
-      targetReps: targetReps,
       restSeconds: own(seconds),
     );
   }
@@ -199,11 +231,10 @@ class ExerciseDraft {
 
   Map<String, dynamic> toJson() => {
     'exerciseId': exerciseId,
+    'pattern': pattern?.name,
     'origin': origin,
     'reordered': reordered,
     'sets': [for (final set in sets) set.toJson()],
-    'targetSets': targetSets,
-    'targetReps': targetReps,
     'restSeconds': restSeconds,
   };
 
@@ -211,18 +242,16 @@ class ExerciseDraft {
   bool operator ==(Object other) =>
       other is ExerciseDraft &&
       exerciseId == other.exerciseId &&
+      pattern == other.pattern &&
       origin == other.origin &&
-      targetSets == other.targetSets &&
-      targetReps == other.targetReps &&
       restSeconds == other.restSeconds &&
       _listEquals(sets, other.sets);
 
   @override
   int get hashCode => Object.hash(
     exerciseId,
+    pattern,
     origin,
-    targetSets,
-    targetReps,
     restSeconds,
     Object.hashAll(sets),
   );
@@ -284,6 +313,18 @@ class DayDraft {
     exercises: [
       ...exercises,
       ExerciseDraft(exerciseId: exerciseId, sets: sets),
+    ],
+  );
+
+  /// Adds a row per movement, each planning [sets].
+  DayDraft addMovements(
+    Iterable<MovementPattern> patterns,
+    List<SetTarget> sets,
+  ) => copyWith(
+    exercises: [
+      ...exercises,
+      for (final pattern in patterns)
+        ExerciseDraft.movement(pattern, sets: sets),
     ],
   );
 
@@ -360,8 +401,7 @@ class SplitDraft {
     this.days = const [],
   });
 
-  /// [fallback] seeds exercises saved before planned sets existed: their old
-  /// set count with their old reps (or [fallback]'s), else one [fallback] set.
+  /// A row saved without sets plans one [fallback] set.
   factory SplitDraft.fromSplit(
     WorkoutSplit split, {
     SetTarget fallback = const SetTarget(8, 12),
@@ -377,14 +417,7 @@ class SplitDraft {
           description: day.description,
           exercises: [
             for (final (j, item) in day.exercises.indexed)
-              ExerciseDraft(
-                exerciseId: item.exerciseId,
-                origin: j,
-                sets: _seededSets(item, fallback),
-                targetSets: item.targetSets,
-                targetReps: item.targetReps,
-                restSeconds: item.restSeconds,
-              ),
+              ExerciseDraft.fromItem(item, origin: j, fallback: fallback),
           ],
         ),
     ],
@@ -474,9 +507,8 @@ class SplitDraft {
               for (final (j, exercise) in day.exercises.indexed)
                 ExerciseItem(
                   exerciseId: exercise.exerciseId,
+                  pattern: exercise.pattern,
                   order: j,
-                  targetSets: exercise.targetSets,
-                  targetReps: exercise.targetReps,
                   restSeconds: exercise.restSeconds,
                   sets: [
                     for (final (k, set) in exercise.sets.indexed)
@@ -506,17 +538,6 @@ class SplitDraft {
   @override
   int get hashCode =>
       Object.hash(splitId, title, description, Object.hashAll(days));
-}
-
-List<SetTarget> _seededSets(ExerciseItem item, SetTarget fallback) {
-  if (item.sets.isNotEmpty) {
-    return [for (final set in item.sets) SetTarget.fromPlanned(set)];
-  }
-  final count = item.targetSets ?? 0;
-  final legacy = (item.targetReps ?? 0) > 0
-      ? SetTarget(item.targetReps!)
-      : null;
-  return List.filled(count > 0 ? count : 1, legacy ?? fallback);
 }
 
 /// The list index right after the first [keptBefore] kept items (items with

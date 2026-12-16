@@ -42,7 +42,7 @@ void main() {
           title: 'Bench Press',
           primaryMuscle: [Muscle.chest],
           equipment: [Equipment.barbell],
-          movementPattern: MovementPattern.push,
+          movementPatterns: [MovementPattern.chestPress],
         ),
       );
       Future<void> session(String title, DateTime start) => repo.sessions.put(

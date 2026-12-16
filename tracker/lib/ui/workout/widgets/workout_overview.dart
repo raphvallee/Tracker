@@ -11,6 +11,7 @@ import 'package:tracker/ui/core/ui/app_dialog.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -19,6 +20,7 @@ import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
 import 'block_previous.dart';
+import 'choose_exercise_page.dart';
 import 'elapsed_clock.dart';
 import 'exercise_at_gym.dart';
 import 'exercise_page.dart';
@@ -110,13 +112,13 @@ class WorkoutOverview extends StatelessWidget {
         exerciseId: upNext.exercise.exerciseId,
         builder: (context, atGym) => AccentButton(
           large: true,
-          label: 'Continue ${upNext.exercise.name}',
+          label: upNext.exercise.isOpen
+              ? 'Choose ${upNext.exercise.pattern!.inSentence}'
+              : 'Continue ${upNext.exercise.name}',
           labelKey: ('continue', upNext.exercise.exerciseId),
           trailing: _nextSetName(upNext, prefill ? atGym?.previous : null),
-          onPress: () => pushTo<void>(
-            context,
-            ExercisePage(exerciseId: upNext.exercise.exerciseId),
-          ),
+          onPress: () =>
+              pushTo<void>(context, workoutRowPage(upNext.exercise.exerciseId)),
         ),
       );
     }
@@ -165,7 +167,7 @@ class WorkoutOverview extends StatelessWidget {
 /// over it.
 Future<void> _finish(BuildContext context) => finishWorkout(
   context,
-  openExercise: (id) => pushTo<void>(context, ExercisePage(exerciseId: id)),
+  openExercise: (id) => pushTo<void>(context, workoutRowPage(id)),
 );
 
 class _Header extends StatelessWidget {
@@ -396,6 +398,7 @@ class _ExerciseList extends StatelessWidget {
     final current = overview.current;
     final entries = overview.entries;
     final reorderable = entries.where((entry) => entry.listed).length;
+    final figures = entries.any((entry) => entry.exercise.pattern != null);
     // Straight on the page: the red never shows at rest, and the row's own
     // background slides over it.
     final surface = context.theme.colors.background;
@@ -430,9 +433,10 @@ class _ExerciseList extends StatelessWidget {
                 index: index,
                 entry: entry,
                 isCurrent: index == current,
+                figures: figures,
                 onOpen: () => pushTo<void>(
                   context,
-                  ExercisePage(exerciseId: entry.exercise.exerciseId),
+                  workoutRowPage(entry.exercise.exerciseId),
                 ),
               ),
             ),
@@ -462,12 +466,16 @@ class _EntryTile extends StatelessWidget {
     required this.index,
     required this.entry,
     required this.isCurrent,
+    required this.figures,
     required this.onOpen,
   });
 
   final int index;
   final WorkoutEntry entry;
   final bool isCurrent;
+
+  /// The workout plans movements: every row leaves their figures' room.
+  final bool figures;
   final VoidCallback onOpen;
 
   @override
@@ -481,12 +489,21 @@ class _EntryTile extends StatelessWidget {
     final Widget subtitle;
     if (entry.isDone) {
       final best = _bestSet(entry.sets);
+      final movement = entry.exercise.pattern?.inSentence;
       subtitle = Text(
         best == null
             ? 'Done'
-            : 'Best set ${formatWeight(context, best.weight)} × '
+            : '${movement == null ? 'Best set' : 'For $movement, best'} '
+                  '${formatWeight(context, best.weight)} × '
                   '${formatReps(best.reps)}',
         style: muted,
+      );
+    } else if (entry.exercise.isOpen) {
+      subtitle = Text(
+        isCurrent ? 'Choose your exercise' : _upcomingDetail(entry),
+        style: muted,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       );
     } else if (isCurrent) {
       subtitle = _NextSet(entry: entry);
@@ -536,17 +553,18 @@ class _EntryTile extends StatelessWidget {
           );
     final row = Row(
       children: <Widget>[
-        if (entry.isDone)
-          const _DoneMark()
-        else
-          SizedBox(
-            width: 24,
-            child: Text(
-              '${index + 1}',
-              textAlign: TextAlign.center,
-              style: muted,
-            ),
-          ),
+        SizedBox(
+          width: figures ? 40 : 24,
+          child: entry.isDone
+              ? const Center(child: _DoneMark())
+              : entry.exercise.isOpen
+              ? MovementFigure(
+                  entry.exercise.pattern!,
+                  size: 40,
+                  color: isCurrent ? accents.live : null,
+                )
+              : Text('${index + 1}', textAlign: TextAlign.center, style: muted),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(

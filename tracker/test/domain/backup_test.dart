@@ -27,6 +27,11 @@ WorkoutSplit _split(int id, String title, int exerciseId) => WorkoutSplit(
           exerciseId: exerciseId,
           sets: [PlannedSet(minReps: 8, maxReps: 10)],
         ),
+        ExerciseItem(
+          pattern: MovementPattern.chestFly,
+          order: 1,
+          sets: [PlannedSet(minReps: 12)],
+        ),
       ],
     ),
   ],
@@ -99,7 +104,7 @@ void main() {
     expect(read.sessions.first.sets.first.type, SetType.warmup);
     expect(read.gyms.last.perExerciseMultipliers.single.multiplier, 0.88);
     expect(
-      read.splits.single.splitDays.single.exercises.single.sets.single.maxReps,
+      read.splits.single.splitDays.single.exercises.first.sets.single.maxReps,
       10,
     );
     expect(read.settings, {'v': 5, 'unit': 'kilograms'});
@@ -181,8 +186,10 @@ void main() {
         expect(merge.splits.single.title, 'Push day 2');
         expect(merge.splits.single.id, 5);
         expect(
-          merge.splits.single.splitDays.single.exercises.single.exerciseId,
-          5,
+          merge.splits.single.splitDays.single.exercises.map(
+            (e) => (e.exerciseId, e.pattern),
+          ),
+          [(5, null), (null, MovementPattern.chestFly)],
         );
 
         // The 4 Nov workout starts in the same minute as one here: skipped.

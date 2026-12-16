@@ -14,7 +14,8 @@ enum Muscle {
   gastroc(scientificName: 'gastrocnemius'),
   soleus(scientificName: 'soleus'),
   hamstrings(scientificName: 'hamstrings'),
-  quadriceps(scientificName: 'quadriceps');
+  quadriceps(scientificName: 'quadriceps'),
+  adductors(scientificName: 'hip adductors');
 
   const Muscle({required this.scientificName});
 
@@ -37,6 +38,7 @@ enum Muscle {
     Muscle.gastroc: MuscleGroup.legs,
     Muscle.soleus: MuscleGroup.legs,
     Muscle.glutes: MuscleGroup.legs,
+    Muscle.adductors: MuscleGroup.legs,
   };
 }
 

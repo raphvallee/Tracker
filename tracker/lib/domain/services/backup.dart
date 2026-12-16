@@ -18,7 +18,7 @@ import 'package:tracker/domain/services/split_share.dart'
 /// Weights are kilograms, times are ISO 8601 in UTC, ids are the app's own
 /// and tie the records together.
 const backupFormat = 'tracker.backup';
-const backupFormatVersion = 1;
+const backupFormatVersion = 2;
 
 /// What reading a backup went wrong on, worded for the person.
 class BackupException implements Exception {
@@ -383,12 +383,11 @@ List<WorkoutSplitDay> _remapDays(
       order: day.order,
       exercises: [
         for (final item in day.exercises)
-          if (exerciseMap[item.exerciseId] case final id?)
+          if (item.pattern != null || exerciseMap.containsKey(item.exerciseId))
             ExerciseItem(
-              exerciseId: id,
+              exerciseId: exerciseMap[item.exerciseId],
+              pattern: item.pattern,
               order: item.order,
-              targetSets: item.targetSets,
-              targetReps: item.targetReps,
               restSeconds: item.restSeconds,
               sets: [
                 for (final set in item.sets)
@@ -422,7 +421,7 @@ Exercise _copyExercise(Exercise e) => Exercise(
   primaryMuscle: [...e.primaryMuscle],
   secondaryMuscle: e.secondaryMuscle == null ? null : [...e.secondaryMuscle!],
   equipment: [...e.equipment],
-  movementPattern: e.movementPattern,
+  movementPatterns: [...e.movementPatterns],
 );
 
 // -- JSON ---------------------------------------------------------------------
@@ -475,7 +474,7 @@ Map<String, dynamic> _exerciseJson(Exercise e) => {
   'primaryMuscles': [for (final m in e.primaryMuscle) m.name],
   'secondaryMuscles': [for (final m in e.secondaryMuscle ?? <Muscle>[]) m.name],
   'equipment': [for (final q in e.equipment) q.name],
-  'movement': e.movementPattern.name,
+  'movements': [for (final m in e.movementPatterns) m.name],
 };
 
 Exercise _exerciseFrom(Object? json) {
@@ -487,11 +486,7 @@ Exercise _exerciseFrom(Object? json) {
     primaryMuscle: _enums(map['primaryMuscles'], Muscle.values),
     secondaryMuscle: secondary.isEmpty ? null : secondary,
     equipment: _enums(map['equipment'], Equipment.values),
-    movementPattern: _enum(
-      map['movement'],
-      MovementPattern.values,
-      MovementPattern.unspecified,
-    ),
+    movementPatterns: _enums(map['movements'], MovementPattern.values),
   )..id = _int(map['id']);
 }
 
@@ -563,9 +558,8 @@ Map<String, dynamic> _splitJson(WorkoutSplit s) => {
           for (final item in day.exercises)
             {
               'exerciseId': item.exerciseId,
+              'movement': item.pattern?.name,
               'order': item.order,
-              'targetSets': item.targetSets,
-              'targetReps': item.targetReps,
               'restSeconds': item.restSeconds,
               'sets': [
                 for (final set in item.sets)
@@ -597,10 +591,13 @@ WorkoutSplit _splitFrom(Object? json) {
           exercises: [
             for (final item in _list(day['exercises']).map(_map))
               ExerciseItem(
-                exerciseId: _int(item['exerciseId']),
+                exerciseId: item['movement'] == null
+                    ? _int(item['exerciseId'])
+                    : null,
+                pattern: item['movement'] == null
+                    ? null
+                    : MovementPattern.values.byName(_string(item['movement'])),
                 order: _intOrNull(item['order']) ?? 0,
-                targetSets: _intOrNull(item['targetSets']),
-                targetReps: _intOrNull(item['targetReps']),
                 restSeconds: _intOrNull(item['restSeconds']),
                 sets: [
                   for (final set in _list(item['sets']).map(_map))
@@ -731,7 +728,7 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
         'primaryMuscles',
         'secondaryMuscles',
         'equipment',
-        'movement',
+        'movements',
       ],
       'properties': {
         'id': {'type': 'integer'},
@@ -751,7 +748,10 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
           'type': 'array',
           'items': {r'$ref': r'#/$defs/Equipment'},
         },
-        'movement': {r'$ref': r'#/$defs/Movement'},
+        'movements': {
+          'type': 'array',
+          'items': {r'$ref': r'#/$defs/Movement'},
+        },
       },
     },
     'Gym': {
@@ -843,16 +843,21 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
                 'type': 'array',
                 'items': {
                   'type': 'object',
-                  'required': ['exerciseId', 'order', 'sets'],
+                  'description':
+                      'A fixed exercise (exerciseId), or a movement whose '
+                      'exercise is chosen at each workout.',
+                  'required': ['exerciseId', 'movement', 'order', 'sets'],
                   'properties': {
-                    'exerciseId': {'type': 'integer'},
+                    'exerciseId': {
+                      'type': ['integer', 'null'],
+                    },
+                    'movement': {
+                      'anyOf': [
+                        {r'$ref': r'#/$defs/Movement'},
+                        {'type': 'null'},
+                      ],
+                    },
                     'order': {'type': 'integer'},
-                    'targetSets': {
-                      'type': ['integer', 'null'],
-                    },
-                    'targetReps': {
-                      'type': ['integer', 'null'],
-                    },
                     'restSeconds': {
                       'type': ['integer', 'null'],
                     },

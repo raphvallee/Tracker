@@ -1,5 +1,7 @@
 import 'package:isar_community/isar.dart';
 
+import 'movement_pattern.dart';
+
 part 'workout_split.g.dart';
 
 @collection
@@ -33,28 +35,28 @@ class WorkoutSplitDay {
   int order;
 }
 
-/// An exercise within a split day: links to an [Exercise] by id plus per-slot
-/// guidance. Embedded, so ordered by [order] rather than an `Id`.
+/// One row of a split day: a fixed exercise ([exerciseId]) or a movement
+/// ([pattern]) whose exercise is chosen at each workout; never both.
+/// Embedded, so ordered by [order] rather than an `Id`.
 ///
-/// The planned sets live in [sets] (see [PlannedSet]); every exercise must
-/// carry at least one set. `targetSets`/`targetReps`/`restSeconds` are legacy
-/// pre-1.0 fields (schema freeze forbids deletion) that are no longer written
-/// by the editor.
+/// The planned sets live in [sets] (see [PlannedSet]); every row must carry
+/// at least one set.
 @embedded
 class ExerciseItem {
   ExerciseItem({
-    this.exerciseId = 0,
+    this.exerciseId,
+    this.pattern,
     this.order = 0,
-    this.targetSets,
-    this.targetReps,
     this.restSeconds,
     this.sets = const [],
   });
 
-  int exerciseId;
+  int? exerciseId;
+  @Enumerated(EnumType.name)
+  MovementPattern? pattern;
   int order;
-  int? targetSets;
-  int? targetReps;
+
+  /// Its own rest in seconds; null (or 0, in old splits) for the default.
   int? restSeconds;
   List<PlannedSet> sets;
 }
@@ -91,6 +93,7 @@ bool exercisePlanEquals(List<ExerciseItem> a, List<ExerciseItem> b) {
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
     if (a[i].exerciseId != b[i].exerciseId) return false;
+    if (a[i].pattern != b[i].pattern) return false;
     if (a[i].sets.length != b[i].sets.length) return false;
     for (var j = 0; j < a[i].sets.length; j++) {
       if (a[i].sets[j].minReps != b[i].sets[j].minReps ||

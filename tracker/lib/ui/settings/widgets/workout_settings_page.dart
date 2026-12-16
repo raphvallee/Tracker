@@ -153,6 +153,19 @@ class WorkoutSettingsPage extends StatelessWidget {
               ],
             ),
             SettingsSection(
+              title: 'Movements',
+              children: [
+                SettingsSwitchItem(
+                  title: 'Choose exercises in one tap',
+                  description:
+                      'When a split day plans a movement, a tap on an '
+                      'exercise starts it without asking you to confirm',
+                  value: state.oneTapExercise,
+                  onChanged: cubit.setOneTapExercise,
+                ),
+              ],
+            ),
+            SettingsSection(
               title: 'Rest',
               footer: state.restClock == RestClock.timer
                   ? 'Give an exercise its own rest in its split day.'

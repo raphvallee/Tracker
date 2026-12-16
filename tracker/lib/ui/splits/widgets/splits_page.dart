@@ -1180,8 +1180,7 @@ class _DayPeekCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        names[exercise.exerciseId] ??
-                            'Exercise ${exercise.exerciseId}',
+                        exercise.nameWith((id) => names[id] ?? 'Exercise $id'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.typography.body.sm.copyWith(
