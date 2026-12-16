@@ -1904,8 +1904,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   );
 
   /// The [kind] value of the row at [index], [t] of the way from its folded
-  /// look (the number alone, last time's under it when the placeholder is
-  /// not it already) to its open one (outlined and bigger, last time's value
+  /// look (the number alone, last time's under a waiting one when the
+  /// placeholder is not it already) to its open one (outlined and bigger, last time's value
   /// or the unit under it, and with the phone keyboard, steppers on either
   /// side). It is one field throughout, so the number moves into place
   /// instead of being swapped, and keeps its focus.
@@ -1934,8 +1934,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final style = _lastStyle(context);
     Text line(String text) =>
         Text(text, textAlign: TextAlign.center, maxLines: 1, style: style);
-    // A waiting row's placeholder is usually last time's value already.
-    final folded = _lastValue(index, kind, ghost: logged ? null : ghost);
+    // A logged set is done with last time's values, and a waiting row's
+    // placeholder usually shows them already.
+    final folded = logged ? null : _lastValue(index, kind, ghost: ghost);
     final last = _lastValue(index, kind);
     final opened = last == null
         ? (kind == _Kind.weight ? weightUnitOf(context).symbol : 'reps')

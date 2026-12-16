@@ -92,9 +92,29 @@ double loggedCorrection(
     final effort = effectiveReps
         ? _effortCorrection(now.reps, now.rpe, then.rpe)
         : 1.0;
-    return (now.weight / then.weight * effort).clamp(0.5, 2.0);
+    return now.weight / then.weight * effort;
   }
   return 1;
+}
+
+/// The weight the pending working rows continue with: the latest logged
+/// working set's ([logged], by row), once it is not what last time's set at
+/// its row ([last]) weighed. Null while today goes as last time did, so a
+/// ramp logged as planned keeps its next step.
+double? carriedWeight(
+  List<({double weight, bool warmup})> logged,
+  List<WorkoutSet> last,
+) {
+  for (var i = logged.length - 1; i >= 0; i--) {
+    final now = logged[i];
+    if (now.warmup) continue;
+    final then = i < last.length && !last[i].isWarmup ? last[i] : null;
+    // A prefilled weight comes back rounded from the unit it is shown in.
+    return then != null && (now.weight - then.weight).abs() < 0.01
+        ? null
+        : now.weight;
+  }
+  return null;
 }
 
 /// Ratings at or past these say the weight was off, not a usual day.

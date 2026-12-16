@@ -149,8 +149,8 @@ void main() {
       isTrue,
     );
 
-    // Logged rows keep last time's values small under today's.
-    expect(find.text('40'), findsNWidgets(2));
+    // Logged rows show today's values alone, without last time's under them.
+    expect(find.text('40'), findsOneWidget);
     await tester.tap(find.text('Back to workout'));
     await pumpUntil(find.text('2 sets logged'));
     expect(find.text('2 sets'), findsOneWidget, reason: 'free workout header');
