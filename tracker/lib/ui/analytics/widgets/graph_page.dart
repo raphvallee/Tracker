@@ -11,7 +11,7 @@ import 'package:tracker/ui/analytics/view_models/analytics_data.dart';
 import 'package:tracker/ui/analytics/widgets/graph_editor.dart';
 import 'package:tracker/ui/analytics/widgets/graph_range_control.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
-import 'package:tracker/ui/core/ui/app_dialog.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
@@ -94,15 +94,16 @@ class _GraphPageState extends State<GraphPage> {
 
   Future<void> _delete(GraphConfig config) async {
     final settings = SettingsCubit.maybeOf(context);
-    final confirmed = await showConfirmDialog(
+    final confirmed = await showConfirmSheet(
       context,
       title: 'Delete graph?',
       message:
           'Remove ${_data.exerciseName(config.exerciseId)} · '
           '${graphMetricLabel(config.metric)} from the Feed? You can add it '
           'again with Add graph.',
-      confirmLabel: 'Delete',
-      destructive: true,
+      confirmLabel: 'Delete graph',
+      cancelLabel: 'Keep graph',
+      tone: ConfirmTone.destructive,
     );
     if (!mounted || !confirmed) return;
     // Leave first: this page shows the graph by its place in the list.

@@ -11,7 +11,7 @@ import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
-import 'package:tracker/ui/core/ui/app_dialog.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
@@ -570,14 +570,15 @@ class _SplitSection extends StatelessWidget {
         draft.writeTo(shown);
         await showShareSplitSheet(context, splits: [shown]);
       case _SplitAction.delete:
-        final confirmed = await showConfirmDialog(
+        final confirmed = await showConfirmSheet(
           context,
           title: 'Delete ${split.title}?',
           message:
               'This removes the split and its days. Workouts you logged '
               'stay in History.',
-          confirmLabel: 'Delete',
-          destructive: true,
+          confirmLabel: 'Delete split',
+          cancelLabel: 'Keep split',
+          tone: ConfirmTone.destructive,
         );
         if (!confirmed || repo == null) return;
         await repo.splits.delete(split.id);

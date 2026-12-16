@@ -10,7 +10,7 @@ import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
-import 'package:tracker/ui/core/ui/app_dialog.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/draft_undo.dart';
@@ -334,14 +334,15 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   }
 
   Future<void> _deleteDay(DayDraft day) async {
-    final confirmed = await showConfirmDialog(
+    final confirmed = await showConfirmSheet(
       context,
       title: 'Delete ${day.title.isEmpty ? 'this day' : day.title}?',
       message:
           'It leaves the split when you save your changes, and can be '
           'restored until then.',
-      confirmLabel: 'Delete',
-      destructive: true,
+      confirmLabel: 'Delete day',
+      cancelLabel: 'Keep day',
+      tone: ConfirmTone.destructive,
     );
     if (!confirmed || !mounted) return;
     _closing = true;

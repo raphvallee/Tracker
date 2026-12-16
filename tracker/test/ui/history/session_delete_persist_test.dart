@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
+
 import '../../../testing/fakes/in_memory_storage.dart';
 import '../../../testing/session_edit_helpers.dart';
 import '../../../testing/test_helpers.dart';
@@ -31,8 +33,8 @@ void main() {
       await settleSessionFlow(tester);
       await tester.tap(find.text('Delete workout'));
       await settleSessionFlow(tester);
-      expect(find.text('Delete this workout?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FButton, 'Delete'));
+      expect(find.byType(ConfirmSheet), findsOneWidget);
+      await tester.tap(find.widgetWithText(FButton, 'Delete workout'));
       await settleSessionFlow(tester);
 
       final id = seeded.session.id;
@@ -45,7 +47,7 @@ void main() {
 
       // Both the edit page and the past workout left the stack.
       expect(find.text('Edit workout'), findsNothing);
-      expect(find.text('Delete this workout?'), findsNothing);
+      expect(find.byType(ConfirmSheet), findsNothing);
       expect(find.text('Edit'), findsNothing);
     },
   );

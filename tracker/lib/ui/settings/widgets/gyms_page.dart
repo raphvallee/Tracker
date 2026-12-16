@@ -4,7 +4,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
-import 'package:tracker/ui/core/ui/app_dialog.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
@@ -119,14 +119,15 @@ class _GymsPageState extends State<GymsPage> {
       return;
     }
     if (!mounted) return;
-    final confirmed = await showConfirmDialog(
+    final confirmed = await showConfirmSheet(
       context,
-      title: 'Delete gym?',
+      title: 'Delete ${gym.name}?',
       message:
-          'Remove "${gym.name}"? Past sessions keep their logged '
+          'Past sessions keep their logged '
           'weights and reps. Their per-gym multiplier is removed.',
-      confirmLabel: 'Delete',
-      destructive: true,
+      confirmLabel: 'Delete gym',
+      cancelLabel: 'Keep gym',
+      tone: ConfirmTone.destructive,
     );
     if (confirmed) {
       await repo.gyms.delete(gym.id);

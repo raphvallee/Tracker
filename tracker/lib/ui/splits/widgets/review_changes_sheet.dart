@@ -6,7 +6,7 @@ import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
-import 'package:tracker/ui/core/ui/app_dialog.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -73,14 +73,15 @@ class _ReviewChangesState extends State<_ReviewChanges> {
   }
 
   Future<void> _discard(SplitDraftsCubit drafts, int count) async {
-    final confirmed = await showConfirmDialog(
+    final confirmed = await showConfirmSheet(
       context,
       title: 'Discard ${plural('change', count)}?',
       message:
           '${widget.split.title} goes back to how it was last saved. This '
           'cannot be undone.',
-      confirmLabel: 'Discard',
-      destructive: true,
+      confirmLabel: 'Discard changes',
+      cancelLabel: 'Keep editing',
+      tone: ConfirmTone.destructive,
     );
     if (!confirmed || !mounted) return;
     drafts.discard(widget.split.id);
