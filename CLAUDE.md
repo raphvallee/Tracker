@@ -168,7 +168,8 @@ A working Tier 2 template lives at `tracker/integration_test/capture_smoke_test.
 ## Installing the app on an iPhone (fixed procedure)
 
 **Never research how to build or sign for iOS from this Windows PC** - run
-`pwsh ./install-on-iphone-from-windows.ps1` and follow `docs/IOS_DEVICE.md`. GitHub Actions
+`pwsh ./install-on-iphone-from-windows.ps1 '-Loop:$false'` (without it the script
+asks about loop mode, which never ends) and follow `docs/IOS_DEVICE.md`. GitHub Actions
 builds the pushed commit, `xtool` in WSL signs and installs it over USB. Exit
 code 2 means the user has to do what the message says.
 

@@ -10,6 +10,21 @@ It builds the current commit, signs it, installs it on the iPhone plugged into
 this PC and opens it. First proven end to end on 2026-12-15 (iPhone 14 Pro,
 iOS 27.2.1, Flutter 3.50.0, xtool 1.24.0).
 
+## Loop mode
+
+Run without arguments, the script first asks whether to loop. `y` (or `-Loop`,
+which skips the question) installs the newest pushed commit of the current
+branch, then checks origin every minute and builds and installs each new one,
+until Ctrl+C. Anything else (or `-Loop:$false`) installs once.
+
+- It follows the branch checked out when it started, as it is on origin: no
+  pull needed, and unpushed work is not in it.
+- A commit that changes nothing under `tracker/` or in `ios.yml` is skipped.
+- Without an iPhone it still builds, then installs once one is plugged in.
+- Other problems are printed and tried again every minute, except a failed
+  build: that waits for a new commit. After a `gh run rerun`, restart the loop.
+- Each install closes Tracker on the iPhone and opens the new one.
+
 ## How it works
 
 Flutter only builds iOS apps on macOS, so nothing is compiled on this PC:
@@ -37,7 +52,8 @@ already does it.
    iOS installs on a locked iPhone, and only opening the app needs it unlocked.
    The script then prints `LOCKED`, waits 2 minutes (`-UnlockTimeoutSec`) and
    goes on by itself once it is unlocked.
-4. Run `pwsh ./install-on-iphone-from-windows.ps1`. Allow 20 minutes: a new commit takes about 10
+4. Run `pwsh ./install-on-iphone-from-windows.ps1 '-Loop:$false'` (never the
+   loop, it does not end). Allow 20 minutes: a new commit takes about 10
    to build, and one already built is reused. Run one at a time, in the
    background if your tool has a short timeout.
 5. Read the exit code:
