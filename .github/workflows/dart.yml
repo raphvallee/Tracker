@@ -5,12 +5,33 @@ on:
     branches: [ "main" ]
     paths:
       - 'tracker/**'
+      # Nothing in this workflow reads these (only the release workflows
+      # build the platform runners). Exclusions must come after the include.
+      - '!tracker/docs/**'
+      - '!tracker/**/*.md'
+      - '!tracker/.claude/**'
+      - '!tracker/.run/**'
+      - '!tracker/android/**'
+      - '!tracker/ios/**'
+      - '!tracker/macos/**'
+      - '!tracker/windows/**'
+      - '!tracker/linux/**'
       - '.github/workflows/dart.yml'
       - '.github/actions/setup-flutter/**'
   pull_request:
     branches: [ "main" ]
     paths:
       - 'tracker/**'
+      # Keep in step with the push list above.
+      - '!tracker/docs/**'
+      - '!tracker/**/*.md'
+      - '!tracker/.claude/**'
+      - '!tracker/.run/**'
+      - '!tracker/android/**'
+      - '!tracker/ios/**'
+      - '!tracker/macos/**'
+      - '!tracker/windows/**'
+      - '!tracker/linux/**'
       - '.github/workflows/dart.yml'
       - '.github/actions/setup-flutter/**'
 
