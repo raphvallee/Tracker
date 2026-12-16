@@ -1,16 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
 /// A card peeking out beside a row, in the row's [Overlay] (a tab's overlay
 /// ends above the bottom nav): below the row when it fits, else above.
 ///
-/// A [modal] peek (a long press) dims the page around the row and closes on
-/// any tap. Otherwise (a hover) it lets the pointer through, and whoever
-/// showed it closes it.
+/// It is for a hover: it lets the pointer through, and whoever showed it
+/// closes it.
 class Peek {
   Peek._(this._open);
 
@@ -19,11 +17,7 @@ class Peek {
   bool get isOpen => _open.value;
 
   /// Shows [builder]'s card beside [anchor]'s render box, as wide as it.
-  static Peek show(
-    BuildContext anchor, {
-    required WidgetBuilder builder,
-    bool modal = true,
-  }) {
+  static Peek show(BuildContext anchor, {required WidgetBuilder builder}) {
     final overlay = Overlay.of(anchor);
     final overlayBox = overlay.context.findRenderObject()! as RenderBox;
     final box = anchor.findRenderObject()! as RenderBox;
@@ -34,7 +28,6 @@ class Peek {
     entry = OverlayEntry(
       builder: (context) => _PeekLayer(
         anchor: rect,
-        modal: modal,
         open: open,
         builder: builder,
         onGone: () {
@@ -57,14 +50,12 @@ class Peek {
 class _PeekLayer extends StatefulWidget {
   const _PeekLayer({
     required this.anchor,
-    required this.modal,
     required this.open,
     required this.builder,
     required this.onGone,
   });
 
   final Rect anchor;
-  final bool modal;
   final ValueNotifier<bool> open;
   final WidgetBuilder builder;
   final VoidCallback onGone;
@@ -105,7 +96,7 @@ class _PeekLayerState extends State<_PeekLayer>
 
   void _onOpen() {
     if (widget.open.value) return;
-    // Closing: it takes no taps and reads to no one while it goes.
+    // Closing: it reads to no one while it goes.
     setState(() {});
     if (Motion.reduced(context)) {
       _controller.value = 0;
@@ -128,13 +119,8 @@ class _PeekLayerState extends State<_PeekLayer>
     super.dispose();
   }
 
-  void _close() {
-    if (widget.open.value) widget.open.value = false;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final theme = context.theme;
     final card = CustomSingleChildLayout(
       delegate: _PeekPlacement(
         anchor: widget.anchor,
@@ -151,33 +137,7 @@ class _PeekLayerState extends State<_PeekLayer>
         ),
       ),
     );
-    if (!widget.modal) return IgnorePointer(child: card);
-    return IgnorePointer(
-      ignoring: !widget.open.value,
-      child: Stack(
-        children: <Widget>[
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _close,
-              onVerticalDragStart: (_) => _close(),
-              child: FadeTransition(
-                opacity: _curve,
-                child: CustomPaint(
-                  painter: _DimAround(
-                    hole: widget.anchor,
-                    color: theme.colors.barrier,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: GestureDetector(onTap: _close, child: card),
-          ),
-        ],
-      ),
-    );
+    return IgnorePointer(child: card);
   }
 }
 
@@ -226,26 +186,4 @@ class _PeekPlacement extends SingleChildLayoutDelegate {
   @override
   bool shouldRelayout(_PeekPlacement oldDelegate) =>
       anchor != oldDelegate.anchor || padding != oldDelegate.padding;
-}
-
-/// The page dimmed everywhere but the peeked row.
-class _DimAround extends CustomPainter {
-  _DimAround({required this.hole, required this.color});
-
-  final Rect hole;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path.combine(
-      PathOperation.difference,
-      Path()..addRect(Offset.zero & size),
-      Path()..addRect(hole),
-    );
-    canvas.drawPath(path, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(_DimAround oldDelegate) =>
-      hole != oldDelegate.hole || color != oldDelegate.color;
 }

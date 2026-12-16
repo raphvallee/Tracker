@@ -632,6 +632,7 @@ class _DayList extends StatelessWidget {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             buildDefaultDragHandles: false,
+            onReorderStart: (_) => HapticFeedback.mediumImpact(),
             onReorderItem: (oldIndex, newIndex) => drafts.edit(
               split,
               (current) => current.reorderDay(oldIndex, newIndex),
@@ -920,8 +921,8 @@ class _SplitHeaderState extends State<_SplitHeader>
   }
 }
 
-/// A day of the split: a tap edits it; holding it (or hovering it with a
-/// mouse) peeks at what it holds; two swipes left delete it.
+/// A day of the split: a tap edits it; holding it lifts it to reorder;
+/// hovering it with a mouse peeks at what it holds; two swipes left delete it.
 class _DayRow extends StatefulWidget {
   const _DayRow({
     super.key,
@@ -952,7 +953,6 @@ class _DayRowState extends State<_DayRow> {
   bool _hovered = false;
   Timer? _hoverTimer;
   Peek? _peek;
-  bool _hoverPeek = false;
 
   @override
   void dispose() {
@@ -961,14 +961,17 @@ class _DayRowState extends State<_DayRow> {
     super.dispose();
   }
 
-  void _showPeek({required bool modal}) {
+  void _closePeek() {
+    _hoverTimer?.cancel();
     _peek?.close();
-    if (!mounted) return;
-    _hoverPeek = !modal;
+  }
+
+  void _showPeek() {
+    // While it is dragged, the row is drawn in the overlay, outside its list.
+    if (!mounted || SliverReorderableList.maybeOf(context) == null) return;
     final day = widget.day;
     _peek = Peek.show(
       context,
-      modal: modal,
       builder: (_) => _DayPeekCard(
         day: day,
         tag: widget.tag,
@@ -980,20 +983,14 @@ class _DayRowState extends State<_DayRow> {
 
   void _onHover(bool hovered) {
     setState(() => _hovered = hovered);
-    _hoverTimer?.cancel();
+    _closePeek();
     if (hovered) {
-      _hoverTimer = Timer(
-        const Duration(milliseconds: 450),
-        () => _showPeek(modal: false),
-      );
-    } else if (_hoverPeek) {
-      _peek?.close();
+      _hoverTimer = Timer(const Duration(milliseconds: 450), _showPeek);
     }
   }
 
   void _open() {
-    _hoverTimer?.cancel();
-    _peek?.close();
+    _closePeek();
     pushTo<void>(
       context,
       SplitDayEditorPage(splitId: widget.split.id, dayIndex: widget.index),
@@ -1015,67 +1012,70 @@ class _DayRowState extends State<_DayRow> {
         type: MaterialType.transparency,
         child: Stack(
           children: <Widget>[
-            FTappable(
-              onPress: _open,
-              onLongPress: () {
-                _hoverTimer?.cancel();
-                HapticFeedback.selectionClick();
-                _showPeek(modal: true);
-              },
-              onHoverChange: _onHover,
-              child: AnimatedContainer(
-                duration: Motion.of(context, Motion.press),
-                curve: Motion.enter,
-                constraints: const BoxConstraints(minHeight: 58),
-                padding: const EdgeInsets.fromLTRB(DragGrip.size, 8, 12, 8),
-                decoration: BoxDecoration(
-                  color: _hovered
-                      ? theme.colors.secondary
-                      : theme.colors.background,
-                  border: Border(
-                    bottom: BorderSide(color: theme.colors.border),
-                  ),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Wrap(
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 6,
-                            children: <Widget>[
-                              Text(
-                                day.title.isEmpty ? 'Untitled day' : day.title,
-                                style: theme.typography.body.sm.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              if (tag != null) DraftTag(tag),
-                            ],
-                          ),
-                          Text(
-                            '${plural('exercise', day.exercises.length)}, '
-                            '${plural('set', day.setCount)}',
-                            style: theme.typography.body.xs.copyWith(
-                              color: theme.colors.mutedForeground,
-                            ),
-                          ),
-                        ],
+            Listener(
+              onPointerDown: (_) => _closePeek(),
+              child: HoldToReorder(
+                index: widget.index,
+                child: FTappable(
+                  onPress: _open,
+                  onHoverChange: _onHover,
+                  child: AnimatedContainer(
+                    duration: Motion.of(context, Motion.press),
+                    curve: Motion.enter,
+                    constraints: const BoxConstraints(minHeight: 58),
+                    padding: const EdgeInsets.fromLTRB(DragGrip.size, 8, 12, 8),
+                    decoration: BoxDecoration(
+                      color: _hovered
+                          ? theme.colors.secondary
+                          : theme.colors.background,
+                      border: Border(
+                        bottom: BorderSide(color: theme.colors.border),
                       ),
                     ),
-                    Icon(
-                      FLucideIcons.chevronRight,
-                      size: 18,
-                      color: theme.colors.mutedForeground,
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 6,
+                                children: <Widget>[
+                                  Text(
+                                    day.title.isEmpty
+                                        ? 'Untitled day'
+                                        : day.title,
+                                    style: theme.typography.body.sm.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (tag != null) DraftTag(tag),
+                                ],
+                              ),
+                              Text(
+                                '${plural('exercise', day.exercises.length)}, '
+                                '${plural('set', day.setCount)}',
+                                style: theme.typography.body.xs.copyWith(
+                                  color: theme.colors.mutedForeground,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          FLucideIcons.chevronRight,
+                          size: 18,
+                          color: theme.colors.mutedForeground,
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
-            // Over the tappable row, not in it: a finger resting on the grip
-            // before it drags neither peeks at the day nor opens it.
+            // Beside the hold, not in it: the grip lifts the day as soon as
+            // the finger moves, and a tap on it does not open the day.
             Positioned(
               left: 0,
               top: 0,

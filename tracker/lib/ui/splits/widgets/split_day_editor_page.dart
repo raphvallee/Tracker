@@ -810,7 +810,7 @@ class _ExerciseBlock extends StatelessWidget {
       children: <Widget>[
         // Held anywhere, the block lifts. A hold on one of several sets lifts
         // that set instead: it is the shorter hold of the two.
-        ReorderableDelayedDragStartListener(index: index, child: block),
+        HoldToReorder(index: index, child: block),
         // As tall as the block and beside the hold, not in it: the grip lifts
         // the block as soon as the finger moves.
         Positioned(left: 0, top: 0, bottom: 0, child: DragGrip(index: index)),
