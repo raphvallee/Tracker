@@ -122,7 +122,8 @@ short because the room was not there yet.
 | Room opening and closing (`AnimatedReveal`) | 320 ms in, 240 ms out | `easeOutCubic` |
 
 Two things that answer the same action share one row of this table.
-`linear`, `bounce` and `elastic` curves are not used for UI state.
+`linear`, `bounce` and `elastic` curves are not used for UI state; what a
+finger drags follows the finger instead (M14).
 
 ## M12. Reduced motion
 
@@ -130,6 +131,22 @@ Every animation checks `MediaQuery.disableAnimationsOf(context)` and jumps
 to its end state when it is set: `Duration.zero` for implicit widgets,
 `controller.value = target` for controllers. Scrolls jump instead of
 animating.
+
+## M14. What the finger drags follows it
+
+A page swiped back (iOS: `custom_route.dart`, from the leading edge or from
+anywhere on the page) stays under the finger, 1:1, with no curve, and what
+it uncovers comes through as soon as it moves. On release a quick flick or
+a page past halfway leaves, anything less settles back, both on a spring
+that starts at the finger's speed (`AnimationController.fling`), never from
+rest on a fixed curve. Where letting go would lose something (a `PopScope`
+that refuses), the page gives way less and less, then settles back and
+asks. Sideways drags on the page (a chart scrub, the keypad's ruler, a text
+field's caret, an open swipe-to-delete row) keep their swipes; the leading
+edge always goes back.
+
+Without it: the page lags or leads the finger, jumps when it is let go, or a
+swipe meant for a row or a chart closes the page.
 
 ## M13. Cheap frames
 
