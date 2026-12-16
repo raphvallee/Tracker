@@ -50,19 +50,28 @@ Future<void> showShareSplitSheet(
       exercise.id: exercise,
   };
   final bundle = SplitBundle.of(splits, library);
+  final fitsQrCode = bundle.fitsQrCode;
   await showFSheet<void>(
     context: context,
     side: .btt,
     useRootNavigator: true,
     mainAxisMaxRatio: 0.9,
-    builder: (sheetContext) => _ShareSheet(bundle: bundle, host: context),
+    builder: (sheetContext) =>
+        _ShareSheet(bundle: bundle, fitsQrCode: fitsQrCode, host: context),
   );
 }
 
 class _ShareSheet extends StatelessWidget {
-  const _ShareSheet({required this.bundle, required this.host});
+  const _ShareSheet({
+    required this.bundle,
+    required this.fitsQrCode,
+    required this.host,
+  });
 
   final SplitBundle bundle;
+
+  /// Whether [bundle] fits in a QR code; the row says why not otherwise.
+  final bool fitsQrCode;
 
   /// Where the QR page is pushed and toasts are shown, once the sheet is
   /// gone.
@@ -85,7 +94,11 @@ class _ShareSheet extends StatelessWidget {
         showFToast(
           context: host,
           title: const Text("Couldn't share the split."),
-          description: const Text('Try Show QR code or Copy as text.'),
+          description: Text(
+            fitsQrCode
+                ? 'Try Show QR code or Copy as text.'
+                : 'Try Copy as text.',
+          ),
           duration: const Duration(seconds: 4),
         );
       }
@@ -164,11 +177,20 @@ class _ShareSheet extends StatelessWidget {
                 onPress: () => _send(context),
               ),
               FItem(
+                enabled: fitsQrCode,
                 prefix: const Icon(FLucideIcons.qrCode),
                 title: const Text('Show QR code'),
-                subtitle: wrappingText(
-                  'Their phone scans it, no network needed',
-                ),
+                // The reason stays readable while the row is greyed out.
+                subtitle: fitsQrCode
+                    ? wrappingText('Their phone scans it, no network needed')
+                    : DefaultTextStyle.merge(
+                        style: TextStyle(color: muted),
+                        child: wrappingText(
+                          'Too much to fit in a QR code. Use '
+                          '${canShareFiles ? 'Send' : 'Save as a file'} or '
+                          'Copy as text.',
+                        ),
+                      ),
                 onPress: () => _showQr(context),
               ),
               FItem(
@@ -225,30 +247,33 @@ class SplitQrPage extends StatelessWidget {
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: theme.colors.border),
                       ),
-                      child: QrImageView(
-                        data: link,
-                        size: 260,
-                        padding: EdgeInsets.zero,
-                        errorCorrectionLevel: QrErrorCorrectLevel.L,
-                        backgroundColor: const Color(0xFFFFFFFF),
-                        semanticsLabel: 'QR code of ${bundle.label}',
-                        errorStateBuilder: (context, _) => SizedBox.square(
-                          dimension: 260,
-                          child: Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Text(
-                                'Too big for a QR code. Send it as a file '
-                                'or copy it as text instead.',
-                                textAlign: TextAlign.center,
-                                style: theme.typography.body.sm.copyWith(
-                                  color: const Color(0xFF404040),
+                      // Checked here: QrImageView takes a link that is too
+                      // long as valid, then throws while drawing it.
+                      child: link.length <= maxQrLinkLength
+                          ? QrImageView(
+                              data: link,
+                              size: 260,
+                              padding: EdgeInsets.zero,
+                              errorCorrectionLevel: QrErrorCorrectLevel.L,
+                              backgroundColor: const Color(0xFFFFFFFF),
+                              semanticsLabel: 'QR code of ${bundle.label}',
+                            )
+                          : SizedBox.square(
+                              dimension: 260,
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Text(
+                                    'Too big for a QR code. Send it as a file '
+                                    'or copy it as text instead.',
+                                    textAlign: TextAlign.center,
+                                    style: theme.typography.body.sm.copyWith(
+                                      color: const Color(0xFF404040),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                      ),
                     ),
                   ),
                   const SizedBox(height: 16),
