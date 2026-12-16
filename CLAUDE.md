@@ -163,6 +163,13 @@ interactive states and all videos: write an integration test that drives the
 app and run `pwsh ./capture-app-media.ps1 -Mode video -Test ...` (Tier 2).
 A working Tier 2 template lives at `tracker/integration_test/capture_smoke_test.dart`.
 
+## Installing the app on an iPhone (fixed procedure)
+
+**Never research how to build or sign for iOS from this Windows PC** - run
+`pwsh ./install-on-iphone-from-windows.ps1` and follow `docs/IOS_DEVICE.md`. GitHub Actions
+builds the pushed commit, `xtool` in WSL signs and installs it over USB. Exit
+code 2 means the user has to do what the message says.
+
 ## Visual debugging screenshots (widget-test sweep)
 
 `pwsh run-visual-tests.ps1` (repo root) renders every app page, dialog and sheet at 320x568, 800x600 and 1280x720 with real Inter text and Lucide/Material icon fonts, writing ~66 PNGs plus `manifest.json` to `tracker/build/test_screenshots/` (gitignored). Exit code = flutter test exit code. The sweep also runs on Linux CI via bare `flutter test`.
