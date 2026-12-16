@@ -8,7 +8,9 @@
 #running build of the commit is reused.
 #
 #Usage:
-#  pwsh ./install-on-iphone-from-windows.ps1                # build if needed, sign, install
+#  pwsh ./install-on-iphone-from-windows.ps1                # asks: loop, or one install
+#  pwsh ./install-on-iphone-from-windows.ps1 -Loop          # install every new commit, until Ctrl+C
+#  pwsh ./install-on-iphone-from-windows.ps1 -Loop:$false   # build if needed, sign, install once
 #  pwsh ./install-on-iphone-from-windows.ps1 -PrepareOnly   # everything that needs no iPhone
 #  pwsh ./install-on-iphone-from-windows.ps1 -Ipa path.ipa  # install this IPA, build nothing
 #
@@ -22,6 +24,11 @@ param(
     # Stop once the IPA is ready and the tools are checked.
     [switch]$PrepareOnly,
 
+    # Look every minute for a new commit on origin's copy of the current branch
+    # and install it, until Ctrl+C. Without any argument the script asks; with
+    # no one to ask (input is not a console) it installs once.
+    [switch]$Loop,
+
     # How long to wait for the user to unlock a locked iPhone.
     [int]$UnlockTimeoutSec = 120,
 
@@ -33,6 +40,8 @@ $bundleId = 'me.raph.tracker'
 
 function Write-Step([string]$Text) { Write-Host "==> $Text" }
 function Stop-Script([string]$Text, [int]$Code = 1) {
+    # The loop reports it and goes on.
+    if ($script:looping) { throw $Text }
     Write-Host "STOPPED: $Text"
     exit $Code
 }
@@ -40,8 +49,7 @@ function Stop-Script([string]$Text, [int]$Code = 1) {
 # rewriting.
 function Invoke-Wsl { & wsl.exe -d $Distro -u root -e @args 2>&1 | ForEach-Object { "$_" } }
 
-function Get-CommitIpa {
-    $sha = (git rev-parse HEAD).Trim()
+function Get-CommitIpa([string]$Sha, [string]$Branch) {
     $dir = Join-Path $PSScriptRoot "tracker/build/ios-ipa/$sha"
     $cached = Get-ChildItem $dir -Filter *.ipa -ErrorAction Ignore | Select-Object -First 1
     if ($cached) { return $cached.FullName }
@@ -59,8 +67,7 @@ function Get-CommitIpa {
 
     $id = ($runs | Where-Object status -NE 'completed' | Select-Object -First 1).databaseId
     if (-not $id) {
-        $branch = (git branch --show-current)
-        if (-not $branch) { Stop-Script 'Detached HEAD: check out a branch, the workflow runs on one.' }
+        if (-not $Branch) { Stop-Script 'Detached HEAD: check out a branch, the workflow runs on one.' }
         $remote = ((git ls-remote origin "refs/heads/$branch") -split '\s')[0]
         if ($remote -ne $sha) { Stop-Script "origin/$branch is not at HEAD ($sha). Push or pull first: GitHub builds the pushed branch." 2 }
         $started = gh workflow run ios.yml --ref $branch
@@ -74,7 +81,13 @@ function Get-CommitIpa {
     }
     Write-Step "Waiting for build $id$(Get-LastBuildTime)"
     gh run watch $id --exit-status --interval 30 | Out-Null
-    if ($LASTEXITCODE) { Stop-Script "The build did not succeed. Read it with: gh run view $id --log-failed" }
+    if ($LASTEXITCODE) {
+        # A lost connection also ends the watch: only a build that is over and
+        # failed is not worth trying again.
+        $conclusion = gh run view $id --json conclusion -q .conclusion
+        if ($conclusion -and $conclusion -ne 'success') { $script:settledSha = $Sha }
+        Stop-Script "The build did not succeed. Read it with: gh run view $id --log-failed"
+    }
     if (-not (Save-RunIpa $id $dir)) { Stop-Script "Build $id has no tracker-ios artifact to download." }
     return (Get-ChildItem $dir -Filter *.ipa)[0].FullName
 }
@@ -105,10 +118,15 @@ function Get-Iphone {
         Select-Object -First 1
 }
 
+if ($PSBoundParameters.Count -eq 0 -and -not [Console]::IsInputRedirected) {
+    $Loop = (Read-Host 'Loop mode: check for a new commit every minute and install it, until you exit? [y/N]') -match '^\s*y'
+}
+if ($Loop -and ($Ipa -or $PrepareOnly)) { Stop-Script '-Loop does not go with -Ipa or -PrepareOnly.' }
+
 # Two at once would fight over the download, the USB connection and the install.
 $mutex = [Threading.Mutex]::new($false, 'Global\install-on-iphone-from-windows-tracker')
 try { $alone = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $alone = $true }
-if (-not $alone) { Stop-Script 'Another install-on-iphone-from-windows.ps1 is running. Wait for it to finish.' }
+if (-not $alone) { Stop-Script 'Another install-on-iphone-from-windows.ps1 is running. Wait for it to finish, or stop it if it runs in a loop.' }
 
 # PasswordProtected is the lock itself, not whether a passcode is set: true
 # while the iPhone is locked, false once it is unlocked.
@@ -130,29 +148,38 @@ function Stop-Locked {
     Stop-Script 'Tracker is installed, but the iPhone is locked, so it could not be opened. The user unlocks it and taps Tracker; nothing has to run again.' 2
 }
 
-Push-Location $PSScriptRoot
-try {
+# What the loop knows: the commit whose IPA is ready, and the last one that needs
+# nothing more, because it is installed or its build failed.
+$readySha = ''
+$settledSha = ''
+$looping = $false
+$keepAlive = $null
+
+function Install-Tracker([string]$Sha, [string]$Branch) {
     Write-Step 'Checking the tools'
     foreach ($tool in 'git', 'gh', 'wsl', 'usbipd') {
         if (-not (Get-Command $tool -ErrorAction Ignore)) { Stop-Script "$tool is not installed (docs/IOS_DEVICE.md, One-time setup)." }
     }
     # WSL stops a few seconds after its last command and takes the iPhone's
     # USB connection with it: this holds it up for an hour.
-    Start-Process wsl.exe -ArgumentList '-d', $Distro, '-u', 'root', '-e', 'sleep', '3600' -WindowStyle Hidden
+    $previous = $script:keepAlive
+    $script:keepAlive = Start-Process wsl.exe -ArgumentList '-d', $Distro, '-u', 'root', '-e', 'sleep', '3600' -WindowStyle Hidden -PassThru
+    if ($previous) { $previous | Stop-Process -ErrorAction Ignore }
     $auth = Invoke-Wsl xtool auth status
     if ("$auth" -notmatch 'Logged in') { Stop-Script "xtool is not logged in to an Apple ID in $Distro. The user has to run: wsl -d $Distro -u root xtool auth login" 2 }
     if ("$(Invoke-Wsl systemctl cat usbmuxd)" -notmatch '(?m)ExecStart=\S*/src/usbmuxd/src/usbmuxd') {
         Stop-Script 'The patched usbmuxd is not set up: installing would hang (docs/IOS_DEVICE.md, One-time setup).'
     }
 
-    if ($Ipa) { $Ipa = (Resolve-Path $Ipa).Path } else { $Ipa = Get-CommitIpa }
+    if ($Ipa) { $Ipa = (Resolve-Path $Ipa).Path } else { $Ipa = Get-CommitIpa $Sha $Branch }
     $zip = [IO.Compression.ZipFile]::OpenRead($Ipa)
     try { $entries = $zip.Entries.FullName } finally { $zip.Dispose() }
     foreach ($file in 'Runner', 'Info.plist', 'Frameworks/App.framework/App', 'Frameworks/Flutter.framework/Flutter') {
         if ("Payload/Runner.app/$file" -notin $entries) { Stop-Script "$Ipa is not a complete app: $file is missing." }
     }
     Write-Step "IPA ready: $Ipa"
-    if ($PrepareOnly) { exit 0 }
+    $script:readySha = $Sha
+    if ($PrepareOnly) { return }
 
     $phone = Get-Iphone
     if (-not $phone) { Stop-Script 'No iPhone on USB. Plug it in, unlock it, then run this again.' 2 }
@@ -202,6 +229,7 @@ try {
     $installed = [regex]::Match("$apps", "XTL-\w+\.$([regex]::Escape($bundleId))").Value
     if (-not $installed) { Stop-Script 'xtool reports success, but the app is not in the list of installed apps.' }
     Write-Step "Installed: $installed"
+    $script:settledSha = $Sha
 
     Wait-Unlocked
     Write-Step 'Opening it'
@@ -214,7 +242,51 @@ try {
             'VPN & Device Management > the Apple ID under Developer App > Trust. Then open Tracker or run this again.') 2
     }
     Write-Step 'DONE: Tracker is installed and open.'
-    exit 0
+}
+
+# Installs the newest pushed commit, then each new one. The checkout is left
+# alone: only origin's copy of the branch counts.
+function Watch-Branch([string]$Branch) {
+    $script:looping = $true
+    $waiting = "Checking origin/$Branch every minute for a new commit (Ctrl+C to stop)"
+    Write-Step $waiting
+    for (; ; Start-Sleep 60) {
+        git fetch --quiet origin $Branch
+        if ($LASTEXITCODE) {
+            Write-Warning "Could not fetch origin/$Branch, trying again in a minute."
+            continue
+        }
+        $sha = (git rev-parse "refs/remotes/origin/$Branch").Trim()
+        if ($sha -eq $script:settledSha) { continue }
+        # Its IPA waits for the iPhone to be plugged in.
+        if ($sha -eq $script:readySha -and -not (Get-Iphone)) { continue }
+        if ($script:settledSha) {
+            git diff --quiet $script:settledSha $sha -- tracker .github/workflows/ios.yml
+            if ($LASTEXITCODE -eq 0) {
+                Write-Step "$($sha.Substring(0, 7)) does not change the app, skipping it"
+                $script:settledSha = $sha
+                continue
+            }
+        }
+        Write-Step "$(Get-Date -Format 'HH:mm') Commit $(git log -1 --format='%h %s' $sha)"
+        try { Install-Tracker $sha $Branch }
+        catch {
+            Write-Host "STOPPED: $_"
+            if ($sha -ne $script:settledSha) { Write-Step 'The loop tries again by itself' }
+        }
+        Write-Step $waiting
+    }
+}
+
+Push-Location $PSScriptRoot
+try {
+    $branch = "$(git branch --show-current)"
+    if (-not $Loop) {
+        Install-Tracker (git rev-parse HEAD).Trim() $branch
+        exit 0
+    }
+    if (-not $branch) { Stop-Script 'Detached HEAD: check out the branch to watch.' }
+    Watch-Branch $branch
 }
 finally {
     Pop-Location
