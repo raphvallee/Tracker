@@ -39,7 +39,9 @@ the signal: it ignores `tracker/ios/` and runs for changes to tests alone.
 Flutter only builds iOS apps on macOS, so nothing is compiled on this PC:
 
 1. **Build**: `.github/workflows/ios.yml` runs on a GitHub macOS runner and
-   uploads an unsigned IPA (artifact `tracker-ios`). Started by hand like this
+   uploads an unsigned IPA (artifact `tracker-ios`), while the jobs of `dart.yml`
+   (analysis, generated code, tests) run beside it on Linux. If any of them or
+   the build fails, the rest is cancelled and no IPA is kept. Started by hand like this
    it only uploads the artifact; releases are made from `v*` tags only.
 2. **Link**: `usbipd` hands the iPhone's USB connection to WSL.
 3. **Sign and install**: `xtool` in WSL signs the IPA with a free Apple ID and
@@ -108,7 +110,7 @@ over the same app keeps its data.
 | --- | --- |
 | `origin/<branch> is not at HEAD` | Push (ask first) or pull. |
 | `gh could not start ios.yml` or cannot read the runs | `gh auth status`: the active account must be the owner of the repository. `gh auth switch`. |
-| The build did not succeed | `gh run view <id> --log-failed`. The workflow runs the tests before it builds, so a failing test stops it. For a flaky one: `gh run rerun <id> --failed`, then run the script again. |
+| The build did not succeed | `gh run view <id> --log-failed`. A failing test or analysis cancels the build too, so the run can read `cancelled`: the job marked failed is the cause. For a flaky one: `gh run rerun <id>`, then run the script again (not `--failed`: it skips a build that had finished, and its IPA is deleted). |
 | No iPhone on USB | Cable or port. Windows must list it: `usbipd list` shows `05ac:12a8`. |
 | `Device busy (exported)`, Windows still owns the iPhone | The forced bind in the message, then **unplug and replug**: it only applies to a new connection. |
 | The iPhone does not answer, `Mux error (-8)` | Unlock it. Then `wsl -d Ubuntu-26.04.1 -u root systemctl restart usbmuxd`, but never during an install. |

@@ -95,8 +95,8 @@ function Get-CommitIpa([string]$Sha, [string]$App, [string]$Branch) {
     gh run watch $id --exit-status --interval 30 | Out-Null
     if ($LASTEXITCODE) {
         # A lost connection also ends the watch: only a build that is over and
-        # failed is not worth trying again. An older commit's may be: the tests
-        # run first, and this commit can have fixed them.
+        # failed is not worth trying again. An older commit's may be: a
+        # failing test fails the build, and this commit can have fixed it.
         $conclusion = gh run view $id --json conclusion -q .conclusion
         if ($conclusion -and $conclusion -ne 'success') { $script:settledSha = $builtSha }
         Stop-Script "The build did not succeed. Read it with: gh run view $id --log-failed"
