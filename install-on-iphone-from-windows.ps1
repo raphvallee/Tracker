@@ -5,11 +5,11 @@
 #GitHub Actions (ios.yml, a macOS runner) builds an unsigned IPA of the
 #current commit; xtool in WSL signs it with the Apple ID it is logged in to
 #and installs it over USB. Safe to run again at any point: a finished or
-#running build of the commit is reused.
+#running build of the same app is reused, whatever commit it was made from.
 #
 #Usage:
 #  pwsh ./install-on-iphone-from-windows.ps1                # asks: loop, or one install
-#  pwsh ./install-on-iphone-from-windows.ps1 -Loop          # install every new commit, until Ctrl+C
+#  pwsh ./install-on-iphone-from-windows.ps1 -Loop          # install every change to the app, until Ctrl+C
 #  pwsh ./install-on-iphone-from-windows.ps1 -Loop:$false   # build if needed, sign, install once
 #  pwsh ./install-on-iphone-from-windows.ps1 -PrepareOnly   # everything that needs no iPhone
 #  pwsh ./install-on-iphone-from-windows.ps1 -Ipa path.ipa  # install this IPA, build nothing
@@ -24,8 +24,8 @@ param(
     # Stop once the IPA is ready and the tools are checked.
     [switch]$PrepareOnly,
 
-    # Look every minute for a new commit on origin's copy of the current branch
-    # and install it, until Ctrl+C. Without any argument the script asks; with
+    # Look every minute for a commit that changes the app on origin's copy of
+    # the current branch and install it, until Ctrl+C. Without any argument the script asks; with
     # no one to ask (input is not a console) it installs once.
     [switch]$Loop,
 
@@ -37,6 +37,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $bundleId = 'me.raph.tracker'
+# What ends up in the iPhone app. A new folder under tracker/ counts until it is
+# excluded here: a build too many is better than a change that never arrives.
+$appPaths = @('tracker', '.github/workflows/ios.yml') + @(
+    'test', 'testing', 'integration_test', 'benchmark', 'docs', '*.md', '.run', '.claude',
+    'android', 'macos', 'windows', 'linux' | ForEach-Object { ":(exclude)tracker/$_" })
 
 function Write-Step([string]$Text) { Write-Host "==> $Text" }
 function Stop-Script([string]$Text, [int]$Code = 1) {
@@ -49,24 +54,31 @@ function Stop-Script([string]$Text, [int]$Code = 1) {
 # rewriting.
 function Invoke-Wsl { & wsl.exe -d $Distro -u root -e @args 2>&1 | ForEach-Object { "$_" } }
 
-function Get-CommitIpa([string]$Sha, [string]$Branch) {
-    $dir = Join-Path $PSScriptRoot "tracker/build/ios-ipa/$sha"
+# The last commit up to this one that changed the app: two commits with the same
+# answer hold the same app. Empty for a commit this clone does not have.
+function Get-AppCommit([string]$Sha) { "$(git log -1 --format=%H $Sha -- @appPaths 2>$null)" }
+
+function Get-CommitIpa([string]$Sha, [string]$App, [string]$Branch) {
+    $dir = Join-Path $PSScriptRoot "tracker/build/ios-ipa/$App"
     $cached = Get-ChildItem $dir -Filter *.ipa -ErrorAction Ignore | Select-Object -First 1
     if ($cached) { return $cached.FullName }
 
     if (git status --porcelain --untracked-files=no -- tracker) {
         Write-Warning 'Uncommitted changes under tracker/ are NOT in this build: it is made from the pushed commit.'
     }
-    $runs = gh run list --workflow ios.yml --commit $sha -L 20 --json databaseId,status,conclusion
+    $runs = gh run list --workflow ios.yml -L 30 --json databaseId,status,conclusion,headSha
     if ($LASTEXITCODE) { Stop-Script 'gh cannot read the runs. Check `gh auth status`: the account that owns the repository must be active.' }
-    $runs = @($runs | ConvertFrom-Json)
+    $runs = @($runs | ConvertFrom-Json | Where-Object { (Get-AppCommit $_.headSha) -eq $App })
 
     foreach ($run in $runs | Where-Object conclusion -EQ 'success') {
         if (Save-RunIpa $run.databaseId $dir) { return (Get-ChildItem $dir -Filter *.ipa)[0].FullName }
     }
 
-    $id = ($runs | Where-Object status -NE 'completed' | Select-Object -First 1).databaseId
+    $running = $runs | Where-Object status -NE 'completed' | Select-Object -First 1
+    $id = $running.databaseId
+    $builtSha = $running.headSha
     if (-not $id) {
+        $builtSha = $Sha
         if (-not $Branch) { Stop-Script 'Detached HEAD: check out a branch, the workflow runs on one.' }
         $remote = ((git ls-remote origin "refs/heads/$branch") -split '\s')[0]
         if ($remote -ne $sha) { Stop-Script "origin/$branch is not at HEAD ($sha). Push or pull first: GitHub builds the pushed branch." 2 }
@@ -83,9 +95,10 @@ function Get-CommitIpa([string]$Sha, [string]$Branch) {
     gh run watch $id --exit-status --interval 30 | Out-Null
     if ($LASTEXITCODE) {
         # A lost connection also ends the watch: only a build that is over and
-        # failed is not worth trying again.
+        # failed is not worth trying again. An older commit's may be: the tests
+        # run first, and this commit can have fixed them.
         $conclusion = gh run view $id --json conclusion -q .conclusion
-        if ($conclusion -and $conclusion -ne 'success') { $script:settledSha = $Sha }
+        if ($conclusion -and $conclusion -ne 'success') { $script:settledSha = $builtSha }
         Stop-Script "The build did not succeed. Read it with: gh run view $id --log-failed"
     }
     if (-not (Save-RunIpa $id $dir)) { Stop-Script "Build $id has no tracker-ios artifact to download." }
@@ -119,7 +132,7 @@ function Get-Iphone {
 }
 
 if ($PSBoundParameters.Count -eq 0 -and -not [Console]::IsInputRedirected) {
-    $Loop = (Read-Host 'Loop mode: check for a new commit every minute and install it, until you exit? [y/N]') -match '^\s*y'
+    $Loop = (Read-Host 'Loop mode: check every minute for a change to the app and install it, until you exit? [y/N]') -match '^\s*y'
 }
 if ($Loop -and ($Ipa -or $PrepareOnly)) { Stop-Script '-Loop does not go with -Ipa or -PrepareOnly.' }
 
@@ -148,9 +161,11 @@ function Stop-Locked {
     Stop-Script 'Tracker is installed, but the iPhone is locked, so it could not be opened. The user unlocks it and taps Tracker; nothing has to run again.' 2
 }
 
-# What the loop knows: the commit whose IPA is ready, and the last one that needs
-# nothing more, because it is installed or its build failed.
-$readySha = ''
+# What the loop knows: the app (its Get-AppCommit) whose IPA is ready, the one
+# on the iPhone, and the last commit that needs nothing more, because its app is
+# installed or its build failed.
+$readyApp = ''
+$installedApp = ''
 $settledSha = ''
 $looping = $false
 $keepAlive = $null
@@ -171,14 +186,20 @@ function Install-Tracker([string]$Sha, [string]$Branch) {
         Stop-Script 'The patched usbmuxd is not set up: installing would hang (docs/IOS_DEVICE.md, One-time setup).'
     }
 
-    if ($Ipa) { $Ipa = (Resolve-Path $Ipa).Path } else { $Ipa = Get-CommitIpa $Sha $Branch }
+    $app = Get-AppCommit $Sha
+    if ($Ipa) { $Ipa = (Resolve-Path $Ipa).Path }
+    elseif (-not $app) { Stop-Script "git cannot tell which commit last changed the app, up to $Sha." }
+    else {
+        Write-Step "The app was last changed by $(git log -1 --format='%h %s' $app)"
+        $Ipa = Get-CommitIpa $Sha $app $Branch
+    }
     $zip = [IO.Compression.ZipFile]::OpenRead($Ipa)
     try { $entries = $zip.Entries.FullName } finally { $zip.Dispose() }
     foreach ($file in 'Runner', 'Info.plist', 'Frameworks/App.framework/App', 'Frameworks/Flutter.framework/Flutter') {
         if ("Payload/Runner.app/$file" -notin $entries) { Stop-Script "$Ipa is not a complete app: $file is missing." }
     }
     Write-Step "IPA ready: $Ipa"
-    $script:readySha = $Sha
+    $script:readyApp = $app
     if ($PrepareOnly) { return }
 
     $phone = Get-Iphone
@@ -229,6 +250,7 @@ function Install-Tracker([string]$Sha, [string]$Branch) {
     $installed = [regex]::Match("$apps", "XTL-\w+\.$([regex]::Escape($bundleId))").Value
     if (-not $installed) { Stop-Script 'xtool reports success, but the app is not in the list of installed apps.' }
     Write-Step "Installed: $installed"
+    $script:installedApp = $app
     $script:settledSha = $Sha
 
     Wait-Unlocked
@@ -244,11 +266,11 @@ function Install-Tracker([string]$Sha, [string]$Branch) {
     Write-Step 'DONE: Tracker is installed and open.'
 }
 
-# Installs the newest pushed commit, then each new one. The checkout is left
+# Installs the newest pushed app, then each change to it. The checkout is left
 # alone: only origin's copy of the branch counts.
 function Watch-Branch([string]$Branch) {
     $script:looping = $true
-    $waiting = "Checking origin/$Branch every minute for a new commit (Ctrl+C to stop)"
+    $waiting = "Checking origin/$Branch every minute for a change to the app (Ctrl+C to stop)"
     Write-Step $waiting
     for (; ; Start-Sleep 60) {
         git fetch --quiet origin $Branch
@@ -258,15 +280,13 @@ function Watch-Branch([string]$Branch) {
         }
         $sha = (git rev-parse "refs/remotes/origin/$Branch").Trim()
         if ($sha -eq $script:settledSha) { continue }
+        $app = Get-AppCommit $sha
         # Its IPA waits for the iPhone to be plugged in.
-        if ($sha -eq $script:readySha -and -not (Get-Iphone)) { continue }
-        if ($script:settledSha) {
-            git diff --quiet $script:settledSha $sha -- tracker .github/workflows/ios.yml
-            if ($LASTEXITCODE -eq 0) {
-                Write-Step "$($sha.Substring(0, 7)) does not change the app, skipping it"
-                $script:settledSha = $sha
-                continue
-            }
+        if ($app -and $app -eq $script:readyApp -and $app -ne $script:installedApp -and -not (Get-Iphone)) { continue }
+        if ($app -and $app -eq $script:installedApp) {
+            Write-Step "$($sha.Substring(0, 7)) does not change the app, skipping it"
+            $script:settledSha = $sha
+            continue
         }
         Write-Step "$(Get-Date -Format 'HH:mm') Commit $(git log -1 --format='%h %s' $sha)"
         try { Install-Tracker $sha $Branch }

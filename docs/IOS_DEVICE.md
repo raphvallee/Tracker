@@ -13,17 +13,26 @@ iOS 27.2.1, Flutter 3.50.0, xtool 1.24.0).
 ## Loop mode
 
 Run without arguments, the script first asks whether to loop. `y` (or `-Loop`,
-which skips the question) installs the newest pushed commit of the current
-branch, then checks origin every minute and builds and installs each new one,
-until Ctrl+C. Anything else (or `-Loop:$false`) installs once.
+which skips the question) installs the app of the current branch as pushed,
+then checks origin every minute and builds and installs each change to it, until
+Ctrl+C. Anything else (or `-Loop:$false`) installs once.
 
 - It follows the branch checked out when it started, as it is on origin: no
   pull needed, and unpushed work is not in it.
-- A commit that changes nothing under `tracker/` or in `ios.yml` is skipped.
+- A commit that does not change the app is skipped, see
+  [Which commits get a build](#which-commits-get-a-build).
 - Without an iPhone it still builds, then installs once one is plugged in.
 - Other problems are printed and tried again every minute, except a failed
-  build: that waits for a new commit. After a `gh run rerun`, restart the loop.
+  build: that waits for a new commit (of any kind, since one can fix the tests). After a `gh run rerun`, restart the loop.
 - Each install closes Tracker on the iPhone and opens the new one.
+
+## Which commits get a build
+
+Only one that changes the iPhone app: anything under `tracker/` except tests,
+benchmarks, docs and the other platforms' folders, or `ios.yml` (`$appPaths` in
+the script). For any other commit the script, looping or not, reuses the IPA or
+the GitHub build of an earlier commit with the same app. CI (`dart.yml`) is not
+the signal: it ignores `tracker/ios/` and runs for changes to tests alone.
 
 ## How it works
 
