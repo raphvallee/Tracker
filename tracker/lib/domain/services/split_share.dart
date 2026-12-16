@@ -26,6 +26,11 @@ const splitFileExtension = 'tracksplit';
 /// The scheme a QR code's link uses, so a phone's camera opens the app.
 const splitLinkScheme = 'trackersplit';
 
+/// The most bytes a QR code holds: version 40, the largest, at error
+/// correction L, which the QR page draws with. A link is ASCII, so this is
+/// also its most characters.
+const maxQrLinkLength = 2953;
+
 /// Limits that keep a malformed or hostile payload from flooding the app.
 const _maxInflatedBytes = 2 * 1024 * 1024;
 const _maxCodeLength = 512 * 1024;
@@ -351,6 +356,10 @@ class SplitBundle {
 
   /// What a QR code holds: a link a phone's camera opens the app with.
   String toLink() => '$splitLinkScheme:${toCode()}';
+
+  /// Whether [toLink] fits in one QR code. Compresses the whole bundle, so
+  /// ask once rather than on every build.
+  bool get fitsQrCode => toLink().length <= maxQrLinkLength;
 
   /// A chat message carrying the code, with how to open it.
   String toMessage() {
