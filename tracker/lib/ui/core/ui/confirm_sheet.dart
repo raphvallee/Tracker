@@ -119,7 +119,7 @@ class ConfirmSheet extends StatelessWidget {
                 onPress: () => close(true),
                 child: Text(label),
               ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 12),
           ],
           FButton(
             variant: confirmLabel == null ? .outline : .ghost,

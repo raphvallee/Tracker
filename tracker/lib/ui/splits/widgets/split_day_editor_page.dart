@@ -905,6 +905,7 @@ class _RestBadge extends StatelessWidget {
   static const _padding = 6.0;
   static const _iconSize = 15.0;
   static const _iconGap = 4.0;
+  static const _target = 44.0;
 
   static TextStyle _style(BuildContext context) =>
       context.theme.typography.body.xs.copyWith(
@@ -945,12 +946,17 @@ class _RestBadge extends StatelessWidget {
     return FTappable(
       semanticsLabel: own ? 'Rest $label' : 'Rest $label, the default',
       onPress: onPress,
-      child: SizedBox(
-        height: 40,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: _target,
+          minHeight: _target,
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: _padding),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            // The timer alone stays beside the menu.
+            mainAxisAlignment: MainAxisAlignment.end,
             children: <Widget>[
               Icon(FLucideIcons.timer, size: _iconSize, color: iconColor),
               // The time folds away beside a name that needs the room.

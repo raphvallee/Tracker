@@ -133,12 +133,15 @@ class HubHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 20, 2, 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: <Widget>[
-          Expanded(
+    // The room around the heading, inside the action's target.
+    const top = 20.0;
+    const bottom = 8.0;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: <Widget>[
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(2, top, 0, bottom),
             child: Text(
               title,
               style: theme.typography.body.sm.copyWith(
@@ -146,21 +149,21 @@ class HubHeading extends StatelessWidget {
               ),
             ),
           ),
-          if (action case final action?)
-            PressFade(
-              onPress: onAction ?? () {},
-              child: Padding(
-                padding: const EdgeInsets.only(left: 12),
-                child: Text(
-                  action,
-                  style: theme.typography.body.xs.copyWith(
-                    color: theme.colors.mutedForeground,
-                  ),
+        ),
+        if (action case final action?)
+          PressFade(
+            onPress: onAction ?? () {},
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, top, 2, bottom),
+              child: Text(
+                action,
+                style: theme.typography.body.xs.copyWith(
+                  color: theme.colors.mutedForeground,
                 ),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

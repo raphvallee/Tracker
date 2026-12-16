@@ -296,6 +296,7 @@ class _MuscleSelectGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FSelectGroup<Muscle>(
+      style: _tallRows,
       label: Text(label),
       control: FMultiValueControl<Muscle>.lifted(
         value: selected,
@@ -313,6 +314,18 @@ class _MuscleSelectGroup extends StatelessWidget {
   }
 }
 
+/// Checkbox rows 44 px high that touch: the room around a row is inside its
+/// tap target, not a gap between two.
+const FSelectGroupStyleDelta _tallRows = .delta(
+  itemPadding: .value(EdgeInsets.zero),
+  checkboxStyle: .delta(
+    trailingLabelStyle: .delta(
+      labelPadding: .value(EdgeInsetsDirectional.fromSTEB(8, 10, 0, 10)),
+      childPadding: .value(EdgeInsets.symmetric(vertical: 10)),
+    ),
+  ),
+);
+
 class _EquipmentSelectGroup extends StatelessWidget {
   const _EquipmentSelectGroup({required this.selected, required this.onChange});
 
@@ -322,6 +335,7 @@ class _EquipmentSelectGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FSelectGroup<Equipment>(
+      style: _tallRows,
       control: FMultiValueControl<Equipment>.lifted(
         value: selected,
         onChange: onChange,

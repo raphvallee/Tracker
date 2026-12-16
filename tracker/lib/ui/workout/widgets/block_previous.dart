@@ -24,21 +24,6 @@ TrainingBlock? currentBlockIn(BuildContext context, {bool listen = false}) {
   }
 }
 
-/// When the new-block prompt was last dismissed in [context], or null when
-/// it never was or no [SettingsCubit] is provided. With [listen] the caller
-/// rebuilds when it changes, so a prompt can leave at once on dismiss.
-DateTime? blockPromptDismissedIn(BuildContext context, {bool listen = false}) {
-  try {
-    return listen
-        ? context.select<SettingsCubit, DateTime?>(
-            (cubit) => cubit.state.blockPromptDismissedAt,
-          )
-        : context.read<SettingsCubit>().state.blockPromptDismissedAt;
-  } on ProviderNotFoundException {
-    return null;
-  }
-}
-
 /// [exerciseId]'s previous performance inside the current training block.
 ///
 /// In-block data wins. Without any, a block with a carry-over percent falls

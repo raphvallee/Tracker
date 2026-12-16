@@ -9,7 +9,6 @@ class AppIconButton extends StatelessWidget {
     required this.onPress,
     this.color,
     this.size = .md,
-    this.compact = false,
   });
 
   final IconData icon;
@@ -22,8 +21,6 @@ class AppIconButton extends StatelessWidget {
 
   final FButtonSizeVariant size;
 
-  final bool compact;
-
   @override
   Widget build(BuildContext context) {
     final button = FButton(
@@ -34,14 +31,6 @@ class AppIconButton extends StatelessWidget {
       variant: .ghost,
       semanticsTooltip: tooltip,
       onPress: onPress,
-      style: compact
-          ? .delta(
-              contentStyle: .delta(
-                padding: const .value(EdgeInsetsGeometry.zero),
-                constraints: const BoxConstraints(),
-              ),
-            )
-          : const .context(),
       child: Icon(icon, color: color),
     );
     return FTooltip(tipBuilder: (_, _) => Text(tooltip), child: button);

@@ -377,7 +377,8 @@ class NumberKeypad extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+            // The close button's target takes the room over the keys.
+            padding: EdgeInsets.fromLTRB(12, rocker ? 0 : 12, 12, 14),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -385,7 +386,7 @@ class NumberKeypad extends StatelessWidget {
                 if (rocker)
                   // The rocker takes the close key's place: it moves up here.
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 0, 0, 4),
+                    padding: const EdgeInsets.only(left: 4),
                     child: Row(
                       children: <Widget>[
                         Expanded(child: captionText),
@@ -394,8 +395,8 @@ class NumberKeypad extends StatelessWidget {
                           excludeSemantics: true,
                           onPress: () => onKey(KeypadKey.hide, ''),
                           child: SizedBox(
-                            width: 40,
-                            height: 26,
+                            width: 44,
+                            height: 44,
                             child: Icon(
                               FLucideIcons.chevronDown,
                               size: 18,

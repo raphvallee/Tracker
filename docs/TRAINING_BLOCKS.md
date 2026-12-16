@@ -38,7 +38,7 @@ When starting a block the user picks where weights start:
 
 ## Suggesting a new block
 
-On the Workout tab's start view, when the latest session is 42 days or more before now and that gap is not already inside the current block's start (i.e. current block started before the latest session or there is none), show a quiet strip: "It has been 9 weeks. Start a new training block?" with Start new block (opens the same sheet) and a dismiss (x). Dismissing stores `blockPromptDismissedAt`; the strip does not come back for the same gap (dismissed after the latest session).
+When a workout is about to start (a split day or an empty one), the latest session is 42 days or more before now and that gap is not already inside the current block's start (i.e. current block started before the latest session or there is none), a `ConfirmSheet` asks first: "8 weeks since your last workout", with Start new block (from today, no name, starting fresh; a name, an earlier date or carried-over weights are picked in Settings) and Keep my current progress. Both then start the workout that was tapped, on the day that was picked. Keeping stores `blockPromptDismissedAt`; the question does not come back for the same gap. Closing the sheet without an answer starts nothing, and the next start asks again. Nothing is shown on the Workout tab itself.
 
 ## Settings
 
