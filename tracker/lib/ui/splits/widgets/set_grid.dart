@@ -50,6 +50,7 @@ class SetGrid extends StatefulWidget {
 }
 
 class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
+  /// Shorter than [HoldToReorder.delay], the hold that lifts the exercise.
   static const _hold = Duration(milliseconds: 300);
 
   /// How far above or below the grid the finger leaves the set where it was.

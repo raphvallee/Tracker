@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,4 +33,18 @@ class DragGrip extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Lifts a row of a [ReorderableListView] when it is held anywhere, sooner
+/// than the 500 ms of Flutter's own listener.
+class HoldToReorder extends ReorderableDelayedDragStartListener {
+  const HoldToReorder({super.key, required super.index, required super.child});
+
+  /// Longer than the hold that lifts a set of a [SetGrid], so a hold on a set
+  /// moves the set and not the exercise around it.
+  static const delay = Duration(milliseconds: 350);
+
+  @override
+  MultiDragGestureRecognizer createRecognizer() =>
+      DelayedMultiDragGestureRecognizer(delay: delay, debugOwner: this);
 }
