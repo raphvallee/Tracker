@@ -1,12 +1,16 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/weight_unit.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/utils/form_validators.dart';
+import 'package:tracker/utils/decimal_input.dart';
 
 class NoGym {
   const NoGym();
@@ -121,13 +125,14 @@ Future<Gym?> promptAddGym(BuildContext context, List<Gym> gyms) async {
   if (gyms.isNotEmpty) {
     nextOrder = gyms.map((g) => g.order).reduce((a, b) => a > b ? a : b) + 1;
   }
-  final created = await editGymSheet(
+  final edit = await editGymSheet(
     context,
     title: 'New gym',
     initial: Gym(name: '', order: nextOrder, isPrimary: gyms.isEmpty),
     getExistingGyms: repo?.gyms.getAll,
     nameOnly: true,
   );
+  final created = edit?.gym;
   if (created != null && repo != null) {
     await repo.gyms.put(created);
   }
@@ -135,9 +140,6 @@ Future<Gym?> promptAddGym(BuildContext context, List<Gym> gyms) async {
 }
 
 String? _gymNameError(String value) => requiredText(value);
-
-String? _gymMultiplierError(String value, {required bool isPrimary}) =>
-    isPrimary ? null : requiredDouble(value);
 
 String _normalizeGymField(String value) =>
     value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
@@ -152,6 +154,34 @@ String _fmtGym(double v) =>
 
 String fmtGym(double v) => _fmtGym(v);
 
+/// What the gym sheet can do to a gym besides editing it.
+enum GymAction { makeHome, estimate, delete }
+
+/// What the gym sheet hands back: the gym as edited and, when one of its
+/// actions closed it, what to do next. The edits are saved with it, except
+/// for [GymAction.delete].
+class GymEdit {
+  const GymEdit(this.gym, [this.action]);
+
+  final Gym gym;
+  final GymAction? action;
+}
+
+/// The weight a gym's machines are compared with, in [unit].
+double _comparedWeight(WeightUnit unit) =>
+    unit == WeightUnit.kilograms ? 100 : 200;
+
+/// What a weight on a machine at [gym] feels like at the home gym: the
+/// round weight there and the weight here, in [unit] ("100 kg", "90 kg").
+(String, String) gymFeelsLike(Gym gym, WeightUnit unit) {
+  final there = _comparedWeight(unit);
+  final home = (there * gym.multiplier * 10).round() / 10;
+  return (
+    '${formatDecimal(there)} ${unit.symbol}',
+    '${formatDecimal(home)} ${unit.symbol}',
+  );
+}
+
 class EditGymSheet extends StatefulWidget {
   const EditGymSheet({
     super.key,
@@ -159,6 +189,9 @@ class EditGymSheet extends StatefulWidget {
     required this.initial,
     this.getExistingGyms,
     this.nameOnly = false,
+    this.homeName,
+    this.actions = const {},
+    this.keepReason,
   });
 
   final String title;
@@ -169,6 +202,15 @@ class EditGymSheet extends StatefulWidget {
   /// [initial] has them.
   final bool nameOnly;
 
+  /// The home gym's name, for what the comparison is against.
+  final String? homeName;
+
+  /// What else can be done to the gym from here.
+  final Set<GymAction> actions;
+
+  /// Why the gym cannot be deleted now; null when it can.
+  final String? keepReason;
+
   @override
   State<EditGymSheet> createState() => _EditGymSheetState();
 }
@@ -176,10 +218,16 @@ class EditGymSheet extends StatefulWidget {
 class _EditGymSheetState extends State<EditGymSheet> {
   late final TextEditingController _name;
   late final TextEditingController _description;
-  late final TextEditingController _multiplier;
+  final _feelsLike = TextEditingController();
+
+  /// [_feelsLike] as the gym has it: left alone, its factor is kept exactly
+  /// instead of being worked out again from a rounded weight.
+  late String _feltLike;
+  late WeightUnit _unit;
+  bool _didInit = false;
 
   String? _nameError;
-  String? _multiplierError;
+  String? _feelsLikeError;
 
   @override
   void initState() {
@@ -188,34 +236,53 @@ class _EditGymSheetState extends State<EditGymSheet> {
     _description = TextEditingController(
       text: widget.initial.description ?? '',
     );
-    _multiplier = TextEditingController(
-      text: widget.initial.isPrimary
-          ? '1.0'
-          : _fmtGym(widget.initial.multiplier),
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didInit) return;
+    _didInit = true;
+    _unit = weightUnitOf(context);
+    _feltLike = formatDecimal(
+      (_comparedWeight(_unit) * widget.initial.multiplier * 10).round() / 10,
     );
+    _feelsLike.text = _feltLike;
   }
 
   @override
   void dispose() {
     _name.dispose();
     _description.dispose();
-    _multiplier.dispose();
+    _feelsLike.dispose();
     super.dispose();
   }
 
-  Future<void> _save() async {
+  bool get _asksFactor => !widget.nameOnly && !widget.initial.isPrimary;
+
+  /// The factor the weight typed makes; null when it is not a likely one.
+  double? get _factor {
+    if (!_asksFactor || _feelsLike.text.trim() == _feltLike) {
+      return widget.initial.multiplier;
+    }
+    final weight = parseDecimal(_feelsLike.text);
+    if (weight == null) return null;
+    final factor = weight / _comparedWeight(_unit);
+    return factor < minGymFactor || factor > maxGymFactor ? null : factor;
+  }
+
+  Future<void> _save([GymAction? action]) async {
     final nameText = _name.text.trim();
-    final multiplierError = widget.nameOnly
-        ? null
-        : _gymMultiplierError(
-            _multiplier.text,
-            isPrimary: widget.initial.isPrimary,
-          );
     final nameError = _gymNameError(nameText);
-    if (nameError != null || multiplierError != null) {
+    final factor = _factor;
+    if (nameError != null || factor == null) {
+      final there = _comparedWeight(_unit);
       setState(() {
         _nameError = nameError;
-        _multiplierError = multiplierError;
+        _feelsLikeError = factor != null
+            ? null
+            : 'Enter a weight from ${formatDecimal(there * minGymFactor)} to '
+                  '${formatDecimal(there * maxGymFactor)} ${_unit.symbol}.';
       });
       return;
     }
@@ -224,9 +291,7 @@ class _EditGymSheetState extends State<EditGymSheet> {
       description: _description.text.trim(),
       isPrimary: widget.initial.isPrimary,
       order: widget.initial.order,
-      multiplier: widget.initial.isPrimary
-          ? 1.0
-          : double.tryParse(_multiplier.text.trim()) ?? 1.0,
+      multiplier: widget.initial.isPrimary ? 1.0 : factor,
       // What this sheet does not edit stays as it was.
       perExerciseMultipliers: widget.initial.perExerciseMultipliers,
       machineSetups: widget.initial.machineSetups,
@@ -244,7 +309,7 @@ class _EditGymSheetState extends State<EditGymSheet> {
       }
       return;
     }
-    if (mounted) Navigator.of(context).pop(candidate);
+    if (mounted) Navigator.of(context).pop(GymEdit(candidate, action));
   }
 
   @override
@@ -273,50 +338,106 @@ class _EditGymSheetState extends State<EditGymSheet> {
               maxLines: null,
               keyboardType: TextInputType.multiline,
             ),
-            const SizedBox(height: 12),
-            FTextField(
-              control: FTextFieldControl.managed(
-                controller: _multiplier,
-                onChange: (_) => setState(() => _multiplierError = null),
+            if (_asksFactor) ...[
+              const SizedBox(height: 12),
+              FTextField(
+                control: FTextFieldControl.managed(
+                  controller: _feelsLike,
+                  onChange: (_) => setState(() => _feelsLikeError = null),
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                label: Text(
+                  '${formatDecimal(_comparedWeight(_unit))} ${_unit.symbol} on '
+                  'a machine here feels like',
+                ),
+                description: Text(
+                  'At ${widget.homeName ?? 'your home gym'}, for machines not '
+                  'measured here yet. Plates and dumbbells weigh the same '
+                  'everywhere.',
+                ),
+                suffixBuilder: (context, style, variants) => Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 12),
+                  child: Text(
+                    _unit.symbol,
+                    style: context.theme.typography.body.xs.copyWith(
+                      color: context.theme.colors.mutedForeground,
+                    ),
+                  ),
+                ),
+                error: _feelsLikeError == null ? null : Text(_feelsLikeError!),
               ),
-              enabled: !widget.initial.isPrimary,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              label: Text(
-                widget.initial.isPrimary
-                    ? 'Multiplier (primary = ×1.0)'
-                    : 'Machine factor',
-              ),
-              description: Text(
-                widget.initial.isPrimary
-                    ? 'The primary gym is the fixed baseline.'
-                    : 'Converts machine and cable weights to the primary '
-                          'gym, for machines not measured here yet.',
-              ),
-              error: _multiplierError == null ? null : Text(_multiplierError!),
-            ),
+            ],
+            if (widget.actions.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _actions(context),
+            ],
           ],
         ],
       ),
     );
   }
+
+  Widget _actions(BuildContext context) {
+    final destructive = context.theme.colors.destructive;
+    final keepReason = widget.keepReason;
+    return ItemCard(
+      children: <FItem>[
+        if (widget.actions.contains(GymAction.makeHome))
+          FItem(
+            prefix: const Icon(FLucideIcons.house),
+            title: const Text('Make home gym'),
+            subtitle: wrappingText('Other gyms then compare to it'),
+            onPress: () => _save(GymAction.makeHome),
+          ),
+        if (widget.actions.contains(GymAction.estimate))
+          FItem(
+            prefix: const Icon(FLucideIcons.wandSparkles),
+            title: const Text('Estimate from my workouts'),
+            onPress: () => _save(GymAction.estimate),
+          ),
+        if (widget.actions.contains(GymAction.delete))
+          FItem(
+            prefix: Icon(
+              FLucideIcons.trash2,
+              color: keepReason == null ? destructive : null,
+            ),
+            title: Text(
+              'Delete gym',
+              style: keepReason == null ? TextStyle(color: destructive) : null,
+            ),
+            subtitle: keepReason == null ? null : wrappingText(keepReason),
+            enabled: keepReason == null,
+            onPress: () =>
+                Navigator.of(context)
+                    .pop(GymEdit(widget.initial, GymAction.delete)),
+          ),
+      ],
+    );
+  }
 }
 
-Future<Gym?> editGymSheet(
+Future<GymEdit?> editGymSheet(
   BuildContext context, {
   required String title,
   required Gym initial,
   Future<List<Gym>> Function()? getExistingGyms,
   bool nameOnly = false,
+  String? homeName,
+  Set<GymAction> actions = const {},
+  String? keepReason,
 }) {
-  return showEditSheet<Gym>(
+  return showEditSheet<GymEdit>(
     context,
     builder: (_) => EditGymSheet(
       title: title,
       initial: initial,
       getExistingGyms: getExistingGyms,
       nameOnly: nameOnly,
+      homeName: homeName,
+      actions: actions,
+      keepReason: keepReason,
     ),
   );
 }

@@ -105,20 +105,23 @@ that state.
 | `tracker/lib/ui/workout/` | `Workout tab (in progress)`, `Workout tab (idle)`, `Workout tab (idle, long plan)`, `Workout tab (free workout)`, `Exercise page`, `Exercise page (keypad and steppers)`, `Exercise page (keypad and ruler)`, `Exercise page (errors)`, `Exercise page (compared with last time)`, `Exercise page (rest timer)`, `Exercise picker page`, `Train from sheet`, `End-workout dialog`, `Gym picker sheet`, `Gym factor sheet`, `Machine setup sheet` |
 | `tracker/lib/ui/splits/` | `Splits tab`, `Splits tab (unsaved changes)`, `Split day editor`, `Split day editor (rest timer)`, `Split day editor (unsaved changes)`, `New split sheet`, `Split details sheet`, `Share split sheet`, `Review changes sheet`, `Set target sheet`, `Rep target sheet`, `Import split page`, `Split QR page` |
 | `tracker/lib/ui/exercises/` | `Exercises tab`, `Exercise detail page`, `New exercise page` |
-| `tracker/lib/ui/settings/` | `Settings page`, `Data settings page`, `Workout settings page`, `Workout settings page (rest timer)`, `Splits settings page`, `Gyms page`, `Edit gym sheet`, `Settings choice sheet`, `Rest sheet` |
+| `tracker/lib/ui/settings/` | `Settings page`, `Data settings page`, `Logging settings page`, `Logging settings page (ruler)`, `Logging settings page (phone keyboard)`, `Rest settings page`, `Rest settings page (timer)`, `Gyms page`, `Edit gym sheet`, `Settings choice sheet`, `Rest sheet` |
 | `tracker/lib/ui/analytics/` | `Graph page`, `Progression page`, `Graph editor sheet`, `Feed analytics` |
 | `tracker/lib/ui/core/ui/`, `tracker/lib/ui/core/themes/`, `tracker/lib/routing/`, `tracker/lib/main.dart` | All labels above |
 
 Shared-file notes:
 
-- `tracker/lib/ui/core/ui/rest_sheet.dart` reaches `Rest sheet`,
-  `Workout settings page (rest timer)`, `Split day editor (rest timer)` and
-  `Exercise page (rest timer)`.
+- `tracker/lib/ui/core/ui/rest_picker.dart` reaches `Rest sheet` and
+  `Rest settings page (timer)`.
+- `tracker/lib/ui/core/ui/segmented.dart` reaches every graph's range control,
+  `Rest sheet` and the settings pages.
+- `tracker/lib/ui/workout/widgets/rest_time.dart` reaches
+  `Exercise page (rest timer)` and both `Rest settings page` captures.
 - `tracker/lib/ui/settings/widgets/settings_list.dart` reaches
   `Settings choice sheet` and every settings page that opens it.
 - `tracker/lib/ui/core/ui/number_keypad.dart` reaches
   `Exercise page (keypad and steppers)`, `Exercise page (keypad and ruler)`,
-  `Session edit page (keypad)` and the settings pages that choose number entry.
+  `Session edit page (keypad)` and the `Logging settings page` captures.
 - `tracker/lib/ui/core/ui/item_card.dart` reaches most Settings pages and
   every bottom sheet that uses a card of rows.
 

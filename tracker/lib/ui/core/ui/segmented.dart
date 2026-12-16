@@ -1,0 +1,180 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+import 'package:forui/forui.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
+
+/// One choice of a [Segmented]: its value, what it is called and, when that
+/// is short for something, what a screen reader says.
+class Segment<T> {
+  const Segment(this.value, this.label, {this.semantics});
+
+  final T value;
+  final String label;
+  final String? semantics;
+}
+
+/// Two to five choices in one muted track; the picked one sits raised on it,
+/// and slides over when another is picked. A [value] none of them has leaves
+/// the track without a raised one. A tap on the picked one answers too.
+///
+/// A finger can also slide the raised one along, as on iOS: it follows, and
+/// the choice is made on letting go. The slide is the control's own, so it
+/// never swipes the page back.
+class Segmented<T> extends StatefulWidget {
+  const Segmented({
+    super.key,
+    required this.segments,
+    required this.value,
+    required this.onChange,
+    this.height = minTarget,
+  });
+
+  final List<Segment<T>> segments;
+  final T value;
+  final ValueChanged<T> onChange;
+
+  /// How tall the track looks. A shorter one still answers on [minTarget].
+  final double height;
+
+  /// The smallest height a finger gets.
+  static const double minTarget = 44;
+
+  @override
+  State<Segmented<T>> createState() => _SegmentedState<T>();
+}
+
+class _SegmentedState<T> extends State<Segmented<T>> {
+  static const double _inset = 3;
+
+  /// Where the raised one sits; it fades out in place when nothing is
+  /// picked.
+  int _at = 0;
+
+  /// The segment under the finger while it slides.
+  int? _sliding;
+
+  void _slideTo(Offset position) {
+    final count = widget.segments.length;
+    final share = position.dx / context.size!.width;
+    final along = Directionality.of(context) == TextDirection.rtl
+        ? 1 - share
+        : share;
+    final at = (along * count).floor().clamp(0, count - 1);
+    if (at != _sliding) setState(() => _sliding = at);
+  }
+
+  void _endSlide() {
+    final at = _sliding;
+    if (at == null) return;
+    setState(() => _sliding = null);
+    final value = widget.segments[at].value;
+    if (value != widget.value) widget.onChange(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final segments = widget.segments;
+    final picked =
+        _sliding ?? segments.indexWhere((s) => s.value == widget.value);
+    if (picked >= 0) _at = picked;
+    final duration = Motion.of(context, Motion.state);
+    return GestureDetector(
+      onHorizontalDragStart: (details) => _slideTo(details.localPosition),
+      onHorizontalDragUpdate: (details) => _slideTo(details.localPosition),
+      onHorizontalDragEnd: (_) => _endSlide(),
+      onHorizontalDragCancel: () {
+        if (_sliding != null) setState(() => _sliding = null);
+      },
+      child: SizedBox(
+        height: math.max(widget.height, Segmented.minTarget),
+        child: Stack(
+          alignment: Alignment.center,
+          children: <Widget>[
+            Container(
+              height: widget.height,
+              padding: const EdgeInsets.all(_inset),
+              decoration: BoxDecoration(
+                color: theme.colors.muted,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: AnimatedAlign(
+                duration: duration,
+                curve: Motion.enter,
+                alignment: AlignmentDirectional(
+                  -1 + 2 * _at / (segments.length - 1),
+                  0,
+                ),
+                child: FractionallySizedBox(
+                  widthFactor: 1 / segments.length,
+                  heightFactor: 1,
+                  child: AnimatedOpacity(
+                    duration: duration,
+                    curve: Motion.enter,
+                    opacity: picked < 0 ? 0 : 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        // Raised: the page's white in light mode, a lighter step
+                        // of the track in dark mode (the page's black would sink).
+                        color: theme.colors.brightness == Brightness.dark
+                            ? Color.alphaBlend(
+                                theme.colors.foreground.withValues(alpha: 0.1),
+                                theme.colors.muted,
+                              )
+                            : theme.colors.background,
+                        borderRadius: BorderRadius.circular(7),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x14000000),
+                            blurRadius: 2,
+                            offset: Offset(0, 1),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // Over the track's full height and more, so each is easy to hit.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: _inset),
+              child: Row(
+                children: <Widget>[
+                  for (final (i, segment) in segments.indexed)
+                    Expanded(
+                      child: FTappable(
+                        semanticsLabel: segment.semantics ?? segment.label,
+                        excludeSemantics: true,
+                        selected: i == picked,
+                        onPress: () => widget.onChange(segment.value),
+                        child: Center(
+                          child: AnimatedDefaultTextStyle(
+                            duration: duration,
+                            curve: Motion.enter,
+                            style: theme.typography.body.sm.copyWith(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: i == picked
+                                  ? theme.colors.foreground
+                                  : theme.colors.mutedForeground,
+                            ),
+                            // Large text shrinks to its segment.
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(segment.label, maxLines: 1),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

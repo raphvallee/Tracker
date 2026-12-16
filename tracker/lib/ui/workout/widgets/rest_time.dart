@@ -158,8 +158,8 @@ class _RestTimeState extends State<RestTime> {
     return AnimatedContainer(
       duration: duration,
       curve: Motion.enter,
-      height: 52,
-      constraints: const BoxConstraints(minWidth: 78),
+      // Large text needs more than the button's height.
+      constraints: const BoxConstraints(minWidth: 78, minHeight: 52),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(8)),
       // Over the fill, so it drains under the outline.
