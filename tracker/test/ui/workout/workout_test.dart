@@ -380,11 +380,14 @@ void main() {
       );
       await openExercise(tester, 'Bench Press');
 
-      Future<void> swipe() async {
+      // An open row covers its fields with a layer that closes it on a tap, so
+      // a swipe from there never hits the field itself.
+      Future<void> swipe({bool rowOpen = false}) async {
         await tester.timedDrag(
           weightField(0),
           const Offset(-700, 0),
           const Duration(milliseconds: 300),
+          warnIfMissed: !rowOpen,
         );
         await tester.pumpAndSettle();
       }
@@ -401,7 +404,7 @@ void main() {
 
       // Two swipes delete it, no dialog.
       await swipe();
-      await swipe();
+      await swipe(rowOpen: true);
       expect(find.byType(ConfirmSheet), findsNothing);
       expect(cubit.state.sets.single.weight, 65);
       expect(textIn(tester, weightField(0)), '65');

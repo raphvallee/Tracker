@@ -23,11 +23,19 @@ void main() {
     ),
   );
 
-  Future<void> swipe(WidgetTester tester, Finder target, double dx) async {
+  // An open row covers its content with a layer that closes it on a tap, so a
+  // swipe from there never hits [target] itself.
+  Future<void> swipe(
+    WidgetTester tester,
+    Finder target,
+    double dx, {
+    bool rowOpen = false,
+  }) async {
     await tester.timedDrag(
       target,
       Offset(dx, 0),
       const Duration(milliseconds: 250),
+      warnIfMissed: !rowOpen,
     );
     await tester.pumpAndSettle();
   }
@@ -51,7 +59,7 @@ void main() {
       expect(offset(tester), -SwipeToDelete.actionWidth);
       expect(find.text('Delete'), findsOneWidget);
 
-      await swipe(tester, find.text('Row'), -200);
+      await swipe(tester, find.text('Row'), -200, rowOpen: true);
       expect(deleted, 1);
     });
   });
@@ -104,7 +112,7 @@ void main() {
     await swipe(tester, find.text('Row'), -120);
     expect(offset(), -SwipeToDelete.actionWidth);
     expect(rowDeleted, 0);
-    await swipe(tester, find.text('Row'), -250);
+    await swipe(tester, find.text('Row'), -250, rowOpen: true);
     expect(rowDeleted, 1);
     expect(height(), 0);
   });
