@@ -60,8 +60,10 @@ optional (e.g. `feat(workout): add warmup set toggle`, `fix: clamp chart
 height`). Subject is lowercase, imperative, no trailing period.
 
 **Git hooks.** Husky (Dart package on pub.dev, not npm) runs a `pre-commit`
-hook that formats code with `dart fix --apply` then `dart format .`. The
-hook lives at repo-root `.husky/pre-commit` (committed, so it's
+hook that formats code with `dart fix --apply` then `dart format .`. When
+`tracker/.dart_tool/package_config.json` is missing (a new worktree), it runs
+`flutter pub get` first and stops the commit if that fails, because `dart fix`
+rewrites valid code when packages are unresolved. The hook lives at repo-root `.husky/pre-commit` (committed, so it's
 project-specific); git runs it because `core.hooksPath` points at `.husky`
 (already set here; a fresh clone needs the one-time
 `git config core.hooksPath .husky`). Cross-platform: `husky` is pure Dart
