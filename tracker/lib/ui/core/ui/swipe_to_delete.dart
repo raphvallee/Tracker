@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
 /// Deletes a row in two swipes, so a stray flick never loses anything: the
@@ -18,7 +19,9 @@ import 'package:tracker/ui/core/ui/motion.dart';
 /// Works off raw [Listener] pointer events rather than the gesture arena:
 /// rows full of text fields would otherwise win the horizontal drag
 /// themselves and never let a swipe through. A [SwipeToDeleteChip] inside
-/// the row keeps the swipes that start on it.
+/// the row keeps the swipes that start on it. Where the page goes back with
+/// a swipe ([BackSwipe], iOS), a swipe right on a closed row is the page's,
+/// and an open row keeps every swipe that starts on it.
 class SwipeToDelete extends StatefulWidget {
   const SwipeToDelete({
     super.key,
@@ -82,7 +85,13 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
   bool _armed = false;
 
   bool _horizontal = false;
-  bool _vertical = false;
+
+  /// The finger belongs to something else: the page scroll, or the page's
+  /// back swipe.
+  bool _elsewhere = false;
+
+  /// A swipe right from where the finger went down goes back a page.
+  bool _backSwipeAtDown = false;
 
   /// Locked: a deletion is under way, or it is asking first.
   bool _deleting = false;
@@ -142,7 +151,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     _open = false;
     _armed = false;
     _horizontal = false;
-    _vertical = false;
+    _elsewhere = false;
     _exiting = false;
   }
 
@@ -175,13 +184,16 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
       if (event.localPosition.dx < widget.ignoreFromStart) return;
       if (_onNestedSwipe(event)) return;
     }
+    final backSwipe = BackSwipe.maybeOf(context);
+    if (_open) backSwipe?.keep(event.pointer);
+    _backSwipeAtDown = !_open && (backSwipe?.available ?? false);
     _slider.stop();
     _start = event.position;
     _offsetAtDown = _offset;
     _openAtDown = _open;
     _armed = false;
     _horizontal = false;
-    _vertical = false;
+    _elsewhere = false;
   }
 
   void _onPointerMove(PointerMoveEvent event) {
@@ -189,17 +201,21 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     if (start == null || _deleting) return;
     final dx = event.position.dx - start.dx;
     final dy = event.position.dy - start.dy;
-    if (!_horizontal && !_vertical) {
+    if (!_horizontal && !_elsewhere) {
       // Wait for a clear direction: a vertical-leaning finger belongs to the
       // page scroll and is never stolen by the swipe.
       if (dy.abs() > _slop && dy.abs() > dx.abs()) {
-        _vertical = true;
+        _elsewhere = true;
         return;
       }
       if (dx.abs() < _slop) return;
+      if (dx > 0 && _backSwipeAtDown) {
+        _elsewhere = true;
+        return;
+      }
       _horizontal = true;
     }
-    if (_vertical) return;
+    if (_elsewhere) return;
 
     final raw = _offsetAtDown + dx;
     final double next;
@@ -228,7 +244,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
   }
 
   void _onPointerUp(PointerUpEvent event) {
-    final swiped = _horizontal && !_vertical;
+    final swiped = _horizontal && !_elsewhere;
     _start = null;
     if (_deleting || !swiped) return;
     if (!widget.canDelete) {
@@ -243,7 +259,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
   }
 
   void _onPointerCancel(PointerCancelEvent event) {
-    final swiped = _horizontal && !_vertical;
+    final swiped = _horizontal && !_elsewhere;
     _start = null;
     if (_deleting || !swiped) return;
     _open ? _openUp() : _close();
