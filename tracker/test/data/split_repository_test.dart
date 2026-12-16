@@ -45,14 +45,12 @@ void main() {
               ExerciseItem(
                 exerciseId: 1,
                 order: 0,
-                targetSets: 4,
-                targetReps: 6,
                 sets: [
                   PlannedSet(order: 0, minReps: 8),
                   PlannedSet(order: 1, minReps: 8, maxReps: 12),
                 ],
               ),
-              ExerciseItem(exerciseId: 2, order: 1),
+              ExerciseItem(pattern: MovementPattern.kneeFlexion, order: 1),
             ],
           ),
         ],
@@ -65,7 +63,12 @@ void main() {
       expect(fetched!.splitDays, hasLength(1));
       expect(fetched.splitDays.first.exercises, hasLength(2));
       expect(fetched.splitDays.first.exercises.first.exerciseId, 1);
-      expect(fetched.splitDays.first.exercises.first.targetSets, 4);
+      expect(fetched.splitDays.first.exercises.first.pattern, isNull);
+      expect(
+        fetched.splitDays.first.exercises.last.pattern,
+        MovementPattern.kneeFlexion,
+      );
+      expect(fetched.splitDays.first.exercises.last.exerciseId, isNull);
       final sets = fetched.splitDays.first.exercises.first.sets;
       expect(sets, hasLength(2));
       expect(sets[0].minReps, 8);

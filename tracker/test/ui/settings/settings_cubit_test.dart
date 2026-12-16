@@ -137,6 +137,7 @@ void main() {
         exercisesLayout: ExercisesLayout.tiles,
         effectiveReps: true,
         restClock: RestClock.timer,
+        oneTapExercise: true,
         defaultRestSeconds: 90,
         trainingBlocks: [
           TrainingBlock(
@@ -148,7 +149,7 @@ void main() {
         blockPromptDismissedAt: DateTime(2026, 12, 1, 10),
       );
       final json = state.toJson();
-      expect(json['v'], 7);
+      expect(json['v'], 8);
       final restored = SettingsState.fromJson(json);
       expect(restored, state);
     });

@@ -11,12 +11,12 @@ Exercise _exercise(
   String title,
   List<Muscle> muscles, {
   List<Equipment> equipment = const [Equipment.barbell],
-  MovementPattern movement = MovementPattern.unspecified,
+  required MovementPattern movement,
 }) => Exercise(
   title: title,
   primaryMuscle: muscles,
   equipment: equipment,
-  movementPattern: movement,
+  movementPatterns: [movement],
 )..id = id;
 
 WorkoutSession _session(
@@ -47,28 +47,28 @@ void main() {
   final now = DateTime(2026, 11, 14, 12);
   final bench = _exercise(1, 'Bench Press', [
     Muscle.chest,
-  ], movement: MovementPattern.push);
+  ], movement: MovementPattern.chestPress);
   final row = _exercise(2, 'Barbell Row', [
     Muscle.lats,
     Muscle.traps,
-  ], movement: MovementPattern.pull);
+  ], movement: MovementPattern.row);
   final pullUp = _exercise(
     3,
     'Pull Up',
     [Muscle.lats],
     equipment: [Equipment.bodyweight],
-    movement: MovementPattern.pull,
+    movement: MovementPattern.verticalPull,
   );
   final deadlift = _exercise(4, 'Deadlift', [
     Muscle.lowerBack,
     Muscle.hamstrings,
-  ], movement: MovementPattern.pull);
+  ], movement: MovementPattern.hipHinge);
   final crunch = _exercise(
     5,
     'cable crunch',
     [Muscle.abdominals, Muscle.obliques],
     equipment: [Equipment.cable],
-    movement: MovementPattern.core,
+    movement: MovementPattern.coreFlexion,
   );
 
   WorkoutSplit split(int id, String title, Map<String, List<int>> days) =>
@@ -139,7 +139,8 @@ void main() {
     test('search finds names first, then muscles and equipment', () {
       final lib = library();
       expect(lib.search('  '), lib.exercises);
-      expect(lib.search('pull'), [pullUp, row, deadlift]);
+      expect(lib.search('pull'), [pullUp]);
+      expect(lib.search('hinge'), [deadlift]);
       expect(lib.search('bech'), [bench]);
       expect(lib.search('lats'), [row, pullUp]);
       expect(lib.search('cable abs'), [crunch]);

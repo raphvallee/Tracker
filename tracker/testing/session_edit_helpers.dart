@@ -84,7 +84,7 @@ Future<({TrackerRepository repo, WorkoutSession session})> pumpPersistenceApp(
         title: 'Bench Press',
         primaryMuscle: [Muscle.chest],
         equipment: [Equipment.barbell],
-        movementPattern: MovementPattern.push,
+        movementPatterns: [MovementPattern.chestPress],
       ),
     );
     final gymId = await repo.gyms.put(Gym(name: 'Home', isPrimary: true));

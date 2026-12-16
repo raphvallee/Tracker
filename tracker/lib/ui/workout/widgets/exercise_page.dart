@@ -37,6 +37,7 @@ import 'package:tracker/utils/decimal_input.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 import 'block_previous.dart';
+import 'choose_exercise_page.dart';
 import 'elapsed_clock.dart';
 import 'exercise_at_gym.dart';
 import 'finish_workout.dart';
@@ -1173,6 +1174,20 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       menuBuilder: (menuContext, controller, _) => [
         .group(
           children: [
+            // A movement's exercise can change until a set is logged.
+            if (widget.entry.exercise.pattern != null &&
+                widget.entry.sets.isEmpty)
+              .tile(
+                prefix: const Icon(FLucideIcons.arrowRightLeft),
+                title: const Text('Choose another exercise'),
+                onPress: () {
+                  controller.hide();
+                  replaceWith<void>(
+                    context,
+                    ChooseExercisePage(slotId: _exerciseId),
+                  );
+                },
+              ),
             .tile(
               prefix: Icon(FLucideIcons.trash2, color: destructive),
               title: Text(
@@ -2164,7 +2179,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         suffix: FLucideIcons.chevronRight,
         onPress: () => replaceWith<void>(
           context,
-          ExercisePage(exerciseId: next.exercise.exerciseId),
+          workoutRowPage(next.exercise.exerciseId),
         ),
       );
     } else if (widget.isPlan) {
@@ -2177,7 +2192,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           context,
           openExercise: (id) {
             if (id == widget.entry.exercise.exerciseId) return;
-            replaceWith<void>(context, ExercisePage(exerciseId: id));
+            replaceWith<void>(context, workoutRowPage(id));
           },
         ),
       );

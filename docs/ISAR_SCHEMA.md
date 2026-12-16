@@ -1,10 +1,12 @@
-# Isar schema reference (pre-1.0 freeze)
+# Isar schema reference
 
-**Freeze rules (PRODUCTION_READINESS.md Phase 1):** until after the v1.0
-release, schema changes are **additive only** - new fields and new enum values
-appended at the end of an enum. **No field renames or deletions**: Isar
-auto-migrates added fields, but renames lose data and deletions discard it.
-After changing any `@collection`/`@embedded`/`@enumerated` annotation, run
+**The schema is not frozen.** The app has no users in production yet, so
+fields may be renamed, retyped or removed when that makes the model better.
+There is no migration: a development database from before such a change loses
+the fields concerned, or has to be cleared (test mode always starts from fresh
+data). **At the v1.0 release this stops**: from then on changes are additive
+only, because Isar auto-migrates added fields but renames lose data and
+deletions discard it. After changing any `@collection`/`@embedded`/`@enumerated` annotation, run
 `cd tracker && dart run build_runner build` and commit the regenerated
 `*.g.dart` files (CI verifies both).
 
@@ -24,7 +26,7 @@ schema changes):
 | `primaryMuscle` | `List<Muscle>` `@enumerated` | |
 | `secondaryMuscle` | `List<Muscle>?` `@enumerated` | |
 | `equipment` | `List<Equipment>` `@enumerated` | |
-| `movementPattern` | `MovementPattern` `@enumerated` | non-nullable (Isar 3.1 generator requirement) |
+| `movementPatterns` | `List<MovementPattern>` `@Enumerated(EnumType.name)` | every movement the exercise fits; the seeds have one each, empty fits none |
 
 ### `Gym` (`tracker/lib/domain/models/gym.dart`)
 
@@ -68,21 +70,23 @@ schema changes):
 | --- | --- |
 | `WorkoutSet` | `exerciseId int`, `weight double`, `reps int`, `type SetType @enumerated`, `order int`, `rpe double?` (effort as RPE 0-10, null = not rated; RIR is shown as 10 - RPE) |
 | `WorkoutSplitDay` | `title String`, `description String`, `exercises List<ExerciseItem>`, `order int` |
-| `ExerciseItem` | `exerciseId int`, `order int`, `sets List<PlannedSet>`, `restSeconds int?` (the exercise's own rest in seconds for the rest timer; null or 0 follows the default), plus legacy `targetSets int?`, `targetReps int?` |
+| `ExerciseItem` | `exerciseId int?` (null for a movement row), `pattern MovementPattern? @Enumerated(EnumType.name)` (the movement to choose an exercise for; null for a fixed exercise: a row has exactly one of the two), `order int`, `sets List<PlannedSet>`, `restSeconds int?` (the exercise's own rest in seconds for the rest timer; null or 0 follows the default) |
 | `PlannedSet` | `order int`, `minReps int` (fixed reps), `maxReps int?` (null = fixed, non-null = range `minReps..maxReps`), `isWarmup bool` (planned warm-up; older sets read false) |
 | `GymExerciseMultiplier` | `exerciseId int`, `multiplier double` (the factor in use), `manual bool` (set by hand: estimates never overwrite `multiplier`; older rows read false), `estimate double?` (latest estimate; older rows read null and count `multiplier` as the estimate), `samples int` (workouts the estimate came from), `spread double` (how far they typically sit from it) |
 | `GymMachineSetup` | `exerciseId int`, `note String` ("Seat 4, back pad 2") |
 
 ## Enums
 
-- `Muscle` (16 values) / `MuscleGroup` (abdominals, arms, shoulders, back, legs, chest) - pure Dart mapping (`muscle.dart`), not stored directly
-- `MovementPattern` - unspecified, push, pull, legs, core, fullBody
+- `Muscle` (17 values) / `MuscleGroup` (abdominals, arms, shoulders, back, legs, chest) - pure Dart mapping (`muscle.dart`), not stored directly
+- `MovementPattern` - 25 movements from `chestPress` to `coreStability`, each with a label and a `MuscleGroup` (`movement_pattern.dart`); stored by name, so it can be reordered but not renamed
 - `Equipment` - dumbbell, barbell, machine, bodyweight, cable
 - `SetType` - warmup, working
 
-`@enumerated` enum fields must stay non-nullable and models must not carry
-computed getters (Isar 3.1 generator rejects both). Append new enum values at
-the end only; never reorder or rename existing values.
+Plain `@enumerated` fields store the value's position: they must stay
+non-nullable (Isar 3.1 generator requirement), and new values go at the end
+only, never reordered. `@Enumerated(EnumType.name)` fields store the name and
+may be nullable; their values can be reordered but a rename loses what was
+saved. Models must not carry computed getters (the generator rejects them).
 
 ## Indexes
 
@@ -95,5 +99,5 @@ dates, `exerciseId`, gym id) once query paths are audited.
 `WorkoutState`, `SettingsState` and `SplitDraftsState` (unsaved split edits) (HydratedBloc) serialize to JSON, not Isar.
 Those payloads carry a `'v'` schema version; unknown versions fall back to
 safe defaults instead of crashing (see the cubits in `lib/ui/*/view_models/`).
-`WorkoutSplitTemplate` and `workoutSplitTemplates` are pure Dart seed
-constants, never persisted.
+`WorkoutSplitTemplate`, `MovementSplitTemplate` and their lists are pure Dart
+seed constants, never persisted.

@@ -13,7 +13,7 @@ Exercise _exercise(int id, String title, {Equipment eq = Equipment.barbell}) =>
       primaryMuscle: [Muscle.chest],
       secondaryMuscle: [Muscle.triceps],
       equipment: [eq],
-      movementPattern: MovementPattern.push,
+      movementPatterns: [MovementPattern.chestPress],
     )..id = id;
 
 WorkoutSplit _split() => WorkoutSplit(
@@ -29,6 +29,11 @@ WorkoutSplit _split() => WorkoutSplit(
           exerciseId: 3,
           order: 0,
           sets: [PlannedSet(order: 0, minReps: 8, maxReps: 12)],
+        ),
+        ExerciseItem(
+          pattern: MovementPattern.bicepsCurl,
+          order: 1,
+          sets: [PlannedSet(order: 0, minReps: 12)],
         ),
       ],
     ),
@@ -69,15 +74,16 @@ void main() {
       final split = bundle.splits.single;
       expect(split.days.map((d) => d.title), ['Push', 'Pull']);
       final push = split.days.first;
-      expect(push.items.map((i) => bundle.exercises[i.exercise].title), [
+      expect(push.items.map((i) => bundle.exercises[i.exercise!].title), [
         'Bench press',
         'Overhead press',
       ]);
       expect(push.items.first.sets.first.warmup, isTrue);
       expect(push.items.first.sets.last.maxReps, 8);
       expect(bundle.exercises, hasLength(3));
-      expect(split.exerciseCount, 3);
-      expect(split.setCount, 4);
+      expect(split.days.last.items.last.movement, MovementPattern.bicepsCurl);
+      expect(split.exerciseCount, 4);
+      expect(split.setCount, 5);
     });
   });
 
@@ -113,7 +119,7 @@ void main() {
       final exercise = read.exercises.first.toExercise();
       expect(exercise.primaryMuscle, [Muscle.chest]);
       expect(exercise.secondaryMuscle, [Muscle.triceps]);
-      expect(exercise.movementPattern, MovementPattern.push);
+      expect(exercise.movementPatterns, [MovementPattern.chestPress]);
     });
   });
 
@@ -141,9 +147,9 @@ void main() {
     });
 
     test('a newer format', () {
-      expectRefused('TRK2.abc', 'newer version');
+      expectRefused('TRK3.abc', 'newer version');
       expectRefused(
-        '{"format": "tracker.splits", "version": 2, "splits": []}',
+        '{"format": "tracker.splits", "version": 3, "splits": []}',
         'newer version',
       );
     });
@@ -194,7 +200,7 @@ void main() {
           {
             'title': 'Neck curl',
             'primaryMuscles': ['neck', 'traps'],
-            'movement': 'twist',
+            'movements': ['twist'],
           },
         ],
         'splits': [
@@ -213,7 +219,7 @@ void main() {
       }),
     );
     expect(read.exercises.single.primaryMuscles, [Muscle.traps]);
-    expect(read.exercises.single.movement, MovementPattern.unspecified);
+    expect(read.exercises.single.movements, isEmpty);
     // Every exercise keeps at least one set.
     expect(read.splits.single.days.single.items.single.sets, hasLength(1));
   });
@@ -243,7 +249,10 @@ void main() {
       final days = plan.daysOf(bundle.splits.single, {ohp: 77});
       expect(days.first.exercises.map((e) => e.exerciseId), [40, 77]);
       expect(days.first.exercises.first.sets.first.isWarmup, isTrue);
-      expect(days.last.exercises.single.exerciseId, 41);
+      expect(days.last.exercises.map((e) => (e.exerciseId, e.pattern)), [
+        (41, null),
+        (null, MovementPattern.bicepsCurl),
+      ]);
     });
 
     test('numbers a split whose name is taken', () {

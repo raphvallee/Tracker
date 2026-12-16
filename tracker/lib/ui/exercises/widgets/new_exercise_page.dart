@@ -6,7 +6,10 @@ import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/ui/core/ui/app_dialog.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/utils/form_validators.dart';
 
@@ -24,7 +27,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
   final _title = TextEditingController();
   final _description = TextEditingController();
 
-  MovementPattern _movement = MovementPattern.unspecified;
+  List<MovementPattern> _movements = const [];
   final Set<Muscle> _primary = {};
   final Set<Muscle> _secondary = {};
   final Set<Equipment> _equipment = {Equipment.bodyweight};
@@ -40,7 +43,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
     if (exercise != null) {
       _title.text = exercise.title;
       _description.text = exercise.description ?? '';
-      _movement = exercise.movementPattern;
+      _movements = exercise.movementPatterns;
       _primary.addAll(exercise.primaryMuscle);
       _secondary.addAll(exercise.secondaryMuscle ?? const []);
       _equipment
@@ -92,7 +95,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
       ..equipment = _equipment.isEmpty
           ? [Equipment.bodyweight]
           : _equipment.toList()
-      ..movementPattern = _movement;
+      ..movementPatterns = _movements;
     // Error-surfacing contract for writes (mirrors session_detail_page): a
     // failed save keeps the form open with the Save button restored, and the
     // failure is toasted once. Without this the _saving flag would never
@@ -114,6 +117,19 @@ class _NewExercisePageState extends State<NewExercisePage> {
         duration: const Duration(seconds: 4),
       );
     }
+  }
+
+  Future<void> _pickMovements() async {
+    final picked = await pushTo<List<MovementPattern>>(
+      context,
+      MovementPickerPage(
+        title: 'Movement',
+        initial: _movements,
+        allowNone: true,
+        actionLabel: (_) => 'Done',
+      ),
+    );
+    if (picked != null && mounted) setState(() => _movements = picked);
   }
 
   Future<void> _delete() async {
@@ -196,18 +212,26 @@ class _NewExercisePageState extends State<NewExercisePage> {
                       keyboardType: TextInputType.multiline,
                     ),
                     const SizedBox(height: 16),
-                    FSelect<MovementPattern>(
-                      label: const Text('Movement pattern'),
-                      items: {
-                        for (final m in MovementPattern.values)
-                          _movementLabel(m): m,
-                      },
-                      control: FSelectControl<MovementPattern>.lifted(
-                        value: _movement,
-                        onChange: (v) =>
-                            setState(() => _movement = v ?? _movement),
-                      ),
+                    Text('Movement', style: context.theme.typography.body.sm),
+                    const SizedBox(height: 8),
+                    ItemCard(
+                      children: <FItem>[
+                        FItem(
+                          title: wrappingText(
+                            _movements.isEmpty
+                                ? 'None'
+                                : _movements.map((m) => m.label).join(', '),
+                          ),
+                          subtitle: wrappingText(
+                            'Offers this exercise where a split day plans '
+                            'the movement',
+                          ),
+                          suffix: const Icon(FLucideIcons.chevronRight),
+                          onPress: _pickMovements,
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 16),
                     _MuscleSelectGroup(
                       label: 'Primary muscles',
                       selected: _primary,
@@ -264,15 +288,6 @@ class _NewExercisePageState extends State<NewExercisePage> {
       ],
     );
   }
-
-  String _movementLabel(MovementPattern m) => switch (m) {
-    MovementPattern.unspecified => 'Unspecified',
-    MovementPattern.push => 'Push',
-    MovementPattern.pull => 'Pull',
-    MovementPattern.legs => 'Legs',
-    MovementPattern.core => 'Core',
-    MovementPattern.fullBody => 'Full body',
-  };
 }
 
 class _MuscleSelectGroup extends StatelessWidget {

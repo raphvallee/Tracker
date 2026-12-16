@@ -66,14 +66,27 @@ Future<SweepFixtures> seedSweepFixtures(TrackerRepository repo) async {
           ExerciseItem(
             exerciseId: bench.id,
             order: 0,
-            targetSets: 4,
-            targetReps: 8,
             sets: [
               for (var i = 0; i < 4; i++)
                 PlannedSet(order: i, minReps: 8, maxReps: 12),
             ],
           ),
-          ExerciseItem(exerciseId: incline.id, order: 1, targetSets: 3),
+          ExerciseItem(
+            exerciseId: incline.id,
+            order: 1,
+            sets: [
+              for (var i = 0; i < 3; i++)
+                PlannedSet(order: i, minReps: 8, maxReps: 12),
+            ],
+          ),
+          ExerciseItem(
+            pattern: MovementPattern.straightLegCalfRaise,
+            order: 2,
+            sets: [
+              for (var i = 0; i < 3; i++)
+                PlannedSet(order: i, minReps: 12, maxReps: 15),
+            ],
+          ),
         ],
       ),
       WorkoutSplitDay(

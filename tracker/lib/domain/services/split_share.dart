@@ -14,11 +14,11 @@ import 'package:tracker/domain/models/workout_split.dart';
 /// Only the plan travels: names, days, exercises and set targets. Weights,
 /// workouts and gyms never leave the phone this way.
 const splitFormat = 'tracker.splits';
-const splitFormatVersion = 1;
+const splitFormatVersion = 2;
 
 /// Starts every compressed code, so the code can be found inside a longer
 /// chat message. The digit is the format version.
-const splitCodePrefix = 'TRK1.';
+const splitCodePrefix = 'TRK$splitFormatVersion.';
 
 /// The extension of a shared split file.
 const splitFileExtension = 'tracksplit';
@@ -56,7 +56,7 @@ class SharedExercise {
     this.primaryMuscles = const [],
     this.secondaryMuscles = const [],
     this.equipment = const [],
-    this.movement = MovementPattern.unspecified,
+    this.movements = const [],
   });
 
   factory SharedExercise.of(Exercise exercise) => SharedExercise(
@@ -65,7 +65,7 @@ class SharedExercise {
     primaryMuscles: exercise.primaryMuscle,
     secondaryMuscles: exercise.secondaryMuscle ?? const [],
     equipment: exercise.equipment,
-    movement: exercise.movementPattern,
+    movements: exercise.movementPatterns,
   );
 
   final String title;
@@ -73,7 +73,7 @@ class SharedExercise {
   final List<Muscle> primaryMuscles;
   final List<Muscle> secondaryMuscles;
   final List<Equipment> equipment;
-  final MovementPattern movement;
+  final List<MovementPattern> movements;
 
   /// A new library entry for it.
   Exercise toExercise() => Exercise(
@@ -82,7 +82,7 @@ class SharedExercise {
     primaryMuscle: [...primaryMuscles],
     secondaryMuscle: secondaryMuscles.isEmpty ? null : [...secondaryMuscles],
     equipment: [...equipment],
-    movementPattern: movement,
+    movementPatterns: [...movements],
   );
 
   Map<String, dynamic> toJson() => {
@@ -93,7 +93,7 @@ class SharedExercise {
     if (secondaryMuscles.isNotEmpty)
       'secondaryMuscles': [for (final m in secondaryMuscles) m.name],
     'equipment': [for (final e in equipment) e.name],
-    'movement': movement.name,
+    if (movements.isNotEmpty) 'movements': [for (final m in movements) m.name],
   };
 
   static SharedExercise fromJson(Object? json) {
@@ -106,9 +106,7 @@ class SharedExercise {
       primaryMuscles: _enums(map['primaryMuscles'], Muscle.values),
       secondaryMuscles: _enums(map['secondaryMuscles'], Muscle.values),
       equipment: _enums(map['equipment'], Equipment.values),
-      movement:
-          _enum(map['movement'], MovementPattern.values) ??
-          MovementPattern.unspecified,
+      movements: _enums(map['movements'], MovementPattern.values),
     );
   }
 }
@@ -139,25 +137,38 @@ class SharedSet {
   }
 }
 
-/// An exercise on a day: which exercise (by its place in
-/// [SplitBundle.exercises]) and its planned sets.
+/// A row of a day: which exercise (by its place in
+/// [SplitBundle.exercises]), or the [movement] whose exercise is chosen at
+/// each workout, and its planned sets.
 class SharedItem {
-  const SharedItem({required this.exercise, required this.sets});
+  const SharedItem({required int this.exercise, required this.sets})
+    : movement = null;
 
-  final int exercise;
+  const SharedItem.movement(MovementPattern this.movement, {required this.sets})
+    : exercise = null;
+
+  final int? exercise;
+  final MovementPattern? movement;
   final List<SharedSet> sets;
 
   Map<String, dynamic> toJson() => {
-    'exercise': exercise,
+    'exercise': ?exercise,
+    'movement': ?movement?.name,
     'sets': [for (final set in sets) set.toJson()],
   };
 
   static SharedItem fromJson(Object? json, int exerciseCount) {
     final map = _map(json);
     final sets = _list(map['sets'], _maxSets).map(SharedSet.fromJson).toList();
+    final planned = sets.isEmpty ? const [SharedSet(reps: 8)] : sets;
+    if (map['movement'] != null) {
+      final movement = _enum(map['movement'], MovementPattern.values);
+      if (movement == null) throw _malformed;
+      return SharedItem.movement(movement, sets: planned);
+    }
     return SharedItem(
       exercise: _int(map['exercise'], min: 0, max: exerciseCount - 1),
-      sets: sets.isEmpty ? const [SharedSet(reps: 8)] : sets,
+      sets: planned,
     );
   }
 }
@@ -241,9 +252,9 @@ class SplitBundle {
   ) {
     final exercises = <SharedExercise>[];
     final indexOf = <int, int>{};
-    int? place(int id) {
+    int? place(int? id) {
       final exercise = library[id];
-      if (exercise == null) return null;
+      if (id == null || exercise == null) return null;
       return indexOf.putIfAbsent(id, () {
         exercises.add(SharedExercise.of(exercise));
         return exercises.length - 1;
@@ -267,20 +278,10 @@ class SplitBundle {
                     for (final item in [
                       ...day.exercises,
                     ]..sort((a, b) => a.order.compareTo(b.order)))
-                      if (place(item.exerciseId) case final index?)
-                        SharedItem(
-                          exercise: index,
-                          sets: [
-                            for (final set in [
-                              ...item.sets,
-                            ]..sort((a, b) => a.order.compareTo(b.order)))
-                              SharedSet(
-                                reps: set.minReps,
-                                maxReps: set.maxReps,
-                                warmup: set.isWarmup,
-                              ),
-                          ],
-                        ),
+                      if (item.pattern case final pattern?)
+                        SharedItem.movement(pattern, sets: _sharedSets(item))
+                      else if (place(item.exerciseId) case final index?)
+                        SharedItem(exercise: index, sets: _sharedSets(item)),
                   ],
                 ),
             ],
@@ -361,6 +362,11 @@ class SplitBundle {
         'Tracker go to Splits, +, Paste shared text.\n\n${toCode()}';
   }
 }
+
+List<SharedSet> _sharedSets(ExerciseItem item) => [
+  for (final set in [...item.sets]..sort((a, b) => a.order.compareTo(b.order)))
+    SharedSet(reps: set.minReps, maxReps: set.maxReps, warmup: set.isWarmup),
+];
 
 String _days(int count) => count == 1 ? '1-day' : '$count-day';
 
@@ -486,10 +492,15 @@ class SplitImportPlan {
         order: i,
         exercises: [
           for (final (j, item) in day.items.indexed)
-            if ((existing[item.exercise] ?? created[item.exercise])
-                case final id?)
+            if ((
+                  existing[item.exercise] ?? created[item.exercise],
+                  item.movement,
+                )
+                case (final id, final movement)
+                when id != null || movement != null)
               ExerciseItem(
                 exerciseId: id,
+                pattern: movement,
                 order: j,
                 sets: [
                   for (final (k, set) in item.sets.indexed)

@@ -38,7 +38,7 @@ void main() {
         title: 'Bench Press',
         primaryMuscle: [Muscle.chest],
         equipment: [Equipment.barbell],
-        movementPattern: MovementPattern.push,
+        movementPatterns: [MovementPattern.chestPress],
       ),
     );
     final squatId = await repo.exercises.put(
@@ -46,7 +46,7 @@ void main() {
         title: 'Squat',
         primaryMuscle: [Muscle.quadriceps],
         equipment: [Equipment.barbell],
-        movementPattern: MovementPattern.legs,
+        movementPatterns: [MovementPattern.squat],
       ),
     );
 

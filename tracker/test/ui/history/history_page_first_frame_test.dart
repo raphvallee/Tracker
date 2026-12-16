@@ -39,7 +39,7 @@ void main() {
             title: title,
             primaryMuscle: [Muscle.chest],
             equipment: [Equipment.barbell],
-            movementPattern: MovementPattern.push,
+            movementPatterns: [MovementPattern.chestPress],
           ),
         );
         final bench = await exercise('Bench Press');

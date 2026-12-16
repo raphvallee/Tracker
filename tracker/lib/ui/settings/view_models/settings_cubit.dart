@@ -21,7 +21,8 @@ class SettingsState {
     // an exercise (older ones without one are dropped). v4 adds how the
     // Exercises tab is laid out. v5 adds effective reps. v6 adds the rest
     // clock (stopwatch or timer) and the default rest. v7 adds training
-    // blocks and when the new-block prompt was dismissed. Unknown future
+    // blocks and when the new-block prompt was dismissed. v8 adds choosing
+    // a movement's exercise in one tap. Unknown future
     // versions fall back to defaults instead of crashing.
     switch (json['v'] as int? ?? 1) {
       case 1:
@@ -38,6 +39,8 @@ class SettingsState {
         return _fromV6(json);
       case 7:
         return _fromV7(json);
+      case 8:
+        return _fromV8(json);
       default:
         return SettingsState();
     }
@@ -66,6 +69,7 @@ class SettingsState {
     this.defaultRestSeconds = initialDefaultRestSeconds,
     List<TrainingBlock> trainingBlocks = const [],
     this.blockPromptDismissedAt,
+    this.oneTapExercise = false,
   }) : splitsUsedAt = Map.unmodifiable(splitsUsedAt),
        graphs = List.unmodifiable(graphs),
        trainingBlocks = List.unmodifiable(_sortedBlocks(trainingBlocks));
@@ -189,6 +193,9 @@ class SettingsState {
             : null,
       );
 
+  static SettingsState _fromV8(Map<String, dynamic> json) =>
+      _fromV7(json).copyWith(oneTapExercise: json['oneTapExercise'] == true);
+
   static List<TrainingBlock> _trainingBlocks(Object? json) {
     if (json is! List) return const [];
     return [for (final entry in json) ?TrainingBlock.tryFromJson(entry)];
@@ -265,6 +272,10 @@ class SettingsState {
   /// never was. It stays dismissed for the gap it was dismissed in.
   final DateTime? blockPromptDismissedAt;
 
+  /// During a workout, a tap on an exercise for a movement starts it right
+  /// away instead of selecting it for a button to confirm.
+  final bool oneTapExercise;
+
   /// The block in force at [now]: the latest whose start is not after it.
   TrainingBlock? currentBlockAt(DateTime now) =>
       currentBlockOf(trainingBlocks, now);
@@ -298,6 +309,7 @@ class SettingsState {
     int? defaultRestSeconds,
     List<TrainingBlock>? trainingBlocks,
     Object? blockPromptDismissedAt = _unset,
+    bool? oneTapExercise,
   }) {
     return SettingsState(
       unit: unit ?? this.unit,
@@ -327,6 +339,7 @@ class SettingsState {
       blockPromptDismissedAt: identical(blockPromptDismissedAt, _unset)
           ? this.blockPromptDismissedAt
           : blockPromptDismissedAt as DateTime?,
+      oneTapExercise: oneTapExercise ?? this.oneTapExercise,
     );
   }
 
@@ -354,7 +367,8 @@ class SettingsState {
       restClock == other.restClock &&
       defaultRestSeconds == other.defaultRestSeconds &&
       _listEquals(trainingBlocks, other.trainingBlocks) &&
-      blockPromptDismissedAt == other.blockPromptDismissedAt;
+      blockPromptDismissedAt == other.blockPromptDismissedAt &&
+      oneTapExercise == other.oneTapExercise;
 
   @override
   int get hashCode => Object.hash(
@@ -384,6 +398,7 @@ class SettingsState {
       defaultRestSeconds,
       Object.hashAll(trainingBlocks),
       blockPromptDismissedAt,
+      oneTapExercise,
     ),
   );
 
@@ -406,7 +421,7 @@ class SettingsState {
   }
 
   Map<String, dynamic> toJson() => {
-    'v': 7,
+    'v': 8,
     'unit': unit.name,
     'notificationsEnabled': notificationsEnabled,
     'analyticsEnabled': analyticsEnabled,
@@ -432,6 +447,7 @@ class SettingsState {
     'defaultRestSeconds': defaultRestSeconds,
     'trainingBlocks': [for (final block in trainingBlocks) block.toJson()],
     'blockPromptDismissedAt': blockPromptDismissedAt?.toIso8601String(),
+    'oneTapExercise': oneTapExercise,
   };
 }
 
@@ -534,6 +550,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   void setEffectiveReps(bool value) =>
       emit(state.copyWith(effectiveReps: value));
+
+  void setOneTapExercise(bool value) =>
+      emit(state.copyWith(oneTapExercise: value));
 
   void setRestClock(RestClock clock) => emit(state.copyWith(restClock: clock));
 

@@ -17,6 +17,8 @@ import 'package:tracker/ui/core/ui/draft_undo.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/movement_figure.dart';
+import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/rest_sheet.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
@@ -154,15 +156,15 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   void _type(DayDraft Function(DayDraft day) change) =>
       _edit((draft) => draft.updateDay(widget.dayIndex, change));
 
-  /// Changes the day; the save bar then says [what] happened to the
-  /// exercise [exerciseId] and offers to undo it.
+  /// Changes the day; the save bar then says [what] happened to the row
+  /// called [name] and offers to undo it.
   void _editDay(
     String what,
-    int exerciseId,
+    String name,
     DayDraft Function(DayDraft day) change,
   ) => _edit(
     (draft) => draft.updateDay(widget.dayIndex, change),
-    note: SplitEditNote(what, _nameOf(exerciseId), day: widget.dayIndex),
+    note: SplitEditNote(what, name, day: widget.dayIndex),
   );
 
   /// [_editDay] for [item], at [index] in the day.
@@ -173,7 +175,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     ExerciseDraft Function(ExerciseDraft item) change,
   ) => _editDay(
     what,
-    item.exerciseId,
+    item.nameWith(_nameOf),
     (day) => day.updateExercise(index, change),
   );
 
@@ -188,14 +190,41 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     final fallback = defaultSetTargetOf(context);
     _editDay(
       'Exercise added',
-      exercise.id,
+      exercise.title,
       (day) => day.addExercise(exercise.id, [fallback]),
     );
   }
 
+  /// Adds the ticked movements, each with three sets of the default target.
+  Future<void> _addMovements() async {
+    final target = defaultSetTargetOf(context);
+    final patterns = await pushTo<List<MovementPattern>>(
+      context,
+      MovementPickerPage(
+        title: 'Add movements',
+        actionLabel: (count) => switch (count) {
+          0 => 'Add movements',
+          1 => 'Add 1 movement',
+          _ => 'Add $count movements',
+        },
+        note: '3 sets of ${target.description} each',
+      ),
+    );
+    if (patterns == null || !mounted) return;
+    _editDay(
+      patterns.length == 1 ? 'Movement added' : 'Movements added',
+      patterns.map((pattern) => pattern.label).join(', '),
+      (day) => day.addMovements(patterns, [target, target, target]),
+    );
+  }
+
+  /// What a row is in the words of an undo: "Movement removed".
+  static String _kind(ExerciseDraft item) =>
+      item.pattern == null ? 'Exercise' : 'Movement';
+
   void _removeExercise(ExerciseDraft item, int index) => _editDay(
-    'Exercise removed',
-    item.exerciseId,
+    '${_kind(item)} removed',
+    item.nameWith(_nameOf),
     (day) => day.removeExercise(index),
   );
 
@@ -204,7 +233,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     final saved = _savedTarget(day, exercise, set);
     final result = await showSetTargetSheet(
       context,
-      title: '${_nameOf(item.exerciseId)}, set ${set + 1}',
+      title: '${item.nameWith(_nameOf)}, set ${set + 1}',
       subtitle: saved == null
           ? '${day.title}. A new set.'
           : '${day.title}. Saved as ${saved.description}.',
@@ -255,9 +284,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     final saved = _savedRest(day, exercise);
     final choice = await showRestSheet(
       context,
-      title: '${_nameOf(item.exerciseId)}, rest',
+      title: '${item.nameWith(_nameOf)}, rest',
       description: switch (saved) {
-        null => '${day.title}. A new exercise.',
+        null => '${day.title}. A new ${_kind(item).toLowerCase()}.',
         (seconds: final int seconds) =>
           '${day.title}. Saved as ${restLabel(seconds)}.',
         _ => '${day.title}. Saved with the default rest.',
@@ -495,23 +524,27 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         Row(
           children: <Widget>[
             Expanded(
-              child: Text(
-                'Exercises',
-                style: theme.typography.body.sm.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+              child: FButton(
+                variant: .outline,
+                size: .sm,
+                onPress: _addMovements,
+                prefix: const Icon(FLucideIcons.plus),
+                child: const Text('Movement'),
               ),
             ),
-            FButton(
-              variant: .outline,
-              size: .sm,
-              mainAxisSize: .min,
-              onPress: _addExercise,
-              prefix: const Icon(FLucideIcons.plus),
-              child: const Text('Add'),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FButton(
+                variant: .outline,
+                size: .sm,
+                onPress: _addExercise,
+                prefix: const Icon(FLucideIcons.plus),
+                child: const Text('Exercise'),
+              ),
             ),
           ],
         ),
+        const SizedBox(height: 8),
         if (day.exercises.any((exercise) => exercise.sets.length > 1))
           Text(
             'Hold a set to move or delete it',
@@ -524,7 +557,8 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Text(
-              'No exercises yet. Add the ones you do on this day.',
+              'Nothing planned yet. Add a movement to choose its exercise at '
+              'each workout, or an exercise to always do the same one.',
               style: theme.typography.body.xs.copyWith(
                 color: theme.colors.mutedForeground,
               ),
@@ -535,8 +569,8 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           physics: const NeverScrollableScrollPhysics(),
           buildDefaultDragHandles: false,
           onReorderItem: (oldIndex, newIndex) => _editDay(
-            'Exercise moved',
-            day.exercises[oldIndex].exerciseId,
+            '${_kind(day.exercises[oldIndex])} moved',
+            day.exercises[oldIndex].nameWith(_nameOf),
             (day) => day.reorderExercise(oldIndex, newIndex),
           ),
           children: <Widget>[
@@ -546,7 +580,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
               SwipeToDelete(
                 key: ValueKey(
                   'day-exercise-${exercise.origin ?? 'new'}-'
-                  '${exercise.exerciseId}-$k',
+                  '${exercise.exerciseId ?? exercise.pattern?.name}-$k',
                 ),
                 canDelete: true,
                 onDelete: () => _removeExercise(exercise, k),
@@ -556,7 +590,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: _ExerciseBlock(
                   index: k,
-                  name: _nameOf(exercise.exerciseId),
+                  name: exercise.nameWith(_nameOf),
                   exercise: exercise,
                   isNew: diff.isNewExercise(widget.dayIndex, k),
                   isEdited: diff.isChangedExercise(widget.dayIndex, k),
@@ -601,10 +635,10 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: RemovedRow(
                   boxed: true,
-                  label: _nameOf(baseDay.exercises[origin].exerciseId),
+                  label: baseDay.exercises[origin].nameWith(_nameOf),
                   onRestore: () => _editDay(
-                    'Exercise restored',
-                    baseDay.exercises[origin].exerciseId,
+                    '${_kind(baseDay.exercises[origin])} restored',
+                    baseDay.exercises[origin].nameWith(_nameOf),
                     (day) => day.restoreExercise(baseDay, origin),
                   ),
                 ),
@@ -685,15 +719,21 @@ class _ExerciseBlock extends StatelessWidget {
                   ),
                 ),
               ),
-              SizedBox(
-                width: 20,
-                child: Text(
-                  '${index + 1}',
-                  style: theme.typography.body.xs.copyWith(
-                    color: theme.colors.mutedForeground,
+              if (exercise.pattern case final pattern?)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: MovementFigure(pattern, size: 40),
+                )
+              else
+                SizedBox(
+                  width: 20,
+                  child: Text(
+                    '${index + 1}',
+                    style: theme.typography.body.xs.copyWith(
+                      color: theme.colors.mutedForeground,
+                    ),
                   ),
                 ),
-              ),
               Expanded(
                 child: _NameAndRest(
                   name: name,
@@ -726,7 +766,9 @@ class _ExerciseBlock extends StatelessWidget {
                           color: theme.colors.destructive,
                         ),
                         title: Text(
-                          'Remove exercise',
+                          exercise.pattern == null
+                              ? 'Remove exercise'
+                              : 'Remove movement',
                           style: TextStyle(color: theme.colors.destructive),
                         ),
                         onPress: () {

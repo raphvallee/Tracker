@@ -4,6 +4,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -82,6 +83,63 @@ void main() {
     });
   });
 
+  group('a movement in the plan', () {
+    setUp(() => HydratedBloc.storage = InMemoryStorage());
+
+    WorkoutCubit started() => WorkoutCubit()
+      ..startPlanWorkout(
+        title: 'Legs',
+        exercises: [
+          PlanExercise.open(
+            MovementPattern.squat,
+            order: 0,
+            sets: [PlannedSet(minReps: 8)],
+            restSeconds: 180,
+          ),
+          const PlanExercise(exerciseId: 7, name: 'Leg Press', order: 1),
+          PlanExercise.open(MovementPattern.squat, order: 2),
+        ],
+      );
+
+    test('takes a chosen exercise, keeps its plan and survives a restart', () {
+      final cubit = started();
+      final open = cubit.state.plan.first;
+      expect(open.isOpen, isTrue);
+      expect(
+        cubit.chooseExercise(open.exerciseId, exerciseId: 4, name: 'Squat'),
+        isTrue,
+      );
+      final chosen = cubit.state.plan.first;
+      expect((chosen.exerciseId, chosen.name), (4, 'Squat'));
+      expect(chosen.pattern, MovementPattern.squat);
+      expect(chosen.restSeconds, 180);
+      expect(chosen.sets, hasLength(1));
+      expect(
+        cubit.state.plan.last.isOpen,
+        isTrue,
+        reason: 'the same movement planned twice is chosen twice',
+      );
+      expect(WorkoutState.fromJson(cubit.state.toJson()), cubit.state);
+    });
+
+    test('refuses an exercise already there, and a change after a set', () {
+      final cubit = started();
+      final slot = cubit.state.plan.first.exerciseId;
+      expect(
+        cubit.chooseExercise(slot, exerciseId: 7, name: 'Leg Press'),
+        isFalse,
+      );
+      cubit
+        ..chooseExercise(slot, exerciseId: 4, name: 'Squat')
+        ..logSet(exerciseId: 4, exerciseName: 'Squat', weight: 100, reps: 5);
+      expect(
+        cubit.chooseExercise(4, exerciseId: 5, name: 'Hack Squat'),
+        isFalse,
+      );
+      expect(cubit.state.plan.first.exerciseId, 4);
+    });
+  });
+
   group('WorkoutState schema versioning', () {
     test('legacy payloads without a version read as v1', () {
       final state = WorkoutState.fromJson({'isInProgress': true, 'gymId': 3});
@@ -101,7 +159,7 @@ void main() {
         ],
       );
       final json = state.toJson();
-      expect(json['v'], 5);
+      expect(json['v'], 6);
       final restored = WorkoutState.fromJson(json);
       expect(restored, state);
       expect(restored.startTime, state.startTime);
