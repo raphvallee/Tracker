@@ -3,10 +3,26 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 
+/// What an edit did, for offering to undo it: "Set removed" from
+/// "Bench Press".
+class SplitEditNote {
+  const SplitEditNote(this.what, this.item, {this.day});
+
+  final String what;
+  final String item;
+
+  /// Position of the day edited; null for an edit to the split itself (its
+  /// name, a day added, moved or removed), which that day's page leaves to
+  /// the Splits page.
+  final int? day;
+
+  String get label => item.isEmpty ? what : '$what, $item';
+}
+
 /// A split being edited: the saved version editing started from, and the
 /// edited one.
 class SplitDraftEntry {
-  const SplitDraftEntry({required this.base, required this.draft});
+  const SplitDraftEntry({required this.base, required this.draft, this.undo});
 
   static SplitDraftEntry? fromJson(Object? json) {
     if (json is! Map) return null;
@@ -21,6 +37,10 @@ class SplitDraftEntry {
 
   final SplitDraft base;
   final SplitDraft draft;
+
+  /// The last edit and the draft from before it, while it can be undone.
+  /// Not saved with the draft: an app restart keeps the edits only.
+  final ({SplitEditNote note, SplitDraft before})? undo;
 
   Map<String, dynamic> toJson() => {
     'base': base.toJson(),
@@ -74,19 +94,42 @@ class SplitDraftsCubit extends HydratedCubit<SplitDraftsState> {
   SplitDraft baseOf(WorkoutSplit saved, {SetTarget? fallback}) =>
       state.entries[saved.id]?.base ?? _fromSplit(saved, fallback);
 
+  /// Changes [saved]'s draft. An edit with a [note] can be undone until the
+  /// next one; typing has none.
   void edit(
     WorkoutSplit saved,
     SplitDraft Function(SplitDraft draft) change, {
     SetTarget? fallback,
+    SplitEditNote? note,
   }) {
     final entry = state.entries[saved.id];
     final base = entry?.base ?? _fromSplit(saved, fallback);
-    final draft = change(entry?.draft ?? base);
+    final before = entry?.draft ?? base;
+    final draft = change(before);
+    final undo = draft == before
+        ? entry?.undo
+        : note == null
+        ? null
+        : (note: note, before: before);
     final entries = {...state.entries};
     if (draft == base) {
       entries.remove(saved.id);
     } else {
-      entries[saved.id] = SplitDraftEntry(base: base, draft: draft);
+      entries[saved.id] = SplitDraftEntry(base: base, draft: draft, undo: undo);
+    }
+    emit(SplitDraftsState(entries));
+  }
+
+  /// Takes back the last edit of [splitId]'s draft, when it can be undone.
+  void undo(int splitId) {
+    final entry = state.entries[splitId];
+    final before = entry?.undo?.before;
+    if (entry == null || before == null) return;
+    final entries = {...state.entries};
+    if (before == entry.base) {
+      entries.remove(splitId);
+    } else {
+      entries[splitId] = SplitDraftEntry(base: entry.base, draft: before);
     }
     emit(SplitDraftsState(entries));
   }

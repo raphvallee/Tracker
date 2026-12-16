@@ -392,6 +392,7 @@ class _SplitSection extends StatelessWidget {
                 split,
                 (current) => current.copyWith(title: title),
                 fallback: fallback,
+                note: SplitEditNote('Split renamed', title),
               ),
               menu: (rename) => _menu(context, draft, rename),
             ),
@@ -427,6 +428,8 @@ class _SplitSection extends StatelessWidget {
                       padding: const EdgeInsets.only(bottom: 8),
                       child: DraftStrip(
                         count: diff.count,
+                        last: entry?.undo?.note.label,
+                        onUndo: () => drafts.undo(split.id),
                         onReview: () => showReviewChangesSheet(
                           context,
                           split: split,
@@ -631,6 +634,7 @@ class _DayList extends StatelessWidget {
               split,
               (current) => current.reorderDay(oldIndex, newIndex),
               fallback: fallback,
+              note: SplitEditNote('Day moved', draft.days[oldIndex].title),
             ),
             children: <Widget>[
               for (final (i, day) in draft.days.indexed)
@@ -652,6 +656,7 @@ class _DayList extends StatelessWidget {
                     split,
                     (current) => current.removeDay(i),
                     fallback: fallback,
+                    note: SplitEditNote('Day removed', day.title),
                   ),
                 ),
             ],
@@ -666,6 +671,7 @@ class _DayList extends StatelessWidget {
                   split,
                   (current) => current.restoreDay(base, origin),
                   fallback: fallback,
+                  note: SplitEditNote('Day restored', base.days[origin].title),
                 ),
               ),
             ),
@@ -676,6 +682,7 @@ class _DayList extends StatelessWidget {
                 split,
                 (current) => current.addDay('Day ${index + 1}'),
                 fallback: fallback,
+                note: SplitEditNote('Day added', 'Day ${index + 1}'),
               );
               pushTo<void>(
                 context,

@@ -2,15 +2,26 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/draft_tag.dart';
-import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/core/ui/draft_undo.dart';
 
 export 'package:tracker/ui/core/ui/draft_tag.dart';
 
-/// "5 unsaved changes" with a Review button, in the unsaved accent.
+/// "5 unsaved changes" with a Review button, in the unsaved accent, and
+/// Undo for the last one.
 class DraftStrip extends StatelessWidget {
-  const DraftStrip({super.key, required this.count, required this.onReview});
+  const DraftStrip({
+    super.key,
+    required this.count,
+    required this.last,
+    required this.onUndo,
+    required this.onReview,
+  });
 
   final int count;
+
+  /// The edit [onUndo] takes back; null while there is none.
+  final String? last;
+  final VoidCallback onUndo;
   final VoidCallback onReview;
 
   @override
@@ -19,6 +30,19 @@ class DraftStrip extends StatelessWidget {
     final text = context.theme.typography.body.xs.copyWith(
       color: accents.draftInk,
       fontWeight: FontWeight.w600,
+    );
+    Widget button(String label, VoidCallback onPress) => FTappable(
+      onPress: onPress,
+      child: Container(
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(color: accents.draftLine),
+        ),
+        child: Text(label, style: text),
+      ),
     );
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
@@ -30,20 +54,18 @@ class DraftStrip extends StatelessWidget {
         children: <Widget>[
           const DraftDot(),
           const SizedBox(width: 8),
-          Expanded(child: Text(plural('unsaved change', count), style: text)),
-          FTappable(
-            onPress: onReview,
-            child: Container(
-              height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(7),
-                border: Border.all(color: accents.draftLine),
-              ),
-              child: Text('Review', style: text),
+          Expanded(
+            child: DraftSummary(
+              count: count,
+              last: last,
+              color: accents.draftInk,
+              noun: last != null && isNarrowForUndo(context)
+                  ? 'change'
+                  : 'unsaved change',
             ),
           ),
+          UndoReveal(shown: last != null, button: button('Undo', onUndo)),
+          button('Review', onReview),
         ],
       ),
     );

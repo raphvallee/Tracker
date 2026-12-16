@@ -81,6 +81,35 @@ void main() {
     expect(back, _base, reason: 'the draft is the saved split again');
   });
 
+  test('a set taken out is the one named, the sets after it unchanged', () {
+    final base = _base.updateDay(
+      0,
+      (day) => day.updateExercise(
+        0,
+        (e) => e.copyWith(
+          sets: const [SetTarget.warmup(10), SetTarget(5), SetTarget(8)],
+        ),
+      ),
+    );
+    final draft = base.updateDay(
+      0,
+      (day) => day.updateExercise(0, (e) => e.removeSet(0)),
+    );
+    final diff = diffSplit(base, draft, nameOf: _nameOf);
+    expect(_rows(diff), [
+      (
+        SplitChangeKind.removed,
+        'Push',
+        'Bench Press, removed set 1',
+        null,
+        null,
+        'It was 10 warm-up reps',
+      ),
+    ]);
+    expect(diff.isChangedSet(0, 0, 0), isFalse);
+    expect(diff.isChangedExercise(0, 0), isTrue);
+  });
+
   test('every kind of change, worded with old and new values', () {
     final draft = _base
         .copyWith(title: 'Push Pull Legs')

@@ -181,6 +181,14 @@ class ExerciseDraft {
     return copyWith(sets: [...sets]..removeAt(index));
   }
 
+  /// [to] is the set's place once it has left [from].
+  ExerciseDraft moveSet(int from, int to) {
+    if (from < 0 || from >= sets.length) return this;
+    final list = [...sets];
+    final moved = list.removeAt(from);
+    return copyWith(sets: list..insert(to.clamp(0, list.length), moved));
+  }
+
   /// Every set of [target]'s type (warm-up or working) takes its reps.
   ExerciseDraft withRepsForType(SetTarget target) => copyWith(
     sets: [

@@ -24,6 +24,7 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
 import 'package:tracker/ui/core/ui/draft_tag.dart';
+import 'package:tracker/ui/core/ui/draft_undo.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/effort_sheet.dart';
@@ -89,6 +90,11 @@ class _SessionEditPageState extends State<SessionEditPage> {
   /// while sets are added and removed around them.
   late List<int> _rowIds;
   int _nextRowId = 0;
+
+  /// The last edit and the draft from before it, while it can be undone.
+  /// [row] is the set it changed: edits in a row to one set (a held stepper,
+  /// its weight, then its reps) are undone as one.
+  ({String label, int? row, SessionDraft draft, List<int> rowIds})? _undo;
 
   /// The set row opened up for editing.
   int? _openId;
@@ -201,8 +207,57 @@ class _SessionEditPageState extends State<SessionEditPage> {
   String _displayWeight(double kilograms) =>
       formatDecimal(displayWeightOf(context, kilograms));
 
-  void _change(SessionDraft Function(SessionDraft draft) change) =>
-      setState(() => _draft = change(_draft));
+  /// Changes the draft; the save bar then says [what] happened and offers
+  /// to undo it.
+  void _change(
+    String what,
+    SessionDraft Function(SessionDraft draft) change, {
+    int? row,
+  }) {
+    _remember(what, row: row);
+    setState(() => _draft = change(_draft));
+  }
+
+  /// Keeps the draft as it is now for Undo, right before an edit.
+  void _remember(String label, {int? row}) {
+    if (row != null && _undo?.row == row) return;
+    _undo = (label: label, row: row, draft: _draft, rowIds: [..._rowIds]);
+  }
+
+  void _takeBack() {
+    final undo = _undo;
+    if (undo == null) return;
+    setState(() {
+      _undo = null;
+      _draft = undo.draft;
+      _rowIds = undo.rowIds;
+      _weightError = null;
+      _repsError = null;
+    });
+    final open = _openId;
+    if (open == null) return;
+    if (_openIndex == null) {
+      // The open row was the set just added.
+      setState(() => _openId = null);
+      _unfocus();
+    } else {
+      // Its fields show the values that are back, or leaving them would
+      // write the old ones again.
+      _refill(open);
+      _overlay?.markNeedsBuild();
+    }
+  }
+
+  /// "Set changed, Bench press", for the set of [rowId] at [index].
+  void _changeSet(
+    int rowId,
+    int index,
+    SetDraft Function(SetDraft set) change,
+  ) => _change(
+    'Set changed, ${_nameOf(_draft.sets[index].exerciseId)}',
+    (draft) => draft.updateSet(index, change),
+    row: rowId,
+  );
 
   // Workout fields ------------------------------------------------------
 
@@ -211,8 +266,8 @@ class _SessionEditPageState extends State<SessionEditPage> {
       context,
       builder: (_) => _NameSheet(initial: _draft.title),
     );
-    if (!mounted || name == null) return;
-    _change((draft) => draft.copyWith(title: name));
+    if (!mounted || name == null || name == _draft.title) return;
+    _change('Name changed', (draft) => draft.copyWith(title: name));
   }
 
   Future<void> _pickGym() async {
@@ -230,7 +285,9 @@ class _SessionEditPageState extends State<SessionEditPage> {
       // Added from the sheet.
       _gyms = [..._gyms, picked];
     }
-    _change((draft) => draft.copyWith(gymId: picked is Gym ? picked.id : null));
+    final gymId = picked is Gym ? picked.id : null;
+    if (gymId == _draft.gymId) return;
+    _change('Gym changed', (draft) => draft.copyWith(gymId: gymId));
   }
 
   Future<void> _pickStart() async {
@@ -247,8 +304,8 @@ class _SessionEditPageState extends State<SessionEditPage> {
         },
       ),
     );
-    if (!mounted || picked == null) return;
-    _change((draft) => draft.copyWith(startTime: picked));
+    if (!mounted || picked == null || picked == _draft.startTime) return;
+    _change('Start changed', (draft) => draft.copyWith(startTime: picked));
   }
 
   Future<void> _pickEnd() async {
@@ -263,8 +320,8 @@ class _SessionEditPageState extends State<SessionEditPage> {
             : null,
       ),
     );
-    if (!mounted || picked == null) return;
-    _change((draft) => draft.copyWith(endTime: picked));
+    if (!mounted || picked == null || picked == _draft.endTime) return;
+    _change('End changed', (draft) => draft.copyWith(endTime: picked));
   }
 
   String get _endLabel {
@@ -328,16 +385,13 @@ class _SessionEditPageState extends State<SessionEditPage> {
   void _toggleWarmup(int rowId) {
     final index = _rowIds.indexOf(rowId);
     if (index < 0) return;
-    _change(
-      (draft) =>
-          draft.updateSet(index, (set) => set.copyWith(warmup: !set.warmup)),
-    );
+    _changeSet(rowId, index, (set) => set.copyWith(warmup: !set.warmup));
   }
 
   void _rate(int rowId, double? rpe) {
     final index = _rowIds.indexOf(rowId);
-    if (index < 0) return;
-    _change((draft) => draft.updateSet(index, (set) => set.copyWith(rpe: rpe)));
+    if (index < 0 || _draft.sets[index].rpe == rpe) return;
+    _changeSet(rowId, index, (set) => set.copyWith(rpe: rpe));
   }
 
   Future<void> _pickEffort(int rowId, String label) async {
@@ -361,6 +415,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
       FocusManager.instance.primaryFocus?.unfocus();
       _openId = null;
     }
+    _remember('Set removed, ${_nameOf(_draft.sets[index].exerciseId)}');
     setState(() {
       _draft = _draft.removeSet(index);
       _rowIds.removeAt(index);
@@ -370,6 +425,8 @@ class _SessionEditPageState extends State<SessionEditPage> {
   void _addSet(int exerciseId, {double weight = 0, double reps = 1}) {
     final at = _draft.addedSetIndex(exerciseId);
     final rowId = _nextRowId++;
+    final isNew = !_draft.sets.any((set) => set.exerciseId == exerciseId);
+    _remember('${isNew ? 'Exercise' : 'Set'} added, ${_nameOf(exerciseId)}');
     setState(() {
       _draft = _draft.addSet(exerciseId, weight: weight, reps: reps);
       _rowIds.insert(at, rowId);
@@ -498,18 +555,14 @@ class _SessionEditPageState extends State<SessionEditPage> {
             _displayWeight(saved.weight) == formatDecimal(displayed)
         ? saved.weight
         : kilogramsFromDisplay(context, displayed);
-    _change(
-      (draft) =>
-          draft.updateSet(index, (set) => set.copyWith(weight: kilograms)),
-    );
+    if (kilograms == set.weight) return;
+    _changeSet(rowId, index, (set) => set.copyWith(weight: kilograms));
   }
 
   void _setReps(int rowId, double reps) {
     final index = _rowIds.indexOf(rowId);
-    if (index < 0) return;
-    _change(
-      (draft) => draft.updateSet(index, (set) => set.copyWith(reps: reps)),
-    );
+    if (index < 0 || _draft.sets[index].reps == reps) return;
+    _changeSet(rowId, index, (set) => set.copyWith(reps: reps));
   }
 
   /// Saves what the open row's fields hold. False when one is not a valid
@@ -867,6 +920,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
     setState(() {
       _draft = SessionDraft.of(widget.session);
       _rowIds = _freshRowIds();
+      _undo = null;
       _openId = null;
       _weightError = null;
       _repsError = null;
@@ -1046,6 +1100,8 @@ class _SessionEditPageState extends State<SessionEditPage> {
                         key: _barKey,
                         count: changes,
                         busy: _busy,
+                        last: _undo?.label,
+                        onUndo: _takeBack,
                         onDiscard: _discard,
                         onSave: _save,
                       ),
@@ -1756,25 +1812,32 @@ class _AddButton extends StatelessWidget {
   );
 }
 
-/// The unsaved edits: how many, and Discard or Save, in the unsaved accent.
+/// The unsaved edits: how many, Undo for the last one, and Discard or Save,
+/// in the unsaved accent.
 class _SaveBar extends StatelessWidget {
   const _SaveBar({
     super.key,
     required this.count,
     required this.busy,
+    required this.last,
+    required this.onUndo,
     required this.onDiscard,
     required this.onSave,
   });
 
   final int count;
   final bool busy;
+
+  /// The edit [onUndo] takes back; null while there is none.
+  final String? last;
+  final VoidCallback onUndo;
   final VoidCallback onDiscard;
   final VoidCallback onSave;
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.theme;
     final accents = TrackerAccents.of(context);
+    final narrow = isNarrowForUndo(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: accents.draftSoft,
@@ -1788,15 +1851,29 @@ class _SaveBar extends StatelessWidget {
               const DraftDot(),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  plural('unsaved change', count),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.typography.body.xs.copyWith(
-                    color: accents.draftInk,
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: DraftSummary(
+                  count: count,
+                  last: last,
+                  color: accents.draftInk,
+                  noun: narrow && last != null ? 'change' : 'unsaved change',
                 ),
+              ),
+              UndoReveal(
+                shown: last != null,
+                button: narrow
+                    ? AppIconButton(
+                        icon: FLucideIcons.undo2,
+                        tooltip: 'Undo',
+                        size: .sm,
+                        onPress: busy ? null : onUndo,
+                      )
+                    : FButton(
+                        variant: .outline,
+                        size: .sm,
+                        mainAxisSize: .min,
+                        onPress: busy ? null : onUndo,
+                        child: const Text('Undo'),
+                      ),
               ),
               FButton(
                 variant: .ghost,

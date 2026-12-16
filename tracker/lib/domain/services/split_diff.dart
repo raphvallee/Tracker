@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 
@@ -264,7 +266,22 @@ void _diffDay(
     }
     final saved = baseDay.exercises[origin].sets;
     final sets = exercise.sets;
-    for (var s = 0; s < saved.length || s < sets.length; s++) {
+    final removedSets = _removedSets(saved, sets);
+    for (final s in removedSets ?? const <int>[]) {
+      changes.add(
+        SplitChange(
+          kind: SplitChangeKind.removed,
+          group: group,
+          title: '$name, removed set ${s + 1}',
+          detail: 'It was ${saved[s].description}',
+        ),
+      );
+      (diff.changedExercises[dayIndex] ??= {}).add(k);
+    }
+    final compared = removedSets == null
+        ? math.max(saved.length, sets.length)
+        : 0;
+    for (var s = 0; s < compared; s++) {
       final SplitChange change;
       if (s >= saved.length) {
         change = SplitChange(
@@ -313,6 +330,23 @@ void _diffDay(
       (diff.changedRests[dayIndex] ??= {}).add(k);
     }
   }
+}
+
+/// The saved sets that are gone when [sets] is [saved] with some taken out
+/// and nothing else changed; null otherwise (the sets are then compared place
+/// by place). Among equal sets in a row, the last ones read as gone.
+List<int>? _removedSets(List<SetTarget> saved, List<SetTarget> sets) {
+  if (sets.length >= saved.length) return null;
+  final gone = <int>[];
+  var kept = 0;
+  for (var s = 0; s < saved.length; s++) {
+    if (kept < sets.length && saved[s] == sets[kept]) {
+      kept++;
+    } else {
+      gone.add(s);
+    }
+  }
+  return kept == sets.length ? gone : null;
 }
 
 /// A planned rest for the review: its time, or the default.
