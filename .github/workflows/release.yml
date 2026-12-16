@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+# The checks run once, beside the three builds. The first failure cancels the
+# rest of the run, and nothing reaches the release unless everything succeeded.
+jobs:
+  checks:
+    uses: ./.github/workflows/dart.yml
+
+  checks-failed:
+    needs: checks
+    if: failure()
+    permissions:
+      actions: write
+    uses: ./.github/workflows/cancel-run.yml
+
+  # A called workflow can only use permissions its caller grants, and the run
+  # does not start if it asks for more: actions: write is for the job that
+  # cancels this run when a build fails.
+  ios:
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/ios.yml
+
+  android:
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/android.yml
+
+  windows:
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/windows.yml
+
+  release:
+    needs: [checks, ios, android, windows]
+    # Spelled out because the default condition also looks at the jobs before
+    # the needed ones, and the called workflows always hold skipped jobs (their
+    # checks, and the ones that cancel the run).
+    if: >-
+      !cancelled() &&
+      needs.checks.result == 'success' &&
+      needs.ios.result == 'success' &&
+      needs.android.result == 'success' &&
+      needs.windows.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - name: Download the three builds
+      uses: actions/download-artifact@v8
+      with:
+        merge-multiple: true
+    - name: Attach to the draft release
+      # Uses the draft made for this tag (docs/RELEASING.md), or makes one.
+      # draft: true keeps it a draft: without it the action would publish it,
+      # with or without its screenshots and notes. A release that is already
+      # public stays public.
+      uses: softprops/action-gh-release@v3
+      with:
+        draft: true
+        fail_on_unmatched_files: true
+        files: |
+          tracker-*-ios.ipa
+          tracker-*-android.apk
+          tracker-*-windows-x64.zip

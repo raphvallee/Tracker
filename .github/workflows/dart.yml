@@ -34,12 +34,14 @@ on:
       - '!tracker/linux/**'
       - '.github/workflows/dart.yml'
       - '.github/actions/setup-flutter/**'
-  # ios.yml, android.yml and windows.yml run these jobs beside their builds.
+  # release.yml runs these jobs beside its three builds, and ios.yml,
+  # android.yml and windows.yml beside theirs when started by hand.
   workflow_call:
 
 # A new push to a pull request cancels its older run. A push to main, or a
-# call from a release workflow, gets a group of its own, so it never waits for
-# or cancels another run.
+# call from another workflow, gets a group of its own, so it never waits for or
+# cancels another run. A workflow can call this only once per run: two calls
+# would share the group, and the second would cancel the first.
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true

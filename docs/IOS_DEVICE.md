@@ -42,7 +42,8 @@ Flutter only builds iOS apps on macOS, so nothing is compiled on this PC:
    uploads an unsigned IPA (artifact `tracker-ios`), while the jobs of `dart.yml`
    (analysis, generated code, tests) run beside it on Linux. If any of them or
    the build fails, the rest is cancelled and no IPA is kept. Started by hand like this
-   it only uploads the artifact; releases are made from `v*` tags only.
+   it only uploads the artifact; for a `v*` tag, `release.yml` calls the same
+   build, in a run this script does not look at.
 2. **Link**: `usbipd` hands the iPhone's USB connection to WSL.
 3. **Sign and install**: `xtool` in WSL signs the IPA with a free Apple ID and
    installs it.

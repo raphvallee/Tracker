@@ -1,0 +1,29 @@
+name: Cancel run
+
+# Ends the run that calls it and deletes what it already built. GitHub only
+# cancels the other jobs of a matrix when one fails, so the release and
+# platform workflows call this from a job that needs a single other job and
+# has if: failure(). It is a job, not a last step of the failed one, so that
+# job stays marked as failed and keeps its log.
+on:
+  workflow_call:
+
+# The calling job has to grant this too.
+permissions:
+  actions: write
+
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+    - name: Delete the builds that already finished
+      run: |
+        gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts" -q '.artifacts[].id' |
+          while read -r id; do gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id"; done
+    - name: Cancel the rest of the run
+      if: always()
+      run: gh run cancel "$GITHUB_RUN_ID"
