@@ -23,11 +23,29 @@ fi
 
 cd "$TRACKER_PKG"
 
+# Runs a Flutter SDK command without the variables git sets for hooks (GIT_DIR and
+# friends): with them, flutter takes this repository for its SDK, reads its own
+# version as 0.0.0-unknown and cannot resolve packages.
+sdk() {
+  (unset $(git rev-parse --local-env-vars) && "$@")
+}
+
+# A new worktree or clone has no package config (it is gitignored). Without it no
+# `package:` import resolves and `dart fix` rewrites valid code, so get the
+# packages first and stop the commit if that fails.
+if [ ! -f .dart_tool/package_config.json ]; then
+  echo "husky: packages not resolved yet; running flutter pub get."
+  if ! sdk flutter pub get; then
+    echo "husky: flutter pub get failed; commit stopped, no Dart code was changed." >&2
+    exit 1
+  fi
+fi
+
 # Apply quick fixes (formatting / lint markers that Dart can fix on its own).
-dart fix --apply
+sdk dart fix --apply
 
 # Reflow source to the canonical Dart style.
-dart format .
+sdk dart format .
 
 # Re-stage whatever the formatter touched so the commit includes it.
 cd ..

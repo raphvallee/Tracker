@@ -43,7 +43,8 @@ release-asset workaround for images, is in
 
 This repo uses **Husky (the Dart package, pub.dev)** to run a `pre-commit`
 hook that formats Dart code with `dart fix --apply` (then `dart format .`),
-re-staging whatever the formatter touched.
+re-staging whatever the formatter touched. In a checkout without resolved
+packages it runs `flutter pub get` first, and stops the commit if that fails.
 
 The hook script is **project-specific**: `.husky/pre-commit` is committed to
 the repo, so every clone carries the same hook. Git runs it once
