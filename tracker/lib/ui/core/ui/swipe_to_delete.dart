@@ -18,7 +18,7 @@ import 'package:tracker/ui/core/ui/motion.dart';
 ///
 /// Works off raw [Listener] pointer events rather than the gesture arena:
 /// rows full of text fields would otherwise win the horizontal drag
-/// themselves and never let a swipe through. A [SwipeToDeleteChip] inside
+/// themselves and never let a swipe through. A [KeepsSwipes] part of
 /// the row keeps the swipes that start on it. Where the page goes back with
 /// a swipe ([BackSwipe], iOS), a swipe right on a closed row is the page's,
 /// and an open row keeps every swipe that starts on it.
@@ -161,8 +161,8 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
 
   double get _deleteTravel => math.max(_actionWidth + 64, _rowWidth * 0.5);
 
-  /// Whether [event] went down on a part of the row that swipes on its own
-  /// (a [SwipeToDeleteChip]): that swipe is not the row's.
+  /// Whether [event] went down on a [KeepsSwipes] part of the row: that
+  /// swipe is not the row's.
   bool _onNestedSwipe(PointerDownEvent event) {
     final own = context.findRenderObject();
     final result = HitTestResult();
@@ -445,7 +445,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
   }
 }
 
-/// Marks, for the hit test, a part of a row that swipes on its own.
+/// Marks, for the hit test, a part of a row that keeps its own swipes.
 const Object _ownSwipe = Object();
 
 /// The red action a row slides open on: a button of its own, rounded on every
@@ -557,183 +557,14 @@ class DeleteAction extends StatelessWidget {
   }
 }
 
-/// [SwipeToDelete] for a small tile in a grid, which has no room to slide
-/// open: the first swipe left turns it into a red trash tile, a second swipe
-/// left deletes it. A tap on the trash tile, a tap anywhere else or a swipe
-/// right turns it back.
-class SwipeToDeleteChip extends StatefulWidget {
-  const SwipeToDeleteChip({
-    super.key,
-    required this.canDelete,
-    required this.onDelete,
-    required this.child,
-    this.radius = 8,
-  });
-
-  final bool canDelete;
-
-  /// Removes the tile, once it has shrunk away.
-  final VoidCallback onDelete;
+/// Inside a [SwipeToDelete] row, a part that keeps the touches that start on
+/// it (a tile that can be dragged, say): the row never swipes with them.
+class KeepsSwipes extends StatelessWidget {
+  const KeepsSwipes({super.key, required this.child});
 
   final Widget child;
-  final double radius;
 
   @override
-  State<SwipeToDeleteChip> createState() => _SwipeToDeleteChipState();
-}
-
-class _SwipeToDeleteChipState extends State<SwipeToDeleteChip>
-    with TickerProviderStateMixin {
-  /// Finger travel that counts as a swipe.
-  static const double _trigger = 28;
-
-  double _drag = 0;
-  bool _armed = false;
-  bool _deleting = false;
-  bool _removed = false;
-
-  late final AnimationController _out = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 180),
-  )..addStatusListener(_onOut);
-
-  late final AnimationController _back = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 200),
-  )..addListener(() => setState(() => _drag = _dragAtRelease * _back.value));
-  double _dragAtRelease = 0;
-
-  @override
-  void dispose() {
-    _out.dispose();
-    _back.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didUpdateWidget(covariant SwipeToDeleteChip oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // After [onDelete] the next tile may land in this slot: show it whole.
-    if (_removed) {
-      _removed = false;
-      _deleting = false;
-      _armed = false;
-      _drag = 0;
-      _out.value = 0;
-    } else if (!widget.canDelete && _armed) {
-      _armed = false;
-    }
-  }
-
-  void _onOut(AnimationStatus status) {
-    if (status != AnimationStatus.completed || !mounted) return;
-    _removed = true;
-    widget.onDelete();
-  }
-
-  void _onUpdate(DragUpdateDetails details) {
-    if (_deleting) return;
-    _back.stop();
-    setState(() => _drag += details.primaryDelta ?? 0);
-  }
-
-  void _onEnd([DragEndDetails? _]) {
-    if (_deleting) return;
-    final drag = _drag;
-    if (widget.canDelete && drag <= -_trigger) {
-      if (_armed) {
-        HapticFeedback.mediumImpact();
-        _deleting = true;
-        _out.forward(from: 0);
-      } else {
-        HapticFeedback.selectionClick();
-        _armed = true;
-      }
-    } else if (drag >= _trigger) {
-      _armed = false;
-    }
-    // Spring back onto the grid, armed or not.
-    _dragAtRelease = drag;
-    _back.reverse(from: 1);
-  }
-
-  void _disarm() {
-    if (_armed && !_deleting) setState(() => _armed = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    // Follows the finger a little, then resists.
-    final follow = 10 * (1 - math.exp(-_drag.abs() / 24)) * _drag.sign;
-    final redness = _armed
-        ? 1.0
-        : widget.canDelete
-        ? (-_drag / _trigger).clamp(0.0, 1.0) * 0.6
-        : 0.0;
-    return TapRegion(
-      onTapOutside: (_) => _disarm(),
-      // Inside a [SwipeToDelete] row, a swipe starting here stays the
-      // tile's: the row never moves with it.
-      child: MetaData(
-        metaData: _ownSwipe,
-        child: Semantics(
-          customSemanticsActions: widget.canDelete
-              ? {const CustomSemanticsAction(label: 'Delete'): widget.onDelete}
-              : null,
-          child: GestureDetector(
-            onHorizontalDragUpdate: _onUpdate,
-            onHorizontalDragEnd: _onEnd,
-            onHorizontalDragCancel: _onEnd,
-            child: AnimatedBuilder(
-              animation: _out,
-              builder: (context, child) {
-                final t = Curves.easeInCubic.transform(_out.value);
-                return Opacity(
-                  opacity: 1 - t,
-                  child: Transform.scale(scale: 1 - 0.4 * t, child: child),
-                );
-              },
-              child: Transform.translate(
-                offset: Offset(follow, 0),
-                child: Stack(
-                  fit: StackFit.passthrough,
-                  children: <Widget>[
-                    widget.child,
-                    if (redness > 0)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          ignoring: !_armed,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _disarm,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: theme.colors.destructive.withValues(
-                                  alpha: redness,
-                                ),
-                                borderRadius: BorderRadius.circular(
-                                  widget.radius,
-                                ),
-                              ),
-                              child: _armed
-                                  ? Icon(
-                                      FLucideIcons.trash2,
-                                      size: 18,
-                                      color: theme.colors.destructiveForeground,
-                                    )
-                                  : null,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      MetaData(metaData: _ownSwipe, child: child);
 }

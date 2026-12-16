@@ -81,6 +81,29 @@ void main() {
       expect(find.text('Edited'), findsNothing);
     });
 
+    testWidgets('Undo takes a set back whole, its open fields included', (
+      tester,
+    ) async {
+      await pumpAppPage(tester, SessionEditPage(session: pastSession()));
+      useRowSteppers(tester);
+      await openWorkingSet(tester);
+      await tester.tap(find.bySemanticsLabel('Increase weight'));
+      await tester.tap(find.bySemanticsLabel('Increase weight'));
+      await tester.tap(find.bySemanticsLabel('Increase reps'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 unsaved change'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('unsaved change'), findsNothing);
+
+      // Leaving the row writes its fields: they must hold the old values.
+      await tester.tap(find.text('Add set').first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('80 kg × 5'), findsOneWidget);
+      expect(find.text('1 unsaved change'), findsOneWidget);
+    });
+
     testWidgets('Save hands back the workout with what it does not edit', (
       tester,
     ) async {

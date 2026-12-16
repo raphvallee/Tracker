@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
@@ -14,14 +13,13 @@ import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/app_dialog.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
-import 'package:tracker/ui/core/ui/dashed_outline.dart';
+import 'package:tracker/ui/core/ui/draft_undo.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/rest_sheet.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
-import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/widgets/exercise_picker_page.dart';
@@ -30,6 +28,7 @@ import 'package:tracker/ui/workout/widgets/start_workout.dart';
 
 import 'draft_marks.dart';
 import 'review_changes_sheet.dart';
+import 'set_grid.dart';
 import 'set_target_sheet.dart';
 
 /// One day of a split: its name, its exercises in order and each planned
@@ -137,18 +136,46 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     }
   }
 
-  void _edit(SplitDraft Function(SplitDraft draft) change) {
+  void _edit(
+    SplitDraft Function(SplitDraft draft) change, {
+    SplitEditNote? note,
+  }) {
     final saved = _saved;
     if (saved == null) return;
     context.read<SplitDraftsCubit>().edit(
       saved,
       change,
       fallback: defaultSetTargetOf(context),
+      note: note,
     );
   }
 
-  void _editDay(DayDraft Function(DayDraft day) change) =>
+  /// Typing, which is not undone in one go.
+  void _type(DayDraft Function(DayDraft day) change) =>
       _edit((draft) => draft.updateDay(widget.dayIndex, change));
+
+  /// Changes the day; the save bar then says [what] happened to the
+  /// exercise [exerciseId] and offers to undo it.
+  void _editDay(
+    String what,
+    int exerciseId,
+    DayDraft Function(DayDraft day) change,
+  ) => _edit(
+    (draft) => draft.updateDay(widget.dayIndex, change),
+    note: SplitEditNote(what, _nameOf(exerciseId), day: widget.dayIndex),
+  );
+
+  /// [_editDay] for [item], at [index] in the day.
+  void _editExercise(
+    String what,
+    ExerciseDraft item,
+    int index,
+    ExerciseDraft Function(ExerciseDraft item) change,
+  ) => _editDay(
+    what,
+    item.exerciseId,
+    (day) => day.updateExercise(index, change),
+  );
 
   String _nameOf(int id) => _names[id] ?? 'Exercise $id';
 
@@ -159,8 +186,18 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     );
     if (exercise == null || !mounted) return;
     final fallback = defaultSetTargetOf(context);
-    _editDay((day) => day.addExercise(exercise.id, [fallback]));
+    _editDay(
+      'Exercise added',
+      exercise.id,
+      (day) => day.addExercise(exercise.id, [fallback]),
+    );
   }
+
+  void _removeExercise(ExerciseDraft item, int index) => _editDay(
+    'Exercise removed',
+    item.exerciseId,
+    (day) => day.removeExercise(index),
+  );
 
   Future<void> _editSet(DayDraft day, int exercise, int set) async {
     final item = day.exercises[exercise];
@@ -175,13 +212,24 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
       index: set,
     );
     if (result == null || !mounted) return;
-    _editDay(
-      (day) => day.updateExercise(exercise, (item) {
-        if (result.delete) return item.removeSet(set);
+    if (result.delete) {
+      _editExercise(
+        'Set removed',
+        item,
+        exercise,
+        (item) => item.removeSet(set),
+      );
+      return;
+    }
+    _editExercise(
+      result.applyToAll ? 'Sets changed' : 'Set changed',
+      item,
+      exercise,
+      (item) {
         final target = result.target!;
         final edited = item.withSet(set, target);
         return result.applyToAll ? edited.withRepsForType(target) : edited;
-      }),
+      },
     );
   }
 
@@ -219,9 +267,11 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
       actionLabel: 'Done',
     );
     if (choice == null || !mounted) return;
-    _editDay(
-      (day) =>
-          day.updateExercise(exercise, (item) => item.withRest(choice.seconds)),
+    _editExercise(
+      'Rest changed',
+      item,
+      exercise,
+      (item) => item.withRest(choice.seconds),
     );
   }
 
@@ -266,7 +316,10 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     );
     if (!confirmed || !mounted) return;
     _closing = true;
-    _edit((draft) => draft.removeDay(widget.dayIndex));
+    _edit(
+      (draft) => draft.removeDay(widget.dayIndex),
+      note: SplitEditNote('Day removed', day.title),
+    );
     Navigator.of(context).maybePop();
   }
 
@@ -294,6 +347,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         final base = drafts.baseOf(saved, fallback: fallback);
         final diff = diffSplit(base, draft, nameOf: _nameOf);
         final day = draft.days[widget.dayIndex];
+        final note = state.entries[saved.id]?.undo?.note;
         return Stack(
           children: <Widget>[
             CustomScrollView(
@@ -346,6 +400,8 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                     ? null
                     : _SaveBar(
                         count: diff.count,
+                        last: note?.day == widget.dayIndex ? note?.label : null,
+                        onUndo: () => drafts.undo(saved.id),
                         onReview: () => showReviewChangesSheet(
                           context,
                           split: saved,
@@ -410,7 +466,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
             control: FTextFieldControl.managed(
               controller: _title,
               onChange: (value) =>
-                  _editDay((day) => day.copyWith(title: value.text)),
+                  _type((day) => day.copyWith(title: value.text)),
             ),
             label: const Text('Day name'),
             error: day.title.trim().isEmpty
@@ -427,7 +483,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
             control: FTextFieldControl.managed(
               controller: _description,
               onChange: (value) =>
-                  _editDay((day) => day.copyWith(description: value.text)),
+                  _type((day) => day.copyWith(description: value.text)),
             ),
             label: const Text('Description (optional)'),
             minLines: 1,
@@ -456,6 +512,13 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
             ),
           ],
         ),
+        if (day.exercises.any((exercise) => exercise.sets.length > 1))
+          Text(
+            'Hold a set to move or delete it',
+            style: theme.typography.body.xs.copyWith(
+              color: theme.colors.mutedForeground,
+            ),
+          ),
         const SizedBox(height: 8),
         if (day.exercises.isEmpty && removed.isEmpty)
           Padding(
@@ -471,19 +534,22 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           buildDefaultDragHandles: false,
-          onReorderItem: (oldIndex, newIndex) =>
-              _editDay((day) => day.reorderExercise(oldIndex, newIndex)),
+          onReorderItem: (oldIndex, newIndex) => _editDay(
+            'Exercise moved',
+            day.exercises[oldIndex].exerciseId,
+            (day) => day.reorderExercise(oldIndex, newIndex),
+          ),
           children: <Widget>[
             for (final (k, exercise) in day.exercises.indexed)
               // Two swipes left remove the exercise: the first only opens
-              // it on Delete. A swipe on a set chip stays the chip's.
+              // it on Delete. A finger on a set stays the set's.
               SwipeToDelete(
                 key: ValueKey(
                   'day-exercise-${exercise.origin ?? 'new'}-'
                   '${exercise.exerciseId}-$k',
                 ),
                 canDelete: true,
-                onDelete: () => _editDay((day) => day.removeExercise(k)),
+                onDelete: () => _removeExercise(exercise, k),
                 surface: theme.colors.background,
                 // Over the grip, a drag reorders instead.
                 ignoreFromStart: 40,
@@ -502,16 +568,24 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                       ? null
                       : () => _editRest(day, k, defaultRest),
                   onSet: (set) => _editSet(day, k, set),
-                  onAddSet: () => _editDay(
-                    (day) => day.updateExercise(
-                      k,
-                      (item) => item.addSet(defaultSetTargetOf(context)),
-                    ),
+                  onAddSet: () => _editExercise(
+                    'Set added',
+                    exercise,
+                    k,
+                    (item) => item.addSet(defaultSetTargetOf(context)),
                   ),
-                  onRemove: () => _editDay((day) => day.removeExercise(k)),
-                  onRemoveSet: (set) => _editDay(
-                    (day) =>
-                        day.updateExercise(k, (item) => item.removeSet(set)),
+                  onRemove: () => _removeExercise(exercise, k),
+                  onRemoveSet: (set) => _editExercise(
+                    'Set removed',
+                    exercise,
+                    k,
+                    (item) => item.removeSet(set),
+                  ),
+                  onMoveSet: (from, to) => _editExercise(
+                    'Set moved',
+                    exercise,
+                    k,
+                    (item) => item.moveSet(from, to),
                   ),
                 ),
               ),
@@ -528,8 +602,11 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                 child: RemovedRow(
                   boxed: true,
                   label: _nameOf(baseDay.exercises[origin].exerciseId),
-                  onRestore: () =>
-                      _editDay((day) => day.restoreExercise(baseDay, origin)),
+                  onRestore: () => _editDay(
+                    'Exercise restored',
+                    baseDay.exercises[origin].exerciseId,
+                    (day) => day.restoreExercise(baseDay, origin),
+                  ),
                 ),
               ),
             ),
@@ -553,6 +630,7 @@ class _ExerciseBlock extends StatelessWidget {
     required this.onAddSet,
     required this.onRemove,
     required this.onRemoveSet,
+    required this.onMoveSet,
   });
 
   final int index;
@@ -575,6 +653,7 @@ class _ExerciseBlock extends StatelessWidget {
 
   /// Removes a set; an exercise keeps at least one.
   final void Function(int set) onRemoveSet;
+  final void Function(int from, int to) onMoveSet;
 
   @override
   Widget build(BuildContext context) {
@@ -668,23 +747,14 @@ class _ExerciseBlock extends StatelessWidget {
           ),
           Padding(
             // Right: the chips end where the menu's icon does.
-            padding: const EdgeInsets.fromLTRB(36, 2, _SetGrid.endInset, 0),
-            child: _SetGrid(
-              children: <Widget>[
-                for (final (j, set) in exercise.sets.indexed)
-                  // Two swipes left delete it: the first only arms it.
-                  SwipeToDeleteChip(
-                    canDelete: exercise.sets.length > 1,
-                    onDelete: () => onRemoveSet(j),
-                    child: _SetChip(
-                      target: set,
-                      setNumber: j + 1,
-                      changed: changedSet(j),
-                      onPress: () => onSet(j),
-                    ),
-                  ),
-                _AddSetChip(onPress: onAddSet),
-              ],
+            padding: const EdgeInsets.fromLTRB(36, 2, SetGrid.endInset, 0),
+            child: SetGrid(
+              sets: exercise.sets,
+              changed: changedSet,
+              onSet: onSet,
+              onAdd: onAddSet,
+              onRemove: onRemoveSet,
+              onMove: onMoveSet,
             ),
           ),
         ],
@@ -854,167 +924,19 @@ class _RestBadge extends StatelessWidget {
   }
 }
 
-/// Set chips in even columns that fill the width, so every full row ends at
-/// the same edge.
-class _SetGrid extends StatelessWidget {
-  const _SetGrid({required this.children});
-
-  /// From the block's padding to the menu icon's right edge.
-  static const endInset = 16.0;
-
-  static const _gap = 6.0;
-  static const _minChip = 48.0;
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final columns = math.max(
-        1,
-        ((constraints.maxWidth + _gap) / (_minChip + _gap)).floor(),
-      );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          for (var start = 0; start < children.length; start += columns)
-            Padding(
-              padding: EdgeInsets.only(top: start == 0 ? 0 : _gap),
-              child: Row(
-                children: <Widget>[
-                  for (var column = 0; column < columns; column++) ...[
-                    if (column > 0) const SizedBox(width: _gap),
-                    Expanded(
-                      child: start + column < children.length
-                          ? children[start + column]
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-        ],
-      );
-    },
-  );
-}
-
-class _SetChip extends StatelessWidget {
-  const _SetChip({
-    required this.target,
-    required this.setNumber,
-    required this.changed,
-    required this.onPress,
+class _SaveBar extends StatelessWidget {
+  const _SaveBar({
+    required this.count,
+    required this.onReview,
+    required this.last,
+    required this.onUndo,
   });
 
-  final SetTarget target;
-  final int setNumber;
-  final bool changed;
-  final VoidCallback onPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final accents = TrackerAccents.of(context);
-    final warmup = target.warmup;
-    // A warm-up is a lighter chip with a dashed edge, in either theme; an
-    // edited set's edge is amber, dashed or solid by type.
-    final Widget chip = Container(
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      decoration: BoxDecoration(
-        color: changed
-            ? accents.draftSoft
-            : warmup
-            ? theme.colors.muted.withValues(alpha: 0.4)
-            : theme.colors.muted,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      // Over the chip and inside its edge: an outline never changes the
-      // chip's size.
-      foregroundDecoration: changed && !warmup
-          ? BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: accents.draft, width: 1.5),
-            )
-          : null,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              target.label,
-              style: theme.typography.body.xs.copyWith(
-                fontWeight: FontWeight.w600,
-                height: 1.1,
-                color: changed ? accents.draftInk : theme.colors.foreground,
-              ),
-            ),
-          ),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              warmup ? 'warm-up' : target.unit,
-              style: theme.typography.body.xs3.copyWith(
-                height: 1.1,
-                color: changed
-                    ? accents.draftInk
-                    : theme.colors.mutedForeground,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-    return FTappable(
-      semanticsLabel: 'Set $setNumber, ${target.description}',
-      onPress: onPress,
-      child: warmup
-          ? CustomPaint(
-              foregroundPainter: DashedOutline(
-                color: changed ? accents.draft : theme.colors.mutedForeground,
-                width: changed ? 1.5 : 1.2,
-              ),
-              child: chip,
-            )
-          : chip,
-    );
-  }
-}
-
-class _AddSetChip extends StatelessWidget {
-  const _AddSetChip({required this.onPress});
-
-  final VoidCallback onPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    return FTappable(
-      semanticsLabel: 'Add set',
-      onPress: onPress,
-      child: Container(
-        height: 42,
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: theme.colors.border),
-        ),
-        child: Icon(
-          FLucideIcons.plus,
-          size: 16,
-          color: theme.colors.mutedForeground,
-        ),
-      ),
-    );
-  }
-}
-
-class _SaveBar extends StatelessWidget {
-  const _SaveBar({required this.count, required this.onReview});
-
   final int count;
+
+  /// The edit [onUndo] takes back; null while there is none.
+  final String? last;
+  final VoidCallback onUndo;
   final VoidCallback onReview;
 
   @override
@@ -1033,30 +955,31 @@ class _SaveBar extends StatelessWidget {
               const DraftDot(),
               const SizedBox(width: 10),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      plural('unsaved change', count),
-                      style: theme.typography.body.xs.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      'Kept even if the app closes',
-                      style: theme.typography.body.xs3.copyWith(
-                        color: theme.colors.mutedForeground,
-                      ),
-                    ),
-                  ],
+                child: DraftSummary(
+                  count: count,
+                  last: last,
+                  idle: 'Kept even if the app closes',
+                ),
+              ),
+              UndoReveal(
+                shown: last != null,
+                button: FButton(
+                  variant: .outline,
+                  size: .sm,
+                  mainAxisSize: .min,
+                  onPress: onUndo,
+                  child: const Text('Undo'),
                 ),
               ),
               FButton(
                 size: .sm,
                 mainAxisSize: .min,
                 onPress: onReview,
-                child: const Text('Review and save'),
+                child: Text(
+                  last != null && isNarrowForUndo(context)
+                      ? 'Review'
+                      : 'Review and save',
+                ),
               ),
             ],
           ),

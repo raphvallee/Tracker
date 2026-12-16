@@ -56,11 +56,10 @@ void main() {
     });
   });
 
-  testWidgets('a chip inside a row keeps the swipes that start on it', (
+  testWidgets('a part inside a row keeps the swipes that start on it', (
     tester,
   ) async {
     var rowDeleted = 0;
-    var chipDeleted = 0;
     await show(
       tester,
       SwipeToDelete(
@@ -78,10 +77,8 @@ void main() {
                 child: SizedBox(
                   width: 56,
                   height: 42,
-                  child: SwipeToDeleteChip(
-                    canDelete: true,
-                    onDelete: () => chipDeleted++,
-                    child: const ColoredBox(
+                  child: const KeepsSwipes(
+                    child: ColoredBox(
                       color: Color(0xFFEEEEEE),
                       child: Center(child: Text('8')),
                     ),
@@ -97,15 +94,10 @@ void main() {
     double height() => tester.getSize(find.byType(SwipeToDelete)).height;
     expect(height(), 108, reason: 'the row and its gap');
 
-    // On the chip: the chip arms, then goes; the row never moves.
-    await swipe(tester, find.text('8'), -60);
-    expect(find.byIcon(FLucideIcons.trash2), findsOneWidget);
+    // On the part: the row never moves.
+    await swipe(tester, find.text('8'), -120);
     expect(offset(), 0);
     expect(find.text('Delete'), findsNothing);
-    await swipe(tester, find.text('8'), -60);
-    expect(chipDeleted, 1);
-    expect(rowDeleted, 0);
-    expect(offset(), 0);
 
     // Anywhere else: the row opens, then goes whole, its gap folding away
     // with it.

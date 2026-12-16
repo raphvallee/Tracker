@@ -44,6 +44,37 @@ void main() {
     expect(cubit.state.entries, isEmpty);
   });
 
+  test('undo takes back the last edit only, and not typing', () {
+    final saved = _saved();
+    cubit
+      ..edit(saved, (draft) => draft.addDay('Pull'))
+      ..edit(
+        saved,
+        (draft) => draft.removeDay(0),
+        note: const SplitEditNote('Day removed', 'Push'),
+      )
+      ..undo(3);
+    expect(cubit.draftOf(saved).days.map((d) => d.title), ['Push', 'Pull']);
+
+    // A second undo has nothing to take back.
+    cubit.undo(3);
+    expect(cubit.draftOf(saved).days, hasLength(2));
+
+    // Typing after an edit: undoing the edit would lose what was typed.
+    cubit
+      ..edit(
+        saved,
+        (draft) => draft.removeDay(1),
+        note: const SplitEditNote('Day removed', 'Pull'),
+      )
+      ..edit(
+        saved,
+        (draft) => draft.updateDay(0, (day) => day.copyWith(title: 'Chest')),
+      )
+      ..undo(3);
+    expect(cubit.draftOf(saved).days.single.title, 'Chest');
+  });
+
   test('a draft survives an app restart', () {
     final saved = _saved();
     cubit.edit(
