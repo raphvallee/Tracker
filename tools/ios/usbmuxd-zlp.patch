@@ -1,0 +1,30 @@
+diff --git a/src/device.c b/src/device.c
+index 5177f00..aa987fa 100644
+--- a/src/device.c
++++ b/src/device.c
+@@ -509,12 +509,23 @@ void device_client_process(int device_id, struct mux_client *client, short event
+ 			connection_teardown(conn);
+ 			return;
+ 		}
+-		res = send_tcp(conn, TH_ACK, conn->ob_buf, size);
++		// usbipd drops ZLPs: never send a packet whose size is a multiple of 512
++		int hdr = ((conn->dev->version < 2) ? 8 : sizeof(struct mux_header)) + sizeof(struct tcphdr);
++		int first = (size > 1 && (hdr + size) % 512 == 0) ? size - 1 : size;
++		res = send_tcp(conn, TH_ACK, conn->ob_buf, first);
+ 		if(res < 0) {
+ 			connection_teardown(conn);
+ 			return;
+ 		}
+-		conn->tx_seq += size;
++		conn->tx_seq += first;
++		if(first < size) {
++			res = send_tcp(conn, TH_ACK, conn->ob_buf + first, size - first);
++			if(res < 0) {
++				connection_teardown(conn);
++				return;
++			}
++			conn->tx_seq += size - first;
++		}
+ 	}
+ 
+ 	update_connection(conn);
