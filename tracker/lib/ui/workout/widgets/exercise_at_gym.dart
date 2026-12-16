@@ -77,9 +77,11 @@ double convertedLoad(
 }
 
 /// The placeholder for pending row [index] once some sets are [logged]:
-/// when last time's weights were converted for this gym, they follow how
-/// far the logged ones landed from them ([loggedCorrection]), so a first
-/// set heavier than the guess, or with effective reps one rated very easy,
+/// a working set logged at another weight than last time's is the weight the
+/// rest continue with ([carriedWeight]). When last time's weights were
+/// converted for this gym they are guesses, so the rest follow how far the
+/// logged ones landed from them instead ([loggedCorrection]): a first set
+/// heavier than the guess, or with effective reps one rated very easy,
 /// brings the rest along.
 SetGhost correctedGhost(
   SetGhost ghost, {
@@ -90,14 +92,21 @@ SetGhost correctedGhost(
 }) {
   final weight = ghost.weight;
   final last = atGym?.previous?.sets;
-  if (atGym?.conversion == null ||
-      weight == null ||
+  if (weight == null ||
       last == null ||
       ghost.warmup ||
       index < logged.length ||
       index >= last.length ||
       last[index].isWarmup) {
     return ghost;
+  }
+  if (atGym?.conversion == null) {
+    final carried = carriedWeight([
+      for (final set in logged) (weight: set.weight, warmup: set.isWarmup),
+    ], last);
+    return carried == null
+        ? ghost
+        : SetGhost(weight: carried, reps: ghost.reps, warmup: ghost.warmup);
   }
   final ratio = loggedCorrection(
     [

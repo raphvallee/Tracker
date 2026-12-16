@@ -64,6 +64,29 @@ void main() {
     expect(plannedForRow(1, withWarmup, lead: 1), withWarmup.first);
   });
 
+  test('pending sets continue with a weight that differs from last time', () {
+    final ramp = [
+      WorkoutSet(weight: 20, reps: 10, type: SetType.warmup),
+      WorkoutSet(weight: 60, reps: 8, order: 1),
+      WorkoutSet(weight: 70, reps: 8, order: 2),
+    ];
+    const warmup = (weight: 30.0, warmup: true);
+    expect(carriedWeight([warmup], ramp), isNull, reason: 'only a warm-up');
+    expect(carriedWeight([warmup, (weight: 20, warmup: false)], ramp), 20);
+    expect(
+      carriedWeight([warmup, (weight: 60, warmup: false)], ramp),
+      isNull,
+      reason: 'as last time, so the ramp goes on',
+    );
+    expect(
+      loggedCorrection([
+        (weight: 20, reps: 8, rpe: null, warmup: false),
+      ], ramp.sublist(1)),
+      closeTo(1 / 3, 1e-9),
+      reason: 'another gym: no floor under a much lighter set',
+    );
+  });
+
   test('past last session, the plan gives the reps and the row above the '
       'weight', () {
     final ghost = ghostForRow(
