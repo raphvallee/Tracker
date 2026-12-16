@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1362,7 +1363,7 @@ class _FilterButton extends StatelessWidget {
 
 /// What search shows, read back as a sentence: "9 workouts from Push Pull
 /// Legs, on Push days." Each filter part in it is underlined and opens the
-/// filter sheet at that part. [boxed] outlines it while filters are set,
+/// filter sheet at that part; a tap beside them takes the nearest. [boxed] outlines it while filters are set,
 /// with Clear to drop them.
 class _FilterSentence extends StatefulWidget {
   const _FilterSentence({
@@ -1383,6 +1384,7 @@ class _FilterSentence extends StatefulWidget {
 
 class _FilterSentenceState extends State<_FilterSentence> {
   final List<TapGestureRecognizer> _taps = [];
+  final _textKey = GlobalKey();
 
   void _dropTaps() {
     for (final tap in _taps) {
@@ -1395,6 +1397,36 @@ class _FilterSentenceState extends State<_FilterSentence> {
     final tap = TapGestureRecognizer()..onTap = onTap;
     _taps.add(tap);
     return tap;
+  }
+
+  /// Opens the part nearest to a tap that landed beside the words.
+  void _tapNearest(TapUpDetails details) {
+    final paragraph = _textKey.currentContext?.findRenderObject();
+    if (paragraph is! RenderParagraph) return;
+    final tap = paragraph.globalToLocal(details.globalPosition);
+    FilterPart? nearest;
+    var best = double.infinity;
+    var start = 0;
+    for (final piece in widget.pieces) {
+      final end = start + piece.text.length;
+      if (piece.part case final part?) {
+        final boxes = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: start, extentOffset: end),
+        );
+        for (final box in boxes) {
+          final rect = box.toRect();
+          final dx = tap.dx - tap.dx.clamp(rect.left, rect.right);
+          final dy = tap.dy - tap.dy.clamp(rect.top, rect.bottom);
+          final distance = dx * dx + dy * dy;
+          if (distance < best) {
+            best = distance;
+            nearest = part;
+          }
+        }
+      }
+      start = end;
+    }
+    if (nearest != null) widget.onPart(nearest);
   }
 
   @override
@@ -1434,10 +1466,12 @@ class _FilterSentenceState extends State<_FilterSentence> {
           TextSpan(text: piece.text),
     ];
     final text = Text.rich(
+      key: _textKey,
       TextSpan(children: spans),
       style: theme.typography.body.xs.copyWith(
         color: colors.mutedForeground,
-        height: 1.5,
+        // Lines with parts to tap are 28 px apart.
+        height: widget.boxed ? 2 : 1.5,
       ),
     );
     if (!widget.boxed) {
@@ -1448,7 +1482,6 @@ class _FilterSentenceState extends State<_FilterSentence> {
     }
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: colors.border),
@@ -1457,15 +1490,27 @@ class _FilterSentenceState extends State<_FilterSentence> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Expanded(
-            child: Padding(padding: const EdgeInsets.only(top: 2), child: text),
+            // The words have their own taps, for screen readers too.
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTapUp: _tapNearest,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
+                child: text,
+              ),
+            ),
           ),
           if (widget.onClear case final onClear?)
-            FButton(
-              variant: .ghost,
-              size: .sm,
-              mainAxisSize: .min,
-              onPress: onClear,
-              child: const Text('Clear'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 2, 4, 2),
+              child: FButton(
+                variant: .ghost,
+                size: .sm,
+                mainAxisSize: .min,
+                onPress: onClear,
+                child: const Text('Clear'),
+              ),
             ),
         ],
       ),

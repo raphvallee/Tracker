@@ -697,7 +697,7 @@ class _NewBlockStrip extends StatelessWidget {
     final weeks = DateTime.now().difference(lastWorkout).inDays ~/ 7;
     final span = weeks == 1 ? '1 week' : '$weeks weeks';
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+      padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
       decoration: BoxDecoration(
         color: theme.colors.background,
         borderRadius: BorderRadius.circular(12),
@@ -725,7 +725,6 @@ class _NewBlockStrip extends StatelessWidget {
             icon: FLucideIcons.x,
             tooltip: 'Dismiss new block prompt',
             onPress: onDismiss,
-            compact: true,
           ),
         ],
       ),

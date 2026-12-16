@@ -218,7 +218,7 @@ class _FinishSheet extends StatelessWidget {
                 label: 'Save workout',
                 onPress: () => close(const _Save()),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 12),
               FButton(
                 variant: .ghost,
                 onPress: () => close(null),
