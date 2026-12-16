@@ -29,6 +29,7 @@ import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
 
 import 'draft_marks.dart';
+import 'drag_grip.dart';
 import 'new_split_sheet.dart';
 import 'review_changes_sheet.dart';
 import 'share_split_sheet.dart';
@@ -1009,77 +1010,79 @@ class _DayRowState extends State<_DayRow> {
       onDelete: widget.onDelete,
       surface: theme.colors.background,
       // Over the grip, a drag reorders instead.
-      ignoreFromStart: 40,
+      ignoreFromStart: DragGrip.size,
       child: Material(
         type: MaterialType.transparency,
-        child: FTappable(
-          onPress: _open,
-          onLongPress: () {
-            _hoverTimer?.cancel();
-            HapticFeedback.selectionClick();
-            _showPeek(modal: true);
-          },
-          onHoverChange: _onHover,
-          child: AnimatedContainer(
-            duration: Motion.of(context, Motion.press),
-            curve: Motion.enter,
-            constraints: const BoxConstraints(minHeight: 58),
-            padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
-            decoration: BoxDecoration(
-              color: _hovered
-                  ? theme.colors.secondary
-                  : theme.colors.background,
-              border: Border(bottom: BorderSide(color: theme.colors.border)),
-            ),
-            child: Row(
-              children: <Widget>[
-                ReorderableDragStartListener(
-                  index: widget.index,
-                  child: SizedBox(
-                    width: 36,
-                    height: 40,
-                    child: Icon(
-                      FLucideIcons.gripVertical,
+        child: Stack(
+          children: <Widget>[
+            FTappable(
+              onPress: _open,
+              onLongPress: () {
+                _hoverTimer?.cancel();
+                HapticFeedback.selectionClick();
+                _showPeek(modal: true);
+              },
+              onHoverChange: _onHover,
+              child: AnimatedContainer(
+                duration: Motion.of(context, Motion.press),
+                curve: Motion.enter,
+                constraints: const BoxConstraints(minHeight: 58),
+                padding: const EdgeInsets.fromLTRB(DragGrip.size, 8, 12, 8),
+                decoration: BoxDecoration(
+                  color: _hovered
+                      ? theme.colors.secondary
+                      : theme.colors.background,
+                  border: Border(
+                    bottom: BorderSide(color: theme.colors.border),
+                  ),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 6,
+                            children: <Widget>[
+                              Text(
+                                day.title.isEmpty ? 'Untitled day' : day.title,
+                                style: theme.typography.body.sm.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (tag != null) DraftTag(tag),
+                            ],
+                          ),
+                          Text(
+                            '${plural('exercise', day.exercises.length)}, '
+                            '${plural('set', day.setCount)}',
+                            style: theme.typography.body.xs.copyWith(
+                              color: theme.colors.mutedForeground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      FLucideIcons.chevronRight,
                       size: 18,
                       color: theme.colors.mutedForeground,
                     ),
-                  ),
+                  ],
                 ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 6,
-                        children: <Widget>[
-                          Text(
-                            day.title.isEmpty ? 'Untitled day' : day.title,
-                            style: theme.typography.body.sm.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if (tag != null) DraftTag(tag),
-                        ],
-                      ),
-                      Text(
-                        '${plural('exercise', day.exercises.length)}, '
-                        '${plural('set', day.setCount)}',
-                        style: theme.typography.body.xs.copyWith(
-                          color: theme.colors.mutedForeground,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(
-                  FLucideIcons.chevronRight,
-                  size: 18,
-                  color: theme.colors.mutedForeground,
-                ),
-              ],
+              ),
             ),
-          ),
+            // Over the tappable row, not in it: a finger resting on the grip
+            // before it drags neither peeks at the day nor opens it.
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: DragGrip(index: widget.index),
+            ),
+          ],
         ),
       ),
     );

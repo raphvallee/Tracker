@@ -29,6 +29,7 @@ import 'package:tracker/ui/workout/widgets/rest_time.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
 
 import 'draft_marks.dart';
+import 'drag_grip.dart';
 import 'review_changes_sheet.dart';
 import 'set_grid.dart';
 import 'set_target_sheet.dart';
@@ -587,7 +588,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                 onDelete: () => _removeExercise(exercise, k),
                 surface: theme.colors.background,
                 // Over the grip, a drag reorders instead.
-                ignoreFromStart: 40,
+                ignoreFromStart: DragGrip.size,
                 padding: const EdgeInsets.only(bottom: 8),
                 child: _ExerciseBlock(
                   index: k,
@@ -695,7 +696,7 @@ class _ExerciseBlock extends StatelessWidget {
     final theme = context.theme;
     final accents = TrackerAccents.of(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(2, 4, 4, 10),
+      padding: const EdgeInsets.fromLTRB(0, 0, 4, 10),
       decoration: BoxDecoration(
         color: theme.colors.background,
         borderRadius: BorderRadius.circular(12),
@@ -708,18 +709,7 @@ class _ExerciseBlock extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              ReorderableDragStartListener(
-                index: index,
-                child: SizedBox(
-                  width: 36,
-                  height: 40,
-                  child: Icon(
-                    FLucideIcons.gripVertical,
-                    size: 18,
-                    color: theme.colors.mutedForeground,
-                  ),
-                ),
-              ),
+              DragGrip(index: index),
               if (exercise.pattern case final pattern?)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -790,7 +780,12 @@ class _ExerciseBlock extends StatelessWidget {
           ),
           Padding(
             // Right: the chips end where the menu's icon does.
-            padding: const EdgeInsets.fromLTRB(36, 2, SetGrid.endInset, 0),
+            padding: const EdgeInsets.fromLTRB(
+              DragGrip.size,
+              0,
+              SetGrid.endInset,
+              0,
+            ),
             child: SetGrid(
               sets: exercise.sets,
               changed: changedSet,
