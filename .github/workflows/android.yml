@@ -7,9 +7,16 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  # Analysis, generated-code verification and the tests, on Linux: the same
+  # jobs as a pull request. They run beside the build, not before it. The run
+  # only succeeds when all of them and the build do: see the two jobs below
+  # the build.
+  checks:
+    uses: ./.github/workflows/dart.yml
+
   build:
     runs-on: ubuntu-latest
     env:
@@ -33,25 +40,13 @@ jobs:
         channel: stable
         flutter-version-file: tracker/pubspec.yaml
         architecture: X64
-        # Also caches pub packages (keyed on pubspec.lock); flutter pub get
-        # still runs every time, so a stale cache can only cost a
-        # re-download, never produce a wrong build.
-        cache: true
-    - name: Cache Gradle
-      uses: actions/cache@v6
-      with:
-        path: |
-          ~/.gradle/caches
-          ~/.gradle/wrapper
-        # Gradle verifies artifacts by checksum and re-downloads anything
-        # invalid, so a stale cache degrades to "no speedup", not breakage.
-        key: v1-gradle-${{ runner.os }}-${{ hashFiles('tracker/android/**/*.gradle*', 'tracker/android/gradle/wrapper/gradle-wrapper.properties') }}
+        # Only the pub packages, which dart.yml keeps cached on main under the
+        # same key. The SDK and Gradle are not cached: a tag can only read
+        # caches made on main or by itself, so theirs (3 GB) would be saved on
+        # every release and never read.
+        pub-cache: true
     - name: Install Dependencies
       run: flutter pub get
-    - name: Verify generated code
-      run: dart run build_runner build
-    - name: Run Tests
-      run: flutter test
     - name: Ensure Android SDK
       # GitHub-hosted runners ship the Android SDK; act's local container image
       # does not, so install cmdline-tools there (licenses accepted globally so
@@ -87,8 +82,56 @@ jobs:
       with:
         name: tracker-android
         path: tracker/tracker-*-android.apk
+
+  # GitHub only cancels the other jobs of a matrix when one fails, so these
+  # two do it for the whole run. They are jobs, not a last step of the failed
+  # one, so that job stays marked as failed and keeps its log.
+  checks-failed:
+    needs: checks
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+    - name: Delete the APK if it was already built
+      run: |
+        gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts" -q '.artifacts[].id' |
+          while read -r id; do gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id"; done
+    - name: Cancel the build
+      if: always()
+      run: gh run cancel "$GITHUB_RUN_ID"
+
+  build-failed:
+    needs: build
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+
+    steps:
+    - name: Cancel the checks
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: gh run cancel "$GITHUB_RUN_ID"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [checks, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - name: Download artifact
+      uses: actions/download-artifact@v8
+      with:
+        name: tracker-android
     - name: Attach to release
-      if: startsWith(github.ref, 'refs/tags/')
       uses: softprops/action-gh-release@v3
       with:
-        files: tracker/tracker-*-android.apk
+        files: tracker-*-android.apk
