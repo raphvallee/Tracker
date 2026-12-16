@@ -19,7 +19,7 @@ import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
-import 'package:tracker/ui/core/ui/app_dialog.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
@@ -41,7 +41,6 @@ import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
-import 'package:tracker/ui/core/ui/unsaved_changes_dialog.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -118,6 +117,10 @@ class _SessionEditPageState extends State<SessionEditPage> {
 
   Timer? _repeat;
 
+  /// Asking whether to discard: a value still being typed is neither saved
+  /// nor asked about meanwhile.
+  bool _discarding = false;
+
   /// A step is asking to confirm its value.
   bool _asking = false;
 
@@ -188,8 +191,9 @@ class _SessionEditPageState extends State<SessionEditPage> {
   String _nameOf(int exerciseId) =>
       _names[exerciseId] ?? 'Exercise $exerciseId';
 
-  String get _gymLabel {
-    final id = _draft.gymId;
+  String get _gymLabel => _gymNameOf(_draft.gymId);
+
+  String _gymNameOf(int? id) {
     if (id == null) return 'Other gym';
     for (final gym in _gyms) {
       if (gym.id == id) return gym.name;
@@ -324,10 +328,10 @@ class _SessionEditPageState extends State<SessionEditPage> {
     _change('End changed', (draft) => draft.copyWith(endTime: picked));
   }
 
-  String get _endLabel {
-    final end = _draft.endTime;
+  String get _endLabel => _endLabelOf(_draft.startTime, _draft.endTime);
+
+  String _endLabelOf(DateTime start, DateTime? end) {
     if (end == null) return 'Not set';
-    final start = _draft.startTime;
     final sameDay =
         end.year == start.year &&
         end.month == start.month &&
@@ -507,10 +511,15 @@ class _SessionEditPageState extends State<SessionEditPage> {
       if (error != null) return false;
       final displayed = parseDecimal(text, allowNegative: true)!;
       if (formatDecimal(displayed) == _displayWeight(set.weight)) return true;
-      final confirmed = await confirmWeightEntry(context, displayed);
+      final answer = await confirmWeightEntry(
+        context,
+        displayed,
+        reps: set.reps,
+        reference: _referenceOf(set),
+      );
       if (!mounted) return false;
-      if (!confirmed) {
-        _refill(rowId);
+      if (answer != EntryAnswer.use) {
+        _turnDown(field, rowId, answer);
         return false;
       }
       _setWeight(rowId, displayed);
@@ -520,15 +529,36 @@ class _SessionEditPageState extends State<SessionEditPage> {
       if (error != null) return false;
       final reps = parseDecimal(text)!;
       if (reps == set.reps) return true;
-      final confirmed = await confirmRepsEntry(context, reps);
+      final answer = await confirmRepsEntry(
+        context,
+        reps,
+        weight: displayWeightOf(context, set.weight),
+        reference: _referenceOf(set),
+      );
       if (!mounted) return false;
-      if (!confirmed) {
-        _refill(rowId);
+      if (answer != EntryAnswer.use) {
+        _turnDown(field, rowId, answer);
         return false;
       }
       _setReps(rowId, reps);
     }
     return true;
+  }
+
+  /// The set as it is before the value asked about.
+  ConfirmValue _referenceOf(SetDraft set) =>
+      (value: _setLabel(set.weight, set.reps), label: 'before');
+
+  String _setLabel(double kilograms, double reps) =>
+      '${formatWeight(context, kilograms)} × ${formatReps(reps)}';
+
+  /// A value that was not used: the set's own is back in its field, which
+  /// opens to type another when that was the answer.
+  void _turnDown(_Field field, int rowId, EntryAnswer answer) {
+    _refill(rowId);
+    if (answer == EntryAnswer.change && _openId == rowId) {
+      _focusOf(field).requestFocus();
+    }
   }
 
   /// Puts the set's values back in the open row's fields.
@@ -595,10 +625,17 @@ class _SessionEditPageState extends State<SessionEditPage> {
 
   /// Asks [ask] for a step, keeping the steps after it (a hold, a drag on
   /// the ruler) from asking again meanwhile.
-  Future<bool> _confirmStep(Future<bool> Function() ask) async {
+  Future<bool> _confirmStep(
+    _Field field,
+    int rowId,
+    Future<EntryAnswer> Function() ask,
+  ) async {
     _asking = true;
     try {
-      return await ask() && mounted;
+      final answer = await ask();
+      if (!mounted) return false;
+      if (answer != EntryAnswer.use) _turnDown(field, rowId, answer);
+      return answer == EntryAnswer.use;
     } finally {
       _asking = false;
     }
@@ -630,7 +667,17 @@ class _SessionEditPageState extends State<SessionEditPage> {
       if ((current >= 0 && next < 0) ||
           (current <= threshold && next > threshold)) {
         _stopRepeat();
-        if (!await _confirmStep(() => confirmWeightEntry(context, next))) {
+        final set = _draft.sets[index];
+        if (!await _confirmStep(
+          field,
+          rowId,
+          () => confirmWeightEntry(
+            context,
+            next,
+            reps: set.reps,
+            reference: _referenceOf(set),
+          ),
+        )) {
           return;
         }
       }
@@ -647,7 +694,19 @@ class _SessionEditPageState extends State<SessionEditPage> {
           .toDouble();
       if (current <= highRepsThreshold && next > highRepsThreshold) {
         _stopRepeat();
-        if (!await _confirmStep(() => confirmRepsEntry(context, next))) return;
+        final set = _draft.sets[index];
+        if (!await _confirmStep(
+          field,
+          rowId,
+          () => confirmRepsEntry(
+            context,
+            next,
+            weight: displayWeightOf(context, set.weight),
+            reference: _referenceOf(set),
+          ),
+        )) {
+          return;
+        }
       }
       setState(() {
         _reps.text = formatReps(next);
@@ -702,7 +761,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
           );
         });
         if (_entry.usesKeypad) _pendingReveal = true;
-      } else if (!focused && had && _openId != null) {
+      } else if (!focused && had && _openId != null && !_discarding) {
         unawaited(
           _commitField(field, rowId: _openId!, text: _controllerOf(field).text),
         );
@@ -915,6 +974,78 @@ class _SessionEditPageState extends State<SessionEditPage> {
 
   // Saving, discarding, deleting -------------------------------------------
 
+  /// Asks before the draft goes, listing what each change goes back to.
+  Future<bool> _confirmDiscard() async {
+    final changes = sessionChanges(widget.session, _draft);
+    _discarding = true;
+    try {
+      return await showConfirmSheet(
+        context,
+        title: 'Discard ${plural('change', changes.length)}?',
+        message: 'Your workout goes back to:',
+        confirmLabel: changes.length == 1
+            ? 'Discard change'
+            : 'Discard changes',
+        cancelLabel: 'Keep editing',
+        child: ConfirmRows([for (final change in changes) _changeRow(change)]),
+      );
+    } finally {
+      _discarding = false;
+    }
+  }
+
+  ConfirmRow _changeRow(SessionChange change) {
+    final saved = widget.session;
+    switch (change) {
+      case FieldChange(:final field):
+        final (title, before, after) = switch (field) {
+          SessionField.title => ('Name', _draft.title, saved.title),
+          SessionField.gym => ('Gym', _gymLabel, _gymNameOf(saved.gymId)),
+          SessionField.start => (
+            'Started',
+            dateTimeLabel(_draft.startTime),
+            dateTimeLabel(saved.startTime),
+          ),
+          SessionField.end => (
+            'Ended',
+            _endLabelOf(_draft.startTime, _draft.endTime),
+            _endLabelOf(saved.startTime, saved.endTime),
+          ),
+        };
+        return ConfirmRow(title, before: before, after: after);
+      case SetChange(:final exerciseId, :final number, :final draft):
+        final was = change.saved;
+        final edited = draft != null && was != null;
+        // The rating and the type are only named when they are the change.
+        final rated = edited && draft.rpe != was.rpe;
+        final retyped = edited && draft.warmup != was.isWarmup;
+        String label(double kilograms, double reps, double? rpe, bool warmup) =>
+            [
+              _setLabel(kilograms, reps),
+              if (rated)
+                rpe == null
+                    ? 'not rated'
+                    : effortLabel(effortScaleOf(context), rpe),
+              if (retyped) warmup ? 'warm-up' : 'working set',
+            ].join(', ');
+        return ConfirmRow(
+          // The number never wraps away from its "set".
+          '${_nameOf(exerciseId)}, '
+          '${number == null ? 'warm-up' : 'set\u00A0$number'}',
+          before: draft == null
+              ? 'Deleted'
+              : label(draft.weight, draft.reps, draft.rpe, draft.warmup),
+          after: was == null
+              ? 'Removed'
+              : label(was.weight, was.reps, was.rpe, was.isWarmup),
+        );
+    }
+  }
+
+  Future<void> _askDiscard() async {
+    if (await _confirmDiscard() && mounted) _discard();
+  }
+
   void _discard() {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
@@ -959,14 +1090,24 @@ class _SessionEditPageState extends State<SessionEditPage> {
   Future<void> _delete() async {
     if (_busy) return;
     final session = widget.session;
-    final confirmed = await showConfirmDialog(
+    final confirmed = await showConfirmSheet(
       context,
-      title: 'Delete this workout?',
+      title: 'Delete ${session.title}?',
       message:
-          '${session.title}, ${shortDateLabel(session.startTime)}, with all '
-          'its sets. This cannot be undone.',
-      confirmLabel: 'Delete',
-      destructive: true,
+          '${timeRangeLabel(session.startTime, session.endTime)}. This '
+          "can't be undone.",
+      confirmLabel: 'Delete workout',
+      cancelLabel: 'Keep workout',
+      tone: ConfirmTone.destructive,
+      child: session.sets.isEmpty
+          ? null
+          : ConfirmRows([
+              for (final group in groupByExercise(session.sets))
+                ConfirmRow(
+                  _nameOf(group.exerciseId),
+                  detail: setCountsLabel(group.workingCount, group.warmupCount),
+                ),
+            ]),
     );
     if (!confirmed || !mounted) return;
     final repo = RepositoryScope.maybeOf(context);
@@ -1029,7 +1170,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         final navigator = Navigator.of(context);
-        if (await confirmDiscardUnsavedChanges(context) && mounted) {
+        if (await _confirmDiscard() && mounted) {
           navigator.pop();
         }
       },
@@ -1102,7 +1243,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
                         busy: _busy,
                         last: _undo?.label,
                         onUndo: _takeBack,
-                        onDiscard: _discard,
+                        onDiscard: _askDiscard,
                         onSave: _save,
                       ),
               ),

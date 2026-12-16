@@ -7,7 +7,7 @@ import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
-import 'package:tracker/ui/core/ui/app_dialog.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
@@ -446,15 +446,16 @@ class _ExerciseList extends StatelessWidget {
   }
 
   Future<bool> _confirmRemove(BuildContext context, WorkoutEntry entry) async {
-    return showConfirmDialog(
+    return showConfirmSheet(
       context,
       title: 'Remove ${entry.exercise.name}?',
       message: entry.sets.isEmpty
           ? 'This will remove it from this workout.'
           : 'This will delete its ${plural('set', entry.sets.length)} from '
                 'this workout.',
-      confirmLabel: 'Remove',
-      destructive: true,
+      confirmLabel: 'Remove exercise',
+      cancelLabel: 'Keep exercise',
+      tone: ConfirmTone.destructive,
     );
   }
 }

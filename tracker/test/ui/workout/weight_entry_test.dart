@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import '../../../testing/fakes/in_memory_storage.dart';
@@ -56,7 +56,10 @@ void main() {
 
   Future<void> tapInDialog(WidgetTester tester, String label) async {
     await tester.tap(
-      find.descendant(of: find.byType(FDialog), matching: find.text(label)),
+      find.descendant(
+        of: find.byType(ConfirmSheet),
+        matching: find.text(label),
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -67,10 +70,10 @@ void main() {
       await enterSet(tester, weight: '-20', reps: '8');
       await addSet(tester);
 
-      expect(find.text('Assisted machine?'), findsOneWidget);
+      expect(find.text('Log -20 kg × 8?'), findsOneWidget);
       expect(cubit.state.sets, isEmpty);
 
-      await tapInDialog(tester, 'Yes, log it');
+      await tapInDialog(tester, 'Log as assisted');
       expect(cubit.state.sets.single.weight, -20);
       expect(textOf(tester, 0), '-20');
       expect(textOf(tester, 1), '8');
@@ -84,23 +87,27 @@ void main() {
       await addSet(tester);
 
       expect(find.text('Must be between -1000 and 10000'), findsOneWidget);
-      expect(find.text("That's a lot of weight"), findsNothing);
+      expect(find.byType(ConfirmSheet), findsNothing);
       expect(cubit.state.sets, isEmpty);
     });
   });
 
   group('heavy weight (kilograms)', () {
-    testWidgets('above 500 kg asks, and going back logs nothing', (
+    testWidgets('above 500 kg asks, and Change weight goes back to the field', (
       tester,
     ) async {
       final cubit = await pumpLogger(tester);
       await enterSet(tester, weight: '500.5');
       await addSet(tester);
 
-      expect(find.text("That's a lot of weight"), findsOneWidget);
-      expect(find.textContaining('500.5 kg is above 500 kg'), findsOneWidget);
-      await tapInDialog(tester, 'Go back');
+      expect(find.text('Log 500.5 kg × 5?'), findsOneWidget);
+      await tapInDialog(tester, 'Change weight');
       expect(cubit.state.sets, isEmpty);
+
+      // The weight is open again and selected: typing replaces it.
+      final weight = tester.widget<EditableText>(inputOf(0));
+      expect(weight.focusNode.hasFocus, isTrue);
+      expect(weight.controller.selection.textInside('500.5'), '500.5');
     });
   });
 
@@ -112,7 +119,7 @@ void main() {
       await enterSet(tester, weight: '1000');
       await addSet(tester);
 
-      expect(find.text("That's a lot of weight"), findsNothing);
+      expect(find.byType(ConfirmSheet), findsNothing);
       expect(cubit.state.sets.single.weight, closeTo(453.59, 0.01));
       expect(textOf(tester, 0), '1000');
     });

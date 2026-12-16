@@ -431,11 +431,17 @@ Future<void> captureScreensAt(
       await tester.tap(fButtonByTooltip('Workout options').last);
       await settle();
       await recorder.capture('Session edit page (menu)');
-      current = 'Delete workout dialog';
+      current = 'Delete workout sheet';
       await tester.tap(find.text('Delete workout').last);
       await settle();
-      await recorder.capture('Delete workout dialog');
-      await tester.tap(find.text('Cancel').last);
+      await recorder.capture('Delete workout sheet');
+      await tester.tap(find.text('Keep workout').last);
+      await settle();
+      current = 'Discard changes sheet';
+      await tester.tap(find.text('Discard').last);
+      await settle();
+      await recorder.capture('Discard changes sheet');
+      await tester.tap(find.text('Discard change').last);
       await settle();
     } finally {
       await popSettled();

@@ -2,9 +2,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
+import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
-import 'package:tracker/ui/core/ui/app_dialog.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
@@ -50,11 +51,12 @@ Future<void> finishWorkout(
   await WidgetsBinding.instance.endOfFrame;
   if (!context.mounted || !cubit.state.isInProgress) return;
   if (cubit.state.sets.isEmpty) {
-    final confirmed = await showConfirmDialog(
+    final confirmed = await showConfirmSheet(
       context,
       title: 'Discard workout?',
       message: 'Nothing is logged yet, so there is nothing to save.',
       confirmLabel: 'Discard workout',
+      cancelLabel: 'Keep going',
     );
     if (confirmed && context.mounted) await cubit.discardWorkout();
     return;
@@ -83,15 +85,33 @@ Future<void> finishWorkout(
 
 /// Asks before a running workout is thrown away, saying what goes with it.
 Future<bool> confirmDiscardWorkout(BuildContext context) {
-  final sets = context.read<WorkoutCubit>().state.sets.length;
-  return showConfirmDialog(
+  final state = context.read<WorkoutCubit>().state;
+  final sets = state.sets.length;
+  final logged = [
+    for (final entry in workoutEntries(state))
+      if (entry.sets.isNotEmpty) entry,
+  ];
+  return showConfirmSheet(
     context,
     title: 'Discard workout?',
     message: sets == 0
         ? 'Nothing is logged yet. The workout will not be saved.'
         : 'This deletes the ${plural('set', sets)} logged in this workout.',
     confirmLabel: 'Discard workout',
-    destructive: true,
+    cancelLabel: 'Keep going',
+    tone: ConfirmTone.destructive,
+    child: logged.isEmpty
+        ? null
+        : ConfirmRows([
+            for (final entry in logged)
+              ConfirmRow(
+                entry.exercise.name,
+                detail: setCountsLabel(
+                  entry.sets.where((set) => !set.isWarmup).length,
+                  entry.sets.where((set) => set.isWarmup).length,
+                ),
+              ),
+          ]),
   );
 }
 

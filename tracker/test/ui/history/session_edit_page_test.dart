@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
@@ -58,7 +59,10 @@ void main() {
 
   Future<void> tapInDialog(WidgetTester tester, String label) async {
     await tester.tap(
-      find.descendant(of: find.byType(FDialog), matching: find.text(label)),
+      find.descendant(
+        of: find.byType(ConfirmSheet),
+        matching: find.text(label),
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -74,8 +78,16 @@ void main() {
       // Weight and type of one set: one change.
       expect(find.text('1 unsaved change'), findsOneWidget);
 
+      // Never on one tap: the sheet says what the set goes back to.
       await tester.tap(find.text('Discard'));
       await tester.pumpAndSettle();
+      expect(find.text('82.5 kg × 5, warm-up'), findsOneWidget);
+      expect(find.text('80 kg × 5, working set'), findsOneWidget);
+      await tapInDialog(tester, 'Keep editing');
+      expect(find.text('1 unsaved change'), findsOneWidget);
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      await tapInDialog(tester, 'Discard change');
       expect(find.textContaining('unsaved change'), findsNothing);
       expect(find.textContaining('80 kg × 5'), findsOneWidget);
       expect(find.text('Edited'), findsNothing);
@@ -193,8 +205,8 @@ void main() {
 
       await tester.tap(find.byIcon(FLucideIcons.chevronLeft));
       await tester.pumpAndSettle();
-      expect(find.text('Discard changes?'), findsOneWidget);
-      await tapInDialog(tester, 'Discard');
+      expect(find.text('Discard 1 change?'), findsOneWidget);
+      await tapInDialog(tester, 'Discard change');
       expect(find.text('Edit workout'), findsNothing);
     });
   });
@@ -220,8 +232,8 @@ void main() {
       await pumpAppPage(tester, SessionEditPage(session: pastSession()));
       await typeWeight(tester, '600');
 
-      expect(find.text("That's a lot of weight"), findsOneWidget);
-      await tapInDialog(tester, 'Go back');
+      expect(find.text('Use 600 kg × 5?'), findsOneWidget);
+      await tapInDialog(tester, 'Change weight');
       expect(weightText(tester), '80');
       expect(find.textContaining('unsaved change'), findsNothing);
     });
@@ -233,7 +245,7 @@ void main() {
       await typeWeight(tester, '10001');
 
       expect(find.text('Must be between -1000 and 10000'), findsOneWidget);
-      expect(find.text("That's a lot of weight"), findsNothing);
+      expect(find.byType(ConfirmSheet), findsNothing);
       expect(find.textContaining('unsaved change'), findsNothing);
     });
   });

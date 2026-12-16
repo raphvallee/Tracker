@@ -45,7 +45,7 @@ On the Workout tab's start view, when the latest session is 42 days or more befo
 Settings hub row "Training block" (General section, above Data): summary "Since Mon 3 Nov, week 6" or "All workouts" without a block. Its page:
 - Current block: name (or "Current block"), started date, week N, workouts in it; Rename (EditSheet).
 - Start a new block (a normal Settings link row, not a blue button: blue is reserved for live workouts) -> `showNewBlockSheet` (EditSheet): start date (today, can pick an earlier date via date picker, bounded), optional name, starting weights dropdown (Start fresh by default, 60%, 70%, 80%, or a custom percentage from 10 to 100), one-line explanation "Graphs, records and suggested weights start over. Nothing is deleted.". Refused with a message while a workout runs.
-- Undo new block (only when a block exists), behind `showConfirmDialog`: "Back to your previous block. Your graphs and suggestions include those workouts again."
+- Undo new block (only when a block exists), behind `showConfirmSheet`: "You go back to your previous block. Your graphs and suggestions include those workouts again."
 - Earlier blocks list (start to end dates, workout count), read-only.
 
 ## Code plan

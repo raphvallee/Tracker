@@ -5,7 +5,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
-import 'package:tracker/ui/core/ui/app_dialog.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -43,13 +43,14 @@ class TrainingBlockPage extends StatelessWidget {
 
   Future<void> _undo(BuildContext context) async {
     final cubit = context.read<SettingsCubit>();
-    final confirmed = await showConfirmDialog(
+    final confirmed = await showConfirmSheet(
       context,
       title: 'Undo new block?',
       message:
-          'Back to your previous block? Your graphs and suggestions '
+          'You go back to your previous block. Your graphs and suggestions '
           'include those workouts again.',
-      confirmLabel: 'Undo',
+      confirmLabel: 'Undo new block',
+      cancelLabel: 'Keep new block',
     );
     if (confirmed) cubit.undoTrainingBlock();
   }

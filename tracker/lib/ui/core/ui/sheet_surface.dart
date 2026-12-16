@@ -4,19 +4,21 @@ import 'package:material_ui/material_ui.dart';
 /// The opaque, top-rounded surface a bottom sheet's content sits on, with a
 /// grab handle: showFSheet paints no surface of its own. [scrollable] lets
 /// tall content scroll inside the sheet's height cap; [footer] stays docked
-/// under it, over a line.
+/// under it, over a line unless [footerLine] is off.
 class SheetSurface extends StatelessWidget {
   const SheetSurface({
     super.key,
     required this.child,
     this.scrollable = false,
     this.footer,
+    this.footerLine = true,
     this.controller,
   });
 
   final Widget child;
   final bool scrollable;
   final Widget? footer;
+  final bool footerLine;
 
   /// Scrolls [child] when [scrollable].
   final ScrollController? controller;
@@ -63,10 +65,12 @@ class SheetSurface extends StatelessWidget {
             if (footer case final footer?)
               DecoratedBox(
                 decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: colors.border)),
+                  border: footerLine
+                      ? Border(top: BorderSide(color: colors.border))
+                      : null,
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  padding: EdgeInsets.fromLTRB(16, footerLine ? 12 : 4, 16, 16),
                   child: footer,
                 ),
               ),

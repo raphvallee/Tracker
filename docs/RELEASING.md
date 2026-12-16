@@ -101,7 +101,7 @@ that state.
 | Feature folder | Capture |
 |---|---|
 | `tracker/lib/ui/feed/` | `Feed tab`, `Feed analytics` |
-| `tracker/lib/ui/history/` | `History tab`, `History tab (restore strip)`, `History calendar sheet`, `Session detail page`, `Session detail page (folded)`, `Session edit page`, `Session edit page (edited set)`, `Session edit page (menu)`, `Session edit page (keypad)`, `Delete workout dialog` |
+| `tracker/lib/ui/history/` | `History tab`, `History tab (restore strip)`, `History calendar sheet`, `Session detail page`, `Session detail page (folded)`, `Session edit page`, `Session edit page (edited set)`, `Session edit page (menu)`, `Session edit page (keypad)`, `Delete workout sheet`, `Discard changes sheet` |
 | `tracker/lib/ui/workout/` | `Workout tab (in progress)`, `Workout tab (idle)`, `Workout tab (idle, long plan)`, `Workout tab (free workout)`, `Exercise page`, `Exercise page (keypad and steppers)`, `Exercise page (keypad and ruler)`, `Exercise page (errors)`, `Exercise page (compared with last time)`, `Exercise page (rest timer)`, `Exercise picker page`, `Train from sheet`, `End-workout dialog`, `Gym picker sheet`, `Gym factor sheet`, `Machine setup sheet` |
 | `tracker/lib/ui/splits/` | `Splits tab`, `Splits tab (unsaved changes)`, `Split day editor`, `Split day editor (rest timer)`, `Split day editor (unsaved changes)`, `New split sheet`, `Split details sheet`, `Share split sheet`, `Review changes sheet`, `Set target sheet`, `Rep target sheet`, `Import split page`, `Split QR page` |
 | `tracker/lib/ui/exercises/` | `Exercises tab`, `Exercise detail page`, `New exercise page` |

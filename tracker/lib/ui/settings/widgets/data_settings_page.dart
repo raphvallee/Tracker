@@ -9,7 +9,7 @@ import 'package:tracker/data/services/data_transfer.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/backup.dart';
-import 'package:tracker/ui/core/ui/app_dialog.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/file_export.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -159,14 +159,15 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
           );
           return;
         }
-        final confirmed = await showConfirmDialog(
+        final confirmed = await showConfirmSheet(
           context,
           title: 'Replace everything?',
           message:
               'Every workout, split, exercise and gym on this device is '
               'deleted and replaced by the backup. This cannot be undone.',
-          confirmLabel: 'Replace',
-          destructive: true,
+          confirmLabel: 'Replace everything',
+          cancelLabel: 'Keep my data',
+          tone: ConfirmTone.destructive,
         );
         if (!confirmed || !mounted) return;
         final drafts = context.read<SplitDraftsCubit>();

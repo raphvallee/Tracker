@@ -3,8 +3,8 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -150,25 +150,25 @@ void main() {
 
       await swipeAway('Bench Press');
       expect(find.text('Remove Bench Press?'), findsOneWidget);
-      await tester.tap(find.text('Remove'));
+      await tester.tap(find.text('Remove exercise'));
       await tester.pumpAndSettle();
       expect(cubit.state.plan.map((e) => e.name), ['Overhead Press']);
       expect(cubit.state.sets, isEmpty);
 
-      // With no sets logged it asks too, and Cancel keeps the exercise.
+      // With no sets logged it asks too, and Keep exercise keeps it.
       await swipeAway('Overhead Press');
       expect(find.text('Remove Overhead Press?'), findsOneWidget);
       expect(
         find.text('This will remove it from this workout.'),
         findsOneWidget,
       );
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Keep exercise'));
       await tester.pumpAndSettle();
       expect(cubit.state.plan.map((e) => e.name), ['Overhead Press']);
 
       // Cancelled, the row is shut, so it takes both swipes again.
       await swipeAway('Overhead Press');
-      await tester.tap(find.text('Remove'));
+      await tester.tap(find.text('Remove exercise'));
       await tester.pumpAndSettle();
       expect(cubit.state.plan, isEmpty);
       expect(
@@ -186,7 +186,7 @@ void main() {
       await tester.tap(find.text('Finish'));
       await tester.pumpAndSettle();
       expect(find.text('Discard workout?'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Keep going'));
       await tester.pumpAndSettle();
 
       cubit.logSet(
@@ -402,7 +402,7 @@ void main() {
       // Two swipes delete it, no dialog.
       await swipe();
       await swipe();
-      expect(find.byType(FDialog), findsNothing);
+      expect(find.byType(ConfirmSheet), findsNothing);
       expect(cubit.state.sets.single.weight, 65);
       expect(textIn(tester, weightField(0)), '65');
 
@@ -468,8 +468,8 @@ void main() {
       expect(textIn(tester, weightField(0)), '-20');
       await tester.tap(labelled('Close keypad'));
       await tester.pumpAndSettle();
-      expect(find.text('Assisted machine?'), findsOneWidget);
-      await tester.tap(find.text('Yes, log it'));
+      expect(find.text('Log -20 kg × 8?'), findsOneWidget);
+      await tester.tap(find.text('Log as assisted'));
       await tester.pumpAndSettle();
       expect(cubit.state.sets.single.weight, -20);
     });

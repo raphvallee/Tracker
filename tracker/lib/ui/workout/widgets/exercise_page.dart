@@ -15,7 +15,7 @@ import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
-import 'package:tracker/ui/core/ui/app_dialog.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
@@ -746,6 +746,20 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     }
   }
 
+  /// The set at [index] last time, to hold a doubtful value against.
+  ConfirmValue? _lastTimeAt(int index) {
+    final previous = widget.previous;
+    if (previous == null || index >= previous.sets.length) return null;
+    final set = previous.sets[index];
+    final percent = previous.carryOverPercent;
+    return (
+      value:
+          '${widget.atGym?.conversion == null ? '' : '≈ '}'
+          '${formatWeight(context, set.weight)} × ${formatReps(set.reps)}',
+      label: percent == null ? 'last time' : 'last block, $percent%',
+    );
+  }
+
   Future<void> _commitRow(_Row row, {bool explicit = false}) async {
     if (row.busy) return;
     var index = _rows.indexOf(row);
@@ -813,12 +827,36 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
     final warmup = _isWarmup(index, sets, _ghosts(sets));
     row.busy = true;
-    final confirmed =
-        await confirmWeightEntry(context, weightDisplay) &&
-        mounted &&
-        (mapped?.reps == reps || await confirmRepsEntry(context, reps));
+    // An edit to a logged set is used, not logged again.
+    final live = mapped == null;
+    final reference = _lastTimeAt(index);
+    var asked = _Kind.weight;
+    var answer = await confirmWeightEntry(
+      context,
+      weightDisplay,
+      reps: reps,
+      reference: reference,
+      live: live,
+    );
+    if (!mounted) return;
+    if (answer == EntryAnswer.use && mapped?.reps != reps) {
+      asked = _Kind.reps;
+      answer = await confirmRepsEntry(
+        context,
+        reps,
+        weight: weightDisplay,
+        reference: reference,
+        live: live,
+      );
+      if (!mounted) return;
+    }
     row.busy = false;
-    if (!mounted || !confirmed) return;
+    if (answer == EntryAnswer.change && _rows.contains(row)) {
+      // Straight back to the number, selected, so typing replaces it.
+      _selected = row;
+      row.focusOf(asked).requestFocus();
+    }
+    if (answer != EntryAnswer.use) return;
 
     // The modal blocks other edits, but the session may still have been
     // ended or restored underneath: re-read the mapping before writing.
@@ -1028,15 +1066,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   Future<void> _removeExercise() async {
     final cubit = context.read<WorkoutCubit>();
     final sets = widget.entry.sets;
-    final confirmed = await showConfirmDialog(
+    final confirmed = await showConfirmSheet(
       context,
       title: 'Remove ${widget.entry.exercise.name}?',
       message: sets.isEmpty
           ? 'This will remove it from this workout.'
           : 'This will delete its ${plural('set', sets.length)} from this '
                 'workout.',
-      confirmLabel: 'Remove',
-      destructive: true,
+      confirmLabel: 'Remove exercise',
+      cancelLabel: 'Keep exercise',
+      tone: ConfirmTone.destructive,
     );
     if (!confirmed || !mounted) return;
     cubit.removeExercise(_exerciseId);
