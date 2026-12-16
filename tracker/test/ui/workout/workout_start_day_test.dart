@@ -136,5 +136,53 @@ void main() {
 
     await app.workout.discardWorkout();
     await pumpUntil(tester, find.text('Start Pull'));
+
+    // After eight weeks off, starting asks about a new training block.
+    await tester.runAsync(() async {
+      final last = (await repo.sessions.getAll()).single;
+      last
+        ..startTime = last.startTime.subtract(const Duration(days: 56))
+        ..endTime = last.endTime!.subtract(const Duration(days: 56));
+      await repo.sessions.put(last);
+    });
+    final question = find.text('8 weeks since your last workout');
+    await tester.tap(find.text('Start Pull'));
+    await pumpUntil(tester, question);
+    await pumpRounds(tester);
+
+    // Closed without an answer: nothing starts, and it asks again.
+    await tester.tapAt(const Offset(4, 4));
+    await pumpWhile(tester, () => question.evaluate().isNotEmpty);
+    expect(app.workout.state.isInProgress, isFalse);
+    await tester.tap(find.text('Start Pull'));
+    await pumpUntil(tester, question);
+    await pumpRounds(tester);
+
+    // A new block starts, and the workout on the day that was open.
+    await tester.tap(find.text('Start new block'));
+    await pumpUntil(tester, find.text('Finish'));
+    expect(app.workout.state.planTitle, 'Pull');
+    final block = app.settings.state.currentBlock!;
+    expect(block.start.isAfter(app.workout.state.startTime!), isFalse);
+
+    // Without that block it asks again; keeping the progress settles it.
+    await app.workout.discardWorkout();
+    app.settings.undoTrainingBlock();
+    await pumpUntil(tester, find.text('Start Pull'));
+    await tester.tap(find.text('Start Pull'));
+    await pumpUntil(tester, question);
+    await pumpRounds(tester);
+    await tester.tap(find.text('Keep my current progress'));
+    await pumpUntil(tester, find.text('Finish'));
+    expect(app.settings.state.currentBlock, isNull);
+
+    await app.workout.discardWorkout();
+    await pumpUntil(tester, find.text('Start Pull'));
+    await tester.tap(find.text('Start Pull'));
+    await pumpUntil(tester, find.text('Finish'));
+    expect(app.workout.state.isInProgress, isTrue);
+
+    await app.workout.discardWorkout();
+    await pumpUntil(tester, find.text('Start Pull'));
   });
 }

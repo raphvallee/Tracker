@@ -1594,7 +1594,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       margin: EdgeInsets.only(top: 8 * t, bottom: 8 * t * compare),
       padding: EdgeInsets.fromLTRB(
         8,
-        _lerp(7, _openTop, t),
+        _lerp(7, 16, t),
         8,
         _lerp(7, 8 + 4 * compare, t),
       ),
@@ -1664,7 +1664,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           if (shown)
             Positioned(
               top: top,
-              left: 0,
+              left: 12,
               child: _leaving(
                 !open,
                 Semantics(
@@ -1676,15 +1676,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => _toggleWarmup(row),
-                    // The label sits at the top of its target, which fills
-                    // the room down to the fields.
-                    child: Container(
-                      height: _legendTarget,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      alignment: Alignment.topLeft,
-                      child: legend(
-                        Text(warmup ? 'Warm-up' : 'Set $badge', style: label),
-                      ),
+                    child: legend(
+                      Text(warmup ? 'Warm-up' : 'Set $badge', style: label),
                     ),
                   ),
                 ),
@@ -1867,13 +1860,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       carryOverPercent: widget.previous?.carryOverPercent,
     );
   }
-
-  /// The height the set's label on the outline is tapped in.
-  static const _legendTarget = 44.0;
-
-  /// The open row's padding over its fields, so [_legendTarget], which starts
-  /// 8 px above the 2 px outline, ends where they begin.
-  static const _openTop = _legendTarget - 10;
 
   Widget _legend(BuildContext context, Widget child) => Container(
     height: 16,

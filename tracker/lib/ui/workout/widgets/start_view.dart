@@ -11,15 +11,12 @@ import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
-import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
-import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
-import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
@@ -29,7 +26,6 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
-import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
 import 'package:tracker/ui/splits/widgets/new_split_sheet.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
@@ -79,10 +75,6 @@ class _StartViewState extends State<StartView> {
   /// out-of-block data.
   TrainingBlock? _scopedBlock;
   WeightUnit? _scopedUnit;
-
-  /// The newest session's start, unscoped: the comeback prompt measures
-  /// its gap from it.
-  DateTime? _lastWorkoutStart;
 
   @override
   void didChangeDependencies() {
@@ -136,17 +128,9 @@ class _StartViewState extends State<StartView> {
     final block = _scopedBlock;
     // Rotation follows the block: a fresh block starts the split again.
     final visits = await repo.sessions.since(block?.start).getSplitVisits();
-    DateTime? lastWorkout;
-    try {
-      final starts = repo.sessions.getStartTimesSync();
-      lastWorkout = starts.isEmpty ? null : starts.first;
-    } on Object {
-      lastWorkout = null;
-    }
     if (!mounted || _scopedBlock != block) return;
     setState(() {
       _visits = visits;
-      _lastWorkoutStart = lastWorkout;
     });
   }
 
@@ -220,10 +204,8 @@ class _StartViewState extends State<StartView> {
 
   @override
   Widget build(BuildContext context) {
-    // Listening to the block reloads the scoped reads when it changes;
-    // listening to the dismissal lets the prompt leave at once.
+    // Listening to the block reloads the scoped reads when it changes.
     final block = currentBlockIn(context, listen: true);
-    final dismissedAt = blockPromptDismissedIn(context, listen: true);
     final unit = weightUnitOf(context);
     if (_didLoad && (block != _scopedBlock || unit != _scopedUnit)) {
       _scopedBlock = block;
@@ -232,17 +214,6 @@ class _StartViewState extends State<StartView> {
       _last = const {};
       _loadVisits();
     }
-    final settings = SettingsCubit.maybeOf(context)?.state;
-    final lastWorkout = _lastWorkoutStart;
-    final showPrompt =
-        settings != null &&
-        lastWorkout != null &&
-        suggestsNewBlock(
-          lastWorkout: lastWorkout,
-          blockStart: settings.blockStart,
-          dismissedAt: dismissedAt ?? settings.blockPromptDismissedAt,
-          now: DateTime.now(),
-        );
     final splits = _splits;
     if (splits == null) {
       return CustomScrollView(slivers: <Widget>[_header(context)]);
@@ -253,7 +224,6 @@ class _StartViewState extends State<StartView> {
           : upNext(splits, _visits, currentSplitId: currentSplitId);
       final shown = _shownOf(splits, current);
       final dayIndex = _dayOf(shown);
-      final promptLast = showPrompt ? lastWorkout : null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -268,20 +238,6 @@ class _StartViewState extends State<StartView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                          AnimatedReveal(
-                            child: promptLast == null
-                                ? null
-                                : _inset(
-                                    _NewBlockStrip(
-                                      lastWorkout: promptLast,
-                                      onStart: () => showNewBlockSheet(context),
-                                      onDismiss: () =>
-                                          SettingsCubit.maybeOf(context)
-                                              ?.dismissBlockPrompt(),
-                                    ),
-                                    top: 10,
-                                  ),
-                          ),
                           if (shown == null || current == null)
                             _inset(const _FirstRun(), top: 4)
                           else ...[
@@ -674,61 +630,6 @@ class _StartViewState extends State<StartView> {
       _shownSplitId = picked;
       _pickedDay = null;
     });
-  }
-}
-
-/// The comeback prompt: a long gap since the last workout, quietly offered
-/// a new block. Ink and outlined, like a note on the page: blue is a live
-/// workout and amber unsaved edits, and this is neither.
-class _NewBlockStrip extends StatelessWidget {
-  const _NewBlockStrip({
-    required this.lastWorkout,
-    required this.onStart,
-    required this.onDismiss,
-  });
-
-  final DateTime lastWorkout;
-  final VoidCallback onStart;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final weeks = DateTime.now().difference(lastWorkout).inDays ~/ 7;
-    final span = weeks == 1 ? '1 week' : '$weeks weeks';
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
-      decoration: BoxDecoration(
-        color: theme.colors.background,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: theme.colors.border),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: <Widget>[
-          Expanded(
-            child: Text(
-              'It has been $span since your last workout. '
-              'Start a new training block?',
-              style: theme.typography.body.xs.copyWith(height: 1.3),
-            ),
-          ),
-          const SizedBox(width: 8),
-          FButton(
-            variant: .outline,
-            size: .sm,
-            mainAxisSize: .min,
-            onPress: onStart,
-            child: const Text('Start new block'),
-          ),
-          AppIconButton(
-            icon: FLucideIcons.x,
-            tooltip: 'Dismiss new block prompt',
-            onPress: onDismiss,
-          ),
-        ],
-      ),
-    );
   }
 }
 

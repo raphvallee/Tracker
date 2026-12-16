@@ -1,12 +1,16 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
+import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/routing/tab_navigation.dart';
+import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
@@ -66,7 +70,53 @@ List<PlanExercise> planOf(
   ];
 }
 
-/// Starts [split]'s day at [dayIndex] at once, at the home gym or the one
+/// After a long break, asks whether this workout starts a new training block
+/// and does what was answered; either answer settles it until the next long
+/// break. False when the sheet was closed without one: nothing starts then,
+/// and the next start asks again.
+Future<bool> _settleBlock(BuildContext context) async {
+  final settings = SettingsCubit.maybeOf(context);
+  final repo = RepositoryScope.maybeOf(context);
+  if (settings == null || repo == null) return true;
+  // Unscoped: the break is measured from the latest workout of all.
+  final DateTime? lastWorkout;
+  try {
+    lastWorkout = repo.sessions.getStartTimesSync().firstOrNull;
+  } catch (error, stackTrace) {
+    // The question is extra: it never keeps a workout from starting.
+    AppLog.error('settle-block', error, stackTrace);
+    return true;
+  }
+  final now = DateTime.now();
+  if (lastWorkout == null ||
+      !suggestsNewBlock(
+        lastWorkout: lastWorkout,
+        blockStart: settings.state.blockStart,
+        dismissedAt: settings.state.blockPromptDismissedAt,
+        now: now,
+      )) {
+    return true;
+  }
+  final weeks = now.difference(lastWorkout).inDays ~/ 7;
+  final startBlock = await askInSheet(
+    context,
+    title: '${plural('week', weeks)} since your last workout',
+    message:
+        'Start a new training block? Progress and suggested weights start '
+        'over from today. Past workouts stay in History.',
+    confirmLabel: 'Start new block',
+    cancelLabel: 'Keep my current progress',
+  );
+  if (startBlock == null) return false;
+  if (startBlock) {
+    settings.startTrainingBlock(start: DateTime.now());
+  } else {
+    settings.dismissBlockPrompt();
+  }
+  return true;
+}
+
+/// Starts [split]'s day at [dayIndex], at the home gym or the one
 /// picked for this workout, and shows its exercise list in the Workout tab.
 Future<void> startSplitDay(
   BuildContext context, {
@@ -77,6 +127,7 @@ Future<void> startSplitDay(
   final cubit = context.read<WorkoutCubit>();
   if (dayIndex < 0 || dayIndex >= split.splitDays.length) return;
   final fallback = defaultSetTargetOf(context);
+  if (!await _settleBlock(context) || !context.mounted) return;
   final gyms = await RepositoryScope.maybeOf(context)?.gyms.getAll() ?? [];
   // Never clobber an active session: it would drop every logged set.
   if (!context.mounted || cubit.state.isInProgress) return;
@@ -95,6 +146,7 @@ Future<void> startSplitDay(
 /// workout.
 Future<void> startEmptyWorkout(BuildContext context) async {
   final cubit = context.read<WorkoutCubit>();
+  if (!await _settleBlock(context) || !context.mounted) return;
   final gyms = await RepositoryScope.maybeOf(context)?.gyms.getAll() ?? [];
   if (!context.mounted || cubit.state.isInProgress) return;
   cubit.startWorkout(gym: startGymOf(gyms, cubit.state.nextGymId));
