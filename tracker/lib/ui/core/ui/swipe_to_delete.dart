@@ -125,6 +125,14 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
   }
 
   @override
+  void activate() {
+    super.activate();
+    // Lifted to be reordered: the list moved the row under the finger, which
+    // drags it from now on and no longer swipes it.
+    _start = null;
+  }
+
+  @override
   void dispose() {
     _slider.dispose();
     _shake.dispose();

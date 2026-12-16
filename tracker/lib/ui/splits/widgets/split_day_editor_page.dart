@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/exercise.dart';
@@ -547,9 +548,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           ],
         ),
         const SizedBox(height: 8),
-        if (day.exercises.any((exercise) => exercise.sets.length > 1))
+        if (_holdHint(day) case final hint?)
           Text(
-            'Hold a set to move or delete it',
+            hint,
             style: theme.typography.body.xs.copyWith(
               color: theme.colors.mutedForeground,
             ),
@@ -570,6 +571,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           buildDefaultDragHandles: false,
+          onReorderStart: (_) => HapticFeedback.mediumImpact(),
           onReorderItem: (oldIndex, newIndex) => _editDay(
             '${_kind(day.exercises[oldIndex])} moved',
             day.exercises[oldIndex].nameWith(_nameOf),
@@ -651,6 +653,18 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   }
 }
 
+/// What a hold does on the page, or null while there is nothing to move.
+String? _holdHint(DayDraft day) {
+  final exercises = day.exercises.length > 1;
+  final sets = day.exercises.any((exercise) => exercise.sets.length > 1);
+  return switch ((exercises, sets)) {
+    (true, true) => 'Hold an exercise to move it, a set to move or delete it',
+    (true, false) => 'Hold an exercise to move it',
+    (false, true) => 'Hold a set to move or delete it',
+    (false, false) => null,
+  };
+}
+
 class _ExerciseBlock extends StatelessWidget {
   const _ExerciseBlock({
     required this.index,
@@ -695,8 +709,8 @@ class _ExerciseBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final accents = TrackerAccents.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(0, 0, 4, 10),
+    final block = Container(
+      padding: const EdgeInsets.fromLTRB(DragGrip.size, 4, 4, 10),
       decoration: BoxDecoration(
         color: theme.colors.background,
         borderRadius: BorderRadius.circular(12),
@@ -709,7 +723,6 @@ class _ExerciseBlock extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              DragGrip(index: index),
               if (exercise.pattern case final pattern?)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -780,12 +793,7 @@ class _ExerciseBlock extends StatelessWidget {
           ),
           Padding(
             // Right: the chips end where the menu's icon does.
-            padding: const EdgeInsets.fromLTRB(
-              DragGrip.size,
-              0,
-              SetGrid.endInset,
-              0,
-            ),
+            padding: const EdgeInsets.only(top: 4, right: SetGrid.endInset),
             child: SetGrid(
               sets: exercise.sets,
               changed: changedSet,
@@ -797,6 +805,16 @@ class _ExerciseBlock extends StatelessWidget {
           ),
         ],
       ),
+    );
+    return Stack(
+      children: <Widget>[
+        // Held anywhere, the block lifts. A hold on one of several sets lifts
+        // that set instead: it is the shorter hold of the two.
+        ReorderableDelayedDragStartListener(index: index, child: block),
+        // As tall as the block and beside the hold, not in it: the grip lifts
+        // the block as soon as the finger moves.
+        Positioned(left: 0, top: 0, bottom: 0, child: DragGrip(index: index)),
+      ],
     );
   }
 }
