@@ -21,8 +21,11 @@ scan releases over time and pinpoint when a visual change happened.
 5. If no UI changed, write `No user-facing UI changes in this release.` Do not
    leave the section ambiguous.
 6. Create the release as a draft, upload every PNG as a release asset, update
-   the notes, then publish. This matters when the repository uses immutable
-   releases: assets cannot be added after publishing.
+   the notes, push the tag, wait for the `Release` workflow to attach the three
+   builds, then publish. Never publish before that: publishing creates a
+   missing tag, so the release would be public before its builds exist, and
+   would stay so if they fail. With immutable releases, assets cannot be added
+   after publishing at all.
 7. Verify every image URL after publishing.
 
 ## 1. Find the release range and its PRs
@@ -229,7 +232,8 @@ Create the draft if it does not exist yet:
 gh release create $tag --draft --title "Tracker $tag" --notes ""
 ```
 
-If the release must point at a specific commit, add `--target <sha>`.
+This does not create the tag, so it starts no build. The tag pushed below
+decides which commit is released.
 
 Upload every before and after PNG. Use `--clobber` when re-running a draft:
 
@@ -285,15 +289,50 @@ responsive change, add one row per viewport or one table per viewport.
 If you use `--generate-notes`, fetch the generated body first, prepend the UI
 section, and then edit. Do not let a later edit drop the generated PR list.
 
-Update the draft notes, then publish:
+Update the draft notes:
 
 ```powershell
 gh release edit $tag --notes-file "$stage\release-notes.md"
+```
+
+### Push the tag and wait for the builds
+
+The tag starts `.github/workflows/release.yml`: the checks of a pull request
+once, beside the iOS, Android and Windows builds. If all of them succeed, it
+attaches the three files to the draft, which stays a draft. If anything fails,
+it cancels the rest and attaches nothing.
+
+```powershell
+$sha = git rev-parse HEAD   # the release commit, the one captured as "after"
+git tag $tag $sha
+git push origin $tag
+
+# The run shows up a few seconds after the push.
+$run = gh run list --workflow release.yml --branch $tag -L 1 --json databaseId -q '.[0].databaseId'
+gh run watch $run --exit-status
+```
+
+If the run fails, read it with `gh run view $run --log-failed`:
+
+- A flaky test or a runner problem: `gh run rerun $run`. Not with `--failed`:
+  the builds that had succeeded were deleted, so they have to run again too.
+- A real problem: fix it on `main`, delete the tag
+  (`git push origin ":refs/tags/$tag"` and `git tag -d $tag`), then tag the new
+  commit. The draft stays as it is. Capture the "after" images again if the fix
+  changes the UI.
+
+### Publish
+
+The draft must hold `tracker-<version>-ios.ipa`,
+`tracker-<version>-android.apk`, `tracker-<version>-windows-x64.zip` and every
+image:
+
+```powershell
+gh release view $tag --json assets -q '.assets[].name'
 gh release edit $tag --draft=false
 ```
 
-If the repository uses immutable releases, upload every image before
-`--draft=false`. Assets cannot be added after publishing.
+The tag already exists, so publishing starts no second run.
 
 ### Verify
 
@@ -316,7 +355,7 @@ publishing.
 | Issue, PR, comment | Yes | `gh issue ... --attach`, `gh pr ... --attach`, repeatable, up to 50 files |
 | PR review | Yes (gh 2.107+) | `gh pr review ... --attach` |
 | Release body | No `--attach` | `gh release upload` plus Markdown asset URLs |
-| Draft release | Same as release | Upload assets, then publish |
+| Draft release | Same as release | Upload assets, push the tag, wait for the builds, then publish |
 
 `--attach` rewrites a Markdown reference such as `![alt](./before.png)` in the
 body to the uploaded URL. Release assets do not rewrite references, so use the
@@ -359,5 +398,6 @@ images into a release.
 - [ ] No UI changes stated explicitly when true.
 - [ ] PNGs uploaded as release assets before publishing.
 - [ ] Draft body updated with `gh release edit`.
+- [ ] Tag pushed, `Release` run succeeded, all three builds on the draft.
 - [ ] Release published.
 - [ ] Every image URL renders and every asset exists.
