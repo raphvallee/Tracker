@@ -60,6 +60,32 @@ String graphRangeWords(GraphSeries series) => switch (series.range) {
     'since ${shortMonthName(series.from.month)} ${series.from.year}',
 };
 
+/// [graphRangeWords], or "this block" when the range reaches back to the
+/// start of the training block the graph leads with.
+String graphSpanWords(GraphSeries series) {
+  final comparison = series.comparison;
+  if (comparison != null && comparison.scope == GraphScope.block) {
+    final start = graphRangeStart(series.range, series.to);
+    if (start == null || !comparison.blockStart.isBefore(start)) {
+      return 'this block';
+    }
+  }
+  return graphRangeWords(series);
+}
+
+/// "Best ever, 24 Aug", "Best ever, Aug 2025", or for volume "Average week".
+String _overallNote(GraphSeries series, GraphOverall overall) {
+  final date = overall.date;
+  if (date == null) {
+    return series.period == GraphPeriod.month
+        ? 'Average month'
+        : 'Average week';
+  }
+  return date.year == series.to.year
+      ? 'Best ever, ${dayMonthLabel(date)}'
+      : 'Best ever, ${shortMonthName(date.month)} ${date.year}';
+}
+
 /// "Week of 2 Nov", "October 2025"; the running one "so far".
 String graphBucketLabel(GraphBucket bucket, GraphPeriod period) =>
     switch (period) {
@@ -105,7 +131,8 @@ class GraphHeadline {
 }
 
 /// The headline of [series]: the point [selected] while one is read, else
-/// the newest value and how far it moved. [short] words it for a tile.
+/// the newest value and how far it moved, or the best ever (the average for
+/// volume) when the graph leads with every workout next to a block. [short] words it for a tile.
 GraphHeadline graphHeadline(
   BuildContext context,
   GraphSeries series, {
@@ -114,9 +141,10 @@ GraphHeadline graphHeadline(
 }) {
   String number(double kilograms) =>
       graphNumber(context, series.metric, kilograms);
-  final range = short
+  final words = graphSpanWords(series);
+  final range = short && words != 'this block'
       ? '· ${graphRangeLabel(series.range)}'
-      : graphRangeWords(series);
+      : words;
   final points = series.metric == GraphMetric.volume
       ? series.buckets.length
       : series.sessions.length;
@@ -139,13 +167,23 @@ GraphHeadline graphHeadline(
       isRecord: session.isRecord,
     );
   }
+  final comparison = series.comparison;
+  final overall = comparison?.overall;
+  if (overall != null && comparison!.scope == GraphScope.overall) {
+    return GraphHeadline(
+      value: number(overall.value),
+      note: _overallNote(series, overall),
+    );
+  }
   final latest = series.latest;
   if (latest == null) {
     // Read after "No sessions".
     return GraphHeadline(
-      note: series.range == GraphTimeframe.all
+      note: words == 'this block'
+          ? 'in this block yet'
+          : series.range == GraphTimeframe.all
           ? 'yet'
-          : graphRangeWords(series),
+          : words,
     );
   }
   if (series.metric == GraphMetric.volume) {
@@ -222,7 +260,7 @@ class GraphHeadlineView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        _StepSwap(
+        GraphStepSwap(
           step: step,
           words: (value, headline.isRecord),
           child: Row(
@@ -274,7 +312,7 @@ class GraphHeadlineView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        _StepSwap(
+        GraphStepSwap(
           step: step,
           words: (change, headline.note),
           child: Row(
@@ -314,8 +352,9 @@ class GraphHeadlineView extends StatelessWidget {
 /// [child] crossfading to its next words when [step] changes with them:
 /// the old words fade out early, the new ones in late (M5). New words under
 /// the same step, or the same words for a new one, change in place.
-class _StepSwap extends StatefulWidget {
-  const _StepSwap({
+class GraphStepSwap extends StatefulWidget {
+  const GraphStepSwap({
+    super.key,
     required this.step,
     required this.words,
     required this.child,
@@ -326,15 +365,15 @@ class _StepSwap extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_StepSwap> createState() => _StepSwapState();
+  State<GraphStepSwap> createState() => _GraphStepSwapState();
 }
 
-class _StepSwapState extends State<_StepSwap> {
+class _GraphStepSwapState extends State<GraphStepSwap> {
   /// Counts the crossfades: the shown words' key.
   int _generation = 0;
 
   @override
-  void didUpdateWidget(_StepSwap oldWidget) {
+  void didUpdateWidget(GraphStepSwap oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.step != oldWidget.step && widget.words != oldWidget.words) {
       _generation++;

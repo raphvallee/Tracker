@@ -134,6 +134,7 @@ void main() {
           GraphConfig(exerciseId: 7, metric: GraphMetric.record1rm),
         ],
         graphRange: GraphTimeframe.lastYear,
+        graphScope: GraphScope.overall,
         exercisesLayout: ExercisesLayout.tiles,
         effectiveReps: true,
         restClock: RestClock.timer,
@@ -149,7 +150,7 @@ void main() {
         blockPromptDismissedAt: DateTime(2026, 12, 1, 10),
       );
       final json = state.toJson();
-      expect(json['v'], 8);
+      expect(json['v'], 9);
       final restored = SettingsState.fromJson(json);
       expect(restored, state);
     });

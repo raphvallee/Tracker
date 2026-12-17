@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
+import 'package:tracker/ui/analytics/widgets/graph_scope_view.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -54,7 +55,8 @@ class GraphGrid extends StatelessWidget {
 }
 
 /// One graph on the Feed: the exercise, what is measured, the headline
-/// and a sparkline. A tap opens the graph; hovering reads a point.
+/// and a sparkline, and while a training block runs the other reading
+/// (block or overall) under them. A tap opens the graph; hovering reads a point.
 class GraphTile extends StatefulWidget {
   const GraphTile({
     super.key,
@@ -87,54 +89,76 @@ class _GraphTileState extends State<GraphTile> {
         child: child,
       ),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+        padding: const EdgeInsets.only(top: 11, bottom: 10),
         decoration: BoxDecoration(
           color: theme.colors.card,
           border: Border.all(color: theme.colors.border),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Text(
-              widget.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.typography.body.sm.copyWith(
-                fontWeight: FontWeight.w600,
-                height: 1.25,
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      widget.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.typography.body.sm.copyWith(
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
+                      ),
+                    ),
+                    Text(
+                      graphMetricShortLabel(series.metric),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.typography.body.xs.copyWith(
+                        color: theme.colors.mutedForeground,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    GraphHeadlineView(
+                      headline: graphHeadline(
+                        context,
+                        series,
+                        selected: _read,
+                        short: true,
+                      ),
+                      size: GraphHeadlineSize.tile,
+                      step: (series.range, series.comparison?.scope),
+                    ),
+                    const Spacer(),
+                    const SizedBox(height: 8),
+                    GraphChart(
+                      series: series,
+                      unit: weightUnitOf(context),
+                      height: 40,
+                      compact: true,
+                      input: GraphInput.hover,
+                      surface: theme.colors.card,
+                      onSelect: (read) => setState(() => _read = read),
+                    ),
+                  ],
+                ),
               ),
             ),
-            Text(
-              graphMetricShortLabel(series.metric),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.typography.body.xs.copyWith(
-                color: theme.colors.mutedForeground,
+            if (series.comparison != null) ...[
+              const SizedBox(height: 9),
+              ColoredBox(
+                color: theme.colors.border,
+                child: const SizedBox(height: 1),
               ),
-            ),
-            const SizedBox(height: 8),
-            GraphHeadlineView(
-              headline: graphHeadline(
-                context,
-                series,
-                selected: _read,
-                short: true,
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: GraphComparisonRow(series: series),
               ),
-              size: GraphHeadlineSize.tile,
-              step: series.range,
-            ),
-            const Spacer(),
-            const SizedBox(height: 8),
-            GraphChart(
-              series: series,
-              unit: weightUnitOf(context),
-              height: 40,
-              compact: true,
-              input: GraphInput.hover,
-              surface: theme.colors.card,
-              onSelect: (read) => setState(() => _read = read),
-            ),
+            ],
           ],
         ),
       ),

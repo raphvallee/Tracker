@@ -18,6 +18,12 @@ DateTime? graphRangeStart(GraphTimeframe range, DateTime now) {
 /// How volume is grouped: by week over a month or three, by month beyond.
 enum GraphPeriod { week, month }
 
+/// How volume is grouped over [range].
+GraphPeriod graphPeriodOf(GraphTimeframe range) => switch (range) {
+  GraphTimeframe.last30Days || GraphTimeframe.last90Days => GraphPeriod.week,
+  GraphTimeframe.lastYear || GraphTimeframe.all => GraphPeriod.month,
+};
+
 /// The Monday (or the 1st) that starts the [period] holding [date].
 DateTime graphPeriodStart(DateTime date, GraphPeriod period) =>
     switch (period) {
@@ -93,6 +99,40 @@ class GraphBucket {
   final bool isCurrent;
 }
 
+/// What a graph comes to over every workout: the best ever, or for volume
+/// the average week or month.
+class GraphOverall {
+  const GraphOverall({required this.value, this.date, this.sessionId});
+
+  final double value;
+
+  /// When the best was first reached, and in which session; null for volume.
+  final DateTime? date;
+  final int? sessionId;
+}
+
+/// The other reading of a graph while a training block runs: the block next
+/// to every workout, whichever one the graph leads with.
+class GraphComparison {
+  const GraphComparison({
+    required this.scope,
+    required this.blockStart,
+    this.overall,
+    this.block,
+  });
+
+  /// What the graph leads with.
+  final GraphScope scope;
+  final DateTime blockStart;
+
+  /// Null when the exercise was never done.
+  final GraphOverall? overall;
+
+  /// What the block's own headline shows; null when the exercise was not
+  /// done in it.
+  final double? block;
+}
+
 /// What one graph plots over its range, plus what its headline reads.
 class GraphSeries {
   const GraphSeries({
@@ -104,6 +144,7 @@ class GraphSeries {
     this.bestBefore,
     this.period,
     this.buckets = const [],
+    this.comparison,
   });
 
   final GraphMetric metric;
@@ -124,6 +165,21 @@ class GraphSeries {
   /// first, empty weeks or months included.
   final GraphPeriod? period;
   final List<GraphBucket> buckets;
+
+  /// The block against every workout; null without a training block.
+  final GraphComparison? comparison;
+
+  GraphSeries compared(GraphComparison comparison) => GraphSeries(
+    metric: metric,
+    range: range,
+    from: from,
+    to: to,
+    sessions: sessions,
+    bestBefore: bestBefore,
+    period: period,
+    buckets: buckets,
+    comparison: comparison,
+  );
 
   bool get isEmpty => sessions.isEmpty;
 
@@ -203,6 +259,92 @@ GraphSeries graphSeries({
   Map<int, double> multipliers = const {},
   PerGymExerciseMultipliers exerciseMultipliers = const {},
 }) {
+  final all = _measured(
+    sessions: sessions,
+    exerciseId: exerciseId,
+    metric: metric,
+    notBefore: notBefore,
+    multipliers: multipliers,
+    exerciseMultipliers: exerciseMultipliers,
+  );
+
+  final period = metric == GraphMetric.volume ? graphPeriodOf(range) : null;
+  var from =
+      graphRangeStart(range, now) ?? (all.isEmpty ? now : all.first.date);
+  // A block start later than the range start clamps the axis (and, for
+  // volume, the first bucket) to the block, so no empty weeks or months
+  // stand before it.
+  if (notBefore != null && notBefore.isAfter(from)) from = notBefore;
+  from = period == null
+      ? DateTime(from.year, from.month, from.day)
+      : graphPeriodStart(from, period);
+  final shown = [
+    for (final session in all)
+      if (!session.date.isBefore(from)) session,
+  ];
+  final before = all.length - shown.length;
+  return GraphSeries(
+    metric: metric,
+    range: range,
+    from: from,
+    to: now,
+    sessions: shown,
+    bestBefore: before == 0 ? null : all[before - 1].best,
+    period: period,
+    buckets: period == null || all.isEmpty
+        ? const []
+        : _buckets(shown, from, now, period),
+  );
+}
+
+/// What [metric] of [exerciseId] comes to over every one of [sessions]: the
+/// best ever, or for volume the average finished [period] trained in. Weeks
+/// and months without the exercise are left out, so a long break does not
+/// sink the average. Null when the exercise was never done.
+GraphOverall? graphOverall({
+  required List<WorkoutSession> sessions,
+  required int exerciseId,
+  required GraphMetric metric,
+  required GraphPeriod period,
+  required DateTime now,
+  PerGymExerciseMultipliers exerciseMultipliers = const {},
+}) {
+  final all = _measured(
+    sessions: sessions,
+    exerciseId: exerciseId,
+    metric: metric,
+    exerciseMultipliers: exerciseMultipliers,
+  );
+  if (all.isEmpty) return null;
+  if (metric != GraphMetric.volume) {
+    final best = all.lastWhere((session) => session.isRecord);
+    return GraphOverall(
+      value: best.value,
+      date: best.date,
+      sessionId: best.sessionId,
+    );
+  }
+  final totals = <DateTime, double>{};
+  for (final session in all) {
+    final start = graphPeriodStart(session.date, period);
+    totals[start] = (totals[start] ?? 0) + session.value;
+  }
+  // The running week or month counts only while there is no finished one.
+  if (totals.length > 1) totals.remove(graphPeriodStart(now, period));
+  return GraphOverall(
+    value: totals.values.reduce((a, b) => a + b) / totals.length,
+  );
+}
+
+/// Every session of [exerciseId] since [notBefore], oldest first, measured.
+List<GraphSession> _measured({
+  required List<WorkoutSession> sessions,
+  required int? exerciseId,
+  required GraphMetric metric,
+  DateTime? notBefore,
+  Map<int, double> multipliers = const {},
+  PerGymExerciseMultipliers exerciseMultipliers = const {},
+}) {
   final ordered = [
     for (final session in sessions)
       if (notBefore == null || !session.startTime.isBefore(notBefore)) session,
@@ -233,38 +375,7 @@ GraphSeries graphSeries({
       ),
     );
   }
-
-  final period = metric != GraphMetric.volume
-      ? null
-      : range == GraphTimeframe.last30Days || range == GraphTimeframe.last90Days
-      ? GraphPeriod.week
-      : GraphPeriod.month;
-  var from =
-      graphRangeStart(range, now) ?? (all.isEmpty ? now : all.first.date);
-  // A block start later than the range start clamps the axis (and, for
-  // volume, the first bucket) to the block, so no empty weeks or months
-  // stand before it.
-  if (notBefore != null && notBefore.isAfter(from)) from = notBefore;
-  from = period == null
-      ? DateTime(from.year, from.month, from.day)
-      : graphPeriodStart(from, period);
-  final shown = [
-    for (final session in all)
-      if (!session.date.isBefore(from)) session,
-  ];
-  final before = all.length - shown.length;
-  return GraphSeries(
-    metric: metric,
-    range: range,
-    from: from,
-    to: now,
-    sessions: shown,
-    bestBefore: before == 0 ? null : all[before - 1].best,
-    period: period,
-    buckets: period == null || all.isEmpty
-        ? const []
-        : _buckets(shown, from, now, period),
-  );
+  return all;
 }
 
 ({double value, int sets, GraphSet? set})? _measure(

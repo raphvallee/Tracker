@@ -22,7 +22,8 @@ class SettingsState {
     // Exercises tab is laid out. v5 adds effective reps. v6 adds the rest
     // clock (stopwatch or timer) and the default rest. v7 adds training
     // blocks and when the new-block prompt was dismissed. v8 adds choosing
-    // a movement's exercise in one tap. Unknown future
+    // a movement's exercise in one tap. v9 adds whether the graphs lead
+    // with the training block or with every workout. Unknown future
     // versions fall back to defaults instead of crashing.
     switch (json['v'] as int? ?? 1) {
       case 1:
@@ -41,6 +42,8 @@ class SettingsState {
         return _fromV7(json);
       case 8:
         return _fromV8(json);
+      case 9:
+        return _fromV9(json);
       default:
         return SettingsState();
     }
@@ -63,6 +66,7 @@ class SettingsState {
     this.heavyWeightConfirmed = false,
     List<GraphConfig> graphs = const [],
     this.graphRange = GraphTimeframe.last90Days,
+    this.graphScope = GraphScope.block,
     this.exercisesLayout = ExercisesLayout.rows,
     this.effectiveReps = false,
     this.restClock = RestClock.stopwatch,
@@ -196,6 +200,13 @@ class SettingsState {
   static SettingsState _fromV8(Map<String, dynamic> json) =>
       _fromV7(json).copyWith(oneTapExercise: json['oneTapExercise'] == true);
 
+  static SettingsState _fromV9(Map<String, dynamic> json) => _fromV8(json)
+      .copyWith(
+        graphScope:
+            GraphScope.values.asNameMap()[json['graphScope']] ??
+            GraphScope.block,
+      );
+
   static List<TrainingBlock> _trainingBlocks(Object? json) {
     if (json is! List) return const [];
     return [for (final entry in json) ?TrainingBlock.tryFromJson(entry)];
@@ -247,6 +258,10 @@ class SettingsState {
 
   /// How far back every graph looks.
   final GraphTimeframe graphRange;
+
+  /// Whether the graphs lead with the current training block or with every
+  /// workout. Kept while there is no block, for the next one.
+  final GraphScope graphScope;
 
   /// How the Exercises tab lays out the library.
   final ExercisesLayout exercisesLayout;
@@ -303,6 +318,7 @@ class SettingsState {
     bool? heavyWeightConfirmed,
     List<GraphConfig>? graphs,
     GraphTimeframe? graphRange,
+    GraphScope? graphScope,
     ExercisesLayout? exercisesLayout,
     bool? effectiveReps,
     RestClock? restClock,
@@ -331,6 +347,7 @@ class SettingsState {
       heavyWeightConfirmed: heavyWeightConfirmed ?? this.heavyWeightConfirmed,
       graphs: graphs ?? this.graphs,
       graphRange: graphRange ?? this.graphRange,
+      graphScope: graphScope ?? this.graphScope,
       exercisesLayout: exercisesLayout ?? this.exercisesLayout,
       effectiveReps: effectiveReps ?? this.effectiveReps,
       restClock: restClock ?? this.restClock,
@@ -362,6 +379,7 @@ class SettingsState {
       heavyWeightConfirmed == other.heavyWeightConfirmed &&
       _listEquals(graphs, other.graphs) &&
       graphRange == other.graphRange &&
+      graphScope == other.graphScope &&
       exercisesLayout == other.exercisesLayout &&
       effectiveReps == other.effectiveReps &&
       restClock == other.restClock &&
@@ -399,6 +417,7 @@ class SettingsState {
       Object.hashAll(trainingBlocks),
       blockPromptDismissedAt,
       oneTapExercise,
+      graphScope,
     ),
   );
 
@@ -421,7 +440,7 @@ class SettingsState {
   }
 
   Map<String, dynamic> toJson() => {
-    'v': 8,
+    'v': 9,
     'unit': unit.name,
     'notificationsEnabled': notificationsEnabled,
     'analyticsEnabled': analyticsEnabled,
@@ -441,6 +460,7 @@ class SettingsState {
     'heavyWeightConfirmed': heavyWeightConfirmed,
     'graphs': graphs.map((graph) => graph.toJson()).toList(),
     'graphRange': graphRange.name,
+    'graphScope': graphScope.name,
     'exercisesLayout': exercisesLayout.name,
     'effectiveReps': effectiveReps,
     'restClock': restClock.name,
@@ -544,6 +564,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   void setGraphRange(GraphTimeframe range) =>
       emit(state.copyWith(graphRange: range));
+
+  void setGraphScope(GraphScope scope) =>
+      emit(state.copyWith(graphScope: scope));
 
   void setExercisesLayout(ExercisesLayout layout) =>
       emit(state.copyWith(exercisesLayout: layout));

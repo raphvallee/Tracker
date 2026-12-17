@@ -5,12 +5,14 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/graph_config.dart';
+import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/ui/analytics/view_models/analytics_data.dart';
 import 'package:tracker/ui/analytics/widgets/graph_editor.dart';
 import 'package:tracker/ui/analytics/widgets/graph_range_control.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
+import 'package:tracker/ui/analytics/widgets/graph_scope_view.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -19,7 +21,6 @@ import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
-import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/history/widgets/session_detail_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -44,18 +45,11 @@ class _GraphPageState extends State<GraphPage> {
   late AnalyticsData _data = widget.data;
   int? _read;
 
-  /// The block start a reload was last scheduled for, so a block that moved
-  /// since [widget.data] was read re-reads once, not on every build.
-  DateTime? _scheduledReloadFor;
-
   Future<void> _reload() async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
     try {
-      final data = await AnalyticsData.load(
-        repo,
-        blockStart: blockStartOf(context),
-      );
+      final data = await AnalyticsData.load(repo);
       if (!mounted) return;
       setState(() {
         _data = data;
@@ -116,6 +110,11 @@ class _GraphPageState extends State<GraphPage> {
     SettingsCubit.maybeOf(context)?.setGraphRange(range);
   }
 
+  void _setScope(GraphScope scope) {
+    setState(() => _read = null);
+    SettingsCubit.maybeOf(context)?.setGraphScope(scope);
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = SettingsCubit.maybeOf(context);
@@ -127,31 +126,29 @@ class _GraphPageState extends State<GraphPage> {
           return const SizedBox.shrink();
         }
         final config = state.graphs[widget.index];
-        if (state.blockStart != _data.blockStart &&
-            state.blockStart != _scheduledReloadFor) {
-          _scheduledReloadFor = state.blockStart;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _reload();
-          });
-        }
-        // Rebuilds with the settings, block included: a block that moved
-        // since this page's data was read re-clamps the series to it.
         return _body(
           context,
           config,
-          _data.series(
-            exerciseId: config.exerciseId,
-            metric: config.metric,
-            range: state.graphRange,
-            notBefore: state.blockStart,
+          _data.graph(
+            config,
+            state.graphRange,
+            blockStart: state.blockStart,
+            scope: state.graphScope,
           ),
+          state.currentBlock,
         );
       },
     );
   }
 
-  Widget _body(BuildContext context, GraphConfig config, GraphSeries series) {
-    final started = blockStartOf(context) ?? _data.blockStart;
+  Widget _body(
+    BuildContext context,
+    GraphConfig config,
+    GraphSeries series,
+    TrainingBlock? block,
+  ) {
+    final scope = series.comparison?.scope;
+    final started = scope == GraphScope.block ? block?.start : null;
     final theme = context.theme;
     final name = _data.exerciseName(config.exerciseId);
     final sessions = series.sessions.reversed.toList();
@@ -168,16 +165,29 @@ class _GraphPageState extends State<GraphPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Text(
-                    graphMetricLabel(config.metric),
-                    style: theme.typography.body.sm.copyWith(
-                      color: theme.colors.mutedForeground,
-                    ),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          graphMetricLabel(config.metric),
+                          style: theme.typography.body.sm.copyWith(
+                            color: theme.colors.mutedForeground,
+                          ),
+                        ),
+                      ),
+                      if (block != null && scope != null)
+                        GraphScopeMenu(
+                          value: scope,
+                          block: block,
+                          firstWorkout: _data.firstWorkout,
+                          onChange: _setScope,
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 2),
                   GraphHeadlineView(
                     headline: graphHeadline(context, series, selected: _read),
-                    step: series.range,
+                    step: (series.range, scope),
                   ),
                   const SizedBox(height: 16),
                   if (nothing)
@@ -207,6 +217,10 @@ class _GraphPageState extends State<GraphPage> {
                       height: _chartHeight,
                       onSelect: (read) => setState(() => _read = read),
                     ),
+                  if (scope != null) ...[
+                    const SizedBox(height: 10),
+                    GraphComparisonRow(series: series),
+                  ],
                   const SizedBox(height: 14),
                   GraphRangeControl(value: series.range, onChange: _setRange),
                   if (sessions.isNotEmpty) ...[
@@ -224,7 +238,7 @@ class _GraphPageState extends State<GraphPage> {
                           ),
                         ),
                         Text(
-                          '${sessions.length} ${graphRangeWords(series)}',
+                          '${sessions.length} ${graphSpanWords(series)}',
                           style: theme.typography.body.xs.copyWith(
                             color: theme.colors.mutedForeground,
                           ),

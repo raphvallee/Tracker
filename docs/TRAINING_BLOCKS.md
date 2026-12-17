@@ -16,7 +16,7 @@ A user who stopped training (injury, illness, long break) comes back much weaker
 
 ## What follows the block (everything shown to the user)
 
-- Analytics: every graph and range; "All" means since the block start; 1RM PRs and records restart in the block.
+- Analytics: every graph and range; "All" means since the block start; 1RM PRs and records restart in the block. The saved graphs (Feed and graph page) also show every workout: This block leads by default, with the best ever (the average for volume) beside it; Overall leads with that, with the block shaded. The choice (`GraphScope`) is kept in the settings.
 - Feed: recent workouts and the analytics section.
 - Workout tab: prefilled ghost values, "last time" lines, the top set on the start view, set comparisons ("2.5 kg more than last time"), the split rotation (Up next and "last done": a new block starts the split at its first day), the overview's waiting rows.
 - History's set editor previous performance.

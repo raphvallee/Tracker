@@ -16,6 +16,16 @@ enum GraphMetric {
 /// How far back the graphs look. One range is shared by every graph.
 enum GraphTimeframe { all, last30Days, last90Days, lastYear }
 
+/// Which workouts the graphs lead with while a training block runs. Saved by
+/// name.
+enum GraphScope {
+  /// The current training block, next to the best ever.
+  block,
+
+  /// Every workout, next to the current block.
+  overall,
+}
+
 /// A graph of one exercise. It names itself after the exercise and what it
 /// shows, so there is nothing to type.
 class GraphConfig {
