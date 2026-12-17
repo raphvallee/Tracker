@@ -9,6 +9,25 @@ import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 
+/// The shade behind a training block's part of a chart drawn in [ink].
+Color graphBlockShade(Color ink) => ink.withValues(alpha: 0.08);
+
+/// The dashed line charts compare against, and its key beside them.
+void paintDashedLine(
+  Canvas canvas,
+  double left,
+  double right,
+  double y,
+  Color color,
+) {
+  final paint = Paint()
+    ..color = color
+    ..strokeWidth = 1.5;
+  for (var x = left; x < right; x += 6) {
+    canvas.drawLine(Offset(x, y), Offset(math.min(x + 3, right), y), paint);
+  }
+}
+
 /// How a chart answers the pointer.
 enum GraphInput {
   /// Hover only: a tile, whose tap opens the graph.
@@ -22,9 +41,12 @@ enum GraphInput {
 /// A graph's points over time, in the form its metric calls for: a line of
 /// each session (estimated 1RM, heaviest weight), a staircase of bests over
 /// faint sessions (1RM PR), or columns per week or month (volume). Drawn in
-/// ink; [compact] drops the axes for a tile.
+/// ink; [compact] drops the axes for a tile. Next to a training block
+/// ([GraphSeries.comparison]) the block's graph has the best ever, or the
+/// average volume, as a dashed line, and the graph of every workout has the
+/// block shaded and its best ringed.
 ///
-/// A new range moves the chart there on one clock (`docs/MOTION.md`): the
+/// A new range, or leading with the other reading, moves the chart there on one clock (`docs/MOTION.md`): the
 /// time window and the value scale travel together, what both ranges show
 /// slides to its new place, what only the new one shows comes in with the
 /// room it fills, and labels fade out early and in late.
@@ -110,8 +132,9 @@ class _GraphChartState extends State<GraphChart>
       _motion.stop();
       return _Rest(next);
     }
-    if (shown.range == next.range) {
-      // New data in the same range: a running move carries on to it.
+    if (shown.range == next.range &&
+        shown.comparison?.scope == next.comparison?.scope) {
+      // New data in the same view: a running move carries on to it.
       if (current is _Move && _motion.isAnimating) {
         return _Move(current.from, next, _motion);
       }
@@ -309,6 +332,15 @@ abstract class _View {
   double? get average;
 
   double get averageShown;
+
+  /// The best ever (or the average) the block is read against, in the units
+  /// shown; null when the chart leads with every workout.
+  double? get reference;
+  double get referenceShown;
+
+  /// How much of what marks a training block among every workout is shown.
+  double get blockShown;
+
   double sessionShown(int sessionId);
   double bucketShown(_BucketKey key);
   double tickShown(int key);
@@ -363,6 +395,7 @@ class _Layout extends _View {
         ],
       if (series.metric == GraphMetric.record1rm && series.bestBefore != null)
         show(series.bestBefore!),
+      ?_referenceOf(series, unit),
     ];
     var (lo, hi) = (0.0, 1.0);
     if (values.isNotEmpty) {
@@ -525,9 +558,29 @@ class _Layout extends _View {
   @override
   double get columnWidth => math.min(compact ? 8.0 : 12.0, _slot * 0.6);
 
+  static double? _referenceOf(GraphSeries series, WeightUnit unit) {
+    final comparison = series.comparison;
+    final overall = comparison?.overall;
+    return overall == null || comparison!.scope != GraphScope.block
+        ? null
+        : unit.fromKilograms(overall.value);
+  }
+
+  @override
+  late final double? reference = _referenceOf(series, unit);
+
+  @override
+  double get referenceShown => reference == null ? 0 : 1;
+
+  @override
+  double get blockShown =>
+      series.comparison?.scope == GraphScope.overall ? 1 : 0;
+
   @override
   late final double? average = () {
     final average = series.average;
+    // Next to a block the dashed line is the average to read against.
+    if (series.comparison != null) return null;
     if (compact || average == null || average <= 0) return null;
     return show(average);
   }();
@@ -753,6 +806,21 @@ class _Blend extends _View {
       _presence(a.averageShown, b.averageShown, t, _Fade.label);
 
   @override
+  late final double? reference = () {
+    final from = a.reference, to = b.reference;
+    if (from == null || to == null) return from ?? to;
+    return _mix(from, to);
+  }();
+
+  @override
+  double get referenceShown =>
+      _presence(a.referenceShown, b.referenceShown, t, _Fade.label);
+
+  @override
+  double get blockShown =>
+      _presence(a.blockShown, b.blockShown, t, _Fade.label);
+
+  @override
   double sessionShown(int sessionId) => _presence(
     a.sessionShown(sessionId),
     b.sessionShown(sessionId),
@@ -894,6 +962,7 @@ class _GraphPainter extends CustomPainter {
     final view = _viewOf(plan, size);
     // A point is read only at rest.
     final read = plan is _Rest ? selected : null;
+    _block(canvas, view);
     if (!compact) _axes(canvas, size, view, layouts);
     canvas.save();
     // What a move brings from beyond the range stays inside the plot.
@@ -914,7 +983,41 @@ class _GraphPainter extends CustomPainter {
       case GraphMetric.peakWeight:
         _line(canvas, size, view, layouts, read);
     }
+    final reference = view.reference;
+    if (reference != null && view.referenceShown > 0) {
+      paintDashedLine(
+        canvas,
+        view.plot.left,
+        view.plot.right,
+        view.y(reference),
+        muted.withValues(alpha: muted.a * view.referenceShown),
+      );
+    }
     canvas.restore();
+  }
+
+  /// The training block's stretch of time, shaded behind every workout.
+  void _block(Canvas canvas, _View view) {
+    final start = plan.series.comparison?.blockStart;
+    final shown = view.blockShown;
+    if (start == null || shown <= 0) return;
+    final period = view.period;
+    final left = view.x(
+      period == null ? start : graphPeriodStart(start, period),
+    );
+    final shade = graphBlockShade(ink);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(
+          math.max(view.plot.left, left - (period == null ? 4 : 0)),
+          0,
+          view.plot.right,
+          view.plot.bottom,
+        ),
+        const Radius.circular(4),
+      ),
+      Paint()..color = shade.withValues(alpha: shade.a * shown),
+    );
   }
 
   /// Every session any series in the move shows, oldest first.
@@ -1123,6 +1226,19 @@ class _GraphPainter extends CustomPainter {
         canvas.drawPath(washOf(line, from, to), washPaint(alpha));
         canvas.drawPath(line, _stroke(alpha));
       }
+      final best = plan.series.comparison?.overall?.sessionId;
+      final at = sessions.indexWhere((s) => s.sessionId == best);
+      // The newest session has its own dot.
+      if (at >= 0 && at < sessions.length - 1) {
+        final ring = shown[at] * view.blockShown;
+        final radius = compact ? 2.8 : 3.8;
+        canvas.drawCircle(
+          points[at],
+          radius,
+          Paint()..color = surface.withValues(alpha: surface.a * ring),
+        );
+        canvas.drawCircle(points[at], radius, _stroke(ring)..strokeWidth = 1.5);
+      }
       _dot(canvas, points.last, compact ? 3.2 : 4.5, 1, shown.last);
       return;
     }
@@ -1140,6 +1256,30 @@ class _GraphPainter extends CustomPainter {
   }
 
   void _staircase(Canvas canvas, _View view, List<_Layout> layouts, int? read) {
+    GraphScope? scopeOf(_Layout layout) => layout.series.comparison?.scope;
+    final scopes = {for (final layout in layouts) scopeOf(layout)};
+    if (scopes.length == 1) return _stairs(canvas, view, layouts, read);
+    // The bests restart in a block, so its stairs and those of every
+    // workout are two lines: one fades into the other as the view moves.
+    for (final scope in scopes) {
+      final shown = switch (scope) {
+        GraphScope.overall => view.blockShown,
+        _ => 1 - view.blockShown,
+      };
+      if (shown <= 0) continue;
+      canvas.saveLayer(
+        null,
+        Paint()..color = const Color(0xFF000000).withValues(alpha: shown),
+      );
+      _stairs(canvas, view, [
+        for (final layout in layouts)
+          if (scopeOf(layout) == scope) layout,
+      ], null);
+      canvas.restore();
+    }
+  }
+
+  void _stairs(Canvas canvas, _View view, List<_Layout> layouts, int? read) {
     final sessions = _sessionsOf(layouts);
     // The best before the earliest range drawn: the level the stairs start
     // at, wherever the window's left edge is.

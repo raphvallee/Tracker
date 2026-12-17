@@ -110,9 +110,66 @@ class AnalyticsData {
     );
   }
 
-  GraphSeries graph(GraphConfig config, GraphTimeframe range) => series(
-    exerciseId: config.exerciseId,
-    metric: config.metric,
-    range: range,
-  );
+  final Map<
+    (int, GraphMetric, GraphTimeframe, DateTime, DateTime, GraphScope),
+    GraphSeries
+  >
+  _compared = {};
+
+  /// The saved graph [config] over [range]. With a training block running
+  /// since [blockStart] it leads with [scope] and carries the other reading
+  /// as its comparison, so this data has to hold every session ([load]ed
+  /// without a block).
+  GraphSeries graph(
+    GraphConfig config,
+    GraphTimeframe range, {
+    DateTime? blockStart,
+    GraphScope scope = GraphScope.block,
+    DateTime? now,
+  }) {
+    final at = now ?? DateTime.now();
+    GraphSeries read(GraphTimeframe range, {DateTime? notBefore}) => series(
+      exerciseId: config.exerciseId,
+      metric: config.metric,
+      range: range,
+      now: at,
+      notBefore: notBefore,
+    );
+    if (blockStart == null) return read(range);
+    return _compared[(
+      config.exerciseId,
+      config.metric,
+      range,
+      DateTime(at.year, at.month, at.day),
+      blockStart,
+      scope,
+    )] ??= read(range, notBefore: scope == GraphScope.block ? blockStart : null)
+        .compared(
+          GraphComparison(
+            scope: scope,
+            blockStart: blockStart,
+            overall: graphOverall(
+              sessions: sessions,
+              exerciseId: config.exerciseId,
+              metric: config.metric,
+              period: graphPeriodOf(range),
+              now: at,
+              exerciseMultipliers: exerciseMultipliers,
+            ),
+            // The newest value in the block, however short the range is; volume
+            // reads the same weeks or months as the graph.
+            block: read(
+              config.metric == GraphMetric.volume ? range : GraphTimeframe.all,
+              notBefore: blockStart,
+            ).latest,
+          ),
+        );
+  }
+
+  /// When the oldest workout started; null without any.
+  late final DateTime? firstWorkout = sessions.isEmpty
+      ? null
+      : sessions
+            .map((session) => session.startTime)
+            .reduce((a, b) => b.isBefore(a) ? b : a);
 }

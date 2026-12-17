@@ -10,6 +10,7 @@ import 'package:tracker/ui/analytics/view_models/analytics_data.dart';
 import 'package:tracker/ui/analytics/widgets/graph_editor.dart';
 import 'package:tracker/ui/analytics/widgets/graph_page.dart';
 import 'package:tracker/ui/analytics/widgets/graph_range_control.dart';
+import 'package:tracker/ui/analytics/widgets/graph_scope_view.dart';
 import 'package:tracker/ui/analytics/widgets/graph_tile.dart';
 import 'package:tracker/ui/analytics/widgets/progression_page.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
@@ -43,7 +44,7 @@ class _FeedPageState extends State<FeedPage> {
 
   SettingsCubit? get _settings => SettingsCubit.maybeOf(context);
 
-  /// The block the feed currently shows; null reads everything.
+  /// The block the recent workouts come from; null reads everything.
   DateTime? _blockStart;
   StreamSubscription<DateTime?>? _blockSub;
 
@@ -51,7 +52,8 @@ class _FeedPageState extends State<FeedPage> {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
     try {
-      final data = await AnalyticsData.load(repo, blockStart: _blockStart);
+      // Every workout, not only the block's: the graphs show both.
+      final data = await AnalyticsData.load(repo);
       if (!mounted) return;
       setState(() {
         _analytics = data;
@@ -85,13 +87,20 @@ class _FeedPageState extends State<FeedPage> {
 
   Widget _analyticsSection(BuildContext context) {
     final settings = _settings;
-    final header = Padding(
+    Widget header([Widget? scope]) => Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Text(
-        'Analytics',
-        style: context.theme.typography.body.xl.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Analytics',
+              style: context.theme.typography.body.xl.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          ?scope,
+        ],
       ),
     );
     if (settings == null) {
@@ -99,7 +108,7 @@ class _FeedPageState extends State<FeedPage> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [header],
+          children: [header()],
         ),
       );
     }
@@ -113,7 +122,16 @@ class _FeedPageState extends State<FeedPage> {
         builder: (context, state) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            header,
+            header(switch (state.currentBlock) {
+              final block? when data != null && state.graphs.isNotEmpty =>
+                GraphScopeMenu(
+                  value: state.graphScope,
+                  block: block,
+                  firstWorkout: data.firstWorkout,
+                  onChange: settings.setGraphScope,
+                ),
+              _ => null,
+            }),
             if (_analyticsError != null)
               _FeedMessage(
                 icon: FLucideIcons.circleAlert,
@@ -138,7 +156,12 @@ class _FeedPageState extends State<FeedPage> {
                   for (var i = 0; i < state.graphs.length; i++)
                     GraphTile(
                       name: data.exerciseName(state.graphs[i].exerciseId),
-                      series: data.graph(state.graphs[i], state.graphRange),
+                      series: data.graph(
+                        state.graphs[i],
+                        state.graphRange,
+                        blockStart: state.blockStart,
+                        scope: state.graphScope,
+                      ),
                       onPress: () => _openGraph(i, data),
                     ),
                 ],
@@ -160,15 +183,15 @@ class _FeedPageState extends State<FeedPage> {
       if (repo != null) {
         _cubit = FeedCubit(repository: repo)..load(blockStart: _blockStart);
       }
-      // A new (or undone) block re-scopes the recent list and the graphs.
+      // A new (or undone) block re-scopes the recent list; the graphs follow
+      // the settings.
       _blockSub = _settings?.stream
           .map((state) => state.blockStart)
           .distinct()
           .listen((start) {
             if (start == _blockStart) return;
-            _blockStart = start;
+            setState(() => _blockStart = start);
             _cubit?.setBlockStart(start);
-            unawaited(_loadAnalyticsData());
           });
       _loadGyms();
       _loadAnalyticsData();
