@@ -12,11 +12,11 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
-import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/exercises/widgets/library_open_tiles.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 import 'package:tracker/ui/exercises/widgets/library_rows.dart';
 import 'package:tracker/ui/exercises/widgets/library_tiles.dart';
+import 'package:tracker/ui/exercises/widgets/read_library.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 
 /// The Exercises tab: a search field over the library, then the library in
@@ -122,23 +122,9 @@ class _ExercisesPageState extends State<ExercisesPage> {
     if (repo == null) return;
     final read = ++_reads;
     try {
-      final blockStart = blockStartOf(context);
-      final sessionsRepo = blockStart == null
-          ? repo.sessions
-          : repo.sessions.since(blockStart);
-      final (exercises, sessions, splits) = await (
-        repo.exercises.getAll(),
-        sessionsRepo.getAll(),
-        repo.splits.getAll(),
-      ).wait;
+      final library = await readExerciseLibrary(context, repo);
       if (!mounted || read != _reads) return;
-      _library.value = ExerciseLibrary.read(
-        exercises: exercises,
-        sessions: sessions,
-        splits: splits,
-        currentSplitId: SettingsCubit.maybeOf(context)?.state.currentSplitId,
-        now: DateTime.now(),
-      );
+      _library.value = library;
       setState(() => _loaded = true);
     } catch (error, stack) {
       AppLog.error('exercises', error, stack);

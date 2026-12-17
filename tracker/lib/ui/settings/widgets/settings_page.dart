@@ -4,7 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_env.dart';
-import 'package:tracker/domain/models/exercises_layout.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
@@ -15,6 +14,7 @@ import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/core/ui/test_mode_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/data_settings_page.dart';
+import 'package:tracker/ui/settings/widgets/exercises_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/gyms_page.dart';
 import 'package:tracker/ui/settings/widgets/logging_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/rest_settings_page.dart';
@@ -26,28 +26,6 @@ import 'package:tracker/ui/workout/widgets/start_workout.dart';
 const _unitSegments = <Segment<WeightUnit>>[
   Segment(WeightUnit.kilograms, 'kg', semantics: 'Kilograms'),
   Segment(WeightUnit.pounds, 'lb', semantics: 'Pounds'),
-];
-
-const exercisesLayoutOptions = <SettingOption<ExercisesLayout>>[
-  SettingOption(
-    ExercisesLayout.rows,
-    'List of groups',
-    'Recently trained on top, then a row per muscle group with a ring for '
-        'how many of its exercises are in your split, then a row per day of '
-        'your split.',
-  ),
-  SettingOption(
-    ExercisesLayout.tiles,
-    'Tiles by muscle',
-    'A tile per group with a bar for each muscle, so one your split leaves '
-        'out stands out. Sort by muscle, split day, equipment or recent.',
-  ),
-  SettingOption(
-    ExercisesLayout.openTiles,
-    'Tiles that open',
-    'Recently trained on top, then a tile per muscle group or split day '
-        'that opens its exercises right below it, without leaving the page.',
-  ),
 ];
 
 /// The settings home. What moves as you train is on top: the training block
@@ -182,14 +160,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 value: defaultSetTarget(state).description,
                 onPress: () => _editTarget(state),
               ),
-              SettingsChoiceItem<ExercisesLayout>(
+              SettingsLinkItem(
+                icon: FLucideIcons.layoutList,
                 title: 'Exercises tab',
-                options: exercisesLayoutOptions,
-                value: state.exercisesLayout,
-                onChanged: cubit.setExercisesLayout,
-                sheetNote:
-                    'Rings and bars count the exercises your current split '
-                    'plans, on any of its days.',
+                summary: exercisesLayoutLabel(state.exercisesLayout),
+                onPress: () => pushTo(context, const ExercisesSettingsPage()),
               ),
             ],
           ),

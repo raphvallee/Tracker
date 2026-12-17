@@ -45,9 +45,9 @@ import 'package:tracker/ui/history/widgets/calendar/history_calendar.dart';
 import 'package:tracker/ui/history/widgets/session_detail_page.dart';
 import 'package:tracker/ui/history/widgets/session_edit_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/settings/widgets/exercises_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/gyms_page.dart';
 import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
-import 'package:tracker/ui/settings/widgets/settings_list.dart';
 import 'package:tracker/ui/settings/widgets/training_block_page.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
 import 'package:tracker/ui/settings/widgets/rest_settings_page.dart';
@@ -340,6 +340,18 @@ Future<void> captureScreensAt(
   SettingsCubit.maybeOf(navigator.context)?.setRestClock(RestClock.timer);
   await visit('Rest settings page (timer)', const RestSettingsPage());
   SettingsCubit.maybeOf(navigator.context)?.setRestClock(RestClock.stopwatch);
+  for (final (layout, label) in const [
+    (ExercisesLayout.tiles, 'Exercises settings page (tiles)'),
+    (ExercisesLayout.openTiles, 'Exercises settings page (open tiles)'),
+    (ExercisesLayout.rows, 'Exercises settings page'),
+  ]) {
+    SettingsCubit.maybeOf(navigator.context)?.setExercisesLayout(layout);
+    await visit(
+      label,
+      const ExercisesSettingsPage(),
+      dataReady: () => tester.any(find.text('Chest')),
+    );
+  }
   await visit(
     'Gyms page',
     const GymsPage(),
@@ -712,16 +724,6 @@ Future<void> captureScreensAt(
       exerciseId: fixtures.benchId,
       exerciseName: 'Leg Press',
       note: 'Seat 4, back pad 2',
-    ),
-    root: true,
-  );
-  await openAndClose(
-    'Settings choice sheet',
-    () => showChoiceSheet<ExercisesLayout>(
-      pageContext,
-      title: 'Exercises tab',
-      options: exercisesLayoutOptions,
-      value: ExercisesLayout.rows,
     ),
     root: true,
   );

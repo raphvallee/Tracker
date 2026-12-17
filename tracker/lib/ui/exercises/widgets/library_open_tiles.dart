@@ -14,9 +14,17 @@ import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 /// tiles, pointed at by a notch; another tap, or a tap on another tile,
 /// closes it.
 class LibraryOpenTiles extends StatefulWidget {
-  const LibraryOpenTiles({super.key, required this.source});
+  const LibraryOpenTiles({
+    super.key,
+    required this.source,
+    this.firstOpen = false,
+  });
 
   final ValueListenable<ExerciseLibrary> source;
+
+  /// Opens the first group without a tap, when it turns true too: the
+  /// settings preview shows what a tap does.
+  final bool firstOpen;
 
   /// How many exercises an open group lists before "Show N more".
   static const int shownAtFirst = 5;
@@ -29,6 +37,21 @@ class _LibraryOpenTilesState extends State<LibraryOpenTiles> {
   ExerciseGrouping _grouping = ExerciseGrouping.muscle;
   String? _open;
   bool _showAll = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.firstOpen) _openFirst();
+  }
+
+  @override
+  void didUpdateWidget(LibraryOpenTiles oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.firstOpen && !oldWidget.firstOpen) _openFirst();
+  }
+
+  void _openFirst() =>
+      _open = widget.source.value.groupsBy(_grouping).firstOrNull?.key;
 
   void _toggle(LibraryGroup group) => setState(() {
     _open = _open == group.key ? null : group.key;
