@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
@@ -116,6 +117,9 @@ BoxDecoration tileDecoration(BuildContext context, {bool selected = false}) {
     borderRadius: BorderRadius.circular(12),
   );
 }
+
+/// The heading over the current split's days: "By split (Upper Lower)".
+String bySplitLabel(WorkoutSplit split) => 'By split (${split.title})';
 
 /// A heading over a part of the hub, with an optional action on its right.
 class HubHeading extends StatelessWidget {

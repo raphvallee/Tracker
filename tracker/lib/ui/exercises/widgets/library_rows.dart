@@ -8,9 +8,9 @@ import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 
 /// The library as a list of groups: recently trained exercises on top,
 /// then a row per muscle group with a ring for how many of its exercises
-/// are in the current split, then a row per day of that split (named after
-/// it) and per piece of equipment. A row opens its group on a page of its
-/// own.
+/// are in the current split, then a row per day of that split (its
+/// heading names it) and per piece of equipment. A row opens its group on a
+/// page of its own.
 class LibraryRows extends StatelessWidget {
   const LibraryRows({super.key, required this.source});
 
@@ -49,7 +49,7 @@ class LibraryRows extends StatelessWidget {
           ],
         ),
         if (library.split case final split? when days.isNotEmpty) ...[
-          HubHeading(title: split.title),
+          HubHeading(title: bySplitLabel(split)),
           ItemCard(
             divider: .full,
             children: [for (final day in days) _dayRow(context, day)],
