@@ -146,6 +146,11 @@ segmented control's slide, a text
 field's caret, an open swipe-to-delete row) keep their swipes; the leading
 edge always goes back.
 
+The bottom bar's glow (`tab_glow.dart`) follows a drag across the tabs the
+same way, resting on each tab a little before it slips to the next. Let go,
+it settles on the picked tab on a spring from its own speed, then shrinks
+into the icon (240 ms).
+
 Without it: the page lags or leads the finger, jumps when it is let go, or a
 swipe meant for a row or a chart closes the page.
 

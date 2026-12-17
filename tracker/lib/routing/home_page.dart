@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/routing/tab_glow.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
@@ -79,6 +80,9 @@ class _HomePageState extends State<HomePage> {
   Widget _buildOffstageNavigator(int index, Widget child) {
     final isActive = _currentIndex == index;
     return Offstage(
+      // Keyed, so a tab built before this one (History's prebuild) does not
+      // move it to another slot, which would drop a swipe under way on it.
+      key: ValueKey(index),
       offstage: !isActive,
       child: TabVisibilityScope(
         index: index,
@@ -157,6 +161,97 @@ class _HomePageState extends State<HomePage> {
     _ => const SizedBox.shrink(),
   };
 
+  Widget _buildTabBar(BuildContext context) {
+    const workoutIconRise = 6.0;
+    final decoration = context.theme.bottomNavigationBarStyle.decoration;
+    // The room under the tabs for the system's home indicator, two thirds of
+    // it as the bar itself would keep: out here, so the glow knows the bar's
+    // height.
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom * 2 / 3;
+    return ColoredBox(
+      color: context.theme.colors.background,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: MediaQuery.removeViewPadding(
+          context: context,
+          removeBottom: true,
+          child: TabGlow(
+            index: _currentIndex,
+            length: _navigatorKeys.length,
+            decoration: decoration,
+            raised: const {2: workoutIconRise},
+            child: FBottomNavigationBar(
+              style: const .delta(decoration: .value(BoxDecoration())),
+              index: _currentIndex,
+              onChange: _selectTab,
+              children: <Widget>[
+                const FBottomNavigationBarItem(
+                  key: ValueKey('feed-tab'),
+                  icon: TabGlowIcon(index: 0, child: Icon(FLucideIcons.house)),
+                  label: Text('Feed'),
+                  semanticsLabel: 'Feed',
+                ),
+                const FBottomNavigationBarItem(
+                  key: ValueKey('history-tab'),
+                  icon: TabGlowIcon(
+                    index: 1,
+                    child: Icon(FLucideIcons.history),
+                  ),
+                  label: Text('History'),
+                  semanticsLabel: 'History',
+                ),
+                BlocBuilder<WorkoutCubit, WorkoutState>(
+                  buildWhen: (previous, current) =>
+                      previous.isInProgress != current.isInProgress ||
+                      previous.startTime != current.startTime,
+                  builder: (context, state) {
+                    // While a workout runs the tab shows its live time, from
+                    // every tab; like any tab it is colored only when selected.
+                    final start = state.isInProgress ? state.startTime : null;
+                    return FBottomNavigationBarItem(
+                      key: const ValueKey('workout-tab'),
+                      icon: Transform.translate(
+                        offset: const Offset(0, -workoutIconRise),
+                        child: const TabGlowIcon(
+                          index: 2,
+                          child: Icon(FLucideIcons.dumbbell),
+                        ),
+                      ),
+                      label: start == null
+                          ? const Text('Workout')
+                          : ElapsedClock(start: start),
+                      semanticsLabel: start == null
+                          ? 'Workout'
+                          : 'Workout in progress',
+                    );
+                  },
+                ),
+                const FBottomNavigationBarItem(
+                  key: ValueKey('splits-tab'),
+                  icon: TabGlowIcon(
+                    index: 3,
+                    child: Icon(FLucideIcons.notebookText),
+                  ),
+                  label: Text('Splits'),
+                  semanticsLabel: 'Splits',
+                ),
+                const FBottomNavigationBarItem(
+                  key: ValueKey('exercises-tab'),
+                  icon: TabGlowIcon(
+                    index: 4,
+                    child: Icon(FLucideIcons.personStanding),
+                  ),
+                  label: Text('Exercises'),
+                  semanticsLabel: 'Exercises',
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final visited = _visited.toList()..sort();
@@ -181,59 +276,7 @@ class _HomePageState extends State<HomePage> {
               _buildOffstageNavigator(index, _pageFor(index)),
           ],
         ),
-        bottomNavigationBar: FBottomNavigationBar(
-          index: _currentIndex,
-          onChange: _selectTab,
-          children: <Widget>[
-            const FBottomNavigationBarItem(
-              key: ValueKey('feed-tab'),
-              icon: Icon(FLucideIcons.house),
-              label: Text('Feed'),
-              semanticsLabel: 'Feed',
-            ),
-            const FBottomNavigationBarItem(
-              key: ValueKey('history-tab'),
-              icon: Icon(FLucideIcons.history),
-              label: Text('History'),
-              semanticsLabel: 'History',
-            ),
-            BlocBuilder<WorkoutCubit, WorkoutState>(
-              buildWhen: (previous, current) =>
-                  previous.isInProgress != current.isInProgress ||
-                  previous.startTime != current.startTime,
-              builder: (context, state) {
-                // While a workout runs the tab shows its live time, from
-                // every tab; like any tab it is colored only when selected.
-                final start = state.isInProgress ? state.startTime : null;
-                return FBottomNavigationBarItem(
-                  key: const ValueKey('workout-tab'),
-                  icon: Transform.translate(
-                    offset: const Offset(0, -6),
-                    child: const Icon(FLucideIcons.dumbbell),
-                  ),
-                  label: start == null
-                      ? const Text('Workout')
-                      : ElapsedClock(start: start),
-                  semanticsLabel: start == null
-                      ? 'Workout'
-                      : 'Workout in progress',
-                );
-              },
-            ),
-            const FBottomNavigationBarItem(
-              key: ValueKey('splits-tab'),
-              icon: Icon(FLucideIcons.notebookText),
-              label: Text('Splits'),
-              semanticsLabel: 'Splits',
-            ),
-            const FBottomNavigationBarItem(
-              key: ValueKey('exercises-tab'),
-              icon: Icon(FLucideIcons.personStanding),
-              label: Text('Exercises'),
-              semanticsLabel: 'Exercises',
-            ),
-          ],
-        ),
+        bottomNavigationBar: _buildTabBar(context),
       ),
     );
   }
