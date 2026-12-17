@@ -31,19 +31,22 @@ class DraftStrip extends StatelessWidget {
       color: accents.draftInk,
       fontWeight: FontWeight.w600,
     );
-    Widget button(String label, VoidCallback onPress) => FTappable(
-      onPress: onPress,
-      child: Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: accents.draftLine),
-        ),
-        child: Text(label, style: text),
-      ),
-    );
+    Widget button(Widget child, VoidCallback onPress, {String? tooltip}) =>
+        FTappable(
+          semanticsLabel: tooltip,
+          onPress: onPress,
+          child: Container(
+            height: 40,
+            constraints: const BoxConstraints(minWidth: 40),
+            padding: EdgeInsets.symmetric(horizontal: tooltip == null ? 12 : 0),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(color: accents.draftLine),
+            ),
+            child: child,
+          ),
+        );
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
       decoration: BoxDecoration(
@@ -64,8 +67,21 @@ class DraftStrip extends StatelessWidget {
                   : 'unsaved change',
             ),
           ),
-          UndoReveal(shown: last != null, button: button('Undo', onUndo)),
-          button('Review', onReview),
+          UndoReveal(
+            shown: last != null,
+            button: SizedBox(
+              width: 40,
+              child: FTooltip(
+                tipBuilder: (_, _) => const Text('Undo'),
+                child: button(
+                  Icon(FLucideIcons.undo2, size: 18, color: accents.draftInk),
+                  onUndo,
+                  tooltip: 'Undo',
+                ),
+              ),
+            ),
+          ),
+          button(Text('Review', style: text), onReview),
         ],
       ),
     );
