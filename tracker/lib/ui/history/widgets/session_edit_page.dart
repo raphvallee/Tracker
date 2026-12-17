@@ -135,6 +135,11 @@ class _SessionEditPageState extends State<SessionEditPage> {
   final _weightFieldKey = GlobalKey(debugLabel: 'edit set weight field');
   final _repsFieldKey = GlobalKey(debugLabel: 'edit set reps field');
 
+  /// The folded rows by row id, as last built and what each was built from:
+  /// an edit of the open set, on every frame of a drag along the number
+  /// entry's ruler, leaves the others alone.
+  final Map<int, (Object, Widget)> _folded = {};
+
   /// The open row, as last built: the keypad scrolls it into view.
   BuildContext? _openRowContext;
 
@@ -153,6 +158,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _folded.clear();
     if (_didLoad) return;
     _didLoad = true;
     // A handful of names and gyms, read at once: the first frame shows them.
@@ -1416,9 +1422,19 @@ class _SessionEditPageState extends State<SessionEditPage> {
     final edited = saved != null && set.differsFrom(saved);
     final label = _labelOf(index);
     final open = rowId == _openId;
+    final look = (
+      set,
+      saved,
+      label,
+      weightUnitOf(context),
+      effortScaleOf(context),
+      _entry,
+    );
+    final folded = _folded[rowId];
+    if (!open && folded != null && folded.$1 == look) return folded.$2;
     final tag = set.isNew ? 'New' : (edited ? 'Edited' : null);
     final was = edited ? _wasLine(context, saved, set) : null;
-    return AnimatedReveal(
+    final row = AnimatedReveal(
       key: ValueKey('edit-set-$rowId'),
       // A set added here grows in; the others are there from the start.
       appear: set.isNew,
@@ -1450,6 +1466,12 @@ class _SessionEditPageState extends State<SessionEditPage> {
         ),
       ),
     );
+    if (open) {
+      _folded.remove(rowId);
+    } else {
+      _folded[rowId] = (look, row);
+    }
+    return row;
   }
 
   /// "Was 80 kg × 8, RPE 8.5": the saved set, its values struck through.

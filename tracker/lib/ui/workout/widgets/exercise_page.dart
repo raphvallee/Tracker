@@ -154,6 +154,19 @@ class _Row {
   /// The rating (RPE) a pending row logs with.
   double? rpe;
 
+  /// The row as last built, and what it was built from.
+  (Object, Widget)? built;
+
+  // What a step changes in the built rows, so that none has to be built
+  // again for it: the placeholders, and how the open row compares with last
+  // time (kept while that line leaves). A row built again gets new ones.
+  ValueNotifier<String> weightHint = ValueNotifier('');
+  ValueNotifier<String> repsHint = ValueNotifier('');
+  ValueNotifier<SetComparison?> comparison = ValueNotifier(null);
+
+  ValueNotifier<String> hintOf(_Kind kind) =>
+      kind == _Kind.weight ? weightHint : repsHint;
+
   /// A commit is waiting on a dialog: a second one must not log twice.
   bool busy = false;
 
@@ -301,6 +314,21 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   int _rowCountFor(int logged) =>
       math.max(math.max(_baseRows - _removedBaseRows, 0), logged) + _extraRows;
 
+  /// What no typed value changes, kept between builds: a step of the number
+  /// entry's ruler rebuilds the page on every frame of a drag, so it must
+  /// only build what it changes. New data, a new theme or a new screen size
+  /// drop them ([_forget]), like the rows ([_Row.built]).
+  Widget? _appBar;
+  Widget? _head;
+
+  void _forget() {
+    _appBar = null;
+    _head = null;
+    for (final row in _rows) {
+      row.built = null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -308,8 +336,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _forget();
+  }
+
+  @override
   void didUpdateWidget(covariant _ExerciseBody oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _forget();
     _reconcile();
   }
 
@@ -654,7 +689,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (!entry.usesKeypad) return null;
     final ruler = entry == NumberEntry.keypadRuler;
     final value = _stepBase(field.row, field.kind, ghost);
-    void onStep(int direction) => _step(field.row, field.kind, direction);
+    void onStep(int steps) => _step(field.row, field.kind, steps);
     final previous = widget.previous?.sets;
     final last = previous == null || index >= previous.length
         ? null
@@ -1011,38 +1046,60 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 : displayWeightOf(context, ghost.weight!))
       : parseDecimal(row.reps.text) ?? ghost.reps ?? 0;
 
-  void _step(_Row row, _Kind kind, int direction) {
+  /// Moves the [kind] value of [row] by [steps], down when negative.
+  void _step(_Row row, _Kind kind, int steps) {
     final index = _rows.indexOf(row);
     if (index < 0) return;
     final current = _stepBase(row, kind, _ghostAt(index));
+    final String text;
     if (kind == _Kind.weight) {
       final step = weightUnitOf(context) == WeightUnit.kilograms ? 2.5 : 5.0;
-      final next = (current + step * direction).clamp(
-        minimumWeight,
-        maximumWeight,
-      );
-      row.weight.text = formatDecimal(next.toDouble());
+      final next = (current + step * steps).clamp(minimumWeight, maximumWeight);
+      text = formatDecimal(next.toDouble());
     } else {
       // Stepping never goes below one rep, or below a partial rep typed in.
-      final next = (current + direction).clamp(
+      final next = (current + steps).clamp(
         math.min(1.0, math.max(current, minimumReps)),
         maximumReps,
       );
-      row.reps.text = formatDecimal(next.toDouble());
+      text = formatDecimal(next.toDouble());
     }
     final controller = row.controllerOf(kind);
     if (widget.entryMode.usesKeypad && row.focusOf(kind).hasFocus) {
       // The next key typed starts the value over, as after focusing.
-      controller.selection = TextSelection(
-        baseOffset: 0,
-        extentOffset: controller.text.length,
+      controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection(baseOffset: 0, extentOffset: text.length),
       );
+    } else {
+      controller.text = text;
     }
+    _shareStep();
     setState(() {});
     _overlay?.markNeedsBuild();
     // A logged set saves right away; a pending one waits for Log, or for
     // its row to be left when a field holds the focus.
     if (index < _liveSets.length && !row.hasFocus) _commitRow(row);
+  }
+
+  /// Passes a stepped value on to what follows it in the rows already
+  /// built: the placeholders under it and the open row's comparison.
+  void _shareStep() {
+    final sets = _liveSets;
+    final ghosts = _ghosts(sets);
+    final current = _currentIndex(sets);
+    for (final (index, row) in _rows.indexed) {
+      final ghost = ghosts[index];
+      row.weightHint.value = _hint(_Kind.weight, ghost);
+      row.repsHint.value = _hint(_Kind.reps, ghost);
+      if (index != current) continue;
+      final comparison = _comparison(
+        index,
+        ghost,
+        warmup: _isWarmup(index, sets, ghosts),
+      );
+      if (comparison != null) row.comparison.value = comparison;
+    }
   }
 
   void _startRepeat(_Row row, _Kind kind, int direction) {
@@ -1124,7 +1181,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         children: <Widget>[
           CustomScrollView(
             slivers: <Widget>[
-              CustomAppBar(
+              _appBar ??= CustomAppBar(
                 context,
                 title: widget.entry.exercise.name,
                 trailing: _menu(context),
@@ -1147,10 +1204,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        _position(context),
-                        ..._atGym(context),
-                        ..._carryOverNote(context),
-                        _columnHeader(context),
+                        _head ??= Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            _position(context),
+                            ..._atGym(context),
+                            ..._carryOverNote(context),
+                            _columnHeader(context),
+                          ],
+                        ),
                         for (var i = 0; i < _rows.length; i++)
                           KeyedSubtree(
                             // Keyed by the row itself: a commit can move its
@@ -1435,7 +1497,39 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final row = _rows[index];
     final colors = context.theme.colors;
     final warmup = _isWarmup(index, sets, ghosts);
-    return Focus(
+    final ghost = ghosts[index];
+    final comparison = isCurrent
+        ? _comparison(index, ghost, warmup: warmup)
+        : null;
+    final weightHint = _hint(_Kind.weight, ghost);
+    final repsHint = _hint(_Kind.reps, ghost);
+    // A row only builds again once something it shows changes. Its fields
+    // show their own text, and [_shareStep] keeps the rest up to date while
+    // the value is stepped.
+    final look = (
+      (index, isCurrent, index < sets.length, badges[index], warmup),
+      _rpeAt(index, sets),
+      comparison != null,
+      (
+        _lastValue(index, _Kind.weight, ghost: ghost),
+        _lastValue(index, _Kind.reps, ghost: ghost),
+      ),
+      (row.weightError, row.repsError),
+      (row.weightFocus.hasFocus, row.repsFocus.hasFocus),
+      _canDelete(index),
+    );
+    final built = row.built;
+    if (built != null &&
+        built.$1 == look &&
+        row.weightHint.value == weightHint &&
+        row.repsHint.value == repsHint &&
+        (comparison == null || row.comparison.value == comparison)) {
+      return built.$2;
+    }
+    row.weightHint = ValueNotifier(weightHint);
+    row.repsHint = ValueNotifier(repsHint);
+    if (comparison != null) row.comparison = ValueNotifier(comparison);
+    final frame = Focus(
       // The row commits when focus leaves any of its fields; the wrapper
       // must not capture focus or join traversal.
       canRequestFocus: false,
@@ -1458,9 +1552,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         child: _RowMotion(
           open: isCurrent,
           logged: index < sets.length,
-          comparison: isCurrent
-              ? _comparison(index, ghosts[index], warmup: warmup)
-              : null,
+          comparing: comparison != null,
           onOpening: _followOpening,
           builder: (context, motion) => _setRow(
             context,
@@ -1474,6 +1566,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         ),
       ),
     );
+    row.built = (look, frame);
+    return frame;
   }
 
   /// The row at [index], [motion] of the way between its folded look (a
@@ -1503,8 +1597,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final t = motion.open;
     // The open row's own parts are there while it is open or on its way.
     final shown = open || t > 0;
-    final comparison = motion.comparison;
-    final compare = comparison == null ? 0.0 : motion.compare;
+    final compare = motion.compare;
 
     Widget cell(_Kind kind) => _withError(
       context,
@@ -1700,7 +1793,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 ),
               ),
             ),
-          if (shown && comparison != null && (motion.comparing || compare > 0))
+          if (shown && (motion.comparing || compare > 0))
             Positioned(
               left: 12,
               right: 12,
@@ -1711,15 +1804,18 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                   child: IntrinsicWidth(
                     child: legend(
                       opacity: compare,
-                      Text(
-                        comparison.text,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.typography.body.xs.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: comparison.isAhead
-                              ? accents.live
-                              : colors.mutedForeground,
+                      ValueListenableBuilder(
+                        valueListenable: row.comparison,
+                        builder: (context, comparison, _) => Text(
+                          comparison?.text ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.typography.body.xs.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: comparison?.isAhead ?? false
+                                ? accents.live
+                                : colors.mutedForeground,
+                          ),
                         ),
                       ),
                     ),
@@ -1997,7 +2093,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 SizedBox(
                   // Its own line height folded, 32 open.
                   height: t == 0 ? null : _lerp(small * 1.15, 32, t),
-                  child: _valueField(context, row, kind, ghost, t: t),
+                  child: _valueField(context, row, kind, t: t),
                 ),
                 caption,
               ],
@@ -2049,22 +2145,23 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
+  /// What an empty [kind] field shows: its placeholder, else what goes there.
+  String _hint(_Kind kind, SetGhost ghost) => kind == _Kind.weight
+      ? (ghost.weight == null
+            ? weightUnitOf(context).symbol
+            : formatDecimal(displayWeightOf(context, ghost.weight!)))
+      : (ghost.reps == null ? 'Reps' : formatDecimal(ghost.reps!));
+
   Widget _valueField(
     BuildContext context,
     _Row row,
-    _Kind kind,
-    SetGhost ghost, {
+    _Kind kind, {
     required double t,
   }) {
     final theme = context.theme;
     final accents = TrackerAccents.of(context);
     final isWeight = kind == _Kind.weight;
     final controller = row.controllerOf(kind);
-    final hint = isWeight
-        ? (ghost.weight == null
-              ? weightUnitOf(context).symbol
-              : formatDecimal(displayWeightOf(context, ghost.weight!)))
-        : (ghost.reps == null ? 'Reps' : formatDecimal(ghost.reps!));
     // [t] of the way from the folded row's number to the open row's.
     final textStyle =
         TextStyle.lerp(
@@ -2077,7 +2174,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           color: theme.colors.foreground,
           fontFeatures: const [FontFeature.tabularFigures()],
         );
-    final hintStyle = textStyle.copyWith(color: theme.colors.mutedForeground);
+    // On the Material style the field puts its own text on.
+    final hintStyle = Theme.of(context).textTheme.bodyLarge!
+        .merge(textStyle)
+        .copyWith(color: theme.colors.mutedForeground);
 
     final keypad = widget.entryMode.usesKeypad;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
@@ -2111,8 +2211,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             : keyboard + 120,
       ),
       decoration: InputDecoration.collapsed(
-        hintText: hint,
-        hintStyle: hintStyle,
+        hintText: null,
+        hint: ValueListenableBuilder(
+          valueListenable: row.hintOf(kind),
+          builder: (context, hint, _) =>
+              Text(hint, textAlign: TextAlign.center, style: hintStyle),
+        ),
       ),
     );
   }
@@ -2267,7 +2371,6 @@ class _RowMotionValues {
     required this.logged,
     required this.compare,
     required this.comparing,
-    required this.comparison,
   });
 
   /// 0 folded, 1 open: the frame, the numbers and the room the row takes.
@@ -2284,9 +2387,6 @@ class _RowMotionValues {
 
   /// Whether the row has a comparison now, rather than one on its way out.
   final bool comparing;
-
-  /// The comparison shown, kept while it leaves.
-  final SetComparison? comparison;
 }
 
 /// Moves a set row between its looks over 220 ms. Folding mirrors opening
@@ -2300,14 +2400,14 @@ class _RowMotion extends StatefulWidget {
   const _RowMotion({
     required this.open,
     required this.logged,
-    required this.comparison,
+    required this.comparing,
     required this.builder,
     this.onOpening,
   });
 
   final bool open;
   final bool logged;
-  final SetComparison? comparison;
+  final bool comparing;
   final Widget Function(BuildContext context, _RowMotionValues motion) builder;
 
   /// Called each frame the row opens, with the row's context and the share
@@ -2351,7 +2451,7 @@ class _RowMotionState extends State<_RowMotion> with TickerProviderStateMixin {
   late final AnimationController _compare = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 220),
-    value: widget.comparison == null ? 0 : 1,
+    value: widget.comparing ? 1 : 0,
   );
   late final CurvedAnimation _compared = CurvedAnimation(
     parent: _compare,
@@ -2360,15 +2460,12 @@ class _RowMotionState extends State<_RowMotion> with TickerProviderStateMixin {
   );
   late final Listenable _all = Listenable.merge([_open, _logged, _compare]);
 
-  SetComparison? _comparison;
-
   /// How open the row was on the last frame [_RowMotion.onOpening] saw.
   double _followed = 0;
 
   @override
   void initState() {
     super.initState();
-    _comparison = widget.comparison;
     _open
       ..addListener(_onOpenFrame)
       ..addStatusListener(_onOpenStatus);
@@ -2406,10 +2503,8 @@ class _RowMotionState extends State<_RowMotion> with TickerProviderStateMixin {
     if (widget.logged != oldWidget.logged) {
       _drive(_logged, widget.logged, instant);
     }
-    final comparison = widget.comparison;
-    if (comparison != null) _comparison = comparison;
-    if ((comparison == null) != (oldWidget.comparison == null)) {
-      _drive(_compare, comparison != null, instant);
+    if (widget.comparing != oldWidget.comparing) {
+      _drive(_compare, widget.comparing, instant);
     }
   }
 
@@ -2445,8 +2540,7 @@ class _RowMotionState extends State<_RowMotion> with TickerProviderStateMixin {
         labels: _labels.value,
         logged: _loggedness.value,
         compare: _compared.value,
-        comparing: widget.comparison != null,
-        comparison: _comparison,
+        comparing: widget.comparing,
       ),
     ),
   );

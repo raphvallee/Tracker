@@ -9,6 +9,13 @@ class SetComparison {
 
   /// Nothing went down: the set matches or beats last time on both counts.
   final bool isAhead;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SetComparison && other.text == text && other.isAhead == isAhead;
+
+  @override
+  int get hashCode => Object.hash(text, isAhead);
 }
 
 /// Compares a set with the one at its place last time. Weights are in the

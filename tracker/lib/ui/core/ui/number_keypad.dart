@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart' show FrictionSimulation, Tolerance;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:forui/forui.dart';
@@ -138,7 +139,8 @@ class KeypadSteps {
   /// A value with its unit: "82.5 kg", "1 rep".
   final String Function(double value) label;
 
-  /// One step up (1) or down (-1).
+  /// Moves the value this many steps, down when negative: one for a tap,
+  /// several at once when a drag or a fling covers them in one frame.
   final ValueChanged<int> onStep;
 
   /// The ruler labels a tick every this many steps: 4 for weights (10 kg,
@@ -153,7 +155,7 @@ class KeypadSteps {
 /// key for assisted machines, Next and a Log button that says what it saves.
 /// With [steps] it carries steppers too: a rocker in the key column, or a
 /// ruler on top of the keys.
-class NumberKeypad extends StatelessWidget {
+class NumberKeypad extends StatefulWidget {
   const NumberKeypad({
     super.key,
     required this.caption,
@@ -202,10 +204,39 @@ class NumberKeypad extends StatelessWidget {
       entry == NumberEntry.keypadRuler ? height + rulerHeight : height;
 
   @override
-  Widget build(BuildContext context) {
+  State<NumberKeypad> createState() => _NumberKeypadState();
+}
+
+class _NumberKeypadState extends State<NumberKeypad> {
+  /// The keys, kept while they look the same: a step or a typed digit
+  /// changes what is around them every frame of a drag, never the keys. They
+  /// call back through [widget], so they always reach the current field.
+  Widget? _keys;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _keys = null;
+  }
+
+  @override
+  void didUpdateWidget(NumberKeypad oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final steps = widget.steps;
+    final old = oldWidget.steps;
+    if (widget.allowSign != oldWidget.allowSign ||
+        steps?.ruler != old?.ruler ||
+        steps?.what != old?.what ||
+        steps?.step != old?.step ||
+        steps?.label(steps.step) != old?.label(old.step)) {
+      _keys = null;
+    }
+  }
+
+  Widget _buildKeys(BuildContext context) {
     final theme = context.theme;
     final colors = theme.colors;
-    final steps = this.steps;
+    final steps = widget.steps;
     final rocker = steps != null && !steps.ruler;
     Widget key(
       String label, {
@@ -229,7 +260,7 @@ class NumberKeypad extends StatelessWidget {
       return FTappable(
         semanticsLabel: semantics ?? label,
         excludeSemantics: true,
-        onPress: enabled ? () => onKey(kind, label) : null,
+        onPress: enabled ? () => widget.onKey(kind, label) : null,
         builder: (context, states, child) => AnimatedOpacity(
           duration: Motion.of(context, Motion.press),
           curve: Motion.enter,
@@ -272,7 +303,7 @@ class NumberKeypad extends StatelessWidget {
       '±',
       kind: KeypadKey.sign,
       action: true,
-      enabled: allowSign,
+      enabled: widget.allowSign,
       semantics: 'Negative weight',
     );
     Widget next() => key('Next', kind: KeypadKey.next, primary: true);
@@ -317,18 +348,18 @@ class NumberKeypad extends StatelessWidget {
           ),
         );
 
-    final captionText = Text(
-      caption,
-      style: theme.typography.body.xs.copyWith(color: colors.mutedForeground),
-    );
-    final keys = rocker
+    final rows = rocker
         ? <Widget>[
             row([key('1'), key('2'), key('3'), backspace()]),
             const SizedBox(height: gap),
             block(
               [key('4'), key('5'), key('6')],
               [key('7'), key('8'), key('9')],
-              _Rocker(steps: steps),
+              _Rocker(
+                what: steps.what,
+                stepLabel: steps.label(steps.step),
+                onStep: (count) => widget.steps?.onStep(count),
+              ),
             ),
             const SizedBox(height: gap),
             row([key('.'), key('0'), sign(), next()]),
@@ -354,11 +385,29 @@ class NumberKeypad extends StatelessWidget {
               next(),
             ),
           ];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
+  }
 
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final colors = theme.colors;
+    final steps = widget.steps;
+    final rocker = steps != null && !steps.ruler;
+    final captionText = Text(
+      widget.caption,
+      style: theme.typography.body.xs.copyWith(color: colors.mutedForeground),
+    );
     return GestureDetector(
       // Swiping the panel down closes it, like the phone keyboard.
       onVerticalDragEnd: (details) {
-        if ((details.primaryVelocity ?? 0) > 200) onKey(KeypadKey.hide, '');
+        if ((details.primaryVelocity ?? 0) > 200) {
+          widget.onKey(KeypadKey.hide, '');
+        }
       },
       child: Container(
         decoration: BoxDecoration(
@@ -393,7 +442,7 @@ class NumberKeypad extends StatelessWidget {
                         FTappable(
                           semanticsLabel: 'Close keypad',
                           excludeSemantics: true,
-                          onPress: () => onKey(KeypadKey.hide, ''),
+                          onPress: () => widget.onKey(KeypadKey.hide, ''),
                           child: SizedBox(
                             width: 44,
                             height: 44,
@@ -413,33 +462,34 @@ class NumberKeypad extends StatelessWidget {
                     child: captionText,
                   ),
                 if (steps != null && steps.ruler) ...[
-                  _Ruler(steps: steps, live: live),
+                  _Ruler(steps: steps, live: widget.live),
                   const SizedBox(height: 8),
                 ],
-                ...keys,
+                // Painted once: what changes is around them.
+                _keys ??= RepaintBoundary(child: _buildKeys(context)),
                 const SizedBox(height: 10),
-                if (live)
+                if (widget.live)
                   Row(
                     children: <Widget>[
                       AnimatedReveal(
                         axis: Axis.horizontal,
-                        child: logLeading == null
+                        child: widget.logLeading == null
                             ? null
                             : Padding(
                                 padding: const EdgeInsets.only(right: 12),
-                                child: logLeading,
+                                child: widget.logLeading,
                               ),
                       ),
                       Expanded(
                         child: AccentButton(
                           large: true,
-                          prefix: logLeading == null
+                          prefix: widget.logLeading == null
                               ? FLucideIcons.check
                               : null,
-                          label: logLabel,
-                          labelKey: logKey,
-                          trailing: logTrailing,
-                          onPress: onLog,
+                          label: widget.logLabel,
+                          labelKey: widget.logKey,
+                          trailing: widget.logTrailing,
+                          onPress: widget.onLog,
                         ),
                       ),
                     ],
@@ -447,9 +497,9 @@ class NumberKeypad extends StatelessWidget {
                 else
                   FButton(
                     size: .lg,
-                    onPress: onLog,
+                    onPress: widget.onLog,
                     prefix: const Icon(FLucideIcons.check),
-                    child: Text(logLabel),
+                    child: Text(widget.logLabel),
                   ),
               ],
             ),
@@ -463,12 +513,15 @@ class NumberKeypad extends StatelessWidget {
 /// A step control of the keypad: a tap steps once, a hold repeats.
 class _StepPress extends StatefulWidget {
   const _StepPress({
-    required this.steps,
+    required this.what,
+    required this.onStep,
     required this.direction,
     required this.builder,
   });
 
-  final KeypadSteps steps;
+  /// What it steps, for screen readers.
+  final String what;
+  final ValueChanged<int> onStep;
   final int direction;
   final Widget Function(BuildContext context, bool pressed) builder;
 
@@ -481,7 +534,7 @@ class _StepPressState extends State<_StepPress> {
   bool _pressed = false;
 
   // Read at each step: the keypad is rebuilt with the new value.
-  void _step() => widget.steps.onStep(widget.direction);
+  void _step() => widget.onStep(widget.direction);
 
   void _press(bool pressed) {
     if (_pressed != pressed && mounted) setState(() => _pressed = pressed);
@@ -504,7 +557,7 @@ class _StepPressState extends State<_StepPress> {
     button: true,
     label:
         '${widget.direction > 0 ? 'Increase' : 'Decrease'} '
-        '${widget.steps.what}',
+        '${widget.what}',
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => _press(true),
@@ -531,9 +584,17 @@ class _StepPressState extends State<_StepPress> {
 /// The Keypad and steppers rocker, as tall as two keys: + on top, - below,
 /// the step between. A drag along it steps every 14 px, up adds.
 class _Rocker extends StatefulWidget {
-  const _Rocker({required this.steps});
+  const _Rocker({
+    required this.what,
+    required this.stepLabel,
+    required this.onStep,
+  });
 
-  final KeypadSteps steps;
+  final String what;
+
+  /// How far one step goes: "2.5 kg".
+  final String stepLabel;
+  final ValueChanged<int> onStep;
 
   @override
   State<_Rocker> createState() => _RockerState();
@@ -544,24 +605,20 @@ class _RockerState extends State<_Rocker> {
 
   void _scrub(double dy) {
     _scrubbed += dy;
-    while (_scrubbed <= -14) {
-      _scrubbed += 14;
-      widget.steps.onStep(1);
-    }
-    while (_scrubbed >= 14) {
-      _scrubbed -= 14;
-      widget.steps.onStep(-1);
-    }
+    final moved = (_scrubbed / 14).truncate();
+    if (moved == 0) return;
+    _scrubbed -= moved * 14;
+    widget.onStep(-moved);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final colors = theme.colors;
-    final steps = widget.steps;
     Widget half(int direction) => Expanded(
       child: _StepPress(
-        steps: steps,
+        what: widget.what,
+        onStep: widget.onStep,
         direction: direction,
         builder: (context, pressed) => ColoredBox(
           color: pressed ? colors.muted : colors.background,
@@ -604,7 +661,7 @@ class _RockerState extends State<_Rocker> {
                   border: Border.all(color: colors.border),
                 ),
                 child: Text(
-                  steps.label(steps.step),
+                  widget.stepLabel,
                   maxLines: 1,
                   style: theme.typography.body.xs3.copyWith(
                     color: colors.mutedForeground,
@@ -644,8 +701,10 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
   )..addListener(_onMotion);
 
   /// How far the ruler is dragged past the value, in steps: under half of
-  /// one, as every half step crossed steps the value.
-  double _carry = 0;
+  /// one, as every half step crossed steps the value. The ticks repaint from
+  /// it: between two steps nothing is rebuilt.
+  final ValueNotifier<double> _carry = ValueNotifier(0);
+  final _RulerLabels _labels = _RulerLabels();
   double _lastMotion = 0;
 
   /// The motion is easing the carry back to the value's tick, not
@@ -659,39 +718,39 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
       // Another value: start it on its own tick.
       _motion.stop();
       _settling = false;
-      _carry = 0;
+      _carry.value = 0;
     }
   }
 
   @override
   void dispose() {
     _motion.dispose();
+    _carry.dispose();
+    _labels.dispose();
     super.dispose();
   }
 
   bool get _instant => MediaQuery.disableAnimationsOf(context);
 
   void _move(double steps) {
-    _carry += steps;
-    var moved = false;
-    while (_carry >= 0.5) {
-      _carry -= 1;
-      moved = true;
-      widget.steps.onStep(1);
-    }
-    while (_carry <= -0.5) {
-      _carry += 1;
-      moved = true;
-      widget.steps.onStep(-1);
-    }
-    if (moved) HapticFeedback.selectionClick();
-    setState(() {});
+    var carry = _carry.value + steps;
+    // All the steps a move covers at once: the page works them out once.
+    final moved = carry >= 0.5
+        ? (carry + 0.5).floor()
+        : carry <= -0.5
+        ? (carry - 0.5).ceil()
+        : 0;
+    carry -= moved;
+    _carry.value = carry;
+    if (moved == 0) return;
+    widget.steps.onStep(moved);
+    HapticFeedback.selectionClick();
   }
 
   void _onMotion() {
     final value = _motion.value;
     if (_settling) {
-      setState(() => _carry = value);
+      _carry.value = value;
       return;
     }
     final delta = value - _lastMotion;
@@ -731,11 +790,11 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
   void _settle() {
     if (!mounted) return;
     if (_instant) {
-      setState(() => _carry = 0);
+      _carry.value = 0;
       return;
     }
     _settling = true;
-    _motion.value = _carry;
+    _motion.value = _carry.value;
     _motion.animateTo(
       0,
       duration: const Duration(milliseconds: 140),
@@ -760,7 +819,8 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
     Widget end(int direction) => Padding(
       padding: const EdgeInsets.only(bottom: 18),
       child: _StepPress(
-        steps: steps,
+        what: steps.what,
+        onStep: steps.onStep,
         direction: direction,
         builder: (context, pressed) => Container(
           width: 36,
@@ -797,26 +857,18 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
         child: Stack(
           children: <Widget>[
             Positioned.fill(
-              child: ShaderMask(
-                // The ticks fade out towards the ends.
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (bounds) => const LinearGradient(
-                  colors: [
-                    Color(0x00000000),
-                    Color(0xFF000000),
-                    Color(0xFF000000),
-                    Color(0x00000000),
-                  ],
-                  stops: [0, 0.22, 0.78, 1],
-                ).createShader(bounds),
+              child: RepaintBoundary(
                 child: CustomPaint(
                   painter: _RulerPainter(
-                    position: steps.value + _carry * steps.step,
+                    value: steps.value,
+                    carry: _carry,
                     step: steps.step,
                     labelEvery: steps.labelEvery,
                     last: steps.last,
                     tick: colors.mutedForeground,
                     lastTick: colors.foreground,
+                    background: colors.background,
+                    labels: _labels,
                     labelStyle: labelStyle,
                     lastStyle: labelStyle.copyWith(
                       color: colors.foreground,
@@ -874,43 +926,79 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
       ),
     );
 
-    return SizedBox(
-      height: _Ruler.height,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: <Widget>[
-          end(-1),
-          const SizedBox(width: 6),
-          Expanded(child: ruler),
-          const SizedBox(width: 6),
-          end(1),
-        ],
+    // A step repaints the ruler, not the keys under it.
+    return RepaintBoundary(
+      child: SizedBox(
+        height: _Ruler.height,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            end(-1),
+            const SizedBox(width: 6),
+            Expanded(child: ruler),
+            const SizedBox(width: 6),
+            end(1),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// The ruler's ticks around [position], the value under its centre: long
-/// and labelled every [labelEvery] steps, half as long halfway between, and
-/// last time's value in ink.
+/// The ruler's laid out labels, by text and style: a drag draws the same few
+/// every frame.
+class _RulerLabels {
+  final Map<(String, TextStyle), TextPainter> _painters = {};
+
+  TextPainter of(String text, TextStyle style) {
+    // More than a screen of them, however far the ruler goes.
+    if (_painters.length > 80) dispose();
+    return _painters[(text, style)] ??= TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+  }
+
+  void dispose() {
+    for (final painter in _painters.values) {
+      painter.dispose();
+    }
+    _painters.clear();
+  }
+}
+
+/// The ruler's ticks around [value] and [carry], the value under its centre:
+/// long and labelled every [labelEvery] steps, half as long halfway between, and
+/// last time's value in ink. They fade out towards the ends, under the
+/// keypad's own [background] (a mask would draw them in a layer of their own
+/// first, every frame).
 class _RulerPainter extends CustomPainter {
   _RulerPainter({
-    required this.position,
+    required this.value,
+    required this.carry,
     required this.step,
     required this.labelEvery,
     required this.last,
     required this.tick,
     required this.lastTick,
+    required this.background,
+    required this.labels,
     required this.labelStyle,
     required this.lastStyle,
-  });
+  }) : super(repaint: carry);
 
-  final double position;
+  final double value;
+
+  /// How far it is dragged past [value], in steps.
+  final ValueListenable<double> carry;
   final double step;
   final int labelEvery;
   final double? last;
   final Color tick;
   final Color lastTick;
+  final Color background;
+  final _RulerLabels labels;
   final TextStyle labelStyle;
   final TextStyle lastStyle;
 
@@ -921,16 +1009,14 @@ class _RulerPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const spacing = _Ruler.spacing;
     final centre = size.width / 2;
+    final position = value + carry.value * step;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
     double xOf(double value) => centre + (value - position) / step * spacing;
 
     void label(String text, double x, TextStyle style) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: style),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout();
+      final painter = labels.of(text, style);
       painter.paint(canvas, Offset(x - painter.width / 2, baseline + 5));
-      painter.dispose();
     }
 
     final minor = Paint()
@@ -973,11 +1059,24 @@ class _RulerPainter extends CustomPainter {
       );
       label('last ${formatDecimal(last!)}', lastX, lastStyle);
     }
+    final clear = background.withValues(alpha: 0);
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [background, clear, clear, background],
+          stops: const [0, 0.22, 0.78, 1],
+        ).createShader(rect),
+    );
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_RulerPainter oldDelegate) =>
-      oldDelegate.position != position ||
+      oldDelegate.value != value ||
+      oldDelegate.carry != carry ||
+      oldDelegate.background != background ||
       oldDelegate.step != step ||
       oldDelegate.labelEvery != labelEvery ||
       oldDelegate.last != last ||
