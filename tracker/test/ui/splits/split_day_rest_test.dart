@@ -110,15 +110,8 @@ void main() {
 
     expect(labelled('Rest 3:00'), findsOneWidget);
 
-    await tester.tap(find.text('Review and save'));
-    await pumpUntil(tester, find.text('Review changes'));
-    await pumpRounds(tester, 4);
-    await tester.tap(find.text('Save 1 change'));
+    await tester.tap(find.text('Save'));
     await pumpWhile(tester, () => app.drafts.state.entries.isNotEmpty);
-    await pumpWhile(
-      tester,
-      () => find.text('Review changes').evaluate().isNotEmpty,
-    );
     final saved = await tester.runAsync(() => repo.splits.getById(splitId));
     final items = saved!.splitDays.single.exercises;
     expect(items.first.exerciseId, benchId);

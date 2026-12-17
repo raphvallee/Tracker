@@ -21,7 +21,7 @@ void main() {
   setUpAll(initIsarCore);
   setUp(() => HydratedBloc.storage = InMemoryStorage());
 
-  testWidgets('a set target edit is marked, reviewed and saved', (
+  testWidgets('a set target edit is marked and saved in one tap', (
     tester,
   ) async {
     useTallWindow(tester);
@@ -101,18 +101,12 @@ void main() {
     await pumpRounds(tester, 3);
     expect(labelled('Set 1, 8-12 warm-up reps'), findsOneWidget);
 
-    await tester.tap(find.text('Review and save'));
-    await pumpUntil(tester, find.text('Review changes'));
-    await pumpRounds(tester, 4);
-    await tester.tap(find.text('Save 2 changes'));
+    await tester.tap(find.text('Save'));
     await pumpWhile(tester, () => app.drafts.state.entries.isNotEmpty);
-    await pumpWhile(
-      tester,
-      () => find.text('Review changes').evaluate().isNotEmpty,
-    );
 
     expect(app.drafts.state.entries, isEmpty);
     await pumpRounds(tester, 3);
+    expect(labelled('Set 2, 10 reps'), findsOneWidget);
     final saved = await tester.runAsync(() => repo.splits.getById(splitId));
     final sets = saved!.splitDays.single.exercises.single.sets;
     expect(sets.map((s) => (s.minReps, s.maxReps, s.isWarmup)), [

@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -63,6 +64,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   bool _descriptionFocused = false;
   bool _didLoad = false;
   bool _closing = false;
+
+  /// The draft is being written: edits made now would be lost with it.
+  bool _saving = false;
 
   /// The day has been on screen: rows that show up from now on (a removed
   /// exercise's) grow in instead of being there.
@@ -145,7 +149,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     SplitEditNote? note,
   }) {
     final saved = _saved;
-    if (saved == null) return;
+    if (saved == null || _saving) return;
     context.read<SplitDraftsCubit>().edit(
       saved,
       change,
@@ -355,6 +359,39 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     Navigator.of(context).maybePop();
   }
 
+  /// Saves every unsaved change of the split, other days' included.
+  Future<void> _save() async {
+    final draft = _draft;
+    if (draft == null || _saving) return;
+    final problem = draftProblem(draft);
+    if (problem != null) {
+      showFToast(context: context, title: Text(problem));
+      return;
+    }
+    final drafts = context.read<SplitDraftsCubit>();
+    FocusScope.of(context).unfocus();
+    setState(() => _saving = true);
+    try {
+      await drafts.save(
+        widget.splitId,
+        onWritten: (saved) {
+          if (mounted) setState(() => _saved = saved);
+        },
+      );
+    } catch (error, stackTrace) {
+      AppLog.error('split-save', error, stackTrace);
+      if (mounted) {
+        showFToast(
+          context: context,
+          title: const Text('Could not save the changes. They are still here.'),
+          duration: const Duration(seconds: 4),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final saved = _saved;
@@ -380,7 +417,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         final diff = diffSplit(base, draft, nameOf: _nameOf);
         final day = draft.days[widget.dayIndex];
         final note = state.entries[saved.id]?.undo?.note;
-        return Stack(
+        final page = Stack(
           children: <Widget>[
             CustomScrollView(
               slivers: <Widget>[
@@ -434,16 +471,13 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                         count: diff.count,
                         last: note?.day == widget.dayIndex ? note?.label : null,
                         onUndo: () => drafts.undo(saved.id),
-                        onReview: () => showReviewChangesSheet(
-                          context,
-                          split: saved,
-                          names: _names,
-                        ),
+                        onSave: _save,
                       ),
               ),
             ),
           ],
         );
+        return AbsorbPointer(absorbing: _saving, child: page);
       },
     );
   }
@@ -989,7 +1023,7 @@ class _RestBadge extends StatelessWidget {
 class _SaveBar extends StatelessWidget {
   const _SaveBar({
     required this.count,
-    required this.onReview,
+    required this.onSave,
     required this.last,
     required this.onUndo,
   });
@@ -999,7 +1033,7 @@ class _SaveBar extends StatelessWidget {
   /// The edit [onUndo] takes back; null while there is none.
   final String? last;
   final VoidCallback onUndo;
-  final VoidCallback onReview;
+  final VoidCallback onSave;
 
   @override
   Widget build(BuildContext context) {
@@ -1025,23 +1059,21 @@ class _SaveBar extends StatelessWidget {
               ),
               UndoReveal(
                 shown: last != null,
-                button: FButton(
-                  variant: .outline,
-                  size: .sm,
-                  mainAxisSize: .min,
-                  onPress: onUndo,
-                  child: const Text('Undo'),
+                button: FTooltip(
+                  tipBuilder: (_, _) => const Text('Undo'),
+                  child: FButton.icon(
+                    size: .sm,
+                    semanticsTooltip: 'Undo',
+                    onPress: onUndo,
+                    child: const Icon(FLucideIcons.undo2),
+                  ),
                 ),
               ),
               FButton(
                 size: .sm,
                 mainAxisSize: .min,
-                onPress: onReview,
-                child: Text(
-                  last != null && isNarrowForUndo(context)
-                      ? 'Review'
-                      : 'Review and save',
-                ),
+                onPress: onSave,
+                child: const Text('Save'),
               ),
             ],
           ),

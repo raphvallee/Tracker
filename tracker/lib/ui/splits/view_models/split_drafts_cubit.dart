@@ -135,8 +135,13 @@ class SplitDraftsCubit extends HydratedCubit<SplitDraftsState> {
   }
 
   /// Writes [splitId]'s draft to the database and drops it. A failed write
-  /// throws and keeps the draft.
-  Future<void> save(int splitId) async {
+  /// throws and keeps the draft. [onWritten] gets the split as written just
+  /// before the draft goes, so a page showing the draft never falls back to
+  /// the split it read earlier.
+  Future<void> save(
+    int splitId, {
+    void Function(WorkoutSplit saved)? onWritten,
+  }) async {
     final entry = state.entries[splitId];
     if (entry == null) return;
     final repo = repository;
@@ -145,6 +150,7 @@ class SplitDraftsCubit extends HydratedCubit<SplitDraftsState> {
       if (saved != null) {
         entry.draft.writeTo(saved);
         await repo.splits.put(saved);
+        onWritten?.call(saved);
       }
     }
     discard(splitId);
