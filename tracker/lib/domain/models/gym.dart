@@ -12,6 +12,7 @@ class Gym {
     this.multiplier = 1.0,
     this.perExerciseMultipliers = const [],
     this.machineSetups = const [],
+    this.unavailableExercises = const [],
   });
 
   Id id = Isar.autoIncrement;
@@ -30,6 +31,10 @@ class Gym {
 
   /// How each machine is set up here (seat 4, pad 2), one per exercise.
   List<GymMachineSetup> machineSetups;
+
+  /// The exercises (by id) that cannot be done here: a machine this gym
+  /// does not have. Not a factor or a setup, so any exercise can be listed.
+  List<int> unavailableExercises;
 }
 
 @embedded

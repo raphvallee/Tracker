@@ -21,6 +21,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/swap_style.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -46,11 +47,13 @@ import 'package:tracker/ui/history/widgets/session_detail_page.dart';
 import 'package:tracker/ui/history/widgets/session_edit_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/exercises_settings_page.dart';
+import 'package:tracker/ui/settings/widgets/gym_equipment_page.dart';
 import 'package:tracker/ui/settings/widgets/gyms_page.dart';
 import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
 import 'package:tracker/ui/settings/widgets/training_block_page.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
 import 'package:tracker/ui/settings/widgets/rest_settings_page.dart';
+import 'package:tracker/ui/settings/widgets/swap_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/logging_settings_page.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/splits/widgets/new_split_sheet.dart';
@@ -65,6 +68,7 @@ import 'package:tracker/ui/workout/widgets/gym_factor_sheet.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 import 'package:tracker/ui/workout/widgets/machine_setup.dart';
 import 'package:tracker/ui/workout/widgets/start_view.dart';
+import 'package:tracker/ui/workout/widgets/swap_exercise.dart';
 import 'package:tracker/ui/workout/widgets/workout_page.dart';
 
 import 'package:tracker/ui/settings/widgets/data_settings_page.dart';
@@ -352,6 +356,19 @@ Future<void> captureScreensAt(
       dataReady: () => tester.any(find.text('Chest')),
     );
   }
+  for (final (style, label) in const [
+    (SwapStyle.menu, 'Swap settings page (menu)'),
+    (SwapStyle.list, 'Swap settings page (list)'),
+    (SwapStyle.sheet, 'Swap settings page'),
+  ]) {
+    SettingsCubit.maybeOf(navigator.context)?.setSwapStyle(style);
+    await visit(label, const SwapSettingsPage());
+  }
+  await visit(
+    'Gym equipment page',
+    const GymEquipmentPage(gymId: 1),
+    dataReady: () => tester.any(find.text('Iron Temple')),
+  );
   await visit(
     'Gyms page',
     const GymsPage(),
@@ -636,8 +653,11 @@ Future<void> captureScreensAt(
     String what,
     Future<void> Function() open, {
     bool root = false,
+    bool Function()? opened,
   }) => guarded(what, () async {
     unawaited(open());
+    // One that reads before it opens.
+    if (opened != null) await settleForData(opened);
     // Two pumps: one frame starts the transition, the second advances
     // the fake clock past it (a bare pump doesn't move the clock).
     await tester.pump();
@@ -971,6 +991,32 @@ Future<void> captureScreensAt(
     'Choose exercise page',
     ChooseExercisePage(slotId: cubit.state.plan.first.exerciseId),
     dataReady: () => tester.any(find.text('Use Squat')),
+  );
+  await tester.runAsync(cubit.discardWorkout);
+  cubit.startPlanWorkout(
+    title: 'Push',
+    exercises: [
+      PlanExercise(exerciseId: fixtures.benchId, name: 'Bench Press'),
+    ],
+  );
+  await visit(
+    'Choose exercise page (swap)',
+    ChooseExercisePage(slotId: fixtures.benchId),
+    dataReady: () => tester.any(find.textContaining('Replaces')),
+  );
+  await openAndClose(
+    'Swap sheet',
+    () => showSwapSheet(
+      pageContext,
+      exerciseId: fixtures.benchId,
+      name: 'Bench Press',
+      gymId: null,
+      gymName: 'Iron Temple',
+      missing: false,
+      taken: const {},
+    ),
+    root: true,
+    opened: () => tester.any(find.text('Swap Bench Press')),
   );
   await tester.runAsync(cubit.discardWorkout);
   await visit(

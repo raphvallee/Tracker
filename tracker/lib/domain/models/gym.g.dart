@@ -48,6 +48,11 @@ const GymSchema = CollectionSchema(
 
       target: r'GymExerciseMultiplier',
     ),
+    r'unavailableExercises': PropertySchema(
+      id: 7,
+      name: r'unavailableExercises',
+      type: IsarType.longList,
+    ),
   },
 
   estimateSize: _gymEstimateSize,
@@ -105,6 +110,7 @@ int _gymEstimateSize(
       );
     }
   }
+  bytesCount += 3 + object.unavailableExercises.length * 8;
   return bytesCount;
 }
 
@@ -131,6 +137,7 @@ void _gymSerialize(
     GymExerciseMultiplierSchema.serialize,
     object.perExerciseMultipliers,
   );
+  writer.writeLongList(offsets[7], object.unavailableExercises);
 }
 
 Gym _gymDeserialize(
@@ -161,6 +168,7 @@ Gym _gymDeserialize(
           GymExerciseMultiplier(),
         ) ??
         const [],
+    unavailableExercises: reader.readLongList(offsets[7]) ?? const [],
   );
   object.id = id;
   return object;
@@ -201,6 +209,8 @@ P _gymDeserializeProp<P>(
               ) ??
               const [])
           as P;
+    case 7:
+      return (reader.readLongList(offset) ?? const []) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -932,6 +942,134 @@ extension GymQueryFilter on QueryBuilder<Gym, Gym, QFilterCondition> {
       );
     });
   }
+
+  QueryBuilder<Gym, Gym, QAfterFilterCondition>
+  unavailableExercisesElementEqualTo(int value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'unavailableExercises',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Gym, Gym, QAfterFilterCondition>
+  unavailableExercisesElementGreaterThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'unavailableExercises',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Gym, Gym, QAfterFilterCondition>
+  unavailableExercisesElementLessThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'unavailableExercises',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Gym, Gym, QAfterFilterCondition>
+  unavailableExercisesElementBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'unavailableExercises',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Gym, Gym, QAfterFilterCondition>
+  unavailableExercisesLengthEqualTo(int length) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'unavailableExercises',
+        length,
+        true,
+        length,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<Gym, Gym, QAfterFilterCondition> unavailableExercisesIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'unavailableExercises', 0, true, 0, true);
+    });
+  }
+
+  QueryBuilder<Gym, Gym, QAfterFilterCondition>
+  unavailableExercisesIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'unavailableExercises', 0, false, 999999, true);
+    });
+  }
+
+  QueryBuilder<Gym, Gym, QAfterFilterCondition>
+  unavailableExercisesLengthLessThan(int length, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'unavailableExercises',
+        0,
+        true,
+        length,
+        include,
+      );
+    });
+  }
+
+  QueryBuilder<Gym, Gym, QAfterFilterCondition>
+  unavailableExercisesLengthGreaterThan(int length, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'unavailableExercises',
+        length,
+        include,
+        999999,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<Gym, Gym, QAfterFilterCondition>
+  unavailableExercisesLengthBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'unavailableExercises',
+        lower,
+        includeLower,
+        upper,
+        includeUpper,
+      );
+    });
+  }
 }
 
 extension GymQueryObject on QueryBuilder<Gym, Gym, QFilterCondition> {
@@ -1124,6 +1262,12 @@ extension GymQueryWhereDistinct on QueryBuilder<Gym, Gym, QDistinct> {
       return query.addDistinctBy(r'order');
     });
   }
+
+  QueryBuilder<Gym, Gym, QDistinct> distinctByUnavailableExercises() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'unavailableExercises');
+    });
+  }
 }
 
 extension GymQueryProperty on QueryBuilder<Gym, Gym, QQueryProperty> {
@@ -1174,6 +1318,13 @@ extension GymQueryProperty on QueryBuilder<Gym, Gym, QQueryProperty> {
   perExerciseMultipliersProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'perExerciseMultipliers');
+    });
+  }
+
+  QueryBuilder<Gym, List<int>, QQueryOperations>
+  unavailableExercisesProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'unavailableExercises');
     });
   }
 }

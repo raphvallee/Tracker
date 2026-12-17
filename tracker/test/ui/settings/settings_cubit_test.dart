@@ -6,6 +6,7 @@ import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
+import 'package:tracker/domain/models/swap_style.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -139,6 +140,7 @@ void main() {
         effectiveReps: true,
         restClock: RestClock.timer,
         oneTapExercise: true,
+        swapStyle: SwapStyle.list,
         defaultRestSeconds: 90,
         trainingBlocks: [
           TrainingBlock(
@@ -150,7 +152,7 @@ void main() {
         blockPromptDismissedAt: DateTime(2026, 12, 1, 10),
       );
       final json = state.toJson();
-      expect(json['v'], 9);
+      expect(json['v'], 10);
       final restored = SettingsState.fromJson(json);
       expect(restored, state);
     });

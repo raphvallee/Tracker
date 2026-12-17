@@ -71,6 +71,7 @@ Backup _backup() => Backup(
       isPrimary: true,
       order: 0,
       machineSetups: [GymMachineSetup(exerciseId: 1, note: 'Seat 4')],
+      unavailableExercises: [2],
     )..id = 1,
     Gym(
       name: 'Hotel',
@@ -100,6 +101,7 @@ void main() {
     final backup = _backup();
     final read = Backup.parse(backup.toJsonText());
     expect(jsonEncode(read.toJson()), jsonEncode(backup.toJson()));
+    expect(read.gyms.first.unavailableExercises, [2]);
     expect(read.sessions.first.sets.last.rpe, 8);
     expect(read.sessions.first.sets.first.type, SetType.warmup);
     expect(read.gyms.last.perExerciseMultipliers.single.multiplier, 0.88);
@@ -180,6 +182,7 @@ void main() {
           (5, 'Hotel', false),
         ]);
         expect(merge.gyms.first.machineSetups.single.exerciseId, 5);
+        expect(merge.gyms.first.unavailableExercises, [6]);
         expect(merge.gyms.last.perExerciseMultipliers.single.exerciseId, 5);
 
         // Same name, other plan (exercise 1 is Squat here): added, renamed.

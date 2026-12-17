@@ -622,3 +622,15 @@ String? setupNoteOf(Gym gym, int exerciseId) {
   }
   return null;
 }
+
+/// [unavailable] with [exerciseId] taken out when the gym has it
+/// ([available]), else in it once.
+List<int> withAvailability(
+  List<int> unavailable,
+  int exerciseId, {
+  required bool available,
+}) => [
+  for (final id in unavailable)
+    if (id != exerciseId) id,
+  if (!available) exerciseId,
+];

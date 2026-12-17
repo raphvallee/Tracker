@@ -286,6 +286,9 @@ BackupMerge planBackupMerge(Backup incoming, Backup current) {
           if (exerciseMap[s.exerciseId] case final id?)
             GymMachineSetup(exerciseId: id, note: s.note),
       ],
+      unavailableExercises: [
+        for (final id in gym.unavailableExercises) ?exerciseMap[id],
+      ],
     )..id = gymId++;
     gymByName[name] = copy.id;
     gymMap[gym.id] = copy.id;
@@ -512,6 +515,7 @@ Map<String, dynamic> _gymJson(Gym g) => {
     for (final s in g.machineSetups)
       {'exerciseId': s.exerciseId, 'note': s.note},
   ],
+  'unavailableExercises': [...g.unavailableExercises],
 };
 
 Gym _gymFrom(Object? json) {
@@ -539,6 +543,9 @@ Gym _gymFrom(Object? json) {
           exerciseId: _int(s['exerciseId']),
           note: _stringOrNull(s['note']) ?? '',
         ),
+    ],
+    unavailableExercises: [
+      for (final id in _list(map['unavailableExercises'])) _int(id),
     ],
   )..id = _int(map['id']);
 }
@@ -806,6 +813,13 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
               'note': {'type': 'string'},
             },
           },
+        },
+        'unavailableExercises': {
+          'type': 'array',
+          'description':
+              'Ids of the exercises this gym has no equipment for. Absent in '
+              'older backups.',
+          'items': {'type': 'integer'},
         },
       },
     },
