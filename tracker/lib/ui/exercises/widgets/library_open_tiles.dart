@@ -90,10 +90,8 @@ class _LibraryOpenTilesState extends State<LibraryOpenTiles> {
           RecentStrip(library: library),
         ],
         HubHeading(
-          title: byMuscle ? 'By muscle' : split!.title,
-          action: byMuscle
-              ? (days.isEmpty ? null : 'By split day')
-              : 'By muscle',
+          title: byMuscle ? 'By muscle' : bySplitLabel(split!),
+          action: byMuscle ? (days.isEmpty ? null : 'By split') : 'By muscle',
           onAction: _switchGrouping,
         ),
         LayoutBuilder(
