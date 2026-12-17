@@ -178,6 +178,7 @@ class _HomePageState extends State<HomePage> {
           child: TabGlow(
             index: _currentIndex,
             length: _navigatorKeys.length,
+            onPick: _setCurrentIndex,
             decoration: decoration,
             raised: const {2: workoutIconRise},
             child: FBottomNavigationBar(
