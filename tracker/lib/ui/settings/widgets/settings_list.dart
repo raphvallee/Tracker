@@ -4,13 +4,11 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
-import 'package:tracker/ui/core/ui/sheet_surface.dart';
 
 // The building blocks every settings page is made of: a page of
 // SettingsSections, each a card of rows. A row is a link to another page
 // (SettingsLinkItem), a switch (SettingsSwitchItem), two short choices picked
-// on the row (SettingsSegmentItem), a choice that opens a sheet of explained
-// options (SettingsChoiceItem) or a value with its own editor
+// on the row (SettingsSegmentItem) or a value with its own editor
 // (SettingsValueItem). What is no row (a preview, a big control) goes in a
 // SettingsBlock. A new setting is one row in a section; a section that
 // outgrows its page moves to a page of its own behind a link.
@@ -250,60 +248,6 @@ class SettingsSegmentItem<T> extends StatelessWidget with FItemMixin {
   );
 }
 
-/// One option of a [SettingsChoiceItem]: what it is called and what picking
-/// it does.
-class SettingOption<T> {
-  const SettingOption(this.value, this.label, this.description);
-
-  final T value;
-  final String label;
-  final String description;
-}
-
-/// A row showing the chosen option; tapping it opens a sheet listing every
-/// option with what it does. Picking one applies it and closes the sheet.
-class SettingsChoiceItem<T> extends StatelessWidget with FItemMixin {
-  const SettingsChoiceItem({
-    super.key,
-    required this.title,
-    this.description,
-    required this.options,
-    required this.value,
-    required this.onChanged,
-    this.sheetNote,
-  });
-
-  final String title;
-  final String? description;
-  final List<SettingOption<T>> options;
-  final T value;
-  final ValueChanged<T> onChanged;
-
-  /// Shown under the options in the sheet.
-  final String? sheetNote;
-
-  Future<void> _open(BuildContext context) async {
-    final picked = await showChoiceSheet<T>(
-      context,
-      title: title,
-      description: description,
-      options: options,
-      value: value,
-      note: sheetNote,
-    );
-    if (picked != null && picked != value) onChanged(picked);
-  }
-
-  @override
-  Widget build(BuildContext context) => _valueRow(
-    context,
-    title: title,
-    description: description,
-    value: optionOf(options, value).label,
-    onPress: () => _open(context),
-  );
-}
-
 /// A row showing a value that [onPress] edits, e.g. in a sheet of its own.
 class SettingsValueItem extends StatelessWidget with FItemMixin {
   const SettingsValueItem({
@@ -326,72 +270,6 @@ class SettingsValueItem extends StatelessWidget with FItemMixin {
     description: description,
     value: value,
     onPress: onPress,
-  );
-}
-
-/// The option of [options] holding [value].
-SettingOption<T> optionOf<T>(List<SettingOption<T>> options, T value) =>
-    options.firstWhere((option) => option.value == value);
-
-/// Lists [options] with what each does, [value] checked: one tap picks and
-/// closes. Null when dismissed.
-Future<T?> showChoiceSheet<T>(
-  BuildContext context, {
-  required String title,
-  String? description,
-  required List<SettingOption<T>> options,
-  required T value,
-  String? note,
-}) {
-  return showFSheet<T>(
-    context: context,
-    side: .btt,
-    useRootNavigator: true,
-    mainAxisMaxRatio: 0.9,
-    builder: (sheetContext) => SheetSurface(
-      scrollable: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            title,
-            style: sheetContext.theme.typography.body.lg.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          if (description != null) ...[
-            const SizedBox(height: 2),
-            Text(description, style: _note(sheetContext)),
-          ],
-          const SizedBox(height: 14),
-          ItemCard(
-            divider: .full,
-            children: <FItemMixin>[
-              for (final option in options)
-                FItem(
-                  selected: option.value == value,
-                  semanticsInMutuallyExclusiveGroup: true,
-                  title: Text(
-                    option.label,
-                    style: option.value == value
-                        ? const TextStyle(fontWeight: FontWeight.w600)
-                        : null,
-                  ),
-                  subtitle: wrappingText(option.description),
-                  suffix: option.value == value
-                      ? const Icon(FLucideIcons.check)
-                      : const SizedBox(width: 16),
-                  onPress: () => Navigator.of(sheetContext).pop(option.value),
-                ),
-            ],
-          ),
-          if (note != null) ...[
-            const SizedBox(height: 10),
-            Text(note, style: _note(sheetContext)),
-          ],
-        ],
-      ),
-    ),
   );
 }
 

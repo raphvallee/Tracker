@@ -8,6 +8,7 @@ import 'package:tracker/ui/core/ui/effort_strip.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/settings/widgets/preview_frame.dart';
 
 /// The weight the settings previews log: a round one in either unit.
 double _previewWeight(WeightUnit unit) =>
@@ -49,56 +50,20 @@ class LoggingPreview extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    image: true,
+  Widget build(BuildContext context) => PreviewFrame(
     label: 'A set in a workout with these settings',
-    excludeSemantics: true,
-    child: IgnorePointer(
-      child: ExcludeFocus(
-        child: Container(
-          height: _height * _zoom,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: context.theme.colors.muted,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          // Over the panel, whose surface is the page's.
-          foregroundDecoration: BoxDecoration(
-            border: Border.all(color: context.theme.colors.border),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) => FittedBox(
-              child: SizedBox(
-                width: constraints.maxWidth / _zoom,
-                height: _height,
-                // Drawn to a fixed size, like a picture.
-                child: MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    textScaler: TextScaler.noScaling,
-                    padding: EdgeInsets.zero,
-                  ),
-                  child: Stack(
-                    children: <Widget>[
-                      Positioned(
-                        top: 18,
-                        left: 14,
-                        right: 14,
-                        child: _OpenSet(
-                          scale: scale,
-                          prefill: prefill,
-                          unit: unit,
-                        ),
-                      ),
-                      Positioned.fill(child: _panel(context)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+    zoom: _zoom,
+    height: _height,
+    child: Stack(
+      children: <Widget>[
+        Positioned(
+          top: 18,
+          left: 14,
+          right: 14,
+          child: _OpenSet(scale: scale, prefill: prefill, unit: unit),
         ),
-      ),
+        Positioned.fill(child: _panel(context)),
+      ],
     ),
   );
 
