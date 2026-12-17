@@ -1,6 +1,5 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tracker/ui/core/themes/accents.dart';
 
 extension FThemeMaterialBridge on FThemeData {
   ThemeData toCustomMaterialTheme() {
@@ -420,13 +419,12 @@ extension FThemeMaterialBridge on FThemeData {
   }
 }
 
-/// Bottom nav labels readable at rest, and the selected tab in the blue
-/// accent: the only colored tab is the one showing.
+/// Bottom nav labels readable at rest. The selected tab has the same color
+/// here: its blue comes from the glow that slides over the bar (`TabGlow`).
 FThemeData strengthenNavLabels(FThemeData data) {
   final inactive = data.colors.brightness == Brightness.light
       ? const Color(0xFF525252)
       : const Color(0xFFD4D4D4);
-  final selected = TrackerAccents.forBrightness(data.colors.brightness).live;
   final itemStyle = data.bottomNavigationBarStyle.itemStyle;
   return data.copyWith(
     bottomNavigationBarStyle: data.bottomNavigationBarStyle.copyWith(
@@ -435,13 +433,13 @@ FThemeData strengthenNavLabels(FThemeData data) {
           FVariantOperation.base(IconThemeDataDelta.delta(color: inactive)),
           FVariantOperation.match({
             FTappableVariant.selected,
-          }, IconThemeDataDelta.delta(color: selected)),
+          }, IconThemeDataDelta.delta(color: inactive)),
         ]),
         textStyle: itemStyle.textStyle.apply([
           FVariantOperation.base(TextStyleDelta.delta(color: inactive)),
           FVariantOperation.match({
             FTappableVariant.selected,
-          }, TextStyleDelta.delta(color: selected)),
+          }, TextStyleDelta.delta(color: inactive)),
         ]),
       ),
     ),
