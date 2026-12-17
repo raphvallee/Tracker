@@ -17,13 +17,17 @@ import 'package:tracker/ui/core/ui/motion.dart';
 /// and at rest the selected tab is blue. The bar inside must therefore have
 /// no background of its own and draw every tab in its resting color.
 ///
-/// It only watches the touches. Which tab they pick is up to the bar, which
-/// reports it as a new [index].
+/// A touch that starts on the tabs keeps its glow wherever the finger goes,
+/// off the bar or the screen too, and letting go opens the tab the glow is on.
+/// The bar picks the tab for a finger let go on one, which shows as a new
+/// [index]; [onPick] is for every other place. A touch the system takes over
+/// (the swipe home) picks nothing.
 class TabGlow extends StatefulWidget {
   const TabGlow({
     super.key,
     required this.index,
     required this.length,
+    required this.onPick,
     required this.decoration,
     required this.child,
     this.raised = const {},
@@ -34,6 +38,9 @@ class TabGlow extends StatefulWidget {
 
   final int index;
   final int length;
+
+  /// Opens the tab the glow was let go on, when the bar did not.
+  final ValueChanged<int> onPick;
 
   /// The bar's background, under the glow.
   final Decoration decoration;
@@ -53,8 +60,8 @@ class _TabGlowState extends State<TabGlow> with SingleTickerProviderStateMixin {
   Duration _lastTick = Duration.zero;
   int? _pointer;
 
-  /// The tab under the finger, null off the tabs.
-  int? _touched;
+  /// The tab the glow is held on, the one letting go opens.
+  int _touched = 0;
 
   @override
   void didChangeDependencies() {
@@ -90,53 +97,47 @@ class _TabGlowState extends State<TabGlow> with SingleTickerProviderStateMixin {
     _ticker.start();
   }
 
-  /// Where a touch is, in tabs (0 is the middle of the first one), or null
-  /// off the row of tabs, where letting go picks nothing.
-  double? _tabAt(Offset position) {
-    final size = context.size!;
-    final row = (Offset.zero & size).deflate(TabGlow.barPadding);
-    if (!row.contains(position)) return null;
-    return (position.dx - row.left) / row.width * widget.length - 0.5;
-  }
+  Rect get _row => (Offset.zero & context.size!).deflate(TabGlow.barPadding);
 
-  int _nearest(double tab) => tab.round().clamp(0, widget.length - 1);
+  /// Where a touch is along the tabs (0 is the middle of the first one),
+  /// however far above or below them. Past either end it is on the last tab.
+  double _tabAt(Offset position) {
+    final row = _row;
+    final tab = (position.dx - row.left) / row.width * widget.length - 0.5;
+    return tab.clamp(0, widget.length - 1).toDouble();
+  }
 
   void _down(PointerDownEvent event) {
     if (_pointer != null || event.buttons & kPrimaryButton == 0) return;
+    if (!_row.contains(event.localPosition)) return;
     final tab = _tabAt(event.localPosition);
-    if (tab == null) return;
     _pointer = event.pointer;
-    _touched = _nearest(tab);
-    _motion.hold(tab.clamp(0, widget.length - 1));
+    _touched = tab.round();
+    _motion.hold(tab);
     _run();
   }
 
   void _move(PointerMoveEvent event) {
     if (event.pointer != _pointer) return;
     final tab = _tabAt(event.localPosition);
-    final touched = tab == null ? null : _nearest(tab);
-    if (touched != null && touched != _touched) HapticFeedback.selectionClick();
+    final touched = tab.round();
+    if (touched != _touched) HapticFeedback.selectionClick();
     _touched = touched;
-    if (tab == null) {
-      _motion.release(widget.index);
-    } else {
-      _motion.hold(tab.clamp(0, widget.length - 1));
-    }
+    _motion.hold(tab);
     _run();
   }
 
   void _up(PointerUpEvent event) {
     if (event.pointer != _pointer) return;
     _pointer = null;
-    final tab = _tabAt(event.localPosition);
-    _motion.release(tab == null ? widget.index : _nearest(tab));
+    final picked = _tabAt(event.localPosition).round();
+    _motion.release(picked);
     _run();
-    // The bar answers this touch with a new index in the next frame. If it
-    // does not, the glow goes back to the tab that is still shown.
+    // A bar that picked this tab itself shows it as the new index by the next
+    // frame. Picking it again would count as a second tap on it, which takes
+    // its pages back to the first one.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _pointer != null) return;
-      _motion.release(widget.index);
-      _run();
+      if (mounted && widget.index != picked) widget.onPick(picked);
     });
   }
 

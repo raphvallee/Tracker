@@ -212,8 +212,8 @@ class SettingsState {
             GraphScope.block,
       );
 
-  static SettingsState _fromV10(Map<String, dynamic> json) =>
-      _fromV9(json).copyWith(
+  static SettingsState _fromV10(Map<String, dynamic> json) => _fromV9(json)
+      .copyWith(
         swapStyle:
             SwapStyle.values.asNameMap()[json['swapStyle']] ?? SwapStyle.sheet,
       );
