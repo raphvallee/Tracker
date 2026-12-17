@@ -8,6 +8,7 @@ import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/swap_style.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
@@ -23,7 +24,8 @@ class SettingsState {
     // clock (stopwatch or timer) and the default rest. v7 adds training
     // blocks and when the new-block prompt was dismissed. v8 adds choosing
     // a movement's exercise in one tap. v9 adds whether the graphs lead
-    // with the training block or with every workout. Unknown future
+    // with the training block or with every workout. v10 adds how an
+    // exercise is swapped. Unknown future
     // versions fall back to defaults instead of crashing.
     switch (json['v'] as int? ?? 1) {
       case 1:
@@ -44,6 +46,8 @@ class SettingsState {
         return _fromV8(json);
       case 9:
         return _fromV9(json);
+      case 10:
+        return _fromV10(json);
       default:
         return SettingsState();
     }
@@ -74,6 +78,7 @@ class SettingsState {
     List<TrainingBlock> trainingBlocks = const [],
     this.blockPromptDismissedAt,
     this.oneTapExercise = false,
+    this.swapStyle = SwapStyle.sheet,
   }) : splitsUsedAt = Map.unmodifiable(splitsUsedAt),
        graphs = List.unmodifiable(graphs),
        trainingBlocks = List.unmodifiable(_sortedBlocks(trainingBlocks));
@@ -207,6 +212,12 @@ class SettingsState {
             GraphScope.block,
       );
 
+  static SettingsState _fromV10(Map<String, dynamic> json) =>
+      _fromV9(json).copyWith(
+        swapStyle:
+            SwapStyle.values.asNameMap()[json['swapStyle']] ?? SwapStyle.sheet,
+      );
+
   static List<TrainingBlock> _trainingBlocks(Object? json) {
     if (json is! List) return const [];
     return [for (final entry in json) ?TrainingBlock.tryFromJson(entry)];
@@ -291,6 +302,10 @@ class SettingsState {
   /// away instead of selecting it for a button to confirm.
   final bool oneTapExercise;
 
+  /// How an exercise is swapped during a workout, and how one the gym does
+  /// not have is offered a replacement.
+  final SwapStyle swapStyle;
+
   /// The block in force at [now]: the latest whose start is not after it.
   TrainingBlock? currentBlockAt(DateTime now) =>
       currentBlockOf(trainingBlocks, now);
@@ -326,6 +341,7 @@ class SettingsState {
     List<TrainingBlock>? trainingBlocks,
     Object? blockPromptDismissedAt = _unset,
     bool? oneTapExercise,
+    SwapStyle? swapStyle,
   }) {
     return SettingsState(
       unit: unit ?? this.unit,
@@ -357,6 +373,7 @@ class SettingsState {
           ? this.blockPromptDismissedAt
           : blockPromptDismissedAt as DateTime?,
       oneTapExercise: oneTapExercise ?? this.oneTapExercise,
+      swapStyle: swapStyle ?? this.swapStyle,
     );
   }
 
@@ -386,7 +403,8 @@ class SettingsState {
       defaultRestSeconds == other.defaultRestSeconds &&
       _listEquals(trainingBlocks, other.trainingBlocks) &&
       blockPromptDismissedAt == other.blockPromptDismissedAt &&
-      oneTapExercise == other.oneTapExercise;
+      oneTapExercise == other.oneTapExercise &&
+      swapStyle == other.swapStyle;
 
   @override
   int get hashCode => Object.hash(
@@ -418,6 +436,7 @@ class SettingsState {
       blockPromptDismissedAt,
       oneTapExercise,
       graphScope,
+      swapStyle,
     ),
   );
 
@@ -440,7 +459,7 @@ class SettingsState {
   }
 
   Map<String, dynamic> toJson() => {
-    'v': 9,
+    'v': 10,
     'unit': unit.name,
     'notificationsEnabled': notificationsEnabled,
     'analyticsEnabled': analyticsEnabled,
@@ -468,6 +487,7 @@ class SettingsState {
     'trainingBlocks': [for (final block in trainingBlocks) block.toJson()],
     'blockPromptDismissedAt': blockPromptDismissedAt?.toIso8601String(),
     'oneTapExercise': oneTapExercise,
+    'swapStyle': swapStyle.name,
   };
 }
 
@@ -576,6 +596,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   void setOneTapExercise(bool value) =>
       emit(state.copyWith(oneTapExercise: value));
+
+  void setSwapStyle(SwapStyle style) => emit(state.copyWith(swapStyle: style));
 
   void setRestClock(RestClock clock) => emit(state.copyWith(restClock: clock));
 

@@ -1,14 +1,17 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/form_validators.dart';
 import 'package:tracker/utils/decimal_input.dart';
 
@@ -23,7 +26,8 @@ class NoGym {
 /// [oneWorkoutOnly] adds the note that another gym counts for one workout
 /// and the next starts at home again: true where a workout's gym is picked.
 /// [live] checks the gym in use in the live accent; false checks it in ink,
-/// for a workout that is over.
+/// for a workout that is over. [noteOf] adds a line to a gym, such as what
+/// it lacks for the workout ([gymLacks]).
 Future<Object?> showGymPicker(
   BuildContext context,
   List<Gym> gyms, {
@@ -33,6 +37,7 @@ Future<Object?> showGymPicker(
   String noGymLabel = 'No gym',
   bool oneWorkoutOnly = false,
   bool live = true,
+  String? Function(Gym gym)? noteOf,
 }) {
   return showFSheet<Object>(
     context: context,
@@ -70,7 +75,12 @@ Future<Object?> showGymPicker(
                           : FLucideIcons.dumbbell,
                     ),
                     title: Text(gym.name, overflow: TextOverflow.ellipsis),
-                    subtitle: gym.isPrimary ? const Text('Home gym') : null,
+                    subtitle: switch ((gym.isPrimary, noteOf?.call(gym))) {
+                      (true, final note?) => wrappingText('Home gym. $note'),
+                      (false, final note?) => wrappingText(note),
+                      (true, null) => const Text('Home gym'),
+                      (false, null) => null,
+                    },
                     suffix: gym.id == currentId
                         ? Icon(
                             FLucideIcons.check,
@@ -116,6 +126,21 @@ Future<Object?> showGymPicker(
   );
 }
 
+/// The exercises of [plan] that [gym] does not have, in words; null when
+/// none is known to be missing.
+String? gymLacks(Gym gym, List<PlanExercise> plan) {
+  final missing = [
+    for (final row in plan)
+      if (gym.unavailableExercises.contains(row.exerciseId)) row.name,
+  ];
+  return switch (missing) {
+    [] => null,
+    [final name] => 'No $name',
+    [final first, final second] => 'No $first or $second',
+    _ => 'No ${missing.first} and ${missing.length - 1} more',
+  };
+}
+
 /// Adds a gym from the gym sheet, asking for its name only: the weight
 /// multiplier is estimated when a workout there ends, and Settings edits
 /// the rest.
@@ -155,7 +180,7 @@ String _fmtGym(double v) =>
 String fmtGym(double v) => _fmtGym(v);
 
 /// What the gym sheet can do to a gym besides editing it.
-enum GymAction { makeHome, estimate, delete }
+enum GymAction { makeHome, estimate, equipment, delete }
 
 /// What the gym sheet hands back: the gym as edited and, when one of its
 /// actions closed it, what to do next. The edits are saved with it, except
@@ -192,6 +217,7 @@ class EditGymSheet extends StatefulWidget {
     this.homeName,
     this.actions = const {},
     this.keepReason,
+    this.missing = const [],
   });
 
   final String title;
@@ -211,6 +237,9 @@ class EditGymSheet extends StatefulWidget {
   /// Why the gym cannot be deleted now; null when it can.
   final String? keepReason;
 
+  /// The exercises the gym does not have, which can be put back here.
+  final List<Exercise> missing;
+
   @override
   State<EditGymSheet> createState() => _EditGymSheetState();
 }
@@ -225,6 +254,9 @@ class _EditGymSheetState extends State<EditGymSheet> {
   late String _feltLike;
   late WeightUnit _unit;
   bool _didInit = false;
+
+  /// The exercises put back, saved with the rest.
+  final Set<int> _putBack = {};
 
   String? _nameError;
   String? _feelsLikeError;
@@ -295,6 +327,10 @@ class _EditGymSheetState extends State<EditGymSheet> {
       // What this sheet does not edit stays as it was.
       perExerciseMultipliers: widget.initial.perExerciseMultipliers,
       machineSetups: widget.initial.machineSetups,
+      unavailableExercises: [
+        for (final id in widget.initial.unavailableExercises)
+          if (!_putBack.contains(id)) id,
+      ],
     )..id = widget.initial.id;
 
     final existing = await widget.getExistingGyms?.call() ?? const <Gym>[];
@@ -369,6 +405,7 @@ class _EditGymSheetState extends State<EditGymSheet> {
                 error: _feelsLikeError == null ? null : Text(_feelsLikeError!),
               ),
             ],
+            if (!widget.actions.contains(GymAction.equipment)) _missing(),
             if (widget.actions.isNotEmpty) ...[
               const SizedBox(height: 16),
               _actions(context),
@@ -379,11 +416,60 @@ class _EditGymSheetState extends State<EditGymSheet> {
     );
   }
 
+  /// What the gym does not have, each with a way to put it back.
+  Widget _missing() {
+    final missing = [
+      for (final exercise in widget.missing)
+        if (!_putBack.contains(exercise.id)) exercise,
+    ];
+    return AnimatedReveal(
+      child: missing.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                const SizedBox(height: 16),
+                FLabel(
+                  layout: .vertical,
+                  label: const Text('Not at this gym'),
+                  child: ItemCard(
+                    children: <FItem>[
+                      for (final exercise in missing)
+                        FItem(
+                          title: Text(exercise.title),
+                          suffix: FButton(
+                            variant: .outline,
+                            size: .sm,
+                            mainAxisSize: .min,
+                            onPress: () =>
+                                setState(() => _putBack.add(exercise.id)),
+                            child: const Text('Put back'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
   Widget _actions(BuildContext context) {
     final destructive = context.theme.colors.destructive;
     final keepReason = widget.keepReason;
     return ItemCard(
       children: <FItem>[
+        if (widget.actions.contains(GymAction.equipment))
+          FItem(
+            prefix: const Icon(FLucideIcons.listChecks),
+            title: const Text('What this gym has'),
+            subtitle: wrappingText(
+              widget.missing.isEmpty
+                  ? 'Every exercise'
+                  : '${plural('exercise', widget.missing.length)} missing',
+            ),
+            onPress: () => _save(GymAction.equipment),
+          ),
         if (widget.actions.contains(GymAction.makeHome))
           FItem(
             prefix: const Icon(FLucideIcons.house),
@@ -427,6 +513,7 @@ Future<GymEdit?> editGymSheet(
   String? homeName,
   Set<GymAction> actions = const {},
   String? keepReason,
+  List<Exercise> missing = const [],
 }) {
   return showEditSheet<GymEdit>(
     context,
@@ -438,6 +525,7 @@ Future<GymEdit?> editGymSheet(
       homeName: homeName,
       actions: actions,
       keepReason: keepReason,
+      missing: missing,
     ),
   );
 }

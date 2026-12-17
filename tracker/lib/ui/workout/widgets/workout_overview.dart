@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/swap_style.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
+import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
@@ -28,19 +30,22 @@ import 'exercise_picker_page.dart';
 import 'finish_workout.dart';
 import 'gym_picker.dart';
 import 'plan_bar.dart';
+import 'swap_exercise.dart';
+import 'swap_parts.dart';
 import 'workout_dock.dart';
 import 'workout_entries.dart';
 
 export 'workout_entries.dart';
 
 class _Overview {
-  _Overview(WorkoutState state)
+  _Overview(WorkoutState state, this.missing, this.style)
     : title = state.planTitle ?? 'Free workout',
       gymId = state.gymId,
       gymName = state.gymName,
       startTime = state.startTime ?? DateTime.now(),
       isPlan = state.planTitle != null,
       entries = workoutEntries(state),
+      swapping = state.swapping,
       setCount = state.sets.length;
 
   final String title;
@@ -50,6 +55,35 @@ class _Overview {
   final bool isPlan;
   final List<WorkoutEntry> entries;
   final int setCount;
+
+  /// The exercises the workout's gym does not have.
+  final Set<int> missing;
+  final SwapStyle style;
+
+  /// The row opened on what to do in its place ([SwapStyle.list]).
+  final int? swapping;
+
+  /// Nothing is logged for [entry] and the gym does not have it: it waits
+  /// to be replaced.
+  bool isMissing(WorkoutEntry entry) =>
+      entry.listed &&
+      entry.sets.isEmpty &&
+      missing.contains(entry.exercise.exerciseId);
+
+  /// The exercise whose row is open on the choice of another one: the one
+  /// asked for, else the next one up when the gym does not have it.
+  WorkoutEntry? get open {
+    if (style != SwapStyle.list) return null;
+    for (final entry in entries) {
+      if (entry.exercise.exerciseId == swapping &&
+          entry.listed &&
+          entry.sets.isEmpty) {
+        return entry;
+      }
+    }
+    final next = upNext;
+    return next != null && isMissing(next) ? next : null;
+  }
 
   ({int done, int total}) get progress => plannedProgress(entries);
 
@@ -74,13 +108,35 @@ class _Overview {
 
 /// The running workout: its exercises in order, each opening its own page,
 /// and the next step docked at the bottom.
-class WorkoutOverview extends StatelessWidget {
+class WorkoutOverview extends StatefulWidget {
   const WorkoutOverview({super.key});
 
   @override
+  State<WorkoutOverview> createState() => _WorkoutOverviewState();
+}
+
+class _WorkoutOverviewState extends State<WorkoutOverview> {
+  /// What is selected in the open row, for the dock to use.
+  final _picked = ValueNotifier<RowPick?>(null);
+
+  @override
+  void dispose() {
+    _picked.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final style = swapStyleIn(context);
+    return WithMissingExercises(
+      gymId: context.select((WorkoutCubit cubit) => cubit.state.gymId),
+      builder: (context, missing) => _overview(context, missing, style),
+    );
+  }
+
+  Widget _overview(BuildContext context, Set<int> missing, SwapStyle style) {
     return BlocSelector<WorkoutCubit, WorkoutState, _Overview>(
-      selector: _Overview.new,
+      selector: (state) => _Overview(state, missing, style),
       builder: (context, overview) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -91,6 +147,7 @@ class WorkoutOverview extends StatelessWidget {
                   ? const _NoExercises()
                   : _ExerciseList(
                       overview: overview,
+                      picked: _picked,
                       onAdd: () => _addExercise(context),
                     ),
             ),
@@ -105,6 +162,15 @@ class WorkoutOverview extends StatelessWidget {
   /// is done, and in a free workout the next exercise to add.
   Widget _nextStep(BuildContext context, _Overview overview) {
     final upNext = overview.upNext;
+    if (overview.open case final open?) return _useInstead(context, open);
+    if (upNext != null && overview.isMissing(upNext)) {
+      return AccentButton(
+        large: true,
+        label: 'Replace ${upNext.exercise.name}',
+        labelKey: ('replace', upNext.exercise.exerciseId),
+        onPress: () => _replace(context, overview, upNext),
+      );
+    }
     if (upNext != null) {
       final prefill = SettingsCubit.maybeOf(context)?.state.prefillSets ?? true;
       // The set the page opens on rides on the side: "Set 3".
@@ -139,6 +205,27 @@ class WorkoutOverview extends StatelessWidget {
     );
   }
 
+  /// Uses what is selected in the open row in its exercise's place.
+  Widget _useInstead(BuildContext context, WorkoutEntry open) {
+    final id = open.exercise.exerciseId;
+    return ValueListenableBuilder<RowPick?>(
+      valueListenable: _picked,
+      builder: (context, picked, _) {
+        final exercise = picked?.forId == id ? picked?.exercise : null;
+        return AccentButton(
+          large: true,
+          label: exercise == null
+              ? 'Choose an exercise'
+              : 'Use ${exercise.title}',
+          labelKey: ('use', exercise?.id),
+          onPress: exercise == null
+              ? () => pushTo<void>(context, ChooseExercisePage(slotId: id))
+              : () => swapTo(context, id, exercise),
+        );
+      },
+    );
+  }
+
   static Future<void> _addExercise(BuildContext context) async {
     final cubit = context.read<WorkoutCubit>();
     final exercise = await pushTo<Exercise>(
@@ -160,6 +247,23 @@ class WorkoutOverview extends StatelessWidget {
     }
     // A new exercise is about to be logged: open it straight away.
     pushTo<void>(context, ExercisePage(exerciseId: exercise.id));
+  }
+}
+
+/// Opens the choice of what to do in [entry]'s place, the way Settings say.
+Future<void> _replace(
+  BuildContext context,
+  _Overview overview,
+  WorkoutEntry entry,
+) async {
+  final row = entry.exercise;
+  switch (overview.style) {
+    case SwapStyle.menu:
+      await pushTo<void>(context, ChooseExercisePage(slotId: row.exerciseId));
+    case SwapStyle.sheet:
+      await swapInSheet(context, row, missing: overview.isMissing(entry));
+    case SwapStyle.list:
+      context.read<WorkoutCubit>().setSwapping(row.exerciseId);
   }
 }
 
@@ -326,6 +430,12 @@ class _Header extends StatelessWidget {
       gyms,
       currentId: cubit.state.gymId,
       oneWorkoutOnly: true,
+      noteOf: overview.style == SwapStyle.list
+          ? (gym) => gymLacks(gym, [
+              for (final entry in overview.entries)
+                if (entry.sets.isEmpty) entry.exercise,
+            ])
+          : null,
     );
     if (picked is Gym) cubit.setGym(picked);
   }
@@ -387,9 +497,14 @@ class _GymChip extends StatelessWidget {
 }
 
 class _ExerciseList extends StatelessWidget {
-  const _ExerciseList({required this.overview, required this.onAdd});
+  const _ExerciseList({
+    required this.overview,
+    required this.picked,
+    required this.onAdd,
+  });
 
   final _Overview overview;
+  final ValueNotifier<RowPick?> picked;
   final VoidCallback onAdd;
 
   @override
@@ -402,6 +517,8 @@ class _ExerciseList extends StatelessWidget {
     // Straight on the page: the red never shows at rest, and the row's own
     // background slides over it.
     final surface = context.theme.colors.background;
+    final open = overview.open;
+    final keys = _rowKeys(entries);
     return ReorderableListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       buildDefaultDragHandles: false,
@@ -421,7 +538,7 @@ class _ExerciseList extends StatelessWidget {
           // them. The difference is that an exercise asks first, because its
           // logged sets go with it.
           SwipeToDelete(
-            key: ValueKey('overview-${entry.exercise.exerciseId}'),
+            key: keys[index],
             canDelete: true,
             confirm: () => _confirmRemove(context, entry),
             onDelete: () => cubit.removeExercise(entry.exercise.exerciseId),
@@ -429,19 +546,95 @@ class _ExerciseList extends StatelessWidget {
             child: ReorderableDelayedDragStartListener(
               index: index,
               enabled: entry.listed,
-              child: _EntryTile(
-                index: index,
-                entry: entry,
-                isCurrent: index == current,
+              child: _row(
+                context,
+                entry,
+                isOpen: entry.exercise.exerciseId == open?.exercise.exerciseId,
                 figures: figures,
-                onOpen: () => pushTo<void>(
-                  context,
-                  workoutRowPage(entry.exercise.exerciseId),
+                tile: _EntryTile(
+                  index: index,
+                  entry: entry,
+                  isCurrent: index == current,
+                  figures: figures,
+                  onOpen: () => pushTo<void>(
+                    context,
+                    workoutRowPage(entry.exercise.exerciseId),
+                  ),
                 ),
               ),
             ),
           ),
       ],
+    );
+  }
+
+  /// A swapped exercise keeps the key of the one it replaces, so its row
+  /// changes in place; never one key twice.
+  static List<Key> _rowKeys(List<WorkoutEntry> entries) {
+    final used = {for (final entry in entries) entry.exercise.exerciseId};
+    return [
+      for (final WorkoutEntry(:exercise) in entries)
+        ValueKey(
+          'overview-${switch (exercise.swappedFrom) {
+            final from? when used.add(from.id) => from.id,
+            _ => exercise.exerciseId,
+          }}',
+        ),
+    ];
+  }
+
+  /// [tile], or while the exercise cannot be done here the row to replace
+  /// it in, open on the choice when [isOpen].
+  Widget _row(
+    BuildContext context,
+    WorkoutEntry entry, {
+    required bool isOpen,
+    required bool figures,
+    required Widget tile,
+  }) {
+    final row = entry.exercise;
+    final missing = overview.isMissing(entry);
+    if (!missing && !isOpen && row.swappedFrom == null) return tile;
+    final cubit = context.read<WorkoutCubit>();
+    final gymId = overview.gymId;
+    return AnimatedSwap(
+      child: KeyedSubtree(
+        key: ValueKey((row.exerciseId, missing || isOpen)),
+        child: !missing && !isOpen
+            ? tile
+            : MissingExerciseRow(
+                name: row.name,
+                reason: !missing
+                    ? 'Taken, do this instead:'
+                    : 'Not at ${overview.gymName ?? 'this gym'}'
+                          '${isOpen ? ', do this instead:' : ''}',
+                leadingWidth: figures ? 40 : 24,
+                onReplace: () => _replace(context, overview, entry),
+                options: !isOpen
+                    ? null
+                    : RowSwapOptions(
+                        key: ValueKey(row.exerciseId),
+                        row: row,
+                        gymId: gymId,
+                        missing: missing,
+                        picked: picked,
+                        onMore: () => pushTo<void>(
+                          context,
+                          ChooseExercisePage(slotId: row.exerciseId),
+                        ),
+                        onKeep: () {
+                          cubit.setSwapping(null);
+                          if (!missing || gymId == null) return;
+                          setExerciseAvailable(
+                            context,
+                            gymId: gymId,
+                            exerciseId: row.exerciseId,
+                            available: true,
+                          );
+                        },
+                      ),
+              ),
+      ),
     );
   }
 

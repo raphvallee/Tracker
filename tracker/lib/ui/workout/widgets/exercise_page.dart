@@ -8,6 +8,7 @@ import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_limits.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/swap_style.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -25,6 +26,7 @@ import 'package:tracker/ui/core/ui/effort_strip.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
+import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
@@ -46,6 +48,8 @@ import 'machine_setup.dart';
 import 'plan_bar.dart';
 import 'rest_time.dart';
 import 'set_comparison.dart';
+import 'swap_exercise.dart';
+import 'swap_parts.dart';
 import 'workout_dock.dart';
 import 'workout_entries.dart';
 
@@ -66,6 +70,10 @@ class ExercisePage extends StatefulWidget {
 class _ExercisePageState extends State<ExercisePage> {
   bool _closing = false;
 
+  /// The exercise shown: [ExercisePage.exerciseId] until it is swapped for
+  /// another one, which the page then turns into.
+  late int _exerciseId = widget.exerciseId;
+
   /// The exercise left the workout, or the workout ended: leave its page.
   void _close() {
     if (_closing) return;
@@ -83,15 +91,16 @@ class _ExercisePageState extends State<ExercisePage> {
             ? workoutEntries(state)
             : const <WorkoutEntry>[];
         final index = entries.indexWhere(
-          (entry) => entry.exercise.exerciseId == widget.exerciseId,
+          (entry) => entry.exercise.exerciseId == _exerciseId,
         );
         if (index < 0) {
           _close();
           return const SizedBox.shrink();
         }
         // Last time's sets come as they read at this workout's gym.
-        Widget body(SettingsState settings) => WithExerciseAtGym(
-          exerciseId: widget.exerciseId,
+        Widget page(SettingsState settings) => WithExerciseAtGym(
+          key: ValueKey(_exerciseId),
+          exerciseId: _exerciseId,
           gymId: state.gymId,
           builder: (context, atGym) => _ExerciseBody(
             entry: entries[index],
@@ -108,7 +117,24 @@ class _ExercisePageState extends State<ExercisePage> {
             prefill: settings.prefillSets,
             entryMode: settings.numberEntry,
             effort: settings.effortScale,
+            swapStyle: settings.swapStyle,
+            onSwapped: (id) => setState(() => _exerciseId = id),
           ),
+        );
+        // A swap turns the page into the other exercise's.
+        Widget body(SettingsState settings) => AnimatedSwitcher(
+          duration: Motion.of(context, Motion.state),
+          switchInCurve: const Interval(0.4, 1, curve: Curves.easeOut),
+          switchOutCurve: const Interval(0.7, 1),
+          layoutBuilder: (current, previous) => Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              for (final page in previous)
+                IgnorePointer(child: ExcludeSemantics(child: page)),
+              ?current,
+            ],
+          ),
+          child: page(settings),
         );
         if (SettingsCubit.maybeOf(context) == null) {
           return body(SettingsState());
@@ -118,6 +144,7 @@ class _ExercisePageState extends State<ExercisePage> {
               a.prefillSets != b.prefillSets ||
               a.numberEntry != b.numberEntry ||
               a.effortScale != b.effortScale ||
+              a.swapStyle != b.swapStyle ||
               a.unit != b.unit ||
               a.restClock != b.restClock ||
               a.currentBlock != b.currentBlock ||
@@ -219,6 +246,8 @@ class _ExerciseBody extends StatefulWidget {
     required this.prefill,
     required this.entryMode,
     required this.effort,
+    required this.swapStyle,
+    required this.onSwapped,
   });
 
   final WorkoutEntry entry;
@@ -251,6 +280,10 @@ class _ExerciseBody extends StatefulWidget {
   final bool prefill;
   final NumberEntry entryMode;
   final EffortScale effort;
+  final SwapStyle swapStyle;
+
+  /// This exercise was swapped for the one with the id given.
+  final ValueChanged<int> onSwapped;
 
   @override
   State<_ExerciseBody> createState() => _ExerciseBodyState();
@@ -1138,6 +1171,67 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     cubit.removeExercise(_exerciseId);
   }
 
+  // Swapping ------------------------------------------------------------
+
+  /// Until a set is logged the exercise can be swapped for another one.
+  bool get _canSwap => widget.entry.listed && widget.entry.sets.isEmpty;
+
+  /// The workout's gym does not have this exercise.
+  bool get _missing =>
+      widget.atGym?.gym?.unavailableExercises.contains(_exerciseId) ?? false;
+
+  /// Opens the choice of what to do instead, the way Settings say.
+  Future<void> _swap() async {
+    _unfocus();
+    switch (widget.swapStyle) {
+      case SwapStyle.menu:
+        replaceWith<void>(context, ChooseExercisePage(slotId: _exerciseId));
+      case SwapStyle.sheet:
+        final id = await swapInSheet(
+          context,
+          widget.entry.exercise,
+          missing: _missing,
+        );
+        if (id != null && mounted) widget.onSwapped(id);
+      case SwapStyle.list:
+        context.read<WorkoutCubit>().setSwapping(_exerciseId);
+        Navigator.of(context).maybePop();
+    }
+  }
+
+  /// The gym does not have it: remembers that, then goes on to the choice.
+  Future<void> _markMissing(int gymId) async {
+    await setExerciseAvailable(
+      context,
+      gymId: gymId,
+      exerciseId: _exerciseId,
+      available: false,
+    );
+    if (mounted) await _swap();
+  }
+
+  /// Back to the exercise the day plans, which the gym then has again.
+  Future<void> _putBack(({int id, String name}) planned) async {
+    final cubit = context.read<WorkoutCubit>();
+    final gym = widget.atGym?.gym;
+    if (gym != null && gym.unavailableExercises.contains(planned.id)) {
+      await RepositoryScope.maybeOf(context)?.gyms
+          .setExerciseAvailable(gym.id, planned.id, available: true);
+      if (!mounted) return;
+      showFToast(
+        context: context,
+        title: Text('${planned.name} is back at ${gym.name}'),
+        duration: const Duration(seconds: 3),
+      );
+    }
+    final swapped = cubit.swapExercise(
+      _exerciseId,
+      exerciseId: planned.id,
+      name: planned.name,
+    );
+    if (swapped) widget.onSwapped(planned.id);
+  }
+
   // Build ---------------------------------------------------------------
 
   int? _currentIndex(List<ActiveSet> sets) {
@@ -1184,7 +1278,19 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               _appBar ??= CustomAppBar(
                 context,
                 title: widget.entry.exercise.name,
-                trailing: _menu(context),
+                trailing: widget.swapStyle == SwapStyle.sheet && _canSwap
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          AppIconButton(
+                            icon: swapIcon,
+                            tooltip: 'Swap exercise',
+                            onPress: _swap,
+                          ),
+                          _menu(context),
+                        ],
+                      )
+                    : _menu(context),
               ),
               SliverToBoxAdapter(
                 child: MaxWidth(
@@ -1208,6 +1314,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
                             _position(context),
+                            ..._swapNotice(context),
                             ..._atGym(context),
                             ..._carryOverNote(context),
                             _columnHeader(context),
@@ -1269,6 +1376,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   Widget _menu(BuildContext context) {
     final destructive = context.theme.colors.destructive;
+    final inMenu = widget.swapStyle == SwapStyle.menu && _canSwap;
+    final gym = widget.atGym?.gym;
     return FPopoverMenu.tiles(
       menuAnchor: .topRight,
       childAnchor: .bottomRight,
@@ -1287,6 +1396,24 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                     context,
                     ChooseExercisePage(slotId: _exerciseId),
                   );
+                },
+              ),
+            if (inMenu && widget.entry.exercise.pattern == null)
+              .tile(
+                prefix: const Icon(swapIcon),
+                title: const Text('Swap for this workout'),
+                onPress: () {
+                  controller.hide();
+                  _swap();
+                },
+              ),
+            if (inMenu && gym != null && !_missing)
+              .tile(
+                prefix: const Icon(missingIcon),
+                title: Text('Not at ${gym.name}'),
+                onPress: () {
+                  controller.hide();
+                  _markMissing(gym.id);
                 },
               ),
             .tile(
@@ -1311,12 +1438,55 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
+  /// The exercise planned here that this one replaces, or that the gym does
+  /// not have this one.
+  List<Widget> _swapNotice(BuildContext context) {
+    final planned = widget.entry.exercise.swappedFrom;
+    final gym = widget.atGym?.gym;
+    final Widget notice;
+    if (_missing && _canSwap && gym != null) {
+      notice = SwapNotice(
+        icon: missingIcon,
+        text: 'Not at ${gym.name}',
+        action: 'Replace',
+        onPress: _swap,
+      );
+    } else if (planned != null) {
+      notice = SwapNotice(
+        icon: swapIcon,
+        text: 'Instead of ${planned.name}',
+        action: 'Put back',
+        onPress: _canSwap ? () => _putBack(planned) : null,
+      );
+    } else {
+      return const [];
+    }
+    return <Widget>[
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: notice,
+      ),
+    ];
+  }
+
   /// What this gym changes: last time's weights converted from another
-  /// gym's machine, and how the machine is set up here.
+  /// gym's machine, how the machine is set up here and, with that swap
+  /// style, whether it can be used.
   List<Widget> _atGym(BuildContext context) {
     final atGym = widget.atGym;
-    final gym = atGym?.gym;
-    if (atGym == null || gym == null || !atGym.isMachine) return const [];
+    if (atGym == null) return const [];
+    final gym = atGym.gym;
+    final setup = gym == null || !atGym.isMachine
+        ? null
+        : MachineSetupLine(
+            gymId: gym.id,
+            gymName: gym.name,
+            exerciseId: _exerciseId,
+            exerciseName: widget.entry.exercise.name,
+            note: atGym.setupNote,
+          );
+    final card = widget.swapStyle == SwapStyle.list && _canSwap && !_missing;
+    if (setup == null && !card) return const [];
     final conversion = atGym.conversion;
     final logged = atGym.logged;
     final top = logged?.topSet;
@@ -1337,13 +1507,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         ),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        child: MachineSetupLine(
-          gymId: gym.id,
-          gymName: gym.name,
-          exerciseId: _exerciseId,
-          exerciseName: name,
-          note: atGym.setupNote,
-        ),
+        child: card
+            ? GymExerciseCard(
+                setup: setup,
+                onTaken: _swap,
+                onMissing: gym == null ? null : () => _markMissing(gym.id),
+              )
+            : setup,
       ),
     ];
   }

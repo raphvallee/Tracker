@@ -106,6 +106,7 @@ class PlanExercise {
     this.sets = const [],
     this.restSeconds,
     this.pattern,
+    this.swappedFrom,
   });
 
   /// The row at [order] of a plan, whose exercise is still to be chosen.
@@ -115,7 +116,8 @@ class PlanExercise {
     this.sets = const [],
     this.restSeconds,
   }) : exerciseId = -(order + 1),
-       name = pattern.label;
+       name = pattern.label,
+       swappedFrom = null;
 
   factory PlanExercise.fromJson(Map<String, dynamic> json) {
     // Bind to a local first: type promotion lets `.whereType().map()` dispatch
@@ -136,7 +138,14 @@ class PlanExercise {
           : const [],
       restSeconds: _intValueOrNull(json['restSeconds']),
       pattern: MovementPattern.values.asNameMap()[json['pattern']],
+      swappedFrom: _swappedFrom(json['swappedFrom']),
     );
+  }
+
+  static ({int id, String name})? _swappedFrom(Object? json) {
+    if (json is! Map) return null;
+    final (id, name) = (json['id'], json['name']);
+    return id is int && name is String ? (id: id, name: name) : null;
   }
 
   static PlannedSet _plannedSetFromJson(Map<dynamic, dynamic> json) =>
@@ -164,6 +173,7 @@ class PlanExercise {
       order == other.order &&
       restSeconds == other.restSeconds &&
       pattern == other.pattern &&
+      swappedFrom == other.swappedFrom &&
       _listEquals(sets, other.sets);
 
   @override
@@ -173,6 +183,7 @@ class PlanExercise {
     order,
     restSeconds,
     pattern,
+    swappedFrom,
     Object.hashAll(sets),
   );
   final int exerciseId;
@@ -186,6 +197,10 @@ class PlanExercise {
   /// The movement the split day plans here; null for a fixed exercise.
   final MovementPattern? pattern;
 
+  /// The exercise planned here that this one was swapped in for, for this
+  /// workout only; null when nothing was swapped.
+  final ({int id, String name})? swappedFrom;
+
   /// A movement whose exercise is not chosen yet.
   bool get isOpen => exerciseId < 0;
 
@@ -197,7 +212,22 @@ class PlanExercise {
     sets: sets,
     restSeconds: restSeconds,
     pattern: pattern,
+    swappedFrom: swappedFrom,
   );
+
+  /// The same plan done with another exercise, remembering the one it was
+  /// made for; that one again undoes the swap.
+  PlanExercise swappedWith(int exerciseId, String name) {
+    final from = swappedFrom ?? (id: this.exerciseId, name: this.name);
+    return PlanExercise(
+      exerciseId: exerciseId,
+      name: name,
+      order: order,
+      sets: sets,
+      restSeconds: restSeconds,
+      swappedFrom: from.id == exerciseId ? null : from,
+    );
+  }
 
   /// The same movement done with another exercise.
   PlanExercise withExercise(int exerciseId, String name) => PlanExercise(
@@ -224,6 +254,8 @@ class PlanExercise {
     ],
     'restSeconds': restSeconds,
     'pattern': pattern?.name,
+    if (swappedFrom case final from?)
+      'swappedFrom': {'id': from.id, 'name': from.name},
   };
 }
 
@@ -388,6 +420,7 @@ class WorkoutState {
     this.lastSetAt,
     this.restSeconds,
     this.saveError,
+    this.swapping,
     this.savedSnapshot,
     this.savedSessionId,
     this.savedAt,
@@ -404,7 +437,8 @@ class WorkoutState {
     // v3 adds the split link, the split title, set ratings (`rpe`) and
     // planned warm-ups (`warmup`); v4 adds the gym picked for the next
     // workout and when the last set was logged; v5 adds the rest the last
-    // set's exercise plans; v6 adds the plan's movements (`pattern`). v3's `lastGymId` (the last
+    // set's exercise plans; v6 adds the plan's movements (`pattern`);
+    // v7 adds what an exercise was swapped in for (`swappedFrom`). v3's `lastGymId` (the last
     // gym used, which the next workout started at) is dropped: workouts
     // start at the home gym.
     // Payloads written before versioning have no 'v' key and read as v1.
@@ -421,6 +455,7 @@ class WorkoutState {
         return _fromV4(json);
       case 5:
       case 6:
+      case 7:
         return _fromV5(json);
       default:
         return WorkoutState.initial();
@@ -523,6 +558,10 @@ class WorkoutState {
   /// restarted app never boots into a stale error banner.
   final String? saveError;
 
+  /// The exercise whose row in the workout's list is open on what to do in
+  /// its place ([SwapStyle.list]). Like [saveError] it is not saved.
+  final int? swapping;
+
   final WorkoutSnapshot? savedSnapshot;
   final int? savedSessionId;
 
@@ -578,6 +617,7 @@ class WorkoutState {
       lastSetAt == other.lastSetAt &&
       restSeconds == other.restSeconds &&
       saveError == other.saveError &&
+      swapping == other.swapping &&
       savedSnapshot == other.savedSnapshot &&
       savedSessionId == other.savedSessionId &&
       savedAt == other.savedAt &&
@@ -600,6 +640,7 @@ class WorkoutState {
     lastSetAt,
     restSeconds,
     saveError,
+    swapping,
     savedSnapshot,
     savedSessionId,
     savedAt,
@@ -624,7 +665,7 @@ class WorkoutState {
   static WorkoutState initial() => WorkoutState(isInProgress: false);
 
   Map<String, dynamic> toJson() => {
-    'v': 6,
+    'v': 7,
     'isInProgress': isInProgress,
     'startTime': startTime?.toIso8601String(),
     'gymId': gymId,
@@ -658,6 +699,7 @@ class WorkoutState {
     Object? lastSetAt = _unset,
     Object? restSeconds = _unset,
     Object? saveError = _unset,
+    Object? swapping = _unset,
     Object? savedSnapshot = _unset,
     Object? savedSessionId = _unset,
     Object? savedAt = _unset,
@@ -695,6 +737,7 @@ class WorkoutState {
       saveError: identical(saveError, _unset)
           ? this.saveError
           : saveError as String?,
+      swapping: identical(swapping, _unset) ? this.swapping : swapping as int?,
       savedSnapshot: identical(savedSnapshot, _unset)
           ? this.savedSnapshot
           : savedSnapshot as WorkoutSnapshot?,
@@ -744,6 +787,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         lastSetAt: null,
         restSeconds: null,
         saveError: null,
+        swapping: null,
         plan: const [],
         sets: const [],
       ),
@@ -775,6 +819,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         lastSetAt: null,
         restSeconds: null,
         saveError: null,
+        swapping: null,
         plan: exercises,
         sets: const [],
       ),
@@ -842,23 +887,50 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     required String name,
   }) {
     final slot = state.plan.where((e) => e.exerciseId == slotId).firstOrNull;
-    if (slot?.pattern == null || state.setsByExercise.containsKey(slotId)) {
-      return false;
-    }
-    if (exerciseId != slotId &&
+    return slot?.pattern != null &&
+        swapExercise(slotId, exerciseId: exerciseId, name: name);
+  }
+
+  /// Does the exercise [fromId] with another one, for this workout only: the
+  /// row keeps its place, its planned sets and its rest. A movement's row is
+  /// chosen for again instead ([chooseExercise]). Returns false (and changes
+  /// nothing) once a set of [fromId] is logged, or when [exerciseId] is
+  /// elsewhere in the workout.
+  bool swapExercise(
+    int fromId, {
+    required int exerciseId,
+    required String name,
+  }) {
+    final row = state.plan.where((e) => e.exerciseId == fromId).firstOrNull;
+    if (row == null || state.setsByExercise.containsKey(fromId)) return false;
+    final taken =
+        exerciseId != fromId &&
         (state.plan.any((e) => e.exerciseId == exerciseId) ||
-            state.setsByExercise.containsKey(exerciseId))) {
-      return false;
-    }
+            state.setsByExercise.containsKey(exerciseId));
+    if (taken) return false;
     emit(
       state.copyWith(
+        swapping: null,
         plan: [
           for (final e in state.plan)
-            e.exerciseId == slotId ? e.withExercise(exerciseId, name) : e,
+            if (e.exerciseId != fromId)
+              e
+            else if (e.pattern != null)
+              e.withExercise(exerciseId, name)
+            else
+              e.swappedWith(exerciseId, name),
         ],
       ),
     );
     return true;
+  }
+
+  /// Opens [exerciseId]'s row in the workout's list on what to do in its
+  /// place; null closes it.
+  void setSwapping(int? exerciseId) {
+    if (exerciseId != state.swapping) {
+      emit(state.copyWith(swapping: exerciseId));
+    }
   }
 
   /// Remove an exercise card and every set logged for it.
@@ -963,6 +1035,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         splitId: null,
         splitDayIndex: null,
         saveError: null,
+        swapping: null,
         plan: const [],
         sets: const [],
         discardedSnapshot: neverModified ? null : WorkoutSnapshot.fromState(s),
@@ -1051,6 +1124,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         splitId: null,
         splitDayIndex: null,
         saveError: null,
+        swapping: null,
         plan: const [],
         sets: const [],
         savedSnapshot: WorkoutSnapshot.fromState(s),
@@ -1094,6 +1168,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         splitId: snapshot.splitId,
         splitDayIndex: snapshot.splitDayIndex,
         saveError: null,
+        swapping: null,
         plan: snapshot.plan,
         sets: snapshot.sets,
         savedSnapshot: null,
@@ -1124,6 +1199,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         splitId: snapshot.splitId,
         splitDayIndex: snapshot.splitDayIndex,
         saveError: null,
+        swapping: null,
         plan: snapshot.plan,
         sets: snapshot.sets,
         discardedSnapshot: null,

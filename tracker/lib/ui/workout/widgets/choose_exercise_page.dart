@@ -3,23 +3,18 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
-import 'package:tracker/domain/services/movement_picks.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
-import 'package:tracker/ui/core/ui/motion.dart';
-import 'package:tracker/ui/core/ui/movement_figure.dart';
-import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
-import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
-import 'block_previous.dart';
-import 'exercise_at_gym.dart';
 import 'exercise_page.dart';
 import 'exercise_picker_page.dart';
+import 'swap_exercise.dart';
+import 'swap_parts.dart';
 import 'workout_dock.dart';
 
 /// The page of the workout row [id] ([PlanExercise.exerciseId]): its sets,
@@ -27,10 +22,11 @@ import 'workout_dock.dart';
 Widget workoutRowPage(int id) =>
     id < 0 ? ChooseExercisePage(slotId: id) : ExercisePage(exerciseId: id);
 
-/// Chooses the exercise for a movement of the running workout: the ones
-/// that fit it, the most done lately first (see [movementPicks]). A tap
-/// selects one for the button to start, or starts it at once when Settings
-/// say so. The exercise's own page then takes this one's place.
+/// Chooses the exercise for a row of the running workout: a movement's, or
+/// what to do in the place of a planned exercise. The ones that fit come
+/// with the most done lately first (see [readSwapPicks]). A tap selects one
+/// for the button to start, or for a movement starts it at once when
+/// Settings say so. The exercise's own page then takes this one's place.
 class ChooseExercisePage extends StatefulWidget {
   const ChooseExercisePage({super.key, required this.slotId});
 
@@ -44,7 +40,7 @@ class ChooseExercisePage extends StatefulWidget {
 
 class _ChooseExercisePageState extends State<ChooseExercisePage> {
   /// Null until loaded.
-  List<Exercise>? _picks;
+  SwapPicks? _loaded;
   int? _selected;
   bool _didLoad = false;
 
@@ -67,61 +63,36 @@ class _ChooseExercisePageState extends State<ChooseExercisePage> {
     return null;
   }
 
-  /// The exercises the workout already has on other rows.
-  Set<int> _taken(WorkoutState state) =>
-      {for (final e in state.plan) e.exerciseId, ...state.setsByExercise.keys}
-        ..remove(widget.slotId);
-
   Future<void> _load() async {
     final state = context.read<WorkoutCubit>().state;
-    final pattern = _rowOf(state)?.pattern;
+    final row = _rowOf(state);
     final repo = RepositoryScope.maybeOf(context);
-    if (pattern == null || repo == null) {
-      _picks = const [];
+    if (row == null || repo == null) {
+      _loaded = const SwapPicks();
       return;
     }
-    final (library, recent) = await (
-      repo.exercises.getAll(),
-      repo.sessions.getRecent(limit: movementPickWindow),
-    ).wait;
-    // What is done most is a habit, whatever training block it was in.
-    final last = await repo.sessions.getPreviousPerformances([
-      for (final exercise in library)
-        if (exercise.movementPatterns.contains(pattern)) exercise.id,
-    ]);
-    if (!mounted) return;
-    final picks = movementPicks(
-      pattern,
-      library: library,
-      recent: recent,
-      lastDone: {
-        for (final MapEntry(:key, :value) in last.entries) key: value.date,
-      },
+    final loaded = await readSwapPicks(
+      repo,
+      exerciseId: widget.slotId,
+      pattern: row.pattern,
+      gymId: state.gymId,
     );
-    final taken = _taken(state);
+    if (!mounted) return;
+    final taken = takenIn(state, widget.slotId);
     setState(() {
-      _picks = picks;
-      _selected = widget.slotId > 0
+      _loaded = loaded;
+      // A movement's exercise stays selected while the gym has it.
+      _selected = loaded.picks.any((e) => e.id == widget.slotId)
           ? widget.slotId
-          : picks.where((e) => !taken.contains(e.id)).firstOrNull?.id;
+          : loaded.picks.where((e) => !taken.contains(e.id)).firstOrNull?.id;
     });
   }
 
   void _choose(Exercise exercise) {
     if (_leaving) return;
     _leaving = true;
-    final chosen = context.read<WorkoutCubit>().chooseExercise(
-      widget.slotId,
-      exerciseId: exercise.id,
-      name: exercise.title,
-    );
-    if (!chosen) {
+    if (!swapTo(context, widget.slotId, exercise)) {
       _leaving = false;
-      showFToast(
-        context: context,
-        title: Text('${exercise.title} is already in this workout'),
-        duration: const Duration(seconds: 3),
-      );
       return;
     }
     replaceWith<void>(context, ExercisePage(exerciseId: exercise.id));
@@ -135,6 +106,21 @@ class _ChooseExercisePageState extends State<ChooseExercisePage> {
     if (exercise != null && mounted) _choose(exercise);
   }
 
+  /// The gym has the exercise after all: back to doing it.
+  Future<void> _itIsHere(int gymId) async {
+    if (_leaving) return;
+    _leaving = true;
+    await setExerciseAvailable(
+      context,
+      gymId: gymId,
+      exerciseId: widget.slotId,
+      available: true,
+    );
+    if (!mounted) return;
+    context.read<WorkoutCubit>().setSwapping(null);
+    replaceWith<void>(context, ExercisePage(exerciseId: widget.slotId));
+  }
+
   /// The row left the workout, or the workout ended.
   void _close() {
     if (_leaving) return;
@@ -146,19 +132,22 @@ class _ChooseExercisePageState extends State<ChooseExercisePage> {
 
   @override
   Widget build(BuildContext context) {
-    final oneTap = _oneTapIn(context);
+    final oneTapMovements = _oneTapIn(context);
     return BlocBuilder<WorkoutCubit, WorkoutState>(
       // Once chosen, the row is the exercise's: this page leaves as it was.
       buildWhen: (_, _) => !_leaving,
       builder: (context, state) {
         final row = _rowOf(state);
-        final pattern = row?.pattern;
-        if (row == null || pattern == null) {
+        if (row == null) {
           _close();
           return const SizedBox.shrink();
         }
-        final picks = _picks;
-        final taken = _taken(state);
+        final pattern = row.pattern;
+        final oneTap = oneTapMovements && pattern != null;
+        final loaded = _loaded;
+        final picks = loaded?.picks;
+        final gymId = state.gymId;
+        final taken = takenIn(state, widget.slotId);
         final selected = picks
             ?.where((e) => e.id == _selected && !taken.contains(e.id))
             .firstOrNull;
@@ -176,38 +165,41 @@ class _ChooseExercisePageState extends State<ChooseExercisePage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
-                            _Movement(row: row),
-                            const SizedBox(height: 14),
-                            if (picks != null && picks.isEmpty)
-                              _NoPicks(movement: pattern.inSentence),
-                            for (final exercise in picks ?? const <Exercise>[])
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: _Option(
-                                  key: ValueKey('choose-${exercise.id}'),
-                                  exercise: exercise,
-                                  gymId: state.gymId,
-                                  taken: taken.contains(exercise.id),
-                                  selected: oneTap
-                                      ? null
-                                      : exercise.id == selected?.id,
-                                  onPress: oneTap
-                                      ? () => _choose(exercise)
-                                      : () => setState(
-                                          () => _selected = exercise.id,
-                                        ),
-                                ),
+                            if (pattern != null || loaded != null)
+                              _Movement(
+                                row: row,
+                                pattern:
+                                    pattern ??
+                                    loaded
+                                        ?.exercise
+                                        ?.movementPatterns
+                                        .firstOrNull,
                               ),
+                            const SizedBox(height: 14),
+                            if (loaded != null &&
+                                loaded.missing &&
+                                gymId != null)
+                              _NotHere(
+                                gymName: state.gymName ?? 'this gym',
+                                onHere: () => _itIsHere(gymId),
+                              ),
+                            if (picks != null && picks.isEmpty)
+                              NoSwapPicks(movement: pattern?.inSentence),
+                            ExerciseOptions(
+                              exercises: picks ?? const [],
+                              gymId: gymId,
+                              taken: taken,
+                              selectedId: selected?.id,
+                              oneTap: oneTap,
+                              onPress: oneTap
+                                  ? _choose
+                                  : (e) => setState(() => _selected = e.id),
+                            ),
                             if (picks != null)
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: FButton(
-                                  variant: .ghost,
-                                  mainAxisSize: .min,
-                                  onPress: _browse,
-                                  prefix: const Icon(FLucideIcons.search),
-                                  child: const Text('Browse all exercises'),
-                                ),
+                              QuietAction(
+                                icon: FLucideIcons.search,
+                                label: 'Browse all exercises',
+                                onPress: _browse,
                               ),
                           ],
                         ),
@@ -237,199 +229,46 @@ bool _oneTapIn(BuildContext context) =>
     SettingsCubit.maybeOf(context) != null &&
     context.select((SettingsCubit cubit) => cubit.state.oneTapExercise);
 
-/// The movement to choose for: its figure, its name and what it plans.
+/// The gym does not have the exercise, with a way to say it does.
+class _NotHere extends StatelessWidget {
+  const _NotHere({required this.gymName, required this.onHere});
+
+  final String gymName;
+  final VoidCallback onHere;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+    decoration: BoxDecoration(
+      color: context.theme.colors.muted,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: SwapNotice(
+      icon: missingIcon,
+      text: 'Not at $gymName',
+      action: 'It is here',
+      onPress: onHere,
+    ),
+  );
+}
+
+/// What to choose for: the movement's figure and name ([pattern], null when
+/// the exercise to replace has none), what it replaces and what is planned.
 class _Movement extends StatelessWidget {
-  const _Movement({required this.row});
+  const _Movement({required this.row, required this.pattern});
 
   final PlanExercise row;
+  final MovementPattern? pattern;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    return Row(
-      children: <Widget>[
-        MovementFigure(row.pattern!, size: 88),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                row.pattern!.label,
-                style: theme.typography.body.xl.copyWith(
-                  fontWeight: FontWeight.w700,
-                  height: 1.15,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                setsSummary([
-                  for (final set in row.sets) SetTarget.fromPlanned(set),
-                ]),
-                style: theme.typography.body.xs.copyWith(
-                  color: theme.colors.mutedForeground,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _NoPicks extends StatelessWidget {
-  const _NoPicks({required this.movement});
-
-  final String movement;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        'No exercise in your library is marked as $movement. Pick any '
-        'exercise, or edit one in the Exercises tab to add the movement.',
-        style: theme.typography.body.sm.copyWith(
-          color: theme.colors.mutedForeground,
-        ),
-      ),
-    );
-  }
-}
-
-/// One exercise that fits, with last time's top set as it reads at this
-/// gym. [selected] is null when a tap starts it at once.
-class _Option extends StatelessWidget {
-  const _Option({
-    super.key,
-    required this.exercise,
-    required this.gymId,
-    required this.taken,
-    required this.selected,
-    required this.onPress,
-  });
-
-  final Exercise exercise;
-  final int? gymId;
-
-  /// On another row of this workout already.
-  final bool taken;
-  final bool? selected;
-  final VoidCallback onPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final muted = theme.typography.body.xs.copyWith(
-      color: theme.colors.mutedForeground,
-    );
-    final on = selected ?? false;
-    final Widget detail = taken
-        ? Text('Already in this workout', style: muted)
-        : WithExerciseAtGym(
-            exerciseId: exercise.id,
-            gymId: gymId,
-            builder: (context, atGym) =>
-                Text(_lastTime(context, atGym), style: muted),
-          );
-    return FTappable(
-      selected: on,
-      onPress: taken ? null : onPress,
-      child: AnimatedContainer(
-        duration: Motion.of(context, Motion.state),
-        curve: Motion.enter,
-        // The outline grows inward: what is inside stays in place.
-        padding: EdgeInsets.all(on ? 11 : 12),
-        decoration: BoxDecoration(
-          color: theme.colors.background,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: on ? theme.colors.primary : theme.colors.border,
-            width: on ? 2 : 1,
-          ),
-        ),
-        child: Row(
-          children: <Widget>[
-            if (selected != null) ...[
-              _Radio(on: on, off: taken),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    exercise.title,
-                    style: theme.typography.body.sm.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: taken ? theme.colors.mutedForeground : null,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  detail,
-                ],
-              ),
-            ),
-            if (selected == null && !taken) ...[
-              const SizedBox(width: 8),
-              Icon(
-                FLucideIcons.chevronRight,
-                size: 18,
-                color: theme.colors.mutedForeground,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  static String _lastTime(BuildContext context, ExerciseAtGym? atGym) {
-    if (atGym == null) return '';
-    final previous = atGym.previous;
-    final top = previous?.topSet;
-    if (previous == null || top == null) {
-      return currentBlockIn(context) == null
-          ? 'Not done yet'
-          : 'Not done in this block yet';
-    }
-    final about = atGym.conversion == null ? '' : '≈ ';
-    final set =
-        '$about${formatWeight(context, top.weight)} × ${formatReps(top.reps)}';
-    final carried = carryOverLabel(previous);
-    return carried == null
-        ? 'Last $set, ${agoLabel(previous.date)}'
-        : '$carried: $set';
-  }
-}
-
-class _Radio extends StatelessWidget {
-  const _Radio({required this.on, required this.off});
-
-  final bool on;
-
-  /// Cannot be picked.
-  final bool off;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return AnimatedContainer(
-      duration: Motion.of(context, Motion.state),
-      curve: Motion.enter,
-      width: 20,
-      height: 20,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: on
-              ? colors.primary
-              : colors.mutedForeground.withValues(alpha: off ? 0.3 : 0.7),
-          width: on ? 6 : 1.5,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SwapHeader(
+    pattern: pattern,
+    title: pattern?.label ?? row.name,
+    details: [
+      if (row.pattern == null && pattern != null) 'Replaces ${row.name}',
+      if (row.sets.isNotEmpty)
+        setsSummary([for (final set in row.sets) SetTarget.fromPlanned(set)]),
+    ],
+  );
 }

@@ -8,14 +8,17 @@ import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/swap_style.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/settings/widgets/gym_equipment_page.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 
@@ -86,13 +89,21 @@ class _GymsPageState extends State<GymsPage> {
 
   Future<void> _editGym(Gym gym) async {
     final repo = RepositoryScope.maybeOf(context);
+    final style = context.read<SettingsCubit>().state.swapStyle;
+    final library = await repo?.exercises.getAll() ?? const [];
+    if (!mounted) return;
     final edit = await editGymSheet(
       context,
       title: 'Edit gym',
       initial: gym,
       getExistingGyms: repo?.gyms.getAll,
       homeName: _home?.name,
+      missing: [
+        for (final exercise in library)
+          if (gym.unavailableExercises.contains(exercise.id)) exercise,
+      ],
       actions: {
+        if (style == SwapStyle.list) GymAction.equipment,
         if (!gym.isPrimary) GymAction.makeHome,
         if (!gym.isPrimary && _hasSessions) GymAction.estimate,
         GymAction.delete,
@@ -111,6 +122,10 @@ class _GymsPageState extends State<GymsPage> {
         await _makeHome(edit.gym);
       case GymAction.estimate:
         await _estimate(edit.gym);
+      case GymAction.equipment:
+        if (mounted) {
+          await pushTo<void>(context, GymEquipmentPage(gymId: gym.id));
+        }
       case GymAction.delete || null:
         break;
     }
@@ -262,6 +277,7 @@ class _GymCard extends StatelessWidget {
     final theme = context.theme;
     final home = this.home;
     final measured = gym.perExerciseMultipliers.length;
+    final missing = gym.unavailableExercises.length;
     final (there, atHome) = gymFeelsLike(gym, weightUnitOf(context));
     final muted = theme.typography.body.xs.copyWith(
       color: theme.colors.mutedForeground,
@@ -296,11 +312,14 @@ class _GymCard extends StatelessWidget {
           ),
           title: Text(gym.name),
           subtitle: wrappingText(
-            gym.isPrimary
-                ? 'Home gym, others compare to it'
-                : measured == 0
-                ? 'No machines measured yet'
-                : '${plural('machine', measured)} measured',
+            [
+              gym.isPrimary
+                  ? 'Home gym, others compare to it'
+                  : measured == 0
+                  ? 'No machines measured yet'
+                  : '${plural('machine', measured)} measured',
+              if (missing > 0) '${plural('exercise', missing)} not here',
+            ].join('. '),
           ),
           suffix: const Icon(FLucideIcons.chevronRight),
           onPress: onPress,

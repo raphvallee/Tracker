@@ -56,6 +56,20 @@ class GymRepository {
         ),
       );
 
+  /// Says whether gym [gymId] has what [exerciseId] needs.
+  Future<void> setExerciseAvailable(
+    int gymId,
+    int exerciseId, {
+    required bool available,
+  }) => _update(
+    gymId,
+    (gym) => gym.unavailableExercises = withAvailability(
+      gym.unavailableExercises,
+      exerciseId,
+      available: available,
+    ),
+  );
+
   /// Reads, changes and writes every gym in one transaction; [change] gives
   /// back the gyms it changed.
   Future<void> updateAll(List<Gym> Function(List<Gym> gyms) change) =>

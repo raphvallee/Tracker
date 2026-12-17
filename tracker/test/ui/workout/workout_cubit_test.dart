@@ -140,6 +140,49 @@ void main() {
     });
   });
 
+  group('swapping an exercise for this workout', () {
+    setUp(() => HydratedBloc.storage = InMemoryStorage());
+
+    WorkoutCubit started() => WorkoutCubit()
+      ..startPlanWorkout(
+        title: 'Push',
+        exercises: [
+          PlanExercise(
+            exerciseId: 1,
+            name: 'Machine Chest Press',
+            sets: [PlannedSet(minReps: 8)],
+            restSeconds: 180,
+          ),
+          const PlanExercise(exerciseId: 2, name: 'Dips', order: 1),
+        ],
+      );
+
+    test('keeps the plan, survives a restart and can be put back', () {
+      final cubit = started();
+      final planned = cubit.state.plan.first;
+      expect(cubit.swapExercise(1, exerciseId: 3, name: 'Bench'), isTrue);
+      // Swapped again, it still remembers what was planned.
+      expect(cubit.swapExercise(3, exerciseId: 4, name: 'Incline'), isTrue);
+      final swapped = cubit.state.plan.first;
+      expect((swapped.exerciseId, swapped.name), (4, 'Incline'));
+      expect(swapped.sets, hasLength(1));
+      expect(swapped.restSeconds, 180);
+      expect(swapped.swappedFrom, (id: 1, name: 'Machine Chest Press'));
+      expect(WorkoutState.fromJson(cubit.state.toJson()), cubit.state);
+
+      cubit.swapExercise(4, exerciseId: 1, name: 'Machine Chest Press');
+      expect(cubit.state.plan.first, planned);
+    });
+
+    test('refuses an exercise already there, and a swap after a set', () {
+      final cubit = started();
+      expect(cubit.swapExercise(1, exerciseId: 2, name: 'Dips'), isFalse);
+      cubit.logSet(exerciseId: 1, exerciseName: 'Press', weight: 50, reps: 8);
+      expect(cubit.swapExercise(1, exerciseId: 3, name: 'Bench'), isFalse);
+      expect(cubit.state.plan.first.exerciseId, 1);
+    });
+  });
+
   group('WorkoutState schema versioning', () {
     test('legacy payloads without a version read as v1', () {
       final state = WorkoutState.fromJson({'isInProgress': true, 'gymId': 3});
@@ -159,7 +202,7 @@ void main() {
         ],
       );
       final json = state.toJson();
-      expect(json['v'], 6);
+      expect(json['v'], 7);
       final restored = WorkoutState.fromJson(json);
       expect(restored, state);
       expect(restored.startTime, state.startTime);

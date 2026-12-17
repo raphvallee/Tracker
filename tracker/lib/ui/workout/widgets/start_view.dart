@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/swap_style.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
+import 'package:tracker/domain/services/movement_picks.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
 import 'package:tracker/routing/tab_navigation.dart';
@@ -34,6 +37,8 @@ import 'exercise_at_gym.dart';
 import 'gym_picker.dart';
 import 'plan_bar.dart';
 import 'start_workout.dart';
+import 'swap_exercise.dart';
+import 'swap_parts.dart';
 import 'workout_dock.dart';
 
 /// The Workout tab before a workout: the split's name, whose sheet trains
@@ -70,6 +75,14 @@ class _StartViewState extends State<StartView> {
   Map<int, PreviousPerformance> _last = const {};
   final Set<int> _lastAsked = {};
 
+  /// What can replace an exercise its gym does not have, by gym and
+  /// exercise ([SwapStyle.sheet]: the day opens with it replaced).
+  final Map<(int, int), List<Exercise>> _swapPicks = {};
+  final Set<(int, int)> _swapsAsked = {};
+
+  /// The ones picked over the first of those.
+  final Map<(int, int), Exercise> _chosenSwaps = {};
+
   /// The block (and unit) the cached visits and last performances were
   /// read for, so a block change reloads them instead of showing stale
   /// out-of-block data.
@@ -102,6 +115,7 @@ class _StartViewState extends State<StartView> {
       ..add(
         repo.exercises.watchAll().listen(
           (exercises) => setState(() {
+            _swapsAsked.clear();
             _names = {
               for (final exercise in exercises) exercise.id: exercise.title,
             };
@@ -116,6 +130,7 @@ class _StartViewState extends State<StartView> {
         repo.sessions.watchChanges().listen((_) {
           // What was done last may have changed with the sessions.
           _lastAsked.clear();
+          _swapsAsked.clear();
           _loadVisits();
         }),
       );
@@ -162,6 +177,75 @@ class _StartViewState extends State<StartView> {
     });
   }
 
+  /// What each exercise of [plan] that [gym] does not have is replaced
+  /// with, by its id; loads what is not there yet.
+  Map<int, Exercise> _swapsFor(List<PlanExercise> plan, Gym? gym) {
+    if (gym == null) return const {};
+    final unavailable = gym.unavailableExercises.toSet();
+    final missing = [
+      for (final row in plan)
+        if (unavailable.contains(row.exerciseId)) row.exerciseId,
+    ];
+    if (missing.isEmpty) return const {};
+    _ensureSwaps(gym.id, missing);
+    return suggestedSwaps(
+      plan: [for (final row in plan) row.exerciseId],
+      picks: {
+        for (final id in missing)
+          id: [
+            for (final pick in _swapPicks[(gym.id, id)] ?? const <Exercise>[])
+              if (!unavailable.contains(pick.id)) pick,
+          ],
+      },
+      chosen: {for (final id in missing) id: ?_chosenSwaps[(gym.id, id)]},
+    );
+  }
+
+  void _ensureSwaps(int gymId, List<int> missing) {
+    final repo = RepositoryScope.maybeOf(context);
+    if (repo == null) return;
+    for (final id in missing) {
+      if (!_swapsAsked.add((gymId, id))) continue;
+      readSwapPicks(repo, exerciseId: id, gymId: gymId).then((loaded) {
+        if (mounted) {
+          setState(() => _swapPicks[(gymId, id)] = loaded.picks);
+        }
+      });
+    }
+  }
+
+  /// Picks another exercise to start with than [swap], or says the gym has
+  /// [row]'s again.
+  Future<void> _changeSwap(
+    Gym gym,
+    List<PlanExercise> plan,
+    PlanExercise row,
+    Map<int, Exercise> swaps,
+  ) async {
+    final id = row.exerciseId;
+    final gyms = RepositoryScope.maybeOf(context)?.gyms;
+    final choice = await showSwapSheet(
+      context,
+      exerciseId: id,
+      name: row.name,
+      gymId: gym.id,
+      gymName: gym.name,
+      missing: true,
+      taken: {
+        for (final other in plan)
+          if (other.exerciseId != id)
+            swaps[other.exerciseId]?.id ?? other.exerciseId,
+      },
+      selectedId: swaps[id]?.id,
+    );
+    if (choice == null || !mounted) return;
+    if (choice.exercise case final exercise?) {
+      setState(() => _chosenSwaps[(gym.id, id)] = exercise);
+    } else {
+      await gyms?.setExerciseAvailable(gym.id, id, available: true);
+    }
+  }
+
   @override
   void dispose() {
     for (final subscription in _subscriptions) {
@@ -170,13 +254,18 @@ class _StartViewState extends State<StartView> {
     super.dispose();
   }
 
-  Future<void> _pickGym(BuildContext context) async {
+  Future<void> _pickGym(BuildContext context, List<PlanExercise>? plan) async {
     final cubit = context.read<WorkoutCubit>();
     final picked = await showGymPicker(
       context,
       _gyms,
       currentId: startGymOf(_gyms, cubit.state.nextGymId)?.id,
       oneWorkoutOnly: true,
+      noteOf:
+          plan != null &&
+              SettingsCubit.maybeOf(context)?.state.swapStyle == SwapStyle.list
+          ? (gym) => gymLacks(gym, plan)
+          : null,
     );
     if (picked is Gym) cubit.pickNextGym(picked);
   }
@@ -193,6 +282,10 @@ class _StartViewState extends State<StartView> {
     return current;
   }
 
+  /// How exercises are swapped, read once per build: the builders below
+  /// cannot listen to it themselves.
+  SwapStyle _style = SwapStyle.sheet;
+
   /// The day that is open: the one picked in the row, else the one up next.
   int? _dayOf(UpNext? shown) {
     final picked = _pickedDay;
@@ -207,6 +300,7 @@ class _StartViewState extends State<StartView> {
     // Listening to the block reloads the scoped reads when it changes.
     final block = currentBlockIn(context, listen: true);
     final unit = weightUnitOf(context);
+    _style = swapStyleIn(context);
     if (_didLoad && (block != _scopedBlock || unit != _scopedUnit)) {
       _scopedBlock = block;
       _scopedUnit = unit;
@@ -309,6 +403,10 @@ class _StartViewState extends State<StartView> {
   /// The one next step: start the day that is open, or with no day to
   /// start, an empty workout. The gym it starts at sits right above.
   Widget _dock(BuildContext context, UpNext? shown, int? dayIndex) {
+    final style = _style;
+    final plan = shown == null || dayIndex == null
+        ? null
+        : _planOf(context, shown.split, dayIndex);
     return BlocSelector<WorkoutCubit, WorkoutState, int?>(
       selector: (state) => state.nextGymId,
       builder: (context, nextGymId) {
@@ -316,7 +414,10 @@ class _StartViewState extends State<StartView> {
         return WorkoutDock(
           above: gym == null
               ? null
-              : _GymLine(name: gym.name, onPress: () => _pickGym(context)),
+              : _GymLine(
+                  name: gym.name,
+                  onPress: () => _pickGym(context, plan),
+                ),
           child: shown == null || dayIndex == null
               ? AccentButton(
                   large: true,
@@ -335,12 +436,21 @@ class _StartViewState extends State<StartView> {
                     split: shown.split,
                     dayIndex: dayIndex,
                     names: _names,
+                    swaps: style == SwapStyle.sheet
+                        ? _swapsFor(plan!, gym)
+                        : const {},
                   ),
                 ),
         );
       },
     );
   }
+
+  List<PlanExercise> _planOf(
+    BuildContext context,
+    WorkoutSplit split,
+    int dayIndex,
+  ) => planOf(split, dayIndex, _names, fallback: defaultSetTargetOf(context));
 
   Widget _withCurrentSplit(Widget Function(int? currentSplitId) builder) {
     if (SettingsCubit.maybeOf(context) == null) return builder(null);
@@ -359,12 +469,8 @@ class _StartViewState extends State<StartView> {
       color: theme.colors.mutedForeground,
     );
     final day = split.splitDays[dayIndex];
-    final plan = planOf(
-      split,
-      dayIndex,
-      _names,
-      fallback: defaultSetTargetOf(context),
-    );
+    final plan = _planOf(context, split, dayIndex);
+    final style = _style;
     _ensureLast([
       for (final exercise in plan)
         if (!exercise.isOpen) exercise.exerciseId,
@@ -421,6 +527,9 @@ class _StartViewState extends State<StartView> {
             selector: (state) => state.nextGymId,
             builder: (context, nextGymId) {
               final gym = startGymOf(_gyms, nextGymId);
+              final swaps = style == SwapStyle.sheet
+                  ? _swapsFor(plan, gym)
+                  : const <int, Exercise>{};
               final conversions = [
                 for (final exercise in plan) _conversionOf(exercise, gym),
               ];
@@ -430,14 +539,25 @@ class _StartViewState extends State<StartView> {
                   if (gym != null && conversions.any((c) => c != null))
                     _ConvertedNote(gym: gym.name),
                   for (final (i, exercise) in plan.indexed)
-                    _exerciseRow(
-                      context,
-                      i,
-                      exercise,
-                      conversion: conversions[i],
-                      isLast: i == plan.length - 1,
-                      figures: figures,
-                    ),
+                    if (gym != null &&
+                        gym.unavailableExercises.contains(exercise.exerciseId))
+                      _missingRow(
+                        gym,
+                        plan,
+                        exercise,
+                        swaps: swaps,
+                        style: style,
+                        figures: figures,
+                      )
+                    else
+                      _exerciseRow(
+                        context,
+                        i,
+                        exercise,
+                        conversion: conversions[i],
+                        isLast: i == plan.length - 1,
+                        figures: figures,
+                      ),
                 ],
               );
             },
@@ -445,6 +565,33 @@ class _StartViewState extends State<StartView> {
         ],
       ],
     );
+  }
+
+  /// An exercise [gym] does not have: replaced already, where starting
+  /// takes that on, else saying so until the workout gets to it.
+  Widget _missingRow(
+    Gym gym,
+    List<PlanExercise> plan,
+    PlanExercise row, {
+    required Map<int, Exercise> swaps,
+    required SwapStyle style,
+    required bool figures,
+  }) {
+    final swap = swaps[row.exerciseId];
+    void change() => _changeSwap(gym, plan, row, swaps);
+    return swap != null
+        ? SuggestedSwapRow(
+            name: swap.title,
+            insteadOf: row.name,
+            leadingWidth: figures ? 40 : 24,
+            onChange: change,
+          )
+        : MissingExerciseRow(
+            name: row.name,
+            reason: 'Not at ${gym.name}',
+            leadingWidth: figures ? 40 : 24,
+            onReplace: style == SwapStyle.sheet ? change : null,
+          );
   }
 
   /// How [exercise]'s last time carries to [gym]; null when it was done
