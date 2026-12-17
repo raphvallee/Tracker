@@ -206,17 +206,9 @@ class _SettingsPageState extends State<SettingsPage> {
             if (TestModeScope.maybeOf(context) case final testMode?)
               SettingsSection(
                 title: 'Testing',
-                footer: testMode.enabled
-                    ? 'Nothing done in test mode is kept: it starts over on '
-                          'every launch. Turn it off to get your own data back.'
-                    : 'Your own workouts, splits and settings are kept aside, '
-                          'untouched, while test mode is on.',
                 children: [
                   SettingsSwitchItem(
                     title: 'Test mode',
-                    description:
-                        'Fourteen months of sample workouts, two splits, '
-                        'two gyms and graphs, in a throwaway database',
                     value: testMode.enabled,
                     onChanged: (on) => unawaited(testMode.setEnabled(on)),
                   ),
@@ -224,7 +216,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     FItem(
                       prefix: const Icon(FLucideIcons.rotateCcw),
                       title: const Text('Reset sample data'),
-                      subtitle: const Text('Start over from the full history'),
                       enabled: !testMode.busy,
                       onPress: () => unawaited(testMode.reset()),
                     ),
