@@ -598,17 +598,17 @@ class _EntryTile extends StatelessWidget {
           final top = entry.sets.isEmpty ? atGym?.previous?.topSet : null;
           final detail = _upcomingDetail(entry);
           // Converted from another gym's machine: about that much here.
-          final about = atGym?.conversion == null ? '' : '≈ ';
+          final about = atGym?.converted ?? false ? '≈ ' : '';
           final carried = carryOverLabel(atGym?.previous);
           return Text(
             top == null
                 ? detail
                 : carried == null
-                ? '$detail, last $about${formatWeight(context, top.weight)} × '
-                      '${formatReps(top.reps)}'
+                ? '$detail, last $about'
+                      '${formatWeight(context, top.weight)} × ${formatReps(top.reps)}'
                 : '$detail, ${carried[0].toLowerCase()}${carried.substring(1)}: '
-                      '$about${formatWeight(context, top.weight)} × '
-                      '${formatReps(top.reps)}',
+                      '$about'
+                      '${formatWeight(context, top.weight)} × ${formatReps(top.reps)}',
             style: muted,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

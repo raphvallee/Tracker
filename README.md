@@ -2,6 +2,14 @@
 
 A new Flutter project.
 
+## Not in production yet
+
+The app has no users and no data to keep yet. A new property, a removed or
+renamed field, or a new collection in the database needs no migration:
+nothing has been converted yet, so change the Isar schema (and the saved
+JSON payloads) as the code needs. This holds until the v1.0 release; from
+then on, changes are additive only (see `docs/ISAR_SCHEMA.md`).
+
 ## Ideas
 
 ### Relocate Settings

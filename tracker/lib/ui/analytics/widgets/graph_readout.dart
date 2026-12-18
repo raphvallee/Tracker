@@ -114,7 +114,7 @@ class GraphHeadline {
     this.value,
     this.change,
     required this.note,
-    this.isRecord = false,
+    this.record,
   });
 
   /// The number, without its unit; null when there is nothing to show.
@@ -126,8 +126,8 @@ class GraphHeadline {
   /// After [change], or alone when there is none.
   final String note;
 
-  /// The value read is a PR.
-  final bool isRecord;
+  /// The PR the value read is, if any.
+  final GraphRecord? record;
 }
 
 /// The headline of [series]: the point [selected] while one is read, else
@@ -164,7 +164,7 @@ GraphHeadline graphHeadline(
     return GraphHeadline(
       value: number(session.value),
       note: short ? date : '$date · ${session.title}',
-      isRecord: session.isRecord,
+      record: session.record,
     );
   }
   final comparison = series.comparison;
@@ -203,7 +203,9 @@ GraphHeadline graphHeadline(
     return GraphHeadline(
       value: number(latest),
       note: shortDateLabel(last.date),
-      isRecord: series.metric == GraphMetric.record1rm,
+      record: series.metric == GraphMetric.record1rm
+          ? series.sessions.lastWhere((session) => session.isRecord).record
+          : null,
     );
   }
   if (series.metric == GraphMetric.record1rm && change == 0) {
@@ -262,7 +264,7 @@ class GraphHeadlineView extends StatelessWidget {
       children: <Widget>[
         GraphStepSwap(
           step: step,
-          words: (value, headline.isRecord),
+          words: (value, headline.record),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
@@ -304,9 +306,9 @@ class GraphHeadlineView extends StatelessWidget {
                   ),
                 ),
               ),
-              if (headline.isRecord) ...[
+              if (headline.record case final record?) ...[
                 const SizedBox(width: 6),
-                const RecordTag(),
+                RecordTag(record: record),
               ],
             ],
           ),
@@ -414,8 +416,11 @@ class _GraphStepSwapState extends State<GraphStepSwap> {
 }
 
 /// "PR", outlined in ink: the value read is the best ever at the time.
+/// "Block PR" when it is the best of the training block only.
 class RecordTag extends StatelessWidget {
-  const RecordTag({super.key});
+  const RecordTag({super.key, this.record = GraphRecord.overall});
+
+  final GraphRecord record;
 
   @override
   Widget build(BuildContext context) {
@@ -429,7 +434,7 @@ class RecordTag extends StatelessWidget {
         borderRadius: BorderRadius.circular(5),
       ),
       child: Text(
-        'PR',
+        record == GraphRecord.block ? 'Block PR' : 'PR',
         style: theme.typography.body.xs.copyWith(
           fontSize: 10.5,
           height: 1,

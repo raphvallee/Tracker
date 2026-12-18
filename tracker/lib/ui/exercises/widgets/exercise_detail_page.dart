@@ -99,8 +99,9 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
         exerciseId: widget.exercise.id,
         revision: sessions.length,
       );
+      // Every workout, so a PR of the block only reads as a Block PR.
       _best1rm = graphSeries(
-        sessions: sessions,
+        sessions: allSessions,
         exerciseId: widget.exercise.id,
         metric: GraphMetric.best1rm,
         range: GraphTimeframe.all,

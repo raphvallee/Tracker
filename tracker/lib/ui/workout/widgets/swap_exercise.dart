@@ -178,7 +178,8 @@ class LastTimeAtGym extends StatelessWidget {
   );
 
   static String _lastTime(BuildContext context, ExerciseAtGym? atGym) {
-    if (atGym == null) return '';
+    // A machine not measured at both gyms: nothing to say about it here.
+    if (atGym == null || !(atGym.conversion?.isKnown ?? true)) return '';
     final previous = atGym.previous;
     final top = previous?.topSet;
     if (previous == null || top == null) {
@@ -186,7 +187,7 @@ class LastTimeAtGym extends StatelessWidget {
           ? 'Not done yet'
           : 'Not done in this block yet';
     }
-    final about = atGym.conversion == null ? '' : '≈ ';
+    final about = atGym.converted ? '≈ ' : '';
     final set =
         '$about${formatWeight(context, top.weight)} × ${formatReps(top.reps)}';
     final carried = carryOverLabel(previous);

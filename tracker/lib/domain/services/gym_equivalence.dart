@@ -9,7 +9,10 @@ import 'package:tracker/domain/services/analytics.dart';
 // The same weight can feel lighter or heavier from gym to gym on machines
 // and cables (pulleys, cams, stacks), never on plates or dumbbells. Each gym
 // keeps a factor per machine: home kilograms per kilogram there, so 0.9
-// means 100 kg there is 90 kg at home. The primary gym is home, at 1.
+// means 100 kg there is 90 kg at home. The primary gym is home, at 1. The
+// ratio belongs to one pair of machines: a gym has no overall factor, and a
+// machine not measured there yet has none ([FactorSource.unknown]), so its
+// weights are never converted.
 
 /// Whether [equipment]'s weights differ from gym to gym: machines and
 /// cables do.
@@ -17,9 +20,11 @@ bool convertsAcrossGyms(List<Equipment> equipment) =>
     equipment.contains(Equipment.machine) ||
     equipment.contains(Equipment.cable);
 
-/// Factors outside this range are taken for a mistake, not a gym.
-const double minGymFactor = 0.5;
-const double maxGymFactor = 2.0;
+/// Factors outside this range are taken for a mistake, not a gym. A 2:1
+/// pulley against a 1:1 one is exactly 2, and some cable stacks run 4:1, so
+/// the range takes those with room for a noisy workout.
+const double minGymFactor = 0.1;
+const double maxGymFactor = 5.0;
 
 /// A factor worked out from workouts at two gyms.
 class FactorEstimate {
@@ -261,14 +266,6 @@ double _weightedMedian(List<_Weighted> values) {
   return sorted.last.value;
 }
 
-double _median(List<double> values) {
-  final sorted = [...values]..sort();
-  final middle = sorted.length ~/ 2;
-  return sorted.length.isOdd
-      ? sorted[middle]
-      : (sorted[middle - 1] + sorted[middle]) / 2;
-}
-
 /// Where a factor comes from.
 enum FactorSource {
   /// The primary gym: the baseline, always 1.
@@ -280,8 +277,9 @@ enum FactorSource {
   /// Estimated from workouts at both gyms.
   estimated,
 
-  /// Not trained here yet: the gym's overall factor.
-  gym,
+  /// Not measured here yet: nothing to convert with. The value is a
+  /// placeholder 1 that is never used to convert.
+  unknown,
 }
 
 /// One machine's factor at one gym, and where it comes from.
@@ -306,25 +304,31 @@ class GymFactor {
   /// The estimate, also kept while a factor set by hand is in use.
   final double? estimate;
 
+  static const unknown = GymFactor(1, FactorSource.unknown);
+
+  /// Whether there is a factor to convert with.
+  bool get isKnown => source != FactorSource.unknown;
+
   /// How far [value] may be off: nothing at home or for a factor set by
   /// hand, the workouts' spread for an estimate (at least 5% for one
-  /// workout, narrowing with more), and a tenth for a gym's overall factor.
+  /// workout, narrowing with more). Nothing for an unknown factor, which
+  /// never converts.
   double get band => switch (source) {
-    FactorSource.home || FactorSource.manual => 0,
+    FactorSource.home || FactorSource.manual || FactorSource.unknown => 0,
     FactorSource.estimated => math.max(
       spread,
       0.05 / math.sqrt(math.max(samples, 1)),
     ),
-    FactorSource.gym => 0.1,
   };
 }
 
 /// [exerciseId]'s factor at [gym]: 1 at the primary gym, else the one set
-/// by hand, the estimate, or the gym's overall factor.
+/// by hand or the estimate; [GymFactor.unknown] before the machine is
+/// measured there.
 GymFactor gymFactorOf(Gym gym, int exerciseId) {
   if (gym.isPrimary) return GymFactor.home;
   final row = _rowOf(gym.perExerciseMultipliers, exerciseId);
-  if (row == null) return GymFactor(gym.multiplier, FactorSource.gym);
+  if (row == null) return GymFactor.unknown;
   return GymFactor(
     row.multiplier,
     row.manual ? FactorSource.manual : FactorSource.estimated,
@@ -350,8 +354,9 @@ GymExerciseMultiplier? _rowOf(
 }
 
 /// The factors analytics bring weights home with: for each gym, every
-/// machine or cable exercise of [exercises] at its factor. Plates and
-/// dumbbells weigh the same everywhere, so they are left out.
+/// machine or cable exercise of [exercises] measured there, at its factor.
+/// Plates and dumbbells weigh the same everywhere, and a machine not
+/// measured yet has no factor, so both count as logged.
 Map<int, Map<int, double>> machineFactors(
   List<Gym> gyms,
   List<Exercise> exercises,
@@ -363,7 +368,11 @@ Map<int, Map<int, double>> machineFactors(
   return {
     for (final gym in gyms)
       if (!gym.isPrimary)
-        gym.id: {for (final id in machines) id: gymFactorOf(gym, id).value},
+        gym.id: {
+          for (final id in machines)
+            if (gymFactorOf(gym, id) case final factor when factor.isKnown)
+              id: factor.value,
+        },
   };
 }
 
@@ -382,9 +391,14 @@ class GymConversion {
   final GymFactor fromFactor;
   final GymFactor toFactor;
 
-  /// Kilograms at [from] as kilograms at [to].
+  /// Whether both machines are measured, so weights carry across. Else
+  /// last time's weights are only what was logged at [from].
+  bool get isKnown => fromFactor.isKnown && toFactor.isKnown;
+
+  /// Kilograms at [from] as kilograms at [to]; unchanged while either
+  /// machine is not measured ([isKnown]).
   double convert(double kilograms) =>
-      kilograms * fromFactor.value / toFactor.value;
+      isKnown ? kilograms * fromFactor.value / toFactor.value : kilograms;
 
   /// Whether the conversion hangs on [to]'s factor; else on [from]'s, the
   /// workout being at home.
@@ -397,6 +411,7 @@ class GymConversion {
   /// [kilograms] at [from] as a likely range at [to], from how sure the
   /// factor is ([GymFactor.band]).
   ({double low, double high}) rangeOf(double kilograms) {
+    if (!isKnown) return (low: kilograms, high: kilograms);
     final band = basis.band;
     double at(double delta) => hangsOnTo
         ? kilograms * fromFactor.value / (toFactor.value + delta)
@@ -506,13 +521,6 @@ List<GymExerciseMultiplier> refreshedFactors(
   return rows;
 }
 
-/// A gym's overall factor from its machines' estimates: their median; null
-/// without any.
-double? overallFactorOf(List<GymExerciseMultiplier> rows) {
-  final estimates = [for (final row in rows) ?row.estimate];
-  return estimates.isEmpty ? null : _median(estimates);
-}
-
 /// [rows] with [exerciseId]'s factor set by hand to [factor], its estimate
 /// kept beside it.
 List<GymExerciseMultiplier> withManualFactor(
@@ -535,8 +543,8 @@ List<GymExerciseMultiplier> withManualFactor(
   ];
 }
 
-/// [rows] with [exerciseId] back on its estimate; without one, on the
-/// gym's overall factor.
+/// [rows] with [exerciseId] back on its estimate; without one, the machine
+/// is not measured there any more.
 List<GymExerciseMultiplier> withoutManualFactor(
   List<GymExerciseMultiplier> rows,
   int exerciseId,
@@ -557,10 +565,13 @@ List<GymExerciseMultiplier> withoutManualFactor(
   ];
 }
 
-/// [gyms] with [homeId] made the primary gym: every factor set by hand and
-/// every overall factor measured against it instead, so a machine keeps
-/// reading the same against the new home. Estimates are worked out again
-/// afterwards ([refreshedFactors]).
+/// [gyms] with [homeId] made the primary gym: every factor set by hand
+/// measured against it instead, so a machine keeps reading the same against
+/// the new home. That takes the new home's factor for the same machine: a
+/// factor set by hand on a machine the new home has none for is dropped, as
+/// nothing links the two. The old home learns the new home's factors set by
+/// hand, turned around. Estimates are worked out again afterwards
+/// ([refreshedFactors]).
 List<Gym> rebasedOn(List<Gym> gyms, int homeId) {
   Gym? home;
   for (final gym in gyms) {
@@ -571,30 +582,38 @@ List<Gym> rebasedOn(List<Gym> gyms, int homeId) {
   final homeFactors = {
     for (final row in home.perExerciseMultipliers) row.exerciseId: row,
   };
-  final base = home.multiplier;
-  double homeFactor(int exerciseId) =>
-      homeFactors[exerciseId]?.multiplier ?? base;
   for (final gym in gyms) {
     if (gym.id == homeId) {
       gym
         ..isPrimary = true
-        ..multiplier = 1.0;
+        ..perExerciseMultipliers = const [];
       continue;
     }
-    gym
-      ..perExerciseMultipliers = [
-        for (final row in gym.perExerciseMultipliers)
-          if (row.manual)
-            GymExerciseMultiplier(
-              exerciseId: row.exerciseId,
-              multiplier: row.multiplier / homeFactor(row.exerciseId),
-              manual: true,
-            )
-          else
-            row,
-      ]
-      ..multiplier = gym.isPrimary ? 1 / base : gym.multiplier / base
-      ..isPrimary = false;
+    if (gym.isPrimary) {
+      gym
+        ..perExerciseMultipliers = [
+          for (final row in homeFactors.values)
+            if (row.manual)
+              GymExerciseMultiplier(
+                exerciseId: row.exerciseId,
+                multiplier: 1 / row.multiplier,
+                manual: true,
+              ),
+        ]
+        ..isPrimary = false;
+      continue;
+    }
+    gym.perExerciseMultipliers = [
+      for (final row in gym.perExerciseMultipliers)
+        if (!row.manual)
+          row
+        else if (homeFactors[row.exerciseId] case final base?)
+          GymExerciseMultiplier(
+            exerciseId: row.exerciseId,
+            multiplier: row.multiplier / base.multiplier,
+            manual: true,
+          ),
+    ];
   }
   return gyms;
 }

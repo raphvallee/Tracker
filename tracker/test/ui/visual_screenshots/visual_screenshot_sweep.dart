@@ -669,7 +669,6 @@ Future<void> captureScreensAt(
     () => editGymSheet(
       pageContext,
       title: 'Edit gym',
-      homeName: 'Iron Temple',
       actions: GymAction.values.toSet(),
       initial: Gym(
         name: 'Very Long Gym Name - Westfield Century City',

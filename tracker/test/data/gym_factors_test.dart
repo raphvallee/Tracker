@@ -92,8 +92,7 @@ void main() {
     expect(manual.value, 1.2);
     expect(manual.estimate, closeTo(0.9, 0.01));
     // Plates are not measured.
-    expect(gymFactorOf(gym, bench).source, FactorSource.gym);
-    expect(gym.multiplier, closeTo(0.9, 0.01));
+    expect(gymFactorOf(gym, bench).source, FactorSource.unknown);
     expect((await repo.gyms.getById(home))!.perExerciseMultipliers, isEmpty);
 
     // Back on the estimate, then set by hand again.

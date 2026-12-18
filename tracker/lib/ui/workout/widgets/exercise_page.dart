@@ -817,7 +817,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final percent = previous.carryOverPercent;
     return (
       value:
-          '${widget.atGym?.conversion == null ? '' : '≈ '}'
+          '${widget.atGym?.converted ?? false ? '≈ ' : ''}'
           '${formatWeight(context, set.weight)} × ${formatReps(set.reps)}',
       label: percent == null ? 'last time' : 'last block, $percent%',
     );
@@ -1464,7 +1464,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final top = logged?.topSet;
     final name = widget.entry.exercise.name;
     return <Widget>[
-      if (conversion != null && logged != null && top != null)
+      if (conversion != null &&
+          conversion.isKnown &&
+          logged != null &&
+          top != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
           child: GymConversionCard(
