@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/rendering.dart' show RenderParagraph, RenderSliver;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -417,23 +417,100 @@ class _HistoryPageState extends State<HistoryPage> {
     final metrics = _metrics(context);
     final displayTarget = _displayIndexOfSession(target);
     var offset = 0.0;
-    for (var i = 0; i < displayTarget; i++) {
-      offset += _extentAtDisplay(i, metrics);
+    var length = 0.0;
+    for (var i = 0; i < _displayCount; i++) {
+      if (i == displayTarget) offset = length;
+      length += _extentAtDisplay(i, metrics);
     }
     // The list scrolls under the pinned app bar, right after the restore
     // strip: only the strip scrolls away before it.
     final before = _restoreKey.currentContext?.size?.height ?? 0;
+    var destination = math.max(0.0, before + offset);
+    // A day near the end cannot reach the top: stop where the list ends,
+    // worked out from the rows, since the list only estimates its length
+    // until its end is built and a glide past the real end bounces back.
+    final list = _listKey.currentContext?.findRenderObject();
+    if (list is RenderSliver && _scroll.hasClients) {
+      final end =
+          list.constraints.precedingScrollExtent +
+          length +
+          _listBottom -
+          _scroll.position.viewportDimension;
+      destination = math.max(0.0, math.min(destination, end));
+    }
     _unmark?.cancel();
-    setState(() => _marked = target);
-    _unmark = Timer(const Duration(milliseconds: 1600), () {
-      if (mounted) setState(() => _marked = null);
-    });
-    // A jump, not an animation: the list only estimates its length until
-    // its end is built, and an animation would stop at that estimate.
-    _scroll.jumpTo(math.max(0, before + offset));
+    if (Motion.reduced(context) || !_scroll.hasClients) {
+      setState(() => _marked = target);
+      _markFor(target, Duration.zero);
+      _scroll.jumpTo(destination);
+      return;
+    }
+    setState(() => _marked = null);
+    final glide = _glideTo(destination);
+    // The mark tints in over the glide's last stretch, in as it lands.
+    final tintLead = Motion.state * 0.6;
+    _markFor(target, glide > tintLead ? glide - tintLead : Duration.zero);
   }
 
+  /// Marks the row [target] after [delay], for a moment.
+  void _markFor(int target, Duration delay) {
+    void unmarkLater() => _unmark = Timer(_markHold, () {
+      if (mounted) setState(() => _marked = null);
+    });
+    if (delay == Duration.zero) {
+      unmarkLater();
+      return;
+    }
+    _unmark = Timer(delay, () {
+      if (!mounted) return;
+      setState(() => _marked = target);
+      unmarkLater();
+    });
+  }
+
+  /// Glides the list to [destination] as the calendar sheet leaves, and
+  /// returns how long the glide takes. A day more than about a screen away
+  /// is cut to first, to a screen and a bit short of it, mostly hidden by
+  /// the leaving sheet: months of rows smearing past could not be read.
+  /// The cut also builds the rows around the day, so the list's length,
+  /// only estimated until its end is built, no longer stops the glide
+  /// short of it.
+  Duration _glideTo(double destination) {
+    final position = _scroll.position;
+    final lead = position.viewportDimension * 1.15;
+    final distance = destination - position.pixels;
+    if (distance.abs() > lead) {
+      _scroll.jumpTo(destination - distance.sign * lead);
+    }
+    final glide = (destination - position.pixels).abs();
+    final duration = Duration(
+      milliseconds: (260 + glide * 0.35).clamp(320, 480).round(),
+    );
+    unawaited(
+      _scroll
+          .animateTo(destination, duration: duration, curve: Motion.enter)
+          .then((_) {
+            // Near the list's end the estimate can still stop the glide
+            // early: finish the last pixels, unless a finger took the list.
+            if (!_scroll.hasClients) return;
+            final now = _scroll.position;
+            if (now.pixels < destination - 0.5 &&
+                now.pixels >= now.maxScrollExtent - 1) {
+              _scroll.jumpTo(destination);
+            }
+          }),
+    );
+    return duration;
+  }
+
+  /// How long a calendar jump's row stays marked.
+  static const _markHold = Duration(milliseconds: 1600);
+
   final _restoreKey = GlobalKey(debugLabel: 'history restore strip');
+  final _listKey = GlobalKey(debugLabel: 'history list');
+
+  /// The room under the list's last row.
+  static const double _listBottom = 32;
 
   @override
   Widget build(BuildContext context) {
@@ -533,7 +610,8 @@ class _HistoryPageState extends State<HistoryPage> {
               ),
             ),
           SliverPadding(
-            padding: const EdgeInsets.only(bottom: 32),
+            key: _listKey,
+            padding: const EdgeInsets.only(bottom: _listBottom),
             sliver: SliverVariedExtentList.builder(
               itemCount: _displayCount,
               itemExtentBuilder: (index, _) => index < _displayCount
