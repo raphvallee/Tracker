@@ -95,8 +95,10 @@ class _SlideRoute<T> extends PageRoute<T> {
     Animation<double> secondaryAnimation,
   ) =>
       // Opaque routes ignore the barrier color, so the destination must paint
-      // the background itself or the body renders black.
-      ColoredBox(color: background, child: destination);
+      // the background itself or the body renders black. It reads the theme
+      // here, not [background], so a page open while the theme changes
+      // (Settings, where it is picked) follows it.
+      ColoredBox(color: context.theme.colors.background, child: destination);
 
   late final CurvedAnimation _curved = CurvedAnimation(
     parent: animation!,
