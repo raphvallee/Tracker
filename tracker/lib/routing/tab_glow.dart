@@ -279,9 +279,22 @@ class _GlowMotion extends ChangeNotifier {
 
   bool get _arrived => (_position - _goal).abs() < 0.04;
 
-  bool get settled => _finger != null
-      ? _presence == 1 && _lag.abs() < 0.001 && _speed.abs() < 0.00001
-      : _presence == 0 && swell < 0.004 && _position == _goal;
+  /// Settled under a finger only where the finger puts the glow: a finger
+  /// that moves on after resting must start it again, though nothing has
+  /// moved yet when its first frame asks.
+  bool get settled {
+    final finger = _finger;
+    if (finger == null) {
+      return _presence == 0 && swell < 0.004 && _position == _goal;
+    }
+    return _presence == 1 &&
+        _position == _heldAt(finger) &&
+        _lag.abs() < 0.001 &&
+        _speed.abs() < 0.00001;
+  }
+
+  /// Where the glow sits under [finger].
+  double _heldAt(double finger) => reduced ? finger : _catch(finger) + _lag;
 
   void hold(double finger) {
     if (_finger == null) {
@@ -333,7 +346,7 @@ class _GlowMotion extends ChangeNotifier {
     final before = _position;
     if (finger != null) {
       _lag = _ease(_lag, 0, 45, dt);
-      _position = _catch(finger) + _lag;
+      _position = _heldAt(finger);
       _velocity = (_position - before) / dt;
     } else {
       final damping = 2 * math.sqrt(_stiffness);
