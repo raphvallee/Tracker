@@ -1,14 +1,17 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_env.dart';
+import 'package:tracker/data/services/build_info.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/core/ui/test_mode_scope.dart';
@@ -203,8 +206,56 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                 ],
               ),
+          const _BuildFooter(),
         ],
       ),
+    );
+  }
+}
+
+/// Which build this is: the version over the commit it was made from and
+/// when that commit was made. A hold copies the full commit hash.
+class _BuildFooter extends StatelessWidget {
+  const _BuildFooter();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final muted = theme.colors.mutedForeground;
+    final style = theme.typography.body.xs.copyWith(
+      color: muted,
+      height: 1.5,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final commit = shortCommit;
+    final date = commitDate;
+    final source = commit == null
+        ? 'Local build'
+        : date == null
+        ? commit
+        : '$commit · ${dateTimeLabel(date)}';
+    final footer = Column(
+      children: <Widget>[
+        Text(
+          appVersion.isEmpty ? 'Tracker' : 'Tracker $appVersion',
+          style: style.copyWith(fontWeight: FontWeight.w600),
+        ),
+        Text(source, style: style),
+      ],
+    );
+    if (commit == null) return footer;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onLongPress: () async {
+        await Clipboard.setData(const ClipboardData(text: gitCommit));
+        if (!context.mounted) return;
+        showFToast(
+          context: context,
+          title: const Text('Copied'),
+          description: const Text('The full commit hash is on the clipboard.'),
+        );
+      },
+      child: footer,
     );
   }
 }

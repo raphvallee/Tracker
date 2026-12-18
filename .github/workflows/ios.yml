@@ -41,15 +41,21 @@ jobs:
         cache: true
     - name: Install Dependencies
       run: flutter pub get
+    - name: Extract version
+      id: version
+      run: echo "version=$(grep -m1 '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//')" >> "$GITHUB_OUTPUT"
     - name: Build iOS app (unsigned)
       # No signing identity or provisioning profile is available on the
       # runner, so codesigning is skipped entirely. The resulting IPA is
       # unsigned and must be re-signed (Sideloadly, AltStore, Xcode, or an
       # ad-hoc provisioning profile) before it can be installed on a device.
-      run: flutter build ios --release --no-codesign
-    - name: Extract version
-      id: version
-      run: echo "version=$(grep -m1 '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//')" >> "$GITHUB_OUTPUT"
+      # The version and commit go into the app as dart-defines
+      # (lib/data/services/build_info.dart): Settings shows which build it is.
+      run: >-
+        flutter build ios --release --no-codesign
+        --dart-define=APP_VERSION=${{ steps.version.outputs.version }}
+        --dart-define=GIT_COMMIT=${{ github.sha }}
+        --dart-define=GIT_COMMIT_DATE="$(git log -1 --format=%cI)"
     - name: Package IPA
       # An IPA is just a zip with the .app bundle inside a Payload directory.
       run: |
