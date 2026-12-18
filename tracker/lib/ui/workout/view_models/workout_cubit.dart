@@ -420,7 +420,6 @@ class WorkoutState {
     this.lastSetAt,
     this.restSeconds,
     this.saveError,
-    this.swapping,
     this.savedSnapshot,
     this.savedSessionId,
     this.savedAt,
@@ -558,10 +557,6 @@ class WorkoutState {
   /// restarted app never boots into a stale error banner.
   final String? saveError;
 
-  /// The exercise whose row in the workout's list is open on what to do in
-  /// its place ([SwapStyle.list]). Like [saveError] it is not saved.
-  final int? swapping;
-
   final WorkoutSnapshot? savedSnapshot;
   final int? savedSessionId;
 
@@ -617,7 +612,6 @@ class WorkoutState {
       lastSetAt == other.lastSetAt &&
       restSeconds == other.restSeconds &&
       saveError == other.saveError &&
-      swapping == other.swapping &&
       savedSnapshot == other.savedSnapshot &&
       savedSessionId == other.savedSessionId &&
       savedAt == other.savedAt &&
@@ -640,7 +634,6 @@ class WorkoutState {
     lastSetAt,
     restSeconds,
     saveError,
-    swapping,
     savedSnapshot,
     savedSessionId,
     savedAt,
@@ -699,7 +692,6 @@ class WorkoutState {
     Object? lastSetAt = _unset,
     Object? restSeconds = _unset,
     Object? saveError = _unset,
-    Object? swapping = _unset,
     Object? savedSnapshot = _unset,
     Object? savedSessionId = _unset,
     Object? savedAt = _unset,
@@ -737,7 +729,6 @@ class WorkoutState {
       saveError: identical(saveError, _unset)
           ? this.saveError
           : saveError as String?,
-      swapping: identical(swapping, _unset) ? this.swapping : swapping as int?,
       savedSnapshot: identical(savedSnapshot, _unset)
           ? this.savedSnapshot
           : savedSnapshot as WorkoutSnapshot?,
@@ -787,7 +778,6 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         lastSetAt: null,
         restSeconds: null,
         saveError: null,
-        swapping: null,
         plan: const [],
         sets: const [],
       ),
@@ -819,7 +809,6 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         lastSetAt: null,
         restSeconds: null,
         saveError: null,
-        swapping: null,
         plan: exercises,
         sets: const [],
       ),
@@ -910,7 +899,6 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     if (taken) return false;
     emit(
       state.copyWith(
-        swapping: null,
         plan: [
           for (final e in state.plan)
             if (e.exerciseId != fromId)
@@ -923,14 +911,6 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
       ),
     );
     return true;
-  }
-
-  /// Opens [exerciseId]'s row in the workout's list on what to do in its
-  /// place; null closes it.
-  void setSwapping(int? exerciseId) {
-    if (exerciseId != state.swapping) {
-      emit(state.copyWith(swapping: exerciseId));
-    }
   }
 
   /// Remove an exercise card and every set logged for it.
@@ -1035,7 +1015,6 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         splitId: null,
         splitDayIndex: null,
         saveError: null,
-        swapping: null,
         plan: const [],
         sets: const [],
         discardedSnapshot: neverModified ? null : WorkoutSnapshot.fromState(s),
@@ -1124,7 +1103,6 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         splitId: null,
         splitDayIndex: null,
         saveError: null,
-        swapping: null,
         plan: const [],
         sets: const [],
         savedSnapshot: WorkoutSnapshot.fromState(s),
@@ -1168,7 +1146,6 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         splitId: snapshot.splitId,
         splitDayIndex: snapshot.splitDayIndex,
         saveError: null,
-        swapping: null,
         plan: snapshot.plan,
         sets: snapshot.sets,
         savedSnapshot: null,
@@ -1199,7 +1176,6 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         splitId: snapshot.splitId,
         splitDayIndex: snapshot.splitDayIndex,
         saveError: null,
-        swapping: null,
         plan: snapshot.plan,
         sets: snapshot.sets,
         discardedSnapshot: null,

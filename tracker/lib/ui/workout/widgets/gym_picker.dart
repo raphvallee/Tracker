@@ -11,7 +11,6 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
-import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/form_validators.dart';
 import 'package:tracker/utils/decimal_input.dart';
 
@@ -26,8 +25,7 @@ class NoGym {
 /// [oneWorkoutOnly] adds the note that another gym counts for one workout
 /// and the next starts at home again: true where a workout's gym is picked.
 /// [live] checks the gym in use in the live accent; false checks it in ink,
-/// for a workout that is over. [noteOf] adds a line to a gym, such as what
-/// it lacks for the workout ([gymLacks]).
+/// for a workout that is over.
 Future<Object?> showGymPicker(
   BuildContext context,
   List<Gym> gyms, {
@@ -37,7 +35,6 @@ Future<Object?> showGymPicker(
   String noGymLabel = 'No gym',
   bool oneWorkoutOnly = false,
   bool live = true,
-  String? Function(Gym gym)? noteOf,
 }) {
   return showFSheet<Object>(
     context: context,
@@ -75,12 +72,7 @@ Future<Object?> showGymPicker(
                           : FLucideIcons.dumbbell,
                     ),
                     title: Text(gym.name, overflow: TextOverflow.ellipsis),
-                    subtitle: switch ((gym.isPrimary, noteOf?.call(gym))) {
-                      (true, final note?) => wrappingText('Home gym. $note'),
-                      (false, final note?) => wrappingText(note),
-                      (true, null) => const Text('Home gym'),
-                      (false, null) => null,
-                    },
+                    subtitle: gym.isPrimary ? const Text('Home gym') : null,
                     suffix: gym.id == currentId
                         ? Icon(
                             FLucideIcons.check,
@@ -126,21 +118,6 @@ Future<Object?> showGymPicker(
   );
 }
 
-/// The exercises of [plan] that [gym] does not have, in words; null when
-/// none is known to be missing.
-String? gymLacks(Gym gym, List<PlanExercise> plan) {
-  final missing = [
-    for (final row in plan)
-      if (gym.unavailableExercises.contains(row.exerciseId)) row.name,
-  ];
-  return switch (missing) {
-    [] => null,
-    [final name] => 'No $name',
-    [final first, final second] => 'No $first or $second',
-    _ => 'No ${missing.first} and ${missing.length - 1} more',
-  };
-}
-
 /// Adds a gym from the gym sheet, asking for its name only: the weight
 /// multiplier is estimated when a workout there ends, and Settings edits
 /// the rest.
@@ -180,7 +157,7 @@ String _fmtGym(double v) =>
 String fmtGym(double v) => _fmtGym(v);
 
 /// What the gym sheet can do to a gym besides editing it.
-enum GymAction { makeHome, estimate, equipment, delete }
+enum GymAction { makeHome, estimate, delete }
 
 /// What the gym sheet hands back: the gym as edited and, when one of its
 /// actions closed it, what to do next. The edits are saved with it, except
@@ -405,7 +382,7 @@ class _EditGymSheetState extends State<EditGymSheet> {
                 error: _feelsLikeError == null ? null : Text(_feelsLikeError!),
               ),
             ],
-            if (!widget.actions.contains(GymAction.equipment)) _missing(),
+            _missing(),
             if (widget.actions.isNotEmpty) ...[
               const SizedBox(height: 16),
               _actions(context),
@@ -459,17 +436,6 @@ class _EditGymSheetState extends State<EditGymSheet> {
     final keepReason = widget.keepReason;
     return ItemCard(
       children: <FItem>[
-        if (widget.actions.contains(GymAction.equipment))
-          FItem(
-            prefix: const Icon(FLucideIcons.listChecks),
-            title: const Text('What this gym has'),
-            subtitle: wrappingText(
-              widget.missing.isEmpty
-                  ? 'Every exercise'
-                  : '${plural('exercise', widget.missing.length)} missing',
-            ),
-            onPress: () => _save(GymAction.equipment),
-          ),
         if (widget.actions.contains(GymAction.makeHome))
           FItem(
             prefix: const Icon(FLucideIcons.house),

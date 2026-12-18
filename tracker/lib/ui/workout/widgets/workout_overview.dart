@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/split_draft.dart';
-import 'package:tracker/domain/models/swap_style.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
@@ -38,14 +37,13 @@ import 'workout_entries.dart';
 export 'workout_entries.dart';
 
 class _Overview {
-  _Overview(WorkoutState state, this.missing, this.style)
+  _Overview(WorkoutState state, this.missing)
     : title = state.planTitle ?? 'Free workout',
       gymId = state.gymId,
       gymName = state.gymName,
       startTime = state.startTime ?? DateTime.now(),
       isPlan = state.planTitle != null,
       entries = workoutEntries(state),
-      swapping = state.swapping,
       setCount = state.sets.length;
 
   final String title;
@@ -58,10 +56,6 @@ class _Overview {
 
   /// The exercises the workout's gym does not have.
   final Set<int> missing;
-  final SwapStyle style;
-
-  /// The row opened on what to do in its place ([SwapStyle.list]).
-  final int? swapping;
 
   /// Nothing is logged for [entry] and the gym does not have it: it waits
   /// to be replaced.
@@ -69,21 +63,6 @@ class _Overview {
       entry.listed &&
       entry.sets.isEmpty &&
       missing.contains(entry.exercise.exerciseId);
-
-  /// The exercise whose row is open on the choice of another one: the one
-  /// asked for, else the next one up when the gym does not have it.
-  WorkoutEntry? get open {
-    if (style != SwapStyle.list) return null;
-    for (final entry in entries) {
-      if (entry.exercise.exerciseId == swapping &&
-          entry.listed &&
-          entry.sets.isEmpty) {
-        return entry;
-      }
-    }
-    final next = upNext;
-    return next != null && isMissing(next) ? next : null;
-  }
 
   ({int done, int total}) get progress => plannedProgress(entries);
 
@@ -108,35 +87,20 @@ class _Overview {
 
 /// The running workout: its exercises in order, each opening its own page,
 /// and the next step docked at the bottom.
-class WorkoutOverview extends StatefulWidget {
+class WorkoutOverview extends StatelessWidget {
   const WorkoutOverview({super.key});
 
   @override
-  State<WorkoutOverview> createState() => _WorkoutOverviewState();
-}
-
-class _WorkoutOverviewState extends State<WorkoutOverview> {
-  /// What is selected in the open row, for the dock to use.
-  final _picked = ValueNotifier<RowPick?>(null);
-
-  @override
-  void dispose() {
-    _picked.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final style = swapStyleIn(context);
     return WithMissingExercises(
       gymId: context.select((WorkoutCubit cubit) => cubit.state.gymId),
-      builder: (context, missing) => _overview(context, missing, style),
+      builder: (context, missing) => _overview(context, missing),
     );
   }
 
-  Widget _overview(BuildContext context, Set<int> missing, SwapStyle style) {
+  Widget _overview(BuildContext context, Set<int> missing) {
     return BlocSelector<WorkoutCubit, WorkoutState, _Overview>(
-      selector: (state) => _Overview(state, missing, style),
+      selector: (state) => _Overview(state, missing),
       builder: (context, overview) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -147,7 +111,6 @@ class _WorkoutOverviewState extends State<WorkoutOverview> {
                   ? const _NoExercises()
                   : _ExerciseList(
                       overview: overview,
-                      picked: _picked,
                       onAdd: () => _addExercise(context),
                     ),
             ),
@@ -162,13 +125,12 @@ class _WorkoutOverviewState extends State<WorkoutOverview> {
   /// is done, and in a free workout the next exercise to add.
   Widget _nextStep(BuildContext context, _Overview overview) {
     final upNext = overview.upNext;
-    if (overview.open case final open?) return _useInstead(context, open);
     if (upNext != null && overview.isMissing(upNext)) {
       return AccentButton(
         large: true,
         label: 'Replace ${upNext.exercise.name}',
         labelKey: ('replace', upNext.exercise.exerciseId),
-        onPress: () => _replace(context, overview, upNext),
+        onPress: () => _replace(context, upNext),
       );
     }
     if (upNext != null) {
@@ -205,27 +167,6 @@ class _WorkoutOverviewState extends State<WorkoutOverview> {
     );
   }
 
-  /// Uses what is selected in the open row in its exercise's place.
-  Widget _useInstead(BuildContext context, WorkoutEntry open) {
-    final id = open.exercise.exerciseId;
-    return ValueListenableBuilder<RowPick?>(
-      valueListenable: _picked,
-      builder: (context, picked, _) {
-        final exercise = picked?.forId == id ? picked?.exercise : null;
-        return AccentButton(
-          large: true,
-          label: exercise == null
-              ? 'Choose an exercise'
-              : 'Use ${exercise.title}',
-          labelKey: ('use', exercise?.id),
-          onPress: exercise == null
-              ? () => pushTo<void>(context, ChooseExercisePage(slotId: id))
-              : () => swapTo(context, id, exercise),
-        );
-      },
-    );
-  }
-
   static Future<void> _addExercise(BuildContext context) async {
     final cubit = context.read<WorkoutCubit>();
     final exercise = await pushTo<Exercise>(
@@ -250,22 +191,11 @@ class _WorkoutOverviewState extends State<WorkoutOverview> {
   }
 }
 
-/// Opens the choice of what to do in [entry]'s place, the way Settings say.
-Future<void> _replace(
-  BuildContext context,
-  _Overview overview,
-  WorkoutEntry entry,
-) async {
-  final row = entry.exercise;
-  switch (overview.style) {
-    case SwapStyle.menu:
-      await pushTo<void>(context, ChooseExercisePage(slotId: row.exerciseId));
-    case SwapStyle.sheet:
-      await swapInSheet(context, row, missing: overview.isMissing(entry));
-    case SwapStyle.list:
-      context.read<WorkoutCubit>().setSwapping(row.exerciseId);
-  }
-}
+/// Opens the choice of what to do in [entry]'s place.
+Future<void> _replace(BuildContext context, WorkoutEntry entry) => pushTo<void>(
+  context,
+  ChooseExercisePage(slotId: entry.exercise.exerciseId),
+);
 
 /// Finish from the overview: an open exercise picked in the sheet opens
 /// over it.
@@ -430,12 +360,6 @@ class _Header extends StatelessWidget {
       gyms,
       currentId: cubit.state.gymId,
       oneWorkoutOnly: true,
-      noteOf: overview.style == SwapStyle.list
-          ? (gym) => gymLacks(gym, [
-              for (final entry in overview.entries)
-                if (entry.sets.isEmpty) entry.exercise,
-            ])
-          : null,
     );
     if (picked is Gym) cubit.setGym(picked);
   }
@@ -497,14 +421,9 @@ class _GymChip extends StatelessWidget {
 }
 
 class _ExerciseList extends StatelessWidget {
-  const _ExerciseList({
-    required this.overview,
-    required this.picked,
-    required this.onAdd,
-  });
+  const _ExerciseList({required this.overview, required this.onAdd});
 
   final _Overview overview;
-  final ValueNotifier<RowPick?> picked;
   final VoidCallback onAdd;
 
   @override
@@ -517,7 +436,6 @@ class _ExerciseList extends StatelessWidget {
     // Straight on the page: the red never shows at rest, and the row's own
     // background slides over it.
     final surface = context.theme.colors.background;
-    final open = overview.open;
     final keys = _rowKeys(entries);
     return ReorderableListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -549,7 +467,6 @@ class _ExerciseList extends StatelessWidget {
               child: _row(
                 context,
                 entry,
-                isOpen: entry.exercise.exerciseId == open?.exercise.exerciseId,
                 figures: figures,
                 tile: _EntryTile(
                   index: index,
@@ -583,56 +500,27 @@ class _ExerciseList extends StatelessWidget {
     ];
   }
 
-  /// [tile], or while the exercise cannot be done here the row to replace
-  /// it in, open on the choice when [isOpen].
+  /// [tile], or while the gym does not have the exercise the row to
+  /// replace it from.
   Widget _row(
     BuildContext context,
     WorkoutEntry entry, {
-    required bool isOpen,
     required bool figures,
     required Widget tile,
   }) {
     final row = entry.exercise;
     final missing = overview.isMissing(entry);
-    if (!missing && !isOpen && row.swappedFrom == null) return tile;
-    final cubit = context.read<WorkoutCubit>();
-    final gymId = overview.gymId;
+    if (!missing && row.swappedFrom == null) return tile;
     return AnimatedSwap(
       child: KeyedSubtree(
-        key: ValueKey((row.exerciseId, missing || isOpen)),
-        child: !missing && !isOpen
+        key: ValueKey((row.exerciseId, missing)),
+        child: !missing
             ? tile
             : MissingExerciseRow(
                 name: row.name,
-                reason: !missing
-                    ? 'Taken, do this instead:'
-                    : 'Not at ${overview.gymName ?? 'this gym'}'
-                          '${isOpen ? ', do this instead:' : ''}',
+                reason: 'Not at ${overview.gymName ?? 'this gym'}',
                 leadingWidth: figures ? 40 : 24,
-                onReplace: () => _replace(context, overview, entry),
-                options: !isOpen
-                    ? null
-                    : RowSwapOptions(
-                        key: ValueKey(row.exerciseId),
-                        row: row,
-                        gymId: gymId,
-                        missing: missing,
-                        picked: picked,
-                        onMore: () => pushTo<void>(
-                          context,
-                          ChooseExercisePage(slotId: row.exerciseId),
-                        ),
-                        onKeep: () {
-                          cubit.setSwapping(null);
-                          if (!missing || gymId == null) return;
-                          setExerciseAvailable(
-                            context,
-                            gymId: gymId,
-                            exerciseId: row.exerciseId,
-                            available: true,
-                          );
-                        },
-                      ),
+                onReplace: () => _replace(context, entry),
               ),
       ),
     );

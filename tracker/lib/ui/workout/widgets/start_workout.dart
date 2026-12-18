@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tracker/data/services/app_log.dart';
-import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/split_draft.dart';
@@ -119,14 +118,11 @@ Future<bool> _settleBlock(BuildContext context) async {
 
 /// Starts [split]'s day at [dayIndex], at the home gym or the one
 /// picked for this workout, and shows its exercise list in the Workout tab.
-/// [swaps] are the exercises done in place of planned ones, by the id of
-/// the one they replace.
 Future<void> startSplitDay(
   BuildContext context, {
   required WorkoutSplit split,
   required int dayIndex,
   required Map<int, String> names,
-  Map<int, Exercise> swaps = const {},
 }) async {
   final cubit = context.read<WorkoutCubit>();
   if (dayIndex < 0 || dayIndex >= split.splitDays.length) return;
@@ -141,13 +137,7 @@ Future<void> startSplitDay(
     splitId: split.id,
     splitDayIndex: dayIndex,
     gym: startGymOf(gyms, cubit.state.nextGymId),
-    exercises: [
-      for (final row in planOf(split, dayIndex, names, fallback: fallback))
-        if (swaps[row.exerciseId] case final swap?)
-          row.swappedWith(swap.id, swap.title)
-        else
-          row,
-    ],
+    exercises: planOf(split, dayIndex, names, fallback: fallback),
   );
   HomePageSingleton().changeTab(TabName.currentWorkout);
 }
