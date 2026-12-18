@@ -129,9 +129,10 @@ Future<SampleData> seedSampleData(
   final home = Gym(name: 'Iron Temple', isPrimary: true, order: 0);
   final away = Gym(
     name: 'Hotel gym',
-    description: 'Machines and cables read 10% heavy',
+    description:
+        'Its machines and cables differ from Iron Temple\'s, '
+        'each in its own way',
     order: 1,
-    multiplier: 0.9,
   );
   await repo.gyms.putAll([home, away]);
 
@@ -221,9 +222,12 @@ Future<SampleData> seedSampleData(
       final l = _lifts[name]!;
       final oneRm = lift(name, daysAgo);
       final reps = (min + random.nextInt((max ?? min) - min + 1)).toDouble();
-      // At the away gym machines and cables read heavier for the same
-      // effort; plates weigh the same anywhere.
-      final scale = atAway && machines.contains(name) ? 1 / 0.9 : 1.0;
+      // At the away gym each machine and cable reads its own way for the
+      // same effort (pulleys, cams, stacks differ machine by machine);
+      // plates weigh the same anywhere.
+      final scale = atAway && machines.contains(name)
+          ? 1 / _awayFactorOf(name)
+          : 1.0;
       final working = round(
         oneRm / (1 + reps / 30) * (0.95 + random.nextDouble() * 0.04) * scale,
         l.step,
@@ -314,4 +318,12 @@ Future<SampleData> seedSampleData(
     previousSplitId: upperLower.id,
     previousSplitUsedAt: lastUpperLower ?? today,
   );
+}
+
+/// Home kilograms per kilogram on [machine] at the sample away gym: each
+/// machine its own, the same every time for a name.
+double _awayFactorOf(String machine) {
+  const factors = [0.8, 0.9, 1.15, 0.95, 1.3, 0.85, 1.1];
+  final code = machine.codeUnits.fold(0, (sum, unit) => sum + unit);
+  return factors[code % factors.length];
 }

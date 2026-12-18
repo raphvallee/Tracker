@@ -150,9 +150,10 @@ void main() {
     );
     await pumpUntil(find.text('Log 210 kg × 10'));
 
-    // Rated very easy (RPE 6, where 8 is taken for last time's unrated
-    // set): with effective reps the sets after it go up about 5% more.
+    // Rated very easy (RPE 6, against last time's unrated set, taken as
+    // done with nothing in reserve): with effective reps 14 against 10, the
+    // sets after it go up about 10% more.
     cubit.setRpe(0, 6);
-    await pumpUntil(find.text('Log 220 kg × 10'));
+    await pumpUntil(find.text('Log 230 kg × 10'));
   });
 }

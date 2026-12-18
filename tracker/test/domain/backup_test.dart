@@ -76,7 +76,6 @@ Backup _backup() => Backup(
     Gym(
       name: 'Hotel',
       order: 1,
-      multiplier: 0.9,
       perExerciseMultipliers: [
         GymExerciseMultiplier(
           exerciseId: 1,

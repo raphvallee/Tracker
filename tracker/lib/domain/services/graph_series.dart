@@ -55,6 +55,7 @@ class GraphSession {
     required this.value,
     required this.best,
     required this.isRecord,
+    required this.isOverallRecord,
     required this.sessionId,
     required this.title,
     required this.sets,
@@ -69,8 +70,19 @@ class GraphSession {
   /// The highest [value] up to and including this session, all time.
   final double best;
 
-  /// Whether [value] beat every earlier session (the first one does).
+  /// Whether [value] beat every earlier session of the series (the first
+  /// one does): of the block, when the series starts at one.
   final bool isRecord;
+
+  /// Whether [value] beat every earlier session, before a block included.
+  final bool isOverallRecord;
+
+  /// The PR [value] is: the best ever, the best of the block only, or none.
+  GraphRecord? get record => !isRecord
+      ? null
+      : isOverallRecord
+      ? GraphRecord.overall
+      : GraphRecord.block;
 
   final int sessionId;
   final String title;
@@ -81,6 +93,10 @@ class GraphSession {
   /// The set behind [value]; null for volume, which sums them all.
   final GraphSet? set;
 }
+
+/// What a PR beats: every workout ever, or only the training block's, a
+/// Block PR.
+enum GraphRecord { overall, block }
 
 /// A week or a month of volume.
 class GraphBucket {
@@ -246,7 +262,8 @@ class GraphSeries {
 /// each gym's multiplier.
 ///
 /// [notBefore], when given, is a training block's start: sessions before it
-/// are left out entirely, so records and bests restart there, and the time
+/// are left out, so records and bests restart there (a record that beats
+/// them too is still a PR, the rest are Block PRs), and the time
 /// axis never starts before it, however far back [range] reaches. "All"
 /// then means since [notBefore].
 GraphSeries graphSeries({
@@ -337,6 +354,8 @@ GraphOverall? graphOverall({
 }
 
 /// Every session of [exerciseId] since [notBefore], oldest first, measured.
+/// Sessions before [notBefore] are left out but still count for
+/// [GraphSession.isOverallRecord].
 List<GraphSession> _measured({
   required List<WorkoutSession> sessions,
   required int? exerciseId,
@@ -345,12 +364,11 @@ List<GraphSession> _measured({
   Map<int, double> multipliers = const {},
   PerGymExerciseMultipliers exerciseMultipliers = const {},
 }) {
-  final ordered = [
-    for (final session in sessions)
-      if (notBefore == null || !session.startTime.isBefore(notBefore)) session,
-  ]..sort((a, b) => a.startTime.compareTo(b.startTime));
+  final ordered = [...sessions]
+    ..sort((a, b) => a.startTime.compareTo(b.startTime));
   final all = <GraphSession>[];
   var best = double.negativeInfinity;
+  var bestEver = double.negativeInfinity;
   for (final session in ordered) {
     final measured = _measure(
       session,
@@ -360,6 +378,9 @@ List<GraphSession> _measured({
       exerciseMultipliers,
     );
     if (measured == null) continue;
+    final isOverallRecord = measured.value > bestEver;
+    if (isOverallRecord) bestEver = measured.value;
+    if (notBefore != null && session.startTime.isBefore(notBefore)) continue;
     final isRecord = measured.value > best;
     if (isRecord) best = measured.value;
     all.add(
@@ -368,6 +389,7 @@ List<GraphSession> _measured({
         value: measured.value,
         best: best,
         isRecord: isRecord,
+        isOverallRecord: isOverallRecord,
         sessionId: session.id,
         title: session.title,
         sets: measured.sets,

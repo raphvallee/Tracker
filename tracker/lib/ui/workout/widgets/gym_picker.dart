@@ -2,17 +2,13 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
-import 'package:tracker/domain/models/weight_unit.dart';
-import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
-import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/utils/form_validators.dart';
-import 'package:tracker/utils/decimal_input.dart';
 
 class NoGym {
   const NoGym();
@@ -118,9 +114,9 @@ Future<Object?> showGymPicker(
   );
 }
 
-/// Adds a gym from the gym sheet, asking for its name only: the weight
-/// multiplier is estimated when a workout there ends, and Settings edits
-/// the rest.
+/// Adds a gym from the gym sheet, asking for its name only: each machine's
+/// factor is estimated when a workout there ends, and Settings edits the
+/// rest.
 Future<Gym?> promptAddGym(BuildContext context, List<Gym> gyms) async {
   final repo = RepositoryScope.maybeOf(context);
   var nextOrder = 0;
@@ -169,21 +165,6 @@ class GymEdit {
   final GymAction? action;
 }
 
-/// The weight a gym's machines are compared with, in [unit].
-double _comparedWeight(WeightUnit unit) =>
-    unit == WeightUnit.kilograms ? 100 : 200;
-
-/// What a weight on a machine at [gym] feels like at the home gym: the
-/// round weight there and the weight here, in [unit] ("100 kg", "90 kg").
-(String, String) gymFeelsLike(Gym gym, WeightUnit unit) {
-  final there = _comparedWeight(unit);
-  final home = (there * gym.multiplier * 10).round() / 10;
-  return (
-    '${formatDecimal(there)} ${unit.symbol}',
-    '${formatDecimal(home)} ${unit.symbol}',
-  );
-}
-
 class EditGymSheet extends StatefulWidget {
   const EditGymSheet({
     super.key,
@@ -191,7 +172,6 @@ class EditGymSheet extends StatefulWidget {
     required this.initial,
     this.getExistingGyms,
     this.nameOnly = false,
-    this.homeName,
     this.actions = const {},
     this.keepReason,
     this.missing = const [],
@@ -201,12 +181,8 @@ class EditGymSheet extends StatefulWidget {
   final Gym initial;
   final Future<List<Gym>> Function()? getExistingGyms;
 
-  /// Asks for the name alone, leaving the description and multiplier as
-  /// [initial] has them.
+  /// Asks for the name alone, leaving the description as [initial] has it.
   final bool nameOnly;
-
-  /// The home gym's name, for what the comparison is against.
-  final String? homeName;
 
   /// What else can be done to the gym from here.
   final Set<GymAction> actions;
@@ -224,19 +200,11 @@ class EditGymSheet extends StatefulWidget {
 class _EditGymSheetState extends State<EditGymSheet> {
   late final TextEditingController _name;
   late final TextEditingController _description;
-  final _feelsLike = TextEditingController();
-
-  /// [_feelsLike] as the gym has it: left alone, its factor is kept exactly
-  /// instead of being worked out again from a rounded weight.
-  late String _feltLike;
-  late WeightUnit _unit;
-  bool _didInit = false;
 
   /// The exercises put back, saved with the rest.
   final Set<int> _putBack = {};
 
   String? _nameError;
-  String? _feelsLikeError;
 
   @override
   void initState() {
@@ -248,51 +216,17 @@ class _EditGymSheetState extends State<EditGymSheet> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_didInit) return;
-    _didInit = true;
-    _unit = weightUnitOf(context);
-    _feltLike = formatDecimal(
-      (_comparedWeight(_unit) * widget.initial.multiplier * 10).round() / 10,
-    );
-    _feelsLike.text = _feltLike;
-  }
-
-  @override
   void dispose() {
     _name.dispose();
     _description.dispose();
-    _feelsLike.dispose();
     super.dispose();
-  }
-
-  bool get _asksFactor => !widget.nameOnly && !widget.initial.isPrimary;
-
-  /// The factor the weight typed makes; null when it is not a likely one.
-  double? get _factor {
-    if (!_asksFactor || _feelsLike.text.trim() == _feltLike) {
-      return widget.initial.multiplier;
-    }
-    final weight = parseDecimal(_feelsLike.text);
-    if (weight == null) return null;
-    final factor = weight / _comparedWeight(_unit);
-    return factor < minGymFactor || factor > maxGymFactor ? null : factor;
   }
 
   Future<void> _save([GymAction? action]) async {
     final nameText = _name.text.trim();
     final nameError = _gymNameError(nameText);
-    final factor = _factor;
-    if (nameError != null || factor == null) {
-      final there = _comparedWeight(_unit);
-      setState(() {
-        _nameError = nameError;
-        _feelsLikeError = factor != null
-            ? null
-            : 'Enter a weight from ${formatDecimal(there * minGymFactor)} to '
-                  '${formatDecimal(there * maxGymFactor)} ${_unit.symbol}.';
-      });
+    if (nameError != null) {
+      setState(() => _nameError = nameError);
       return;
     }
     final candidate = Gym(
@@ -300,7 +234,6 @@ class _EditGymSheetState extends State<EditGymSheet> {
       description: _description.text.trim(),
       isPrimary: widget.initial.isPrimary,
       order: widget.initial.order,
-      multiplier: widget.initial.isPrimary ? 1.0 : factor,
       // What this sheet does not edit stays as it was.
       perExerciseMultipliers: widget.initial.perExerciseMultipliers,
       machineSetups: widget.initial.machineSetups,
@@ -351,37 +284,6 @@ class _EditGymSheetState extends State<EditGymSheet> {
               maxLines: null,
               keyboardType: TextInputType.multiline,
             ),
-            if (_asksFactor) ...[
-              const SizedBox(height: 12),
-              FTextField(
-                control: FTextFieldControl.managed(
-                  controller: _feelsLike,
-                  onChange: (_) => setState(() => _feelsLikeError = null),
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                label: Text(
-                  '${formatDecimal(_comparedWeight(_unit))} ${_unit.symbol} on '
-                  'a machine here feels like',
-                ),
-                description: Text(
-                  'At ${widget.homeName ?? 'your home gym'}, for machines not '
-                  'measured here yet. Plates and dumbbells weigh the same '
-                  'everywhere.',
-                ),
-                suffixBuilder: (context, style, variants) => Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 12),
-                  child: Text(
-                    _unit.symbol,
-                    style: context.theme.typography.body.xs.copyWith(
-                      color: context.theme.colors.mutedForeground,
-                    ),
-                  ),
-                ),
-                error: _feelsLikeError == null ? null : Text(_feelsLikeError!),
-              ),
-            ],
             _missing(),
             if (widget.actions.isNotEmpty) ...[
               const SizedBox(height: 16),
@@ -476,7 +378,6 @@ Future<GymEdit?> editGymSheet(
   required Gym initial,
   Future<List<Gym>> Function()? getExistingGyms,
   bool nameOnly = false,
-  String? homeName,
   Set<GymAction> actions = const {},
   String? keepReason,
   List<Exercise> missing = const [],
@@ -488,7 +389,6 @@ Future<GymEdit?> editGymSheet(
       initial: initial,
       getExistingGyms: getExistingGyms,
       nameOnly: nameOnly,
-      homeName: homeName,
       actions: actions,
       keepReason: keepReason,
       missing: missing,

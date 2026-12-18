@@ -86,6 +86,10 @@ class _ProgressionPageState extends State<ProgressionPage> {
           ? repo?.sessions
           : repo.sessions.since(_blockStart);
       final sessions = await sessionsRepo?.getAll() ?? const <WorkoutSession>[];
+      // Every workout, so a PR of the block only reads as a Block PR.
+      final allSessions = _blockStart == null
+          ? sessions
+          : await repo?.sessions.getAll() ?? const <WorkoutSession>[];
       final gyms = await repo?.gyms.getAll() ?? const [];
       final exercises = await repo?.exercises.getAll() ?? const [];
       if (!mounted) return;
@@ -100,7 +104,7 @@ class _ProgressionPageState extends State<ProgressionPage> {
           revision: sessions.length,
         );
         GraphSeries series(GraphMetric metric) => graphSeries(
-          sessions: sessions,
+          sessions: allSessions,
           exerciseId: null,
           metric: metric,
           range: GraphTimeframe.all,

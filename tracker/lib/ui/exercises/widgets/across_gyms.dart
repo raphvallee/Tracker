@@ -123,7 +123,9 @@ class AcrossGyms extends StatelessWidget {
                 title: Text(gym.name, overflow: TextOverflow.ellipsis),
                 subtitle: Text(gymFactorLabel(gymFactorOf(gym, exercise.id))),
                 suffix: Text(
-                  '×${fmtGym(gymFactorOf(gym, exercise.id).value)}',
+                  gymFactorOf(gym, exercise.id).isKnown
+                      ? '×${fmtGym(gymFactorOf(gym, exercise.id).value)}'
+                      : 'Set',
                   style: theme.typography.body.sm.copyWith(
                     fontWeight: gym.isPrimary
                         ? FontWeight.w400
@@ -199,10 +201,7 @@ String gymFactorLabel(GymFactor factor) => switch (factor.source) {
     factor.samples == 0
         ? 'Estimated'
         : 'Estimated from ${plural('workout', factor.samples)}',
-  FactorSource.gym =>
-    factor.value == 1
-        ? 'Not done here yet'
-        : 'Not done here yet, the gym\'s overall factor',
+  FactorSource.unknown => 'Not measured here yet',
 };
 
 /// The points of the last year, or all of them when that leaves fewer

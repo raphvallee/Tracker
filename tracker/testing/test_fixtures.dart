@@ -48,7 +48,6 @@ Future<SweepFixtures> seedSweepFixtures(TrackerRepository repo) async {
   final secondaryGym = Gym(
     name: 'Very Long Gym Name - Westfield Century City',
     order: 1,
-    multiplier: 0.9,
   );
   await repo.gyms.put(primaryGym);
   await repo.gyms.put(secondaryGym);

@@ -268,7 +268,6 @@ BackupMerge planBackupMerge(Backup incoming, Backup current) {
       description: gym.description,
       isPrimary: current.gyms.isEmpty && gym.isPrimary,
       order: gymOrder++,
-      multiplier: gym.multiplier,
       perExerciseMultipliers: [
         for (final m in gym.perExerciseMultipliers)
           if (exerciseMap[m.exerciseId] case final id?)
@@ -499,7 +498,6 @@ Map<String, dynamic> _gymJson(Gym g) => {
   'description': g.description,
   'isPrimary': g.isPrimary,
   'order': g.order,
-  'multiplier': g.multiplier,
   'machineFactors': [
     for (final m in g.perExerciseMultipliers)
       {
@@ -525,7 +523,6 @@ Gym _gymFrom(Object? json) {
     description: _stringOrNull(map['description']),
     isPrimary: _bool(map['isPrimary']),
     order: _intOrNull(map['order']) ?? -1,
-    multiplier: _doubleOrNull(map['multiplier']) ?? 1,
     perExerciseMultipliers: [
       for (final m in _list(map['machineFactors']).map(_map))
         GymExerciseMultiplier(
@@ -768,7 +765,6 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
         'name',
         'isPrimary',
         'order',
-        'multiplier',
         'machineFactors',
         'machineSetups',
       ],
@@ -780,12 +776,6 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
         },
         'isPrimary': {'type': 'boolean'},
         'order': {'type': 'integer'},
-        'multiplier': {
-          'type': 'number',
-          'description':
-              'Primary-gym kilograms per kilogram here, for machines not '
-              'trained here yet.',
-        },
         'machineFactors': {
           'type': 'array',
           'items': {

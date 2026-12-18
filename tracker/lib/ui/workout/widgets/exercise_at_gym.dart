@@ -39,11 +39,17 @@ class ExerciseAtGym {
   final PreviousPerformance? logged;
 
   /// Last time's sets as they read at [gym]: [logged] converted, else
-  /// [logged] itself.
+  /// [logged] itself. Null for a machine not measured at both gyms: its
+  /// weights say nothing about this one, so nothing is suggested.
   final PreviousPerformance? previous;
 
-  /// How [logged] was converted; null when it was not.
+  /// How [logged] carries from the gym it was done at to [gym]; null at
+  /// the same gym or for what is not a machine. A machine not measured at
+  /// both gyms has one that does not convert ([GymConversion.isKnown]).
   final GymConversion? conversion;
+
+  /// Whether [previous] is [logged] converted for [gym].
+  bool get converted => conversion?.isKnown ?? false;
 
   /// Whether rated sets count their reps in reserve (the setting): a set
   /// rated very easy or very hard then moves the pending rows too.
@@ -100,7 +106,7 @@ SetGhost correctedGhost(
       last[index].isWarmup) {
     return ghost;
   }
-  if (atGym?.conversion == null) {
+  if (!(atGym?.converted ?? false)) {
     final carried = carriedWeight([
       for (final set in logged) (weight: set.weight, warmup: set.isWarmup),
     ], last);
@@ -245,6 +251,8 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym> {
         logged: logged,
         previous: logged == null || conversion == null
             ? logged
+            : !conversion.isKnown
+            ? null
             : logged.withWeights(
                 (kilograms) => convertedLoad(conversion, kilograms, unit),
               ),

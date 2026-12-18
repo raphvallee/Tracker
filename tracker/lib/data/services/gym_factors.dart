@@ -4,8 +4,7 @@ import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 
 /// Works every gym's machine and cable factors out again from all sessions
-/// (see [refreshedFactors]), and each gym's overall factor as the median of
-/// its estimates. Runs when a workout is saved, edited or deleted, and when
+/// (see [refreshedFactors]). Runs when a workout is saved, edited or deleted, and when
 /// the primary gym changes: a workout at home moves the trend every other
 /// gym is measured against. [effectiveReps] is the setting of that name:
 /// rated sets count their reps in reserve too.
@@ -61,8 +60,5 @@ Gym _refreshed(
     now: now,
     effectiveReps: effectiveReps,
   );
-  if (overallFactorOf(gym.perExerciseMultipliers) case final overall?) {
-    gym.multiplier = overall;
-  }
   return gym;
 }

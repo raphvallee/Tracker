@@ -34,22 +34,17 @@ const GymSchema = CollectionSchema(
 
       target: r'GymMachineSetup',
     ),
-    r'multiplier': PropertySchema(
-      id: 3,
-      name: r'multiplier',
-      type: IsarType.double,
-    ),
-    r'name': PropertySchema(id: 4, name: r'name', type: IsarType.string),
-    r'order': PropertySchema(id: 5, name: r'order', type: IsarType.long),
+    r'name': PropertySchema(id: 3, name: r'name', type: IsarType.string),
+    r'order': PropertySchema(id: 4, name: r'order', type: IsarType.long),
     r'perExerciseMultipliers': PropertySchema(
-      id: 6,
+      id: 5,
       name: r'perExerciseMultipliers',
       type: IsarType.objectList,
 
       target: r'GymExerciseMultiplier',
     ),
     r'unavailableExercises': PropertySchema(
-      id: 7,
+      id: 6,
       name: r'unavailableExercises',
       type: IsarType.longList,
     ),
@@ -128,16 +123,15 @@ void _gymSerialize(
     GymMachineSetupSchema.serialize,
     object.machineSetups,
   );
-  writer.writeDouble(offsets[3], object.multiplier);
-  writer.writeString(offsets[4], object.name);
-  writer.writeLong(offsets[5], object.order);
+  writer.writeString(offsets[3], object.name);
+  writer.writeLong(offsets[4], object.order);
   writer.writeObjectList<GymExerciseMultiplier>(
-    offsets[6],
+    offsets[5],
     allOffsets,
     GymExerciseMultiplierSchema.serialize,
     object.perExerciseMultipliers,
   );
-  writer.writeLongList(offsets[7], object.unavailableExercises);
+  writer.writeLongList(offsets[6], object.unavailableExercises);
 }
 
 Gym _gymDeserialize(
@@ -157,18 +151,17 @@ Gym _gymDeserialize(
           GymMachineSetup(),
         ) ??
         const [],
-    multiplier: reader.readDoubleOrNull(offsets[3]) ?? 1.0,
-    name: reader.readString(offsets[4]),
-    order: reader.readLongOrNull(offsets[5]) ?? -1,
+    name: reader.readString(offsets[3]),
+    order: reader.readLongOrNull(offsets[4]) ?? -1,
     perExerciseMultipliers:
         reader.readObjectList<GymExerciseMultiplier>(
-          offsets[6],
+          offsets[5],
           GymExerciseMultiplierSchema.deserialize,
           allOffsets,
           GymExerciseMultiplier(),
         ) ??
         const [],
-    unavailableExercises: reader.readLongList(offsets[7]) ?? const [],
+    unavailableExercises: reader.readLongList(offsets[6]) ?? const [],
   );
   object.id = id;
   return object;
@@ -195,12 +188,10 @@ P _gymDeserializeProp<P>(
               const [])
           as P;
     case 3:
-      return (reader.readDoubleOrNull(offset) ?? 1.0) as P;
-    case 4:
       return (reader.readString(offset)) as P;
-    case 5:
+    case 4:
       return (reader.readLongOrNull(offset) ?? -1) as P;
-    case 6:
+    case 5:
       return (reader.readObjectList<GymExerciseMultiplier>(
                 offset,
                 GymExerciseMultiplierSchema.deserialize,
@@ -209,7 +200,7 @@ P _gymDeserializeProp<P>(
               ) ??
               const [])
           as P;
-    case 7:
+    case 6:
       return (reader.readLongList(offset) ?? const []) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -585,80 +576,6 @@ extension GymQueryFilter on QueryBuilder<Gym, Gym, QFilterCondition> {
         includeLower,
         upper,
         includeUpper,
-      );
-    });
-  }
-
-  QueryBuilder<Gym, Gym, QAfterFilterCondition> multiplierEqualTo(
-    double value, {
-    double epsilon = Query.epsilon,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.equalTo(
-          property: r'multiplier',
-          value: value,
-
-          epsilon: epsilon,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Gym, Gym, QAfterFilterCondition> multiplierGreaterThan(
-    double value, {
-    bool include = false,
-    double epsilon = Query.epsilon,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.greaterThan(
-          include: include,
-          property: r'multiplier',
-          value: value,
-
-          epsilon: epsilon,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Gym, Gym, QAfterFilterCondition> multiplierLessThan(
-    double value, {
-    bool include = false,
-    double epsilon = Query.epsilon,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.lessThan(
-          include: include,
-          property: r'multiplier',
-          value: value,
-
-          epsilon: epsilon,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Gym, Gym, QAfterFilterCondition> multiplierBetween(
-    double lower,
-    double upper, {
-    bool includeLower = true,
-    bool includeUpper = true,
-    double epsilon = Query.epsilon,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.between(
-          property: r'multiplier',
-          lower: lower,
-          includeLower: includeLower,
-          upper: upper,
-          includeUpper: includeUpper,
-
-          epsilon: epsilon,
-        ),
       );
     });
   }
@@ -1117,18 +1034,6 @@ extension GymQuerySortBy on QueryBuilder<Gym, Gym, QSortBy> {
     });
   }
 
-  QueryBuilder<Gym, Gym, QAfterSortBy> sortByMultiplier() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'multiplier', Sort.asc);
-    });
-  }
-
-  QueryBuilder<Gym, Gym, QAfterSortBy> sortByMultiplierDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'multiplier', Sort.desc);
-    });
-  }
-
   QueryBuilder<Gym, Gym, QAfterSortBy> sortByName() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'name', Sort.asc);
@@ -1191,18 +1096,6 @@ extension GymQuerySortThenBy on QueryBuilder<Gym, Gym, QSortThenBy> {
     });
   }
 
-  QueryBuilder<Gym, Gym, QAfterSortBy> thenByMultiplier() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'multiplier', Sort.asc);
-    });
-  }
-
-  QueryBuilder<Gym, Gym, QAfterSortBy> thenByMultiplierDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'multiplier', Sort.desc);
-    });
-  }
-
   QueryBuilder<Gym, Gym, QAfterSortBy> thenByName() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'name', Sort.asc);
@@ -1240,12 +1133,6 @@ extension GymQueryWhereDistinct on QueryBuilder<Gym, Gym, QDistinct> {
   QueryBuilder<Gym, Gym, QDistinct> distinctByIsPrimary() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'isPrimary');
-    });
-  }
-
-  QueryBuilder<Gym, Gym, QDistinct> distinctByMultiplier() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'multiplier');
     });
   }
 
@@ -1293,12 +1180,6 @@ extension GymQueryProperty on QueryBuilder<Gym, Gym, QQueryProperty> {
   machineSetupsProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'machineSetups');
-    });
-  }
-
-  QueryBuilder<Gym, double, QQueryOperations> multiplierProperty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'multiplier');
     });
   }
 

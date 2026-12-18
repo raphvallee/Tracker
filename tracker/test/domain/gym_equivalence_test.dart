@@ -50,14 +50,10 @@ List<WorkoutSession> _progressing({
 Gym _gym(
   int id, {
   bool primary = false,
-  double multiplier = 1,
   List<GymExerciseMultiplier> rows = const [],
-}) => Gym(
-  name: 'Gym $id',
-  isPrimary: primary,
-  multiplier: multiplier,
-  perExerciseMultipliers: rows,
-)..id = id;
+}) =>
+    Gym(name: 'Gym $id', isPrimary: primary, perExerciseMultipliers: rows)
+      ..id = id;
 
 void main() {
   group('convertsAcrossGyms', () {
@@ -103,6 +99,16 @@ void main() {
       expect(result.spread, lessThan(0.01));
     });
 
+    test('takes a 2:1 pulley against a 1:1 one, noise either side', () {
+      final result = estimate([
+        for (var d = 0; d <= 60; d += 3) _session(d, _home, 100),
+        _session(20, _hotel, 196),
+        _session(40, _hotel, 204),
+      ]);
+      expect(result!.samples, 2);
+      expect(result.factor, closeTo(0.5, 0.02));
+    });
+
     test('leaves out warm-ups, and a weight off by ten', () {
       final result = estimate([
         _session(0, _home, 100),
@@ -132,14 +138,13 @@ void main() {
   });
 
   group('gymFactorOf', () {
-    test('home is 1; else set by hand, the estimate, or the gym', () {
+    test('home is 1; else set by hand, the estimate, or unknown', () {
       expect(
         gymFactorOf(_gym(_home, primary: true), _legPress).source,
         FactorSource.home,
       );
       final hotel = _gym(
         _hotel,
-        multiplier: 0.95,
         rows: [
           GymExerciseMultiplier(
             exerciseId: _legPress,
@@ -164,9 +169,9 @@ void main() {
       expect(manual.value, 1.1);
       expect(manual.source, FactorSource.manual);
       expect(manual.estimate, 1.05);
-      final overall = gymFactorOf(hotel, 12);
-      expect(overall.value, 0.95);
-      expect(overall.source, FactorSource.gym);
+      // Another machine's factor says nothing about this one: no gym-wide
+      // fallback.
+      expect(gymFactorOf(hotel, 12).isKnown, isFalse);
     });
   });
 
@@ -184,8 +189,12 @@ void main() {
         ),
       ],
     );
-    final coast = _gym(3, multiplier: 1.1);
-    final gyms = [home, hotel, coast];
+    final coast = _gym(
+      3,
+      rows: [GymExerciseMultiplier(exerciseId: _legPress, multiplier: 1.1)],
+    );
+    final unmeasured = _gym(4);
+    final gyms = [home, hotel, coast, unmeasured];
 
     GymConversion? conversion(int from, int to, {bool converts = true}) =>
         gymConversionOf(
@@ -200,6 +209,14 @@ void main() {
       expect(conversion(_home, _hotel)!.convert(180), closeTo(200, 0.001));
       expect(conversion(_hotel, _home)!.convert(200), closeTo(180, 0.001));
       expect(conversion(_hotel, 3)!.convert(110), closeTo(90, 0.001));
+    });
+
+    test('does not convert to or from a machine not measured', () {
+      for (final (from, to) in [(_home, 4), (4, _home), (_hotel, 4)]) {
+        final unknown = conversion(from, to)!;
+        expect(unknown.isKnown, isFalse);
+        expect(unknown.convert(100), 100);
+      }
     });
 
     test('is null for plates, the same gym, or an unknown one', () {
@@ -265,7 +282,6 @@ void main() {
       );
       expect(rows.map((row) => row.exerciseId), [_legPress]);
       expect(rows.single.multiplier, closeTo(0.9, 0.01));
-      expect(overallFactorOf(rows), closeTo(0.9, 0.01));
     });
   });
 
@@ -274,26 +290,34 @@ void main() {
       final home = _gym(_home, primary: true);
       final hotel = _gym(
         _hotel,
-        multiplier: 0.9,
         rows: [
           GymExerciseMultiplier(
             exerciseId: _legPress,
             multiplier: 0.8,
             manual: true,
           ),
+          // Nothing links this one to the new home: it goes.
+          GymExerciseMultiplier(exerciseId: 11, multiplier: 1.3, manual: true),
         ],
       );
       final coast = _gym(
         3,
-        multiplier: 1.2,
-        rows: [GymExerciseMultiplier(exerciseId: _legPress, multiplier: 1.1)],
+        rows: [
+          GymExerciseMultiplier(
+            exerciseId: _legPress,
+            multiplier: 1.1,
+            manual: true,
+          ),
+        ],
       );
       rebasedOn([home, hotel, coast], 3);
       expect(coast.isPrimary, isTrue);
-      expect(coast.multiplier, 1);
+      expect(coast.perExerciseMultipliers, isEmpty);
       expect(home.isPrimary, isFalse);
-      expect(home.multiplier, closeTo(1 / 1.2, 0.0001));
-      expect(hotel.multiplier, closeTo(0.9 / 1.2, 0.0001));
+      expect(
+        home.perExerciseMultipliers.single.multiplier,
+        closeTo(1 / 1.1, 0.0001),
+      );
       expect(
         hotel.perExerciseMultipliers.single.multiplier,
         closeTo(0.8 / 1.1, 0.0001),

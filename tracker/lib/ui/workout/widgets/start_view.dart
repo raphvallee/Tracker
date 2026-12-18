@@ -428,7 +428,8 @@ class _StartViewState extends State<StartView> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  if (gym != null && conversions.any((c) => c != null))
+                  if (gym != null &&
+                      conversions.any((c) => c?.isKnown ?? false))
                     _ConvertedNote(gym: gym.name),
                   for (final (i, exercise) in plan.indexed)
                     // What the gym does not have says so until the
@@ -459,7 +460,8 @@ class _StartViewState extends State<StartView> {
   }
 
   /// How [exercise]'s last time carries to [gym]; null when it was done
-  /// there, or is not a machine.
+  /// there, or is not a machine. A machine not measured at both gyms gets
+  /// one that does not convert ([GymConversion.isKnown]).
   GymConversion? _conversionOf(PlanExercise exercise, Gym? gym) =>
       gymConversionOf(
         converts: _machines.contains(exercise.exerciseId),
@@ -484,7 +486,7 @@ class _StartViewState extends State<StartView> {
     final previous = _last[exercise.exerciseId];
     final top = previous?.topSet;
     final carried = carryOverLabel(previous);
-    final here = top == null || conversion == null
+    final here = top == null || conversion == null || !conversion.isKnown
         ? null
         : convertedLoad(conversion, top.weight, weightUnitOf(context));
     return Container(
@@ -541,10 +543,12 @@ class _StartViewState extends State<StartView> {
                     overflow: TextOverflow.ellipsis,
                     style: muted,
                   ),
+                ] else if (conversion != null) ...[
+                  // Another gym's machine, not measured against this one:
+                  // its weight says nothing here, so nothing shows.
                 ] else if (top != null && carried != null) ...[
                   Text(
-                    '${formatWeight(context, top.weight)} × '
-                    '${formatReps(top.reps)}',
+                    '${formatWeight(context, top.weight)} × ${formatReps(top.reps)}',
                     style: muted,
                   ),
                   Text(carried, style: muted),
