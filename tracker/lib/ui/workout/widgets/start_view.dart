@@ -58,6 +58,9 @@ class _StartViewState extends State<StartView> {
 
   /// The machines and cables: their weights differ from gym to gym.
   Set<int> _machines = const {};
+
+  /// Exercises held for a time: their sets and targets read as times.
+  Set<int> _timed = const {};
   bool _didLoad = false;
 
   /// The split shown in place of the current one, picked from the split
@@ -108,7 +111,11 @@ class _StartViewState extends State<StartView> {
             };
             _machines = {
               for (final exercise in exercises)
-                if (convertsAcrossGyms(exercise.equipment)) exercise.id,
+                if (convertsAcrossGyms(exercise)) exercise.id,
+            };
+            _timed = {
+              for (final exercise in exercises)
+                if (exercise.timed) exercise.id,
             };
           }),
         ),
@@ -486,6 +493,7 @@ class _StartViewState extends State<StartView> {
     final previous = _last[exercise.exerciseId];
     final top = previous?.topSet;
     final carried = carryOverLabel(previous);
+    final timed = _timed.contains(exercise.exerciseId);
     final here = top == null || conversion == null || !conversion.isKnown
         ? null
         : convertedLoad(conversion, top.weight, weightUnitOf(context));
@@ -548,21 +556,21 @@ class _StartViewState extends State<StartView> {
                   // its weight says nothing here, so nothing shows.
                 ] else if (top != null && carried != null) ...[
                   Text(
-                    '${formatWeight(context, top.weight)} × ${formatReps(top.reps)}',
+                    setLabel(context, top.weight, top.reps, timed: timed),
                     style: muted,
                   ),
                   Text(carried, style: muted),
                 ] else if (top != null)
                   Text(
-                    'Last ${formatWeight(context, top.weight)} × '
-                    '${formatReps(top.reps)}',
+                    'Last '
+                    '${setLabel(context, top.weight, top.reps, timed: timed)}',
                     style: muted,
                   ),
               ],
             ),
           ),
           const SizedBox(width: 12),
-          Text(_compactSets(exercise), style: muted),
+          Text(_compactSets(exercise, timed: timed), style: muted),
         ],
       ),
     );
@@ -692,14 +700,15 @@ class _ConvertedNote extends StatelessWidget {
 
 /// "4 × 8-12" for an exercise whose working sets share a target, else its
 /// working set count.
-String _compactSets(PlanExercise exercise) {
+String _compactSets(PlanExercise exercise, {required bool timed}) {
   final working = [
     for (final set in exercise.sets)
       if (!set.isWarmup) SetTarget.fromPlanned(set),
   ];
   if (working.isEmpty) return '';
   return working.every((target) => target == working.first)
-      ? '${working.length} × ${working.first.label}'
+      ? '${working.length} × '
+            '${timed ? working.first.timeLabel : working.first.label}'
       : plural('set', working.length);
 }
 

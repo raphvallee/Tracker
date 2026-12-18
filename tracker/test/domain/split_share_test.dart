@@ -7,14 +7,19 @@ import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/split_share.dart';
 
-Exercise _exercise(int id, String title, {Equipment eq = Equipment.barbell}) =>
-    Exercise(
-      title: title,
-      primaryMuscle: [Muscle.chest],
-      secondaryMuscle: [Muscle.triceps],
-      equipment: [eq],
-      movementPatterns: [MovementPattern.chestPress],
-    )..id = id;
+Exercise _exercise(
+  int id,
+  String title, {
+  Equipment eq = Equipment.barbell,
+  bool timed = false,
+}) => Exercise(
+  title: title,
+  primaryMuscle: [Muscle.chest],
+  secondaryMuscle: [Muscle.triceps],
+  equipment: [eq],
+  movementPatterns: [MovementPattern.chestPress],
+  timed: timed,
+)..id = id;
 
 WorkoutSplit _split() => WorkoutSplit(
   title: 'Push Pull Legs',
@@ -62,7 +67,9 @@ WorkoutSplit _split() => WorkoutSplit(
 );
 
 final _library = {
-  1: _exercise(1, 'Overhead press'),
+  // Held for a time: the round trips must keep it, or its targets turn
+  // from seconds into reps.
+  1: _exercise(1, 'Overhead press', timed: true),
   2: _exercise(2, 'Bench press'),
   3: _exercise(3, 'Lat pulldown', eq: Equipment.cable),
 };

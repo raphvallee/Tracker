@@ -38,7 +38,7 @@ class AcrossGyms extends StatelessWidget {
 
   /// Whether there is anything to show for [exercise] at [gyms].
   static bool showsFor(Exercise exercise, List<Gym> gyms) =>
-      convertsAcrossGyms(exercise.equipment) &&
+      convertsAcrossGyms(exercise) &&
       gyms.length > 1 &&
       gyms.any((gym) => gym.isPrimary);
 

@@ -1,5 +1,6 @@
 import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/models/hold_time.dart';
 
 /// A planned set's rep target: fixed reps ([maxReps] null) or a range, for
 /// a working set or a [warmup].
@@ -35,10 +36,24 @@ class SetTarget {
 
   String get label => maxReps == null ? '$minReps' : '$minReps-$maxReps';
 
+  /// [label] for a timed exercise, whose targets are seconds: "0:45",
+  /// "0:30-1:00".
+  String get timeLabel => maxReps == null
+      ? holdLabel(minReps)
+      : '${holdLabel(minReps)}-${holdLabel(maxReps!)}';
+
   String get unit => !isRange && minReps == 1 ? 'rep' : 'reps';
 
   /// "8-12 reps", "1 rep", "10 warm-up reps".
   String get description => warmup ? '$label warm-up $unit' : '$label $unit';
+
+  /// [description], or for a timed exercise its time: "0:45", "0:30
+  /// warm-up".
+  String describe({required bool timed}) => !timed
+      ? description
+      : warmup
+      ? '$timeLabel warm-up'
+      : timeLabel;
 
   SetTarget withWarmup(bool warmup) =>
       warmup ? SetTarget.warmup(minReps, maxReps) : SetTarget(minReps, maxReps);

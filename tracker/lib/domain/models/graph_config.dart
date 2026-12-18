@@ -11,6 +11,14 @@ enum GraphMetric {
 
   /// The best estimated 1RM ever lifted: it only climbs on a new record.
   record1rm,
+
+  /// A timed exercise's longest hold each session, in seconds. The only
+  /// measure a timed exercise has, and one only it has.
+  longestHold;
+
+  /// Whether an exercise held for a time ([timed]) or done for reps can
+  /// show it.
+  bool fits({required bool timed}) => timed == (this == longestHold);
 }
 
 /// How far back the graphs look. One range is shared by every graph.

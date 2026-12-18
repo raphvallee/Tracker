@@ -115,6 +115,11 @@ class Backup {
 /// they were lived; weights are kilograms.
 String backupSetsCsv(Backup backup) {
   final exercises = {for (final e in backup.exercises) e.id: e.title};
+  // A timed exercise's reps are seconds held: they go in their own column.
+  final timed = {
+    for (final e in backup.exercises)
+      if (e.timed) e.id,
+  };
   final gyms = {for (final g in backup.gyms) g.id: g.name};
   final splits = {for (final s in backup.splits) s.id: s};
   final rows = <List<Object?>>[
@@ -131,6 +136,7 @@ String backupSetsCsv(Backup backup) {
       'type',
       'weight_kg',
       'reps',
+      'seconds',
       'rpe',
     ],
   ];
@@ -166,7 +172,13 @@ String backupSetsCsv(Backup backup) {
         number,
         set.type.name,
         _number(set.weight),
-        _number(set.reps),
+        if (timed.contains(set.exerciseId)) ...[
+          null,
+          _number(set.reps),
+        ] else ...[
+          _number(set.reps),
+          null,
+        ],
         set.rpe == null ? null : _number(set.rpe!),
       ]);
     }
@@ -424,6 +436,7 @@ Exercise _copyExercise(Exercise e) => Exercise(
   secondaryMuscle: e.secondaryMuscle == null ? null : [...e.secondaryMuscle!],
   equipment: [...e.equipment],
   movementPatterns: [...e.movementPatterns],
+  timed: e.timed,
 );
 
 // -- JSON ---------------------------------------------------------------------
@@ -477,6 +490,7 @@ Map<String, dynamic> _exerciseJson(Exercise e) => {
   'secondaryMuscles': [for (final m in e.secondaryMuscle ?? <Muscle>[]) m.name],
   'equipment': [for (final q in e.equipment) q.name],
   'movements': [for (final m in e.movementPatterns) m.name],
+  'timed': e.timed,
 };
 
 Exercise _exerciseFrom(Object? json) {
@@ -489,6 +503,7 @@ Exercise _exerciseFrom(Object? json) {
     secondaryMuscle: secondary.isEmpty ? null : secondary,
     equipment: _enums(map['equipment'], Equipment.values),
     movementPatterns: _enums(map['movements'], MovementPattern.values),
+    timed: _bool(map['timed']),
   )..id = _int(map['id']);
 }
 
@@ -755,6 +770,12 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
         'movements': {
           'type': 'array',
           'items': {r'$ref': r'#/$defs/Movement'},
+        },
+        'timed': {
+          'type': 'boolean',
+          'description':
+              'Its sets are held for a time: each set\'s reps are the '
+              'seconds held. Absent means false.',
         },
       },
     },

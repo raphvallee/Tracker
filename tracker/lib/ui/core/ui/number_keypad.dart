@@ -124,6 +124,23 @@ class KeypadSteps {
     onStep: onStep,
   );
 
+  /// A hold's steps: five seconds, a label every half minute.
+  factory KeypadSteps.time({
+    required bool ruler,
+    required double value,
+    required ValueChanged<int> onStep,
+    double? last,
+  }) => KeypadSteps(
+    ruler: ruler,
+    value: value,
+    step: 5,
+    what: 'time',
+    label: formatDuration,
+    labelEvery: 6,
+    last: last,
+    onStep: onStep,
+  );
+
   /// A ruler on top of the keys; false puts a rocker in their last column.
   final bool ruler;
 

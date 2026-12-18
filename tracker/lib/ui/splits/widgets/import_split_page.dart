@@ -317,7 +317,12 @@ class _DayPreview extends StatelessWidget {
             for (final (i, line) in setLines(item.sets).indexed)
               Padding(
                 padding: EdgeInsets.only(top: i == 0 ? 0 : 3),
-                child: _SetLine(line: line),
+                child: _SetLine(
+                  line: line,
+                  timed:
+                      item.exercise != null &&
+                      plan.bundle.exercises[item.exercise!].timed,
+                ),
               ),
           ],
         ],
@@ -332,9 +337,12 @@ class _DayPreview extends StatelessWidget {
 /// every line, warm-ups reading quieter. The unit is never repeated,
 /// so no line can overflow beside a long exercise name.
 class _SetLine extends StatelessWidget {
-  const _SetLine({required this.line});
+  const _SetLine({required this.line, this.timed = false});
 
   final ({bool warmup, int count, SetTarget target}) line;
+
+  /// The exercise is held for a time: targets are seconds.
+  final bool timed;
 
   @override
   Widget build(BuildContext context) {
@@ -343,7 +351,8 @@ class _SetLine extends StatelessWidget {
     return Semantics(
       label:
           '${line.count} ${line.warmup ? 'warm-up' : 'working'} '
-          '${line.count == 1 ? 'set' : 'sets'} of ${line.target.description}',
+          '${line.count == 1 ? 'set' : 'sets'} of '
+          '${line.target.describe(timed: timed)}',
       excludeSemantics: true,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -360,7 +369,8 @@ class _SetLine extends StatelessWidget {
           ),
           const Spacer(),
           Text(
-            '${line.count} × ${line.target.label}',
+            '${line.count} × '
+            '${timed ? line.target.timeLabel : line.target.label}',
             style: theme.typography.body.sm.copyWith(
               fontWeight: FontWeight.w600,
               height: 1.4,

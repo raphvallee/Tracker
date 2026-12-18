@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'dart:async';
 
 import 'package:forui/forui.dart';
@@ -103,7 +105,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
       _best1rm = graphSeries(
         sessions: allSessions,
         exerciseId: widget.exercise.id,
-        metric: GraphMetric.best1rm,
+        metric: _exercise.timed ? GraphMetric.longestHold : GraphMetric.best1rm,
         range: GraphTimeframe.all,
         now: DateTime.now(),
         notBefore: _blockStart,
@@ -127,7 +129,10 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
     if (fresh == null) {
       Navigator.of(context).pop();
     } else if (updated != null) {
+      final retimed = fresh.timed != _exercise.timed;
       setState(() => _exercise = fresh);
+      // Its sets now read as reps or as seconds: the graph changes measure.
+      if (retimed) await _load();
     }
   }
 
@@ -214,15 +219,27 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        _Stat(
-                          label: 'Best 1RM',
-                          value: formatWeight(context, summary.best1rm),
-                        ),
-                        const SizedBox(width: 8),
-                        _Stat(
-                          label: 'Peak volume',
-                          value: formatWeight(context, summary.peakVolume),
-                        ),
+                        if (exercise.timed)
+                          _Stat(
+                            label: 'Longest hold',
+                            value: formatDuration(
+                              best1rm?.sessions
+                                      .map((session) => session.value)
+                                      .fold<double>(0, math.max) ??
+                                  0,
+                            ),
+                          )
+                        else ...[
+                          _Stat(
+                            label: 'Best 1RM',
+                            value: formatWeight(context, summary.best1rm),
+                          ),
+                          const SizedBox(width: 8),
+                          _Stat(
+                            label: 'Peak volume',
+                            value: formatWeight(context, summary.peakVolume),
+                          ),
+                        ],
                         const SizedBox(width: 8),
                         _Stat(
                           label: 'Sessions',
@@ -233,7 +250,9 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Best working-set 1RM over time',
+                    exercise.timed
+                        ? 'Longest hold over time'
+                        : 'Best working-set 1RM over time',
                     style: theme.typography.body.sm,
                   ),
                   const SizedBox(height: 8),

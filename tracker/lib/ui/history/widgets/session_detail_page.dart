@@ -42,6 +42,9 @@ class _SessionDetailPageState extends State<SessionDetailPage> {
   late WorkoutSession _session;
   String? _gymName;
   Map<int, String> _names = const {};
+
+  /// The exercises held for a time: their sets read as times.
+  Set<int> _timed = const {};
   bool _didLoad = false;
 
   /// Exercises folded to one line, while the page is open.
@@ -67,9 +70,9 @@ class _SessionDetailPageState extends State<SessionDetailPage> {
   void _readNames() {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
-    _names = repo.exercises.getTitlesSync(
-      _session.sets.map((set) => set.exerciseId),
-    );
+    final ids = _session.sets.map((set) => set.exerciseId);
+    _names = repo.exercises.getTitlesSync(ids);
+    _timed = repo.exercises.getTimedSync(ids);
   }
 
   Future<void> _resolveGymName() async {
@@ -156,7 +159,7 @@ class _SessionDetailPageState extends State<SessionDetailPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  _Facts(session: session, gymName: _gymName),
+                  _Facts(session: session, gymName: _gymName, timed: _timed),
                   const SizedBox(height: 12),
                   _Bar(groups: groups, sets: session.sets),
                   const SizedBox(height: 4),
@@ -174,6 +177,7 @@ class _SessionDetailPageState extends State<SessionDetailPage> {
                     _ExerciseBlock(
                       name: _nameOf(group.exerciseId),
                       group: group,
+                      timed: _timed.contains(group.exerciseId),
                       first: i == 0,
                       folded: _folded.contains(group.exerciseId),
                       onToggle: () => setState(() {
@@ -237,10 +241,15 @@ class _SessionDetailPageState extends State<SessionDetailPage> {
 
 /// When it ran, then how long, where and how much was lifted.
 class _Facts extends StatelessWidget {
-  const _Facts({required this.session, required this.gymName});
+  const _Facts({
+    required this.session,
+    required this.gymName,
+    required this.timed,
+  });
 
   final WorkoutSession session;
   final String? gymName;
+  final Set<int> timed;
 
   @override
   Widget build(BuildContext context) {
@@ -253,7 +262,7 @@ class _Facts extends StatelessWidget {
     ].join(' ');
     final details = [
       if (where.isNotEmpty) '${where[0].toUpperCase()}${where.substring(1)}',
-      '${formatVolume(context, workingVolumeOf(session.sets))} lifted',
+      '${formatVolume(context, workingVolumeOf(session.sets, timed: timed))} lifted',
     ].join(', ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -319,6 +328,7 @@ class _ExerciseBlock extends StatelessWidget {
   const _ExerciseBlock({
     required this.name,
     required this.group,
+    required this.timed,
     required this.first,
     required this.folded,
     required this.onToggle,
@@ -326,6 +336,9 @@ class _ExerciseBlock extends StatelessWidget {
 
   final String name;
   final ExerciseSets group;
+
+  /// Held for a time: its sets read as times.
+  final bool timed;
   final bool first;
   final bool folded;
   final VoidCallback onToggle;
@@ -336,7 +349,11 @@ class _ExerciseBlock extends StatelessWidget {
     var working = 0;
     final rows = <Widget>[
       for (final set in group.sets)
-        _SetLine(set: set, label: set.isWarmup ? 'W' : '${++working}'),
+        _SetLine(
+          set: set,
+          label: set.isWarmup ? 'W' : '${++working}',
+          timed: timed,
+        ),
     ];
     return RowMotion(
       open: !folded,
@@ -445,8 +462,8 @@ class _ExerciseBlock extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.only(top: 2),
                   child: Text(
-                    'Best set ${formatWeight(context, best.weight)} × '
-                    '${formatReps(best.reps)}',
+                    'Best set '
+                    '${setLabel(context, best.weight, best.reps, timed: timed)}',
                     style: theme.typography.body.xs.copyWith(color: muted),
                   ),
                 ),
@@ -461,10 +478,14 @@ class _ExerciseBlock extends StatelessWidget {
 /// One set in shared columns: badge, weight, unit, times sign, reps, and
 /// its rating at the end when it has one.
 class _SetLine extends StatelessWidget {
-  const _SetLine({required this.set, required this.label});
+  const _SetLine({required this.set, required this.label, required this.timed});
 
   final WorkoutSet set;
   final String label;
+
+  /// Held for a time: the count is a time, and a weight shows only when
+  /// one was added.
+  final bool timed;
 
   @override
   Widget build(BuildContext context) {
@@ -480,6 +501,7 @@ class _SetLine extends StatelessWidget {
       fontFeatures: tabular,
     );
     final rpe = set.rpe;
+    final weightless = timed && set.weight == 0;
     return SizedBox(
       height: 30,
       child: Row(
@@ -497,7 +519,9 @@ class _SetLine extends StatelessWidget {
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerEnd,
               child: Text(
-                formatDecimal(displayWeightOf(context, set.weight)),
+                weightless
+                    ? ''
+                    : formatDecimal(displayWeightOf(context, set.weight)),
                 style: number,
               ),
             ),
@@ -506,19 +530,29 @@ class _SetLine extends StatelessWidget {
             width: 28,
             child: Padding(
               padding: const EdgeInsetsDirectional.only(start: 4),
-              child: Text(weightUnitOf(context).symbol, style: quiet),
+              child: Text(
+                weightless ? '' : weightUnitOf(context).symbol,
+                style: quiet,
+              ),
             ),
           ),
           SizedBox(
             width: 16,
-            child: Text('×', textAlign: TextAlign.center, style: quiet),
+            child: Text(
+              timed ? (weightless ? '' : '·') : '×',
+              textAlign: TextAlign.center,
+              style: quiet,
+            ),
           ),
           SizedBox(
             width: 48,
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerStart,
-              child: Text(formatReps(set.reps), style: number),
+              child: Text(
+                formatSetCount(set.reps, timed: timed),
+                style: number,
+              ),
             ),
           ),
           Expanded(

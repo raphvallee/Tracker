@@ -2,13 +2,11 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/training_block.dart';
-import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
-import 'package:tracker/ui/core/ui/weight_format.dart';
 
 String graphScopeLabel(GraphScope scope) => switch (scope) {
   GraphScope.block => 'This block',
@@ -143,8 +141,7 @@ class GraphComparisonRow extends StatelessWidget {
                 : graphNumber(context, series.metric, value),
             semanticsLabel: value == null
                 ? null
-                : '${graphNumber(context, series.metric, value)} '
-                      '${weightUnitOf(context).symbol}',
+                : graphValueLabel(context, series.metric, value),
             style: value == null
                 ? style
                 : style.copyWith(

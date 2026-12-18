@@ -14,11 +14,12 @@ import 'package:tracker/domain/services/analytics.dart';
 // machine not measured there yet has none ([FactorSource.unknown]), so its
 // weights are never converted.
 
-/// Whether [equipment]'s weights differ from gym to gym: machines and
-/// cables do.
-bool convertsAcrossGyms(List<Equipment> equipment) =>
-    equipment.contains(Equipment.machine) ||
-    equipment.contains(Equipment.cable);
+/// Whether [exercise]'s weights differ from gym to gym: machines and
+/// cables do, unless it is held for a time.
+bool convertsAcrossGyms(Exercise exercise) =>
+    !exercise.timed &&
+    (exercise.equipment.contains(Equipment.machine) ||
+        exercise.equipment.contains(Equipment.cable));
 
 /// Factors outside this range are taken for a mistake, not a gym. A 2:1
 /// pulley against a 1:1 one is exactly 2, and some cable stacks run 4:1, so
@@ -380,7 +381,7 @@ Map<int, Map<int, double>> machineFactors(
 ) {
   final machines = [
     for (final exercise in exercises)
-      if (convertsAcrossGyms(exercise.equipment)) exercise.id,
+      if (convertsAcrossGyms(exercise)) exercise.id,
   ];
   return {
     for (final gym in gyms)

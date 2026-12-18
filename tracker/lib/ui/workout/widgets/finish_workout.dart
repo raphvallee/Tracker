@@ -8,6 +8,7 @@ import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -129,10 +130,14 @@ class _FinishSheet extends StatelessWidget {
             if (entry.hasWorkLeft) entry,
         ];
         final working = state.sets.where((set) => !set.isWarmup).toList();
-        final volume = working.fold<double>(
-          0,
-          (sum, set) => sum + set.weight * set.reps,
-        );
+        // A timed exercise's reps are seconds: it lifts nothing to count.
+        final timed =
+            RepositoryScope.maybeOf(context)?.exercises
+                .getTimedSync(working.map((set) => set.exerciseId)) ??
+            const <int>{};
+        final volume = working
+            .where((set) => !timed.contains(set.exerciseId))
+            .fold<double>(0, (sum, set) => sum + set.weight * set.reps);
         final length = DateTime.now().difference(
           state.startTime ?? DateTime.now(),
         );

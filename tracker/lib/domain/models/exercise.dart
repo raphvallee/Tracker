@@ -16,6 +16,7 @@ class Exercise {
     this.description,
     this.secondaryMuscle,
     this.movementPatterns = const [],
+    this.timed = false,
   });
 
   Id id = Isar.autoIncrement;
@@ -31,6 +32,11 @@ class Exercise {
   /// The movements it can stand for in a split day; none when it fits none.
   @Enumerated(EnumType.name)
   List<MovementPattern> movementPatterns;
+
+  /// Its sets are held for a time (a plank), not done for reps: each set's
+  /// [WorkoutSet.reps] holds the seconds, its weight is optional (0 without
+  /// one). Set in the exercise's editor.
+  bool timed;
 }
 
 enum Equipment {

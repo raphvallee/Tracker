@@ -25,6 +25,7 @@ class SetGrid extends StatefulWidget {
     required this.onAdd,
     required this.onRemove,
     required this.onMove,
+    this.timed = false,
   });
 
   final List<SetTarget> sets;
@@ -37,6 +38,9 @@ class SetGrid extends StatefulWidget {
 
   /// `to` is the set's place once it has left `from`.
   final void Function(int from, int to) onMove;
+
+  /// The exercise is held for a time: each target is seconds.
+  final bool timed;
 
   /// From the exercise block's padding to its menu icon's right edge.
   static const endInset = 16.0;
@@ -427,6 +431,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
                 child: _SetTile(
                   target: widget.sets[index],
                   setNumber: index + 1,
+                  timed: widget.timed,
                   changed: widget.changed(index),
                   onPress: () => widget.onSet(index),
                 ),
@@ -502,6 +507,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
             child: _SetTile(
               target: _heldSet,
               setNumber: _to + 1,
+              timed: widget.timed,
               changed: _heldChanged,
             ),
           ),
@@ -517,11 +523,15 @@ class _SetTile extends StatelessWidget {
     required this.target,
     required this.setNumber,
     required this.changed,
+    this.timed = false,
     this.onPress,
   });
 
   final SetTarget target;
   final int setNumber;
+
+  /// [target] is seconds held: "0:45" over "hold".
+  final bool timed;
   final bool changed;
   final VoidCallback? onPress;
 
@@ -558,7 +568,7 @@ class _SetTile extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              target.label,
+              timed ? target.timeLabel : target.label,
               style: theme.typography.body.xs.copyWith(
                 fontWeight: FontWeight.w600,
                 height: 1.1,
@@ -569,7 +579,7 @@ class _SetTile extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              warmup ? 'warm-up' : target.unit,
+              warmup ? 'warm-up' : (timed ? 'hold' : target.unit),
               style: theme.typography.body.xs3.copyWith(
                 height: 1.1,
                 color: changed
@@ -582,7 +592,7 @@ class _SetTile extends StatelessWidget {
       ),
     );
     return FTappable(
-      semanticsLabel: 'Set $setNumber, ${target.description}',
+      semanticsLabel: 'Set $setNumber, ${target.describe(timed: timed)}',
       onPress: onPress,
       child: warmup
           ? CustomPaint(

@@ -10,6 +10,8 @@ import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/domain/models/hold_time.dart';
+import 'package:tracker/utils/duration_input.dart';
 
 /// What the set target sheet hands back: a new target (for this set, or
 /// every set of its type), or a request to delete the set.
@@ -40,6 +42,7 @@ Future<SetTargetResult?> showSetTargetSheet(
   required int index,
   bool allowWarmup = true,
   bool saveOnClose = false,
+  bool timed = false,
 }) async {
   final settings = SettingsCubit.maybeOf(context)?.state ?? SettingsState();
   SetTargetResult? edited;
@@ -55,6 +58,7 @@ Future<SetTargetResult?> showSetTargetSheet(
         sets: sets,
         index: index,
         allowWarmup: allowWarmup,
+        timed: timed,
         entry: settings.numberEntry,
         defaultRangeMax: settings.defaultRepRangeMax,
         onEdit: saveOnClose ? (target) => edited = target : null,
@@ -73,6 +77,7 @@ class _SetTargetSheet extends StatefulWidget {
     required this.sets,
     required this.index,
     required this.allowWarmup,
+    required this.timed,
     required this.entry,
     required this.defaultRangeMax,
     this.onEdit,
@@ -83,6 +88,10 @@ class _SetTargetSheet extends StatefulWidget {
   final List<SetTarget> sets;
   final int index;
   final bool allowWarmup;
+
+  /// The exercise is held for a time: the target is seconds, typed and
+  /// shown as "0:45".
+  final bool timed;
   final NumberEntry entry;
   final int defaultRangeMax;
 
@@ -97,10 +106,19 @@ class _SetTargetSheet extends StatefulWidget {
 
 class _SetTargetSheetState extends State<_SetTargetSheet> {
   late bool _range = widget.target.isRange;
-  late final _min = TextEditingController(text: '${widget.target.minReps}');
+  late final _min = TextEditingController(text: _textOf(widget.target.minReps));
   late final _max = TextEditingController(
-    text: '${widget.target.maxReps ?? _rangeMaxFor(widget.target.minReps)}',
+    text: _textOf(widget.target.maxReps ?? _rangeMaxFor(widget.target.minReps)),
   );
+
+  /// A value as its field shows it: reps, or a time held.
+  String _textOf(int value) => widget.timed ? holdLabel(value) : '$value';
+
+  /// How far a step goes: a rep, or five seconds.
+  int get _stepSize => widget.timed ? 5 : 1;
+
+  /// The most a field takes: 999 reps, or three hours.
+  int get _most => widget.timed ? maximumHoldSeconds.toInt() : 999;
   final _minFocus = FocusNode();
   final _maxFocus = FocusNode();
   late bool _warmup = widget.target.warmup;
@@ -153,7 +171,10 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
   FocusNode _focusOf(_Bound bound) =>
       bound == _Bound.min ? _minFocus : _maxFocus;
 
-  int? _valueOf(_Bound bound) => int.tryParse(_controllerOf(bound).text.trim());
+  int? _valueOf(_Bound bound) {
+    final text = _controllerOf(bound).text.trim();
+    return widget.timed ? parseDuration(text)?.round() : int.tryParse(text);
+  }
 
   bool _warmupAt(int i) => i == widget.index ? _warmup : widget.sets[i].warmup;
 
@@ -175,6 +196,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
   int _rangeMaxFor(int min) {
     final remembered = _rememberedMax;
     if (remembered != null && remembered > min) return remembered;
+    if (widget.timed) return min + 15;
     final fallback = widget.defaultRangeMax;
     return fallback > min ? fallback : min + 2;
   }
@@ -187,7 +209,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
         final max = _valueOf(_Bound.max);
         if (max != null && max > min) _rememberedMax = max;
       } else {
-        _max.text = '${_rangeMaxFor(min)}';
+        _max.text = _textOf(_rangeMaxFor(min));
       }
       _range = range;
       _error = null;
@@ -196,16 +218,18 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
 
   void _step(_Bound bound, int direction) {
     final min = _valueOf(_Bound.min) ?? 1;
-    final max = _valueOf(_Bound.max) ?? min + 1;
+    final max = _valueOf(_Bound.max) ?? min + _stepSize;
     setState(() {
       _error = null;
       if (bound == _Bound.min) {
-        final next = (min + direction).clamp(1, 999);
-        _min.text = '$next';
+        final next = (min + direction * _stepSize).clamp(1, _most);
+        _min.text = _textOf(next);
         // Keep a range a range: the max moves up with the min.
-        if (_range && max <= next) _max.text = '${next + 1}';
+        if (_range && max <= next) _max.text = _textOf(next + _stepSize);
       } else {
-        _max.text = '${(max + direction).clamp(min + 1, 999)}';
+        _max.text = _textOf(
+          (max + direction * _stepSize).clamp(min + 1, _most),
+        );
       }
     });
     final controller = _controllerOf(bound);
@@ -224,6 +248,13 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
     if (!widget.entry.usesKeypad) return null;
     final min = _valueOf(_Bound.min) ?? 1;
     final value = bound == _Bound.min ? min : _valueOf(_Bound.max) ?? min + 1;
+    if (widget.timed) {
+      return KeypadSteps.time(
+        ruler: widget.entry == NumberEntry.keypadRuler,
+        value: value.toDouble(),
+        onStep: (direction) => _step(bound, direction),
+      );
+    }
     return KeypadSteps.reps(
       ruler: widget.entry == NumberEntry.keypadRuler,
       value: value.toDouble(),
@@ -243,7 +274,8 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
       case KeypadKey.hide:
         FocusScope.of(context).unfocus();
       case KeypadKey.digit:
-        if (digit == '.') return;
+        // A time takes "." for its ":" ("1.30"); reps are whole.
+        if (digit == '.' && !widget.timed) return;
         applyKeypadKey(_controllerOf(bound), key, digit: digit);
         setState(() => _error = null);
       case KeypadKey.backspace:
@@ -270,7 +302,11 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
     final min = _valueOf(_Bound.min);
     final max = _range ? _valueOf(_Bound.max) : null;
     if (min == null || min < 1) {
-      setState(() => _error = 'Reps must be at least 1.');
+      setState(
+        () => _error = widget.timed
+            ? 'Type a time, like 45 or 1:30.'
+            : 'Reps must be at least 1.',
+      );
       return;
     }
     if (_range && (max == null || max <= min)) {
@@ -314,10 +350,15 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
           ),
           const SizedBox(height: 14),
           Segmented<bool>(
-            segments: const [
-              Segment(false, 'Fixed reps'),
-              Segment(true, 'Rep range'),
-            ],
+            segments: widget.timed
+                ? const [
+                    Segment(false, 'Fixed time'),
+                    Segment(true, 'Time range'),
+                  ]
+                : const [
+                    Segment(false, 'Fixed reps'),
+                    Segment(true, 'Rep range'),
+                  ],
             value: _range,
             onChange: _setRange,
           ),
@@ -414,8 +455,10 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
           if (keypadOpen)
             NumberKeypad(
               caption: focused == _Bound.min
-                  ? (_range ? 'Fewest reps' : 'Reps')
-                  : 'Most reps',
+                  ? (widget.timed
+                        ? (_range ? 'Shortest hold' : 'Time')
+                        : (_range ? 'Fewest reps' : 'Reps'))
+                  : (widget.timed ? 'Longest hold' : 'Most reps'),
               allowSign: false,
               logLabel: 'Done',
               onLog: _done,
@@ -458,16 +501,23 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
       height: 1.15,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    final label = bound == _Bound.min ? (_range ? 'min' : 'reps') : 'max';
+    final label = bound == _Bound.min
+        ? (_range ? 'min' : (widget.timed ? 'time' : 'reps'))
+        : 'max';
     final value = TextField(
       controller: controller,
       focusNode: _focusOf(bound),
       keyboardType: widget.entry.usesKeypad
           ? TextInputType.none
-          : TextInputType.number,
+          : TextInputType.numberWithOptions(decimal: widget.timed),
       inputFormatters: [
-        FilteringTextInputFormatter.digitsOnly,
-        LengthLimitingTextInputFormatter(3),
+        if (widget.timed) ...[
+          FilteringTextInputFormatter.allow(RegExp('[0-9:.]')),
+          LengthLimitingTextInputFormatter(7),
+        ] else ...[
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(3),
+        ],
       ],
       textAlign: TextAlign.center,
       style: style,

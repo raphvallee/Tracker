@@ -62,6 +62,7 @@ class SharedExercise {
     this.secondaryMuscles = const [],
     this.equipment = const [],
     this.movements = const [],
+    this.timed = false,
   });
 
   factory SharedExercise.of(Exercise exercise) => SharedExercise(
@@ -71,6 +72,7 @@ class SharedExercise {
     secondaryMuscles: exercise.secondaryMuscle ?? const [],
     equipment: exercise.equipment,
     movements: exercise.movementPatterns,
+    timed: exercise.timed,
   );
 
   final String title;
@@ -80,6 +82,9 @@ class SharedExercise {
   final List<Equipment> equipment;
   final List<MovementPattern> movements;
 
+  /// Held for a time ([Exercise.timed]): its planned sets are seconds.
+  final bool timed;
+
   /// A new library entry for it.
   Exercise toExercise() => Exercise(
     title: title,
@@ -88,6 +93,7 @@ class SharedExercise {
     secondaryMuscle: secondaryMuscles.isEmpty ? null : [...secondaryMuscles],
     equipment: [...equipment],
     movementPatterns: [...movements],
+    timed: timed,
   );
 
   Map<String, dynamic> toJson() => {
@@ -99,6 +105,7 @@ class SharedExercise {
       'secondaryMuscles': [for (final m in secondaryMuscles) m.name],
     'equipment': [for (final e in equipment) e.name],
     if (movements.isNotEmpty) 'movements': [for (final m in movements) m.name],
+    if (timed) 'timed': true,
   };
 
   static SharedExercise fromJson(Object? json) {
@@ -112,6 +119,7 @@ class SharedExercise {
       secondaryMuscles: _enums(map['secondaryMuscles'], Muscle.values),
       equipment: _enums(map['equipment'], Equipment.values),
       movements: _enums(map['movements'], MovementPattern.values),
+      timed: map['timed'] == true,
     );
   }
 }

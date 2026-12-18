@@ -27,6 +27,7 @@ schema changes):
 | `secondaryMuscle` | `List<Muscle>?` `@enumerated` | |
 | `equipment` | `List<Equipment>` `@enumerated` | |
 | `movementPatterns` | `List<MovementPattern>` `@Enumerated(EnumType.name)` | every movement the exercise fits; the seeds have one each, empty fits none |
+| `timed` | `bool` | held for a time (a plank): its sets' `reps` are seconds and their weight is optional (0 without one); false by default, Plank seeded true |
 
 ### `Gym` (`tracker/lib/domain/models/gym.dart`)
 
@@ -68,7 +69,7 @@ schema changes):
 
 | Type | Fields |
 | --- | --- |
-| `WorkoutSet` | `exerciseId int`, `weight double`, `reps int`, `type SetType @enumerated`, `order int`, `rpe double?` (effort as RPE 0-10, null = not rated; RIR is shown as 10 - RPE) |
+| `WorkoutSet` | `exerciseId int`, `weight double`, `reps double` (seconds held for a timed exercise), `type SetType @enumerated`, `order int`, `rpe double?` (effort as RPE 0-10, null = not rated; RIR is shown as 10 - RPE) |
 | `WorkoutSplitDay` | `title String`, `description String`, `exercises List<ExerciseItem>`, `order int` |
 | `ExerciseItem` | `exerciseId int?` (null for a movement row), `pattern MovementPattern? @Enumerated(EnumType.name)` (the movement to choose an exercise for; null for a fixed exercise: a row has exactly one of the two), `order int`, `sets List<PlannedSet>`, `restSeconds int?` (the exercise's own rest in seconds for the rest timer; null or 0 follows the default) |
 | `PlannedSet` | `order int`, `minReps int` (fixed reps), `maxReps int?` (null = fixed, non-null = range `minReps..maxReps`), `isWarmup bool` (planned warm-up; older sets read false) |

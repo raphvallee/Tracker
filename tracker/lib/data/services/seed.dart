@@ -397,5 +397,6 @@ List<Exercise> seedExercises() => [
     secondaryMuscle: [Muscle.obliques],
     equipment: [Equipment.bodyweight],
     movementPatterns: [MovementPattern.coreStability],
+    timed: true,
   ),
 ];

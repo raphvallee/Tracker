@@ -188,8 +188,9 @@ class LastTimeAtGym extends StatelessWidget {
           : 'Not done in this block yet';
     }
     final about = atGym.converted ? '≈ ' : '';
+    final timed = atGym.exercise?.timed ?? false;
     final set =
-        '$about${formatWeight(context, top.weight)} × ${formatReps(top.reps)}';
+        '$about${setLabel(context, top.weight, top.reps, timed: timed)}';
     final carried = carryOverLabel(previous);
     return carried == null
         ? 'Last $set, ${agoLabel(previous.date)}'

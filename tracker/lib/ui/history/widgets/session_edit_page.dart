@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
@@ -48,6 +49,7 @@ import 'package:tracker/ui/workout/widgets/block_previous.dart';
 import 'package:tracker/ui/workout/widgets/exercise_picker_page.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 import 'package:tracker/utils/decimal_input.dart';
+import 'package:tracker/utils/duration_input.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 /// What the edit page hands back when it closes on purpose.
@@ -100,6 +102,10 @@ class _SessionEditPageState extends State<SessionEditPage> {
 
   List<Gym> _gyms = const [];
   Map<int, String> _names = {};
+
+  /// The exercises held for a time: their counts are times ("1:30"), and
+  /// their weight is optional.
+  Set<int> _timed = {};
   bool _didLoad = false;
 
   /// Saving or deleting: the page waits on the repository.
@@ -163,11 +169,9 @@ class _SessionEditPageState extends State<SessionEditPage> {
     _didLoad = true;
     // A handful of names and gyms, read at once: the first frame shows them.
     final repo = RepositoryScope.maybeOf(context);
-    _names = {
-      ...?repo?.exercises.getTitlesSync(
-        widget.session.sets.map((set) => set.exerciseId),
-      ),
-    };
+    final ids = widget.session.sets.map((set) => set.exerciseId);
+    _names = {...?repo?.exercises.getTitlesSync(ids)};
+    _timed = {...?repo?.exercises.getTimedSync(ids)};
     try {
       _gyms = repo?.gyms.getAllSync() ?? const [];
     } on Object catch (error, stackTrace) {
@@ -196,6 +200,22 @@ class _SessionEditPageState extends State<SessionEditPage> {
 
   String _nameOf(int exerciseId) =>
       _names[exerciseId] ?? 'Exercise $exerciseId';
+
+  bool _isTimed(int exerciseId) => _timed.contains(exerciseId);
+
+  /// Whether the open set's exercise is held for a time.
+  bool get _openTimed {
+    final index = _openIndex;
+    return index != null && _isTimed(_draft.sets[index].exerciseId);
+  }
+
+  /// A set's count as its field shows it: "8", or "1:30" held.
+  String _countText(double reps, {required bool timed}) =>
+      timed ? formatDuration(reps) : formatReps(reps);
+
+  /// A weight as its field shows it; a timed set without one shows none.
+  String _weightText(double kilograms, {required bool timed}) =>
+      timed && kilograms == 0 ? '' : _displayWeight(kilograms);
 
   String get _gymLabel => _gymNameOf(_draft.gymId);
 
@@ -365,10 +385,11 @@ class _SessionEditPageState extends State<SessionEditPage> {
     final index = _rowIds.indexOf(rowId);
     if (index < 0) return;
     final set = _draft.sets[index];
+    final timed = _isTimed(set.exerciseId);
     setState(() {
       _openId = rowId;
-      _weight.text = _displayWeight(set.weight);
-      _reps.text = formatReps(set.reps);
+      _weight.text = _weightText(set.weight, timed: timed);
+      _reps.text = _countText(set.reps, timed: timed);
       _weightError = null;
       _repsError = null;
     });
@@ -454,6 +475,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
     );
     if (exercise == null || !mounted) return;
     _names[exercise.id] = exercise.title;
+    if (exercise.timed) _timed.add(exercise.id);
     if (_draft.sets.any((set) => set.exerciseId == exercise.id)) {
       _addSet(exercise.id);
       return;
@@ -473,7 +495,9 @@ class _SessionEditPageState extends State<SessionEditPage> {
     _addSet(
       exercise.id,
       weight: top?.weight ?? 0,
-      reps: top?.reps ?? (settings?.defaultReps ?? 8).toDouble(),
+      reps:
+          top?.reps ??
+          (exercise.timed ? 30 : (settings?.defaultReps ?? 8).toDouble()),
     );
   }
 
@@ -511,11 +535,16 @@ class _SessionEditPageState extends State<SessionEditPage> {
     if (index < 0) return true;
     final set = _draft.sets[index];
     final isOpen = _openId == rowId;
+    final timed = _isTimed(set.exerciseId);
     if (field == _Field.weight) {
-      final error = requiredWeight(text);
+      // A timed set's weight is optional: none is 0.
+      final weightless = timed && text.trim().isEmpty;
+      final error = weightless ? null : requiredWeight(text);
       if (isOpen) setState(() => _weightError = error);
       if (error != null) return false;
-      final displayed = parseDecimal(text, allowNegative: true)!;
+      final displayed = weightless
+          ? 0.0
+          : parseDecimal(text, allowNegative: true)!;
       if (formatDecimal(displayed) == _displayWeight(set.weight)) return true;
       final answer = await confirmWeightEntry(
         context,
@@ -529,6 +558,11 @@ class _SessionEditPageState extends State<SessionEditPage> {
         return false;
       }
       _setWeight(rowId, displayed);
+    } else if (timed) {
+      final error = requiredDuration(text);
+      if (isOpen) setState(() => _repsError = error);
+      if (error != null) return false;
+      _setReps(rowId, parseDuration(text)!);
     } else {
       final error = requiredReps(text);
       if (isOpen) setState(() => _repsError = error);
@@ -552,11 +586,15 @@ class _SessionEditPageState extends State<SessionEditPage> {
   }
 
   /// The set as it is before the value asked about.
-  ConfirmValue _referenceOf(SetDraft set) =>
-      (value: _setLabel(set.weight, set.reps), label: 'before');
+  ConfirmValue _referenceOf(SetDraft set) => (
+    value: _setLabel(set.weight, set.reps, timed: _isTimed(set.exerciseId)),
+    label: 'before',
+  );
 
-  String _setLabel(double kilograms, double reps) =>
-      '${formatWeight(context, kilograms)} × ${formatReps(reps)}';
+  String _setLabel(double kilograms, double reps, {required bool timed}) =>
+      timed
+      ? setLabel(context, kilograms, reps, timed: true)
+      : '${formatWeight(context, kilograms)} × ${formatReps(reps)}';
 
   /// A value that was not used: the set's own is back in its field, which
   /// opens to type another when that was the answer.
@@ -572,9 +610,10 @@ class _SessionEditPageState extends State<SessionEditPage> {
     final index = _rowIds.indexOf(rowId);
     if (index < 0 || _openId != rowId) return;
     final set = _draft.sets[index];
+    final timed = _isTimed(set.exerciseId);
     setState(() {
-      _weight.text = _displayWeight(set.weight);
-      _reps.text = formatReps(set.reps);
+      _weight.text = _weightText(set.weight, timed: timed);
+      _reps.text = _countText(set.reps, timed: timed);
     });
   }
 
@@ -626,7 +665,8 @@ class _SessionEditPageState extends State<SessionEditPage> {
     return field == _Field.weight
         ? parseDecimal(_weight.text, allowNegative: true) ??
               displayWeightOf(context, set.weight)
-        : parseDecimal(_reps.text) ?? set.reps;
+        : (_openTimed ? parseDuration(_reps.text) : parseDecimal(_reps.text)) ??
+              set.reps;
   }
 
   /// Asks [ask] for a step, keeping the steps after it (a hold, a drag on
@@ -693,6 +733,17 @@ class _SessionEditPageState extends State<SessionEditPage> {
       });
       _selectForKeypad(field);
       _setWeight(rowId, next);
+    } else if (_openTimed) {
+      // Five seconds a step, never under one second.
+      final next = (current + 5.0 * direction)
+          .clamp(1.0, maximumHoldSeconds)
+          .toDouble();
+      setState(() {
+        _reps.text = formatDuration(next);
+        _repsError = null;
+      });
+      _selectForKeypad(field);
+      _setReps(rowId, next);
     } else {
       // Stepping never goes below one rep, or below a partial rep typed in.
       final next = (current + direction)
@@ -854,7 +905,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
       return NumberKeypad(
         caption: isWeight
             ? '$who weight, in ${weightUnitOf(context).symbol}'
-            : '$who reps',
+            : '$who ${_openTimed ? 'time' : 'reps'}',
         allowSign: isWeight,
         logLabel: 'Done',
         live: false,
@@ -887,6 +938,8 @@ class _SessionEditPageState extends State<SessionEditPage> {
             unit: weightUnitOf(context),
             onStep: onStep,
           )
+        : _openTimed
+        ? KeypadSteps.time(ruler: ruler, value: value, onStep: onStep)
         : KeypadSteps.reps(ruler: ruler, value: value, onStep: onStep);
   }
 
@@ -1027,7 +1080,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
         final retyped = edited && draft.warmup != was.isWarmup;
         String label(double kilograms, double reps, double? rpe, bool warmup) =>
             [
-              _setLabel(kilograms, reps),
+              _setLabel(kilograms, reps, timed: _isTimed(exerciseId)),
               if (rated)
                 rpe == null
                     ? 'not rated'
@@ -1486,9 +1539,11 @@ class _SessionEditPageState extends State<SessionEditPage> {
         children: <InlineSpan>[
           const TextSpan(text: 'Was '),
           TextSpan(
-            text:
-                '${formatWeight(context, saved.weight)} × '
-                '${formatReps(saved.reps)}',
+            text: _setLabel(
+              saved.weight,
+              saved.reps,
+              timed: _isTimed(saved.exerciseId),
+            ),
             style: const TextStyle(decoration: TextDecoration.lineThrough),
           ),
           if (rpe != null)
@@ -1571,6 +1626,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
       fontFeatures: tabular,
     );
     final unit = weightUnitOf(context).symbol;
+    final timed = _isTimed(set.exerciseId);
     final rpe = set.rpe;
     final t = motion.open;
     // The open look's own parts are there while it is open or on its way.
@@ -1579,9 +1635,14 @@ class _SessionEditPageState extends State<SessionEditPage> {
     final values = Text.rich(
       TextSpan(
         children: <InlineSpan>[
-          TextSpan(text: _displayWeight(set.weight), style: number),
-          TextSpan(text: ' $unit × ', style: quiet),
-          TextSpan(text: formatReps(set.reps), style: number),
+          if (!(timed && set.weight == 0)) ...[
+            TextSpan(text: _displayWeight(set.weight), style: number),
+            TextSpan(text: timed ? ' $unit · ' : ' $unit × ', style: quiet),
+          ],
+          TextSpan(
+            text: _countText(set.reps, timed: timed),
+            style: number,
+          ),
         ],
       ),
       maxLines: 1,
@@ -1695,7 +1756,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
                                 _stepperGroup(
                                   context,
                                   _Field.reps,
-                                  'reps',
+                                  timed ? 'time' : 'reps',
                                   live: open,
                                   set: set,
                                 ),
@@ -1844,8 +1905,14 @@ class _SessionEditPageState extends State<SessionEditPage> {
                       : Center(
                           child: Text(
                             field == _Field.weight
-                                ? _displayWeight(set.weight)
-                                : formatReps(set.reps),
+                                ? _weightText(
+                                    set.weight,
+                                    timed: _isTimed(set.exerciseId),
+                                  )
+                                : _countText(
+                                    set.reps,
+                                    timed: _isTimed(set.exerciseId),
+                                  ),
                             maxLines: 1,
                             style: _valueStyle(context),
                           ),
@@ -1885,7 +1952,9 @@ class _SessionEditPageState extends State<SessionEditPage> {
 
   Widget _stepButton(BuildContext context, _Field field, int direction) {
     final theme = context.theme;
-    final what = field == _Field.weight ? 'weight' : 'reps';
+    final what = field == _Field.weight
+        ? 'weight'
+        : (_openTimed ? 'time' : 'reps');
     return Semantics(
       button: true,
       label: direction > 0 ? 'Increase $what' : 'Decrease $what',
@@ -1928,7 +1997,12 @@ class _SessionEditPageState extends State<SessionEditPage> {
       keyboardType: keypad
           ? TextInputType.none
           : TextInputType.numberWithOptions(decimal: true, signed: isWeight),
-      inputFormatters: [DecimalInputFormatter(allowNegative: isWeight)],
+      inputFormatters: [
+        if (!isWeight && _openTimed)
+          FilteringTextInputFormatter.allow(RegExp('[0-9:.]'))
+        else
+          DecimalInputFormatter(allowNegative: isWeight),
+      ],
       textAlign: TextAlign.center,
       textAlignVertical: TextAlignVertical.center,
       style: style,

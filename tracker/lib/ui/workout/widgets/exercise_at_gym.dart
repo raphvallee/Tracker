@@ -58,7 +58,7 @@ class ExerciseAtGym {
   /// A machine or a cable: its weights differ from gym to gym.
   bool get isMachine {
     final exercise = this.exercise;
-    return exercise != null && convertsAcrossGyms(exercise.equipment);
+    return exercise != null && convertsAcrossGyms(exercise);
   }
 
   /// How the machine is set up at [gym]; null without a note.
@@ -236,7 +236,7 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym> {
     final exercise = _exercise;
     final logged = _logged;
     final conversion = gymConversionOf(
-      converts: exercise != null && convertsAcrossGyms(exercise.equipment),
+      converts: exercise != null && convertsAcrossGyms(exercise),
       gyms: gyms,
       exerciseId: widget.exerciseId,
       fromGymId: logged?.gymId,

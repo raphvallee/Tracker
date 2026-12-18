@@ -58,6 +58,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   final List<StreamSubscription<Object?>> _subscriptions = [];
   WorkoutSplit? _saved;
   Map<int, String> _names = const {};
+
+  /// Exercises held for a time: their set targets are seconds.
+  Set<int> _timed = const {};
   final _title = TextEditingController();
   final _description = TextEditingController();
   bool _titleFocused = false;
@@ -97,11 +100,15 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
       )
       ..add(
         repo.exercises.watchAll().listen(
-          (exercises) => setState(
-            () => _names = {
+          (exercises) => setState(() {
+            _names = {
               for (final exercise in exercises) exercise.id: exercise.title,
-            },
-          ),
+            };
+            _timed = {
+              for (final exercise in exercises)
+                if (exercise.timed) exercise.id,
+            };
+          }),
         ),
       );
   }
@@ -193,11 +200,14 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
       const ExercisePickerPage(),
     );
     if (exercise == null || !mounted) return;
-    final fallback = defaultSetTargetOf(context);
+    // A timed exercise starts on half a minute held.
+    final targets = exercise.timed
+        ? const [SetTarget(30)]
+        : [defaultSetTargetOf(context)];
     _editDay(
       'Exercise added',
       exercise.title,
-      (day) => day.addExercise(exercise.id, [fallback]),
+      (day) => day.addExercise(exercise.id, targets),
     );
   }
 
@@ -237,14 +247,16 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   Future<void> _editSet(DayDraft day, int exercise, int set) async {
     final item = day.exercises[exercise];
     final saved = _savedTarget(day, exercise, set);
+    final timed = _timed.contains(item.exerciseId);
     final result = await showSetTargetSheet(
       context,
       title: '${item.nameWith(_nameOf)}, set ${set + 1}',
       subtitle: saved == null
           ? '${day.title}. A new set.'
-          : '${day.title}. Saved as ${saved.description}.',
+          : '${day.title}. Saved as ${saved.describe(timed: timed)}.',
       sets: item.sets,
       index: set,
+      timed: timed,
     );
     if (result == null || !mounted) return;
     if (result.delete) {
@@ -630,6 +642,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                   index: k,
                   name: exercise.nameWith(_nameOf),
                   exercise: exercise,
+                  timed: _timed.contains(exercise.exerciseId),
                   isNew: diff.isNewExercise(widget.dayIndex, k),
                   isEdited: diff.isChangedExercise(widget.dayIndex, k),
                   changedSet: (set) =>
@@ -704,6 +717,7 @@ class _ExerciseBlock extends StatelessWidget {
     required this.index,
     required this.name,
     required this.exercise,
+    required this.timed,
     required this.isNew,
     required this.isEdited,
     required this.changedSet,
@@ -720,6 +734,9 @@ class _ExerciseBlock extends StatelessWidget {
   final int index;
   final String name;
   final ExerciseDraft exercise;
+
+  /// Held for a time: its set targets are seconds.
+  final bool timed;
   final bool isNew;
   final bool isEdited;
   final bool Function(int set) changedSet;
@@ -830,6 +847,7 @@ class _ExerciseBlock extends StatelessWidget {
             padding: const EdgeInsets.only(top: 4, right: SetGrid.endInset),
             child: SetGrid(
               sets: exercise.sets,
+              timed: timed,
               changed: changedSet,
               onSet: onSet,
               onAdd: onAddSet,

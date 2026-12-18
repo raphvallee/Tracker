@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,6 +36,7 @@ import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/decimal_input.dart';
+import 'package:tracker/utils/duration_input.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 import 'block_previous.dart';
@@ -178,6 +180,10 @@ class _Row {
   /// The rating (RPE) a pending row logs with.
   double? rpe;
 
+  /// When the hold timer of a timed exercise's row started; null while it
+  /// is not running.
+  DateTime? holdStart;
+
   /// The row as last built, and what it was built from.
   (Object, Widget)? built;
 
@@ -217,6 +223,7 @@ class _Row {
     lastReps = null;
     warmup = null;
     rpe = null;
+    holdStart = null;
   }
 
   void dispose() {
@@ -313,6 +320,23 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   final _dockKey = GlobalKey(debugLabel: 'exercise dock');
 
   int get _exerciseId => widget.entry.exercise.exerciseId;
+
+  /// Held for a time (a plank): the second field is a time ("1:30"), and
+  /// the weight is optional.
+  bool get _timed => widget.atGym?.exercise?.timed ?? false;
+
+  /// The count typed in a row's second field: reps, or seconds held.
+  double? _parseCount(String text) =>
+      _timed ? parseDuration(text) : parseDecimal(text);
+
+  /// A count as its field shows it: "8", or "1:30" held.
+  String _formatCount(double count) =>
+      _timed ? formatDuration(count) : formatDecimal(count);
+
+  /// A weight as its field shows it; a timed set without one shows none.
+  String _formatWeightField(double kilograms) => _timed && kilograms == 0
+      ? ''
+      : formatDecimal(displayWeightOf(context, kilograms));
 
   /// The exercise's sets as the cubit holds them right now. Handlers read
   /// these rather than the widget's: the blur a tap causes can log a set
@@ -418,8 +442,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           !_sameKg(row.lastWeightKg!, set.weight) ||
           row.lastReps != set.reps;
       if (untouched) {
-        row.weight.text = formatDecimal(displayWeightOf(context, set.weight));
-        row.reps.text = formatDecimal(set.reps);
+        row.weight.text = _formatWeightField(set.weight);
+        row.reps.text = _formatCount(set.reps);
         row.lastWeightKg = set.weight;
         row.lastReps = set.reps;
       }
@@ -462,7 +486,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       previousWeight = typedWeight == null
           ? ghost.weight ?? previousWeight
           : kilogramsFromDisplay(context, typedWeight);
-      previousReps = parseDecimal(row.reps.text) ?? ghost.reps ?? previousReps;
+      previousReps = _parseCount(row.reps.text) ?? ghost.reps ?? previousReps;
     }
     return ghosts;
   }
@@ -684,7 +708,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       return NumberKeypad(
         caption: isWeight
             ? 'Set ${badges[index]} weight, in $unit'
-            : 'Set ${badges[index]} reps',
+            : 'Set ${badges[index]} ${_timed ? 'time' : 'reps'}',
         allowSign: isWeight,
         logLabel: logLabel,
         logTrailing: logTrailing,
@@ -728,6 +752,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             value: value,
             unit: weightUnitOf(context),
             last: last == null ? null : displayWeightOf(context, last.weight),
+            onStep: onStep,
+          )
+        : _timed
+        ? KeypadSteps.time(
+            ruler: ruler,
+            value: value,
+            last: last?.reps,
             onStep: onStep,
           )
         : KeypadSteps.reps(
@@ -781,10 +812,18 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final ghost = ghosts[index];
     final weight =
         parseDecimal(row.weight.text, allowNegative: true) ??
-        (ghost.weight == null ? null : displayWeightOf(context, ghost.weight!));
-    final reps = parseDecimal(row.reps.text) ?? ghost.reps;
+        (ghost.weight == null
+            ? (_timed ? 0.0 : null)
+            : displayWeightOf(context, ghost.weight!));
+    final reps = _parseCount(row.reps.text) ?? ghost.reps;
     if (weight == null || reps == null) {
       return badges[index] == 'W' ? 'Log warm-up' : 'Log set ${badges[index]}';
+    }
+    if (_timed) {
+      return weight == 0
+          ? 'Log ${formatDuration(reps)}'
+          : 'Log ${formatDecimal(weight)} ${weightUnitOf(context).symbol} · '
+                '${formatDuration(reps)}';
     }
     return 'Log ${formatDecimal(weight)} ${weightUnitOf(context).symbol} × '
         '${formatDecimal(reps)}';
@@ -795,6 +834,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     // the next set's weight, so that set is typed without a tap to bring the
     // keypad back. After the last set it goes down.
     final typing = row.hasFocus;
+    // Logged while its hold runs: the hold ends now.
+    if (row.holdStart != null) _stopHold(row);
     await _commitRow(row, explicit: true);
     if (!mounted) return;
     final sets = _liveSets;
@@ -818,7 +859,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     return (
       value:
           '${widget.atGym?.converted ?? false ? '≈ ' : ''}'
-          '${formatWeight(context, set.weight)} × ${formatReps(set.reps)}',
+          '${setLabel(context, set.weight, set.reps, timed: _timed)}',
       label: percent == null ? 'last time' : 'last block, $percent%',
     );
   }
@@ -848,13 +889,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       // one value was typed and the row was left.
       final ghost = _ghostAt(index);
       if (weightText.isEmpty && ghost.weight != null) {
-        row.weight.text = formatDecimal(
-          displayWeightOf(context, ghost.weight!),
-        );
+        row.weight.text = _formatWeightField(ghost.weight!);
         weightText = row.weight.text;
       }
       if (repsText.isEmpty && ghost.reps != null) {
-        row.reps.text = formatDecimal(ghost.reps!);
+        row.reps.text = _formatCount(ghost.reps!);
         repsText = row.reps.text;
       }
     }
@@ -862,10 +901,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     // Values keep the typed digits (never rounded): the input formatter caps
     // both fields at two decimal places, and the parse truncates pasted or
     // hand-set values the same way.
-    final weightDisplay = parseDecimal(weightText, allowNegative: true);
-    final reps = parseDecimal(repsText);
-    final weightError = requiredWeight(weightText);
-    final repsError = requiredReps(repsText);
+    // A timed set without a weight holds none: 0.
+    final weightless = _timed && weightText.isEmpty;
+    final weightDisplay = weightless
+        ? 0.0
+        : parseDecimal(weightText, allowNegative: true);
+    final reps = _parseCount(repsText);
+    final weightError = weightless ? null : requiredWeight(weightText);
+    final repsError = _timed
+        ? requiredDuration(repsText)
+        : requiredReps(repsText);
     if (weightError != null ||
         repsError != null ||
         weightDisplay == null ||
@@ -902,7 +947,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       live: live,
     );
     if (!mounted) return;
-    if (answer == EntryAnswer.use && mapped?.reps != reps) {
+    if (answer == EntryAnswer.use && !_timed && mapped?.reps != reps) {
       asked = _Kind.reps;
       answer = await confirmRepsEntry(
         context,
@@ -1066,13 +1111,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     });
   }
 
+  /// How far a step moves a hold: five seconds.
+  static const double _holdStep = 5;
+
   /// The value a step starts from: what is typed, else the placeholder.
   double _stepBase(_Row row, _Kind kind, SetGhost ghost) => kind == _Kind.weight
       ? parseDecimal(row.weight.text, allowNegative: true) ??
             (ghost.weight == null
                 ? 0.0
                 : displayWeightOf(context, ghost.weight!))
-      : parseDecimal(row.reps.text) ?? ghost.reps ?? 0;
+      : _parseCount(row.reps.text) ?? ghost.reps ?? 0;
 
   /// Moves the [kind] value of [row] by [steps], down when negative.
   void _step(_Row row, _Kind kind, int steps) {
@@ -1084,6 +1132,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       final step = weightUnitOf(context) == WeightUnit.kilograms ? 2.5 : 5.0;
       final next = (current + step * steps).clamp(minimumWeight, maximumWeight);
       text = formatDecimal(next.toDouble());
+    } else if (_timed) {
+      // Five seconds a step, never under one second.
+      final next = (current + _holdStep * steps).clamp(1.0, maximumHoldSeconds);
+      text = formatDuration(next.toDouble());
     } else {
       // Stepping never goes below one rep, or below a partial rep typed in.
       final next = (current + steps).clamp(
@@ -1572,15 +1624,19 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final sets = widget.previous?.sets;
     if (sets == null || index >= sets.length) return null;
     final set = sets[index];
+    // A timed set held without weight has none to recall.
+    if (kind == _Kind.weight && _timed && set.weight == 0) return null;
     final value = kind == _Kind.weight
         ? formatDecimal(displayWeightOf(context, set.weight))
-        : formatReps(set.reps);
+        : formatSetCount(set.reps, timed: _timed);
     if (ghost != null) {
       final shown = kind == _Kind.weight
           ? (ghost.weight == null
                 ? null
                 : formatDecimal(displayWeightOf(context, ghost.weight!)))
-          : (ghost.reps == null ? null : formatReps(ghost.reps!));
+          : (ghost.reps == null
+                ? null
+                : formatSetCount(ghost.reps!, timed: _timed));
       if (shown == value) return null;
     }
     return value;
@@ -1614,7 +1670,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           ),
           const SizedBox(width: 18),
           Expanded(
-            child: Text('Reps', textAlign: TextAlign.center, style: style),
+            child: Text(
+              _timed ? 'Time' : 'Reps',
+              textAlign: TextAlign.center,
+              style: style,
+            ),
           ),
           const SizedBox(width: 6),
           SizedBox(
@@ -1662,6 +1722,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       (row.weightError, row.repsError),
       (row.weightFocus.hasFocus, row.repsFocus.hasFocus),
       _canDelete(index),
+      (_timed, row.holdStart),
     );
     final built = row.built;
     if (built != null &&
@@ -1861,7 +1922,21 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                     opacity: ((t - 0.3) / 0.7).clamp(0.0, 1.0),
                     child: Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: _effortStrip(context, row, rpe: rpe, badge: badge),
+                      child: _timed && !logged
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                _holdTimer(context, row),
+                                const SizedBox(height: 8),
+                                _effortStrip(
+                                  context,
+                                  row,
+                                  rpe: rpe,
+                                  badge: badge,
+                                ),
+                              ],
+                            )
+                          : _effortStrip(context, row, rpe: rpe, badge: badge),
                     ),
                   ),
                 ),
@@ -1876,7 +1951,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final note = logged
         ? 'Logged'
         : target != null
-        ? 'Aim for ${target.label} ${target.unit}'
+        ? 'Aim for ${_timed ? target.timeLabel : '${target.label} ${target.unit}'}'
         : null;
     final label = theme.typography.body.xs.copyWith(
       fontWeight: FontWeight.w700,
@@ -2060,6 +2135,56 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   /// The open row's rating in one tap (see [EffortStrip]).
+  /// A timed set's stopwatch: Start counts the hold up on the row, Stop
+  /// puts the time held in its field, ready to log.
+  Widget _holdTimer(BuildContext context, _Row row) {
+    final start = row.holdStart;
+    if (start == null) {
+      return FButton(
+        variant: .outline,
+        size: .sm,
+        prefix: const Icon(FLucideIcons.timer),
+        onPress: () {
+          _unfocus();
+          setState(() {
+            _selected = row;
+            row.holdStart = DateTime.now();
+          });
+        },
+        child: const Text('Start timer'),
+      );
+    }
+    return FButton(
+      size: .sm,
+      prefix: const Icon(FLucideIcons.square),
+      onPress: () => _stopHold(row),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          const Text('Stop at '),
+          ElapsedClock(start: start),
+        ],
+      ),
+    );
+  }
+
+  /// Ends [row]'s hold: the time it ran goes in its field.
+  void _stopHold(_Row row) {
+    final start = row.holdStart;
+    if (start == null) return;
+    final seconds = DateTime.now()
+        .difference(start)
+        .inSeconds
+        .clamp(1, maximumHoldSeconds.toInt());
+    setState(() {
+      row.holdStart = null;
+      row.reps.text = formatDuration(seconds.toDouble());
+      row.repsError = null;
+      _selected = row;
+    });
+    _shareStep();
+  }
+
   Widget _effortStrip(
     BuildContext context,
     _Row row, {
@@ -2090,9 +2215,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final weight =
         parseDecimal(row.weight.text, allowNegative: true) ??
         (ghost.weight == null ? null : displayWeightOf(context, ghost.weight!));
-    final reps = parseDecimal(row.reps.text) ?? ghost.reps;
+    final reps = _parseCount(row.reps.text) ?? ghost.reps;
     if (weight == null || reps == null) return null;
     return compareWithLast(
+      timed: _timed,
       weight: weight,
       reps: reps,
       lastWeight: displayWeightOf(context, last.weight),
@@ -2115,7 +2241,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     height: height,
     child: Center(
       child: Text(
-        '×',
+        // A weight and a time held: not a product.
+        _timed ? '·' : '×',
         textAlign: TextAlign.center,
         style: context.theme.typography.body.xs.copyWith(
           color: context.theme.colors.mutedForeground,
@@ -2180,7 +2307,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final folded = logged ? null : _lastValue(index, kind, ghost: ghost);
     final last = _lastValue(index, kind);
     final opened = last == null
-        ? (kind == _Kind.weight ? weightUnitOf(context).symbol : 'reps')
+        ? (kind == _Kind.weight
+              ? weightUnitOf(context).symbol
+              : (_timed ? 'time' : 'reps'))
         : 'last $last';
     final Widget caption;
     if (folded == null) {
@@ -2262,7 +2391,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     int direction,
   ) {
     final theme = context.theme;
-    final what = kind == _Kind.weight ? 'weight' : 'reps';
+    final what = kind == _Kind.weight ? 'weight' : (_timed ? 'time' : 'reps');
     return Semantics(
       button: true,
       label: direction > 0 ? 'Increase $what' : 'Decrease $what',
@@ -2292,10 +2421,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// What an empty [kind] field shows: its placeholder, else what goes there.
   String _hint(_Kind kind, SetGhost ghost) => kind == _Kind.weight
-      ? (ghost.weight == null
+      ? (ghost.weight == null || (_timed && ghost.weight == 0)
             ? weightUnitOf(context).symbol
             : formatDecimal(displayWeightOf(context, ghost.weight!)))
-      : (ghost.reps == null ? 'Reps' : formatDecimal(ghost.reps!));
+      : (ghost.reps == null
+            ? (_timed ? 'Time' : 'Reps')
+            : _formatCount(ghost.reps!));
 
   Widget _valueField(
     BuildContext context,
@@ -2333,7 +2464,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       keyboardType: keypad
           ? TextInputType.none
           : TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [DecimalInputFormatter(allowNegative: isWeight)],
+      inputFormatters: [
+        if (!isWeight && _timed)
+          FilteringTextInputFormatter.allow(RegExp('[0-9:.]'))
+        else
+          DecimalInputFormatter(allowNegative: isWeight),
+      ],
       textAlign: TextAlign.center,
       textAlignVertical: TextAlignVertical.center,
       style: textStyle,

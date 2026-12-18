@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/training_block.dart';
-import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/ui/analytics/view_models/analytics_data.dart';
 import 'package:tracker/ui/analytics/widgets/graph_editor.dart';
@@ -325,8 +324,7 @@ class _GraphPageState extends State<GraphPage> {
           Text(
             volume
                 ? formatVolume(context, point.value)
-                : '${graphNumber(context, metric, point.value)} '
-                      '${weightUnitOf(context).symbol}',
+                : graphValueLabel(context, metric, point.value),
             style: theme.typography.body.sm.copyWith(
               fontWeight: FontWeight.w600,
               color: theme.colors.foreground,
@@ -335,8 +333,12 @@ class _GraphPageState extends State<GraphPage> {
           Text(
             volume || set == null
                 ? plural('set', point.sets)
-                : '${formatWeight(context, set.weight)} × '
-                      '${formatReps(set.reps)}',
+                : setLabel(
+                    context,
+                    set.weight,
+                    set.reps,
+                    timed: metric == GraphMetric.longestHold,
+                  ),
             style: theme.typography.body.xs.copyWith(
               color: theme.colors.mutedForeground,
             ),
