@@ -45,26 +45,30 @@ class FactorEstimate {
 
 const double _bandwidthDays = 45;
 const double _windowDays = 180;
-const double _extrapolationDays = 30;
 const double _minTrendSpanDays = 7;
+
+/// How far past the home workouts the Across gyms chart draws their trend.
+/// Factors never read it there ([_isBetween]).
+const double _extrapolationDays = 30;
+
+/// How far a home workout may be from a workout elsewhere, on either side,
+/// for a factor to be read from the two.
+const double _maxGapDays = 60;
 
 /// The most a trend may climb or fall per day, as a share of its level:
 /// 12% a month. Two close noisy workouts must not make a steep line.
 const double _maxDailyChange = 0.004;
 
-/// Reps above this count as this many in the estimated 1RM, where Epley
-/// stops being a fair guess.
-const double _repCap = 12;
-
-/// [exerciseId]'s factor at [gymId] against [homeGymId], from the user's
-/// trend: each workout at [gymId] is set against the home estimated 1RM the
-/// trend predicts for its day (a line through the home workouts around it,
-/// carried at most a month past them), so getting stronger between two
-/// visits never reads as a lighter gym. The factor is the recency-weighted
-/// median of those ratios. Null without a workout at [gymId] with home
-/// workouts near enough to compare with. With [effectiveReps], a rated set
-/// also counts the reps it had left ([effectiveRepsOf]), so going easier on
-/// an unfamiliar machine never reads as a heavier one.
+/// [exerciseId]'s factor at [gymId] against [homeGymId], from past workouts
+/// only: each workout at [gymId] is set against the home estimated 1RM on
+/// its day, read from the home workouts around it, so getting stronger
+/// between two visits never reads as a lighter gym. A workout with no home
+/// workout after it yet waits for one: the home trend is never carried past
+/// the last home workout, so nothing assumes progress. The factor is the
+/// recency-weighted median of those ratios. Null without a workout at
+/// [gymId] between home workouts. With [effectiveReps], a rated set also
+/// counts the reps it had left ([effectiveRepsOf]), so going easier on an
+/// unfamiliar machine never reads as a heavier one.
 FactorEstimate? estimateExerciseFactor(
   List<WorkoutSession> sessions, {
   required int exerciseId,
@@ -96,6 +100,7 @@ FactorEstimate? estimateExerciseFactor(
   final halfLifeDays = halfLife.inHours / 24;
   final ratios = <_Weighted>[];
   for (final point in away) {
+    if (!_isBetween(home, point.day)) continue;
     final predicted = _trendAt(home, point.day);
     if (predicted == null || predicted <= 0) continue;
     final ratio = predicted / point.value;
@@ -115,9 +120,10 @@ FactorEstimate? estimateExerciseFactor(
   return FactorEstimate(factor: factor, samples: ratios.length, spread: spread);
 }
 
-/// The best working set of [exerciseId] in [session] as an estimated 1RM;
-/// null when it has none with a weight. With [effectiveReps], a rated set's
-/// reps in reserve count on top of its capped reps.
+/// The best working set of [exerciseId] in [session] as an estimated 1RM
+/// ([wathen1rm]); null when it has none with a weight and at most
+/// [maxOneRmReps] effective reps. With [effectiveReps], a rated set's
+/// reps in reserve count on top of its reps.
 double? _bestOneRm(
   WorkoutSession session,
   int exerciseId, {
@@ -128,14 +134,25 @@ double? _bestOneRm(
     if (set.exerciseId != exerciseId || set.isWarmup || set.weight <= 0) {
       continue;
     }
-    final reps = math.min(set.reps, _repCap);
-    final oneRm = epley1rm(
-      weight: set.weight,
-      reps: effectiveReps ? effectiveRepsOf(reps, set.rpe) : reps,
-    );
+    final reps = effectiveReps ? effectiveRepsOf(set.reps, set.rpe) : set.reps;
+    if (reps > maxOneRmReps) continue;
+    final oneRm = wathen1rm(weight: set.weight, reps: reps);
     if (best == null || oneRm > best) best = oneRm;
   }
   return best;
+}
+
+/// Whether [day] has a home workout within [_maxGapDays] before it and
+/// another within as many after it (one on the day itself is both).
+bool _isBetween(List<_Point> home, double day) {
+  var before = false;
+  var after = false;
+  for (final point in home) {
+    final gap = point.day - day;
+    if (gap <= 0 && gap >= -_maxGapDays) before = true;
+    if (gap >= 0 && gap <= _maxGapDays) after = true;
+  }
+  return before && after;
 }
 
 /// The home estimated 1RM the trend gives for [day]: a line weighted to the
@@ -228,8 +245,8 @@ List<GymTrendPoint> gymTrendOf(
 }
 
 /// The home trend through [points] at [date]: the line
-/// [estimateExerciseFactor] measures other gyms against. Null far from any
-/// workout at [homeGymId].
+/// [estimateExerciseFactor] measures other gyms against, drawn up to a month
+/// past the home workouts. Null far from any workout at [homeGymId].
 double? homeTrendAt(List<GymTrendPoint> points, int homeGymId, DateTime date) {
   final home = [
     for (final point in points)

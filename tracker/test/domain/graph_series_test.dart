@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 
 const _bench = 7;
@@ -68,11 +69,33 @@ void main() {
         ]),
       ], GraphMetric.best1rm);
       final session = series.sessions.single;
-      expect(session.value, closeTo(100 * (1 + 5 / 30), 1e-9));
+      expect(session.value, closeTo(wathen1rm(weight: 100, reps: 5), 1e-9));
       expect(session.set!.weight, 100);
       expect(session.set!.reps, 5);
       expect(session.sets, 2);
       expect(session.title, 'Push Day');
+    });
+
+    test('drops sets above 15 effective reps from 1RM and PRs', () {
+      final sessions = [
+        _session(DateTime(2026, 11, 1), [_set(100, 5)]),
+        _session(DateTime(2026, 11, 2), [_set(120, 16)]),
+        _session(DateTime(2026, 11, 3), [_set(105, 5)]),
+      ];
+      for (final metric in [GraphMetric.best1rm, GraphMetric.record1rm]) {
+        final series = _series(sessions, metric);
+        expect(series.sessions, hasLength(2));
+        expect(series.sessions.map((s) => s.value), [
+          closeTo(wathen1rm(weight: 100, reps: 5), 1e-9),
+          closeTo(wathen1rm(weight: 105, reps: 5), 1e-9),
+        ]);
+      }
+
+      expect(_series(sessions, GraphMetric.peakWeight).sessions, hasLength(3));
+      expect(
+        _series(sessions, GraphMetric.volume).sessions.map((s) => s.value),
+        [500, 1920, 525],
+      );
     });
   });
 
