@@ -23,7 +23,8 @@ Ctrl+C. Anything else (or `-Loop:$false`) installs once.
   [Which commits get a build](#which-commits-get-a-build).
 - Without an iPhone it still builds, then installs once one is plugged in.
 - Other problems are printed and tried again every minute, except a failed
-  build: that waits for a new commit (of any kind, since one can fix the tests). After a `gh run rerun`, restart the loop.
+  build: that waits for a new commit (of any kind, since one can fix the tests)
+  or for that build to run again (`gh run rerun`), which the loop picks up by itself.
 - Each install closes Tracker on the iPhone and opens the new one.
 
 ## Which commits get a build
