@@ -14,6 +14,7 @@ import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
+import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -439,51 +440,52 @@ class _ExerciseList extends StatelessWidget {
     // background slides over it.
     final surface = context.theme.colors.background;
     final keys = _rowKeys(entries);
-    return ReorderableListView(
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-      buildDefaultDragHandles: false,
-      onReorderItem: (oldIndex, newIndex) {
-        if (oldIndex >= reorderable) return;
-        cubit.reorderExercise(oldIndex, newIndex.clamp(0, reorderable - 1));
-      },
-      // Once a free workout has nothing waiting, the dock adds the next
-      // exercise; the row would repeat it.
-      footer: overview.isPlan || overview.upNext != null
-          ? _AddExerciseRow(onPress: onAdd)
-          : null,
-      children: <Widget>[
-        for (final (index, entry) in entries.indexed)
-          // Removed the way a set is: the first swipe opens the row on a red
-          // Delete, the second slides it out, and it resists past each of
-          // them. The difference is that an exercise asks first, because its
-          // logged sets go with it.
-          SwipeToDelete(
-            key: keys[index],
-            canDelete: true,
-            confirm: () => _confirmRemove(context, entry),
-            onDelete: () => cubit.removeExercise(entry.exercise.exerciseId),
-            surface: surface,
-            child: ReorderableDelayedDragStartListener(
-              index: index,
-              enabled: entry.listed,
-              child: _row(
-                context,
-                entry,
-                figures: figures,
-                tile: _EntryTile(
-                  index: index,
-                  entry: entry,
-                  isCurrent: index == current,
+      child: ReorderList(
+        onReorderItem: (oldIndex, newIndex) {
+          if (oldIndex >= reorderable) return;
+          cubit.reorderExercise(oldIndex, newIndex.clamp(0, reorderable - 1));
+        },
+        // Once a free workout has nothing waiting, the dock adds the next
+        // exercise; the row would repeat it.
+        footer: overview.isPlan || overview.upNext != null
+            ? _AddExerciseRow(onPress: onAdd)
+            : null,
+        children: <Widget>[
+          for (final (index, entry) in entries.indexed)
+            // Removed the way a set is: the first swipe opens the row on a red
+            // Delete, the second slides it out, and it resists past each of
+            // them. The difference is that an exercise asks first, because its
+            // logged sets go with it.
+            SwipeToDelete(
+              key: keys[index],
+              canDelete: true,
+              confirm: () => _confirmRemove(context, entry),
+              onDelete: () => cubit.removeExercise(entry.exercise.exerciseId),
+              surface: surface,
+              child: HoldToReorder(
+                index: index,
+                enabled: entry.listed,
+                child: _row(
+                  context,
+                  entry,
                   figures: figures,
-                  onOpen: () => pushTo<void>(
-                    context,
-                    workoutRowPage(entry.exercise.exerciseId),
+                  tile: _EntryTile(
+                    index: index,
+                    entry: entry,
+                    isCurrent: index == current,
+                    figures: figures,
+                    onOpen: () => pushTo<void>(
+                      context,
+                      workoutRowPage(entry.exercise.exerciseId),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 

@@ -151,6 +151,12 @@ same way, resting on each tab a little before it slips to the next, also once
 the finger has left the bar. Let go, it settles on the picked tab on a spring
 from its own speed, then shrinks into the icon (240 ms).
 
+A row being reordered (`reorder_list.dart`) stays under the finger the same
+way. Near the top or bottom of the page it scrolls the page under it: the
+speed follows how deep the finger is in the edge zone, eases in and out, and
+slows down ahead of the list's end. A row lifted there scrolls nothing until
+the finger moves toward the edge.
+
 Without it: the page lags or leads the finger, jumps when it is let go, or a
 swipe meant for a row or a chart closes the page.
 

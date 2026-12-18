@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
@@ -21,6 +20,7 @@ import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/movement_picker_page.dart';
+import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/rest_sheet.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
@@ -31,7 +31,6 @@ import 'package:tracker/ui/workout/widgets/rest_time.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
 
 import 'draft_marks.dart';
-import 'drag_grip.dart';
 import 'review_changes_sheet.dart';
 import 'set_grid.dart';
 import 'set_target_sheet.dart';
@@ -55,6 +54,9 @@ class SplitDayEditorPage extends StatefulWidget {
 }
 
 class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
+  /// The room the save bar takes at the bottom of the page.
+  static const _saveBarRoom = 76.0;
+
   final List<StreamSubscription<Object?>> _subscriptions = [];
   WorkoutSplit? _saved;
   Map<int, String> _names = const {};
@@ -460,7 +462,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                             fade: false,
                             child: diff.isEmpty
                                 ? null
-                                : const SizedBox(height: 76),
+                                : const SizedBox(height: _saveBarRoom),
                           ),
                         ],
                       ),
@@ -613,11 +615,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
               ),
             ),
           ),
-        ReorderableListView(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          buildDefaultDragHandles: false,
-          onReorderStart: (_) => HapticFeedback.mediumImpact(),
+        ReorderList(
+          // The save bar, docked over the page.
+          bottomCover: diff.isEmpty ? 0 : _saveBarRoom,
           onReorderItem: (oldIndex, newIndex) => _editDay(
             '${_kind(day.exercises[oldIndex])} moved',
             day.exercises[oldIndex].nameWith(_nameOf),
