@@ -260,9 +260,11 @@ class _Facts extends StatelessWidget {
       if (end != null) lengthLabel(end.difference(start)),
       if (gymName != null) 'at $gymName',
     ].join(' ');
+    final volume = workingVolumeOf(session.sets, timed: timed);
     final details = [
       if (where.isNotEmpty) '${where[0].toUpperCase()}${where.substring(1)}',
-      '${formatVolume(context, workingVolumeOf(session.sets, timed: timed))} lifted',
+      // Nothing but holds lifts nothing.
+      if (volume != 0) '${formatVolume(context, volume)} lifted',
     ].join(', ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -342,6 +344,12 @@ class _ExerciseBlock extends StatelessWidget {
   final bool first;
   final bool folded;
   final VoidCallback onToggle;
+
+  /// The longest working hold, with a weight or without.
+  double get _longest => [
+    for (final set in group.sets)
+      if (!set.isWarmup) set.reps,
+  ].fold(0, math.max);
 
   @override
   Widget build(BuildContext context) {
@@ -426,7 +434,13 @@ class _ExerciseBlock extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        setCountsLabel(group.workingCount, group.warmupCount),
+                        timed && best != null
+                            ? '${setCountsLabel(group.workingCount, group.warmupCount)}, '
+                                  'longest ${formatDuration(_longest)}'
+                            : setCountsLabel(
+                                group.workingCount,
+                                group.warmupCount,
+                              ),
                         style: theme.typography.body.xs.copyWith(color: muted),
                       ),
                       const SizedBox(width: 6),
@@ -483,8 +497,8 @@ class _SetLine extends StatelessWidget {
   final WorkoutSet set;
   final String label;
 
-  /// Held for a time: the count is a time, and a weight shows only when
-  /// one was added.
+  /// Held for a time: the time leads, with the weight added to it when
+  /// there is one, and no times sign.
   final bool timed;
 
   @override
@@ -501,7 +515,6 @@ class _SetLine extends StatelessWidget {
       fontFeatures: tabular,
     );
     final rpe = set.rpe;
-    final weightless = timed && set.weight == 0;
     return SizedBox(
       height: 30,
       child: Row(
@@ -513,48 +526,50 @@ class _SetLine extends StatelessWidget {
               child: SetBadge(label: label, warmup: set.isWarmup, size: 20),
             ),
           ),
-          SizedBox(
-            width: 56,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerEnd,
-              child: Text(
-                weightless
-                    ? ''
-                    : formatDecimal(displayWeightOf(context, set.weight)),
-                style: number,
+          if (timed) ...[
+            const SizedBox(width: 6),
+            SizedBox(
+              width: 52,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(formatDuration(set.reps), style: number),
               ),
             ),
-          ),
-          SizedBox(
-            width: 28,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 4),
-              child: Text(
-                weightless ? '' : weightUnitOf(context).symbol,
-                style: quiet,
+            if (set.weight != 0)
+              Text(addedWeightLabel(context, set.weight), style: quiet),
+          ] else ...[
+            SizedBox(
+              width: 56,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerEnd,
+                child: Text(
+                  formatDecimal(displayWeightOf(context, set.weight)),
+                  style: number,
+                ),
               ),
             ),
-          ),
-          SizedBox(
-            width: 16,
-            child: Text(
-              timed ? (weightless ? '' : '·') : '×',
-              textAlign: TextAlign.center,
-              style: quiet,
-            ),
-          ),
-          SizedBox(
-            width: 48,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(
-                formatSetCount(set.reps, timed: timed),
-                style: number,
+            SizedBox(
+              width: 28,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 4),
+                child: Text(weightUnitOf(context).symbol, style: quiet),
               ),
             ),
-          ),
+            SizedBox(
+              width: 16,
+              child: Text('×', textAlign: TextAlign.center, style: quiet),
+            ),
+            SizedBox(
+              width: 48,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(formatReps(set.reps), style: number),
+              ),
+            ),
+          ],
           Expanded(
             child: Text(
               rpe == null ? '' : effortLabel(effortScaleOf(context), rpe),

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
@@ -30,6 +29,7 @@ import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/effort_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_strip.dart';
+import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
@@ -192,9 +192,12 @@ class _SessionEditPageState extends State<SessionEditPage> {
 
   List<int> _freshRowIds() => [for (final _ in _draft.sets) _nextRowId++];
 
-  NumberEntry get _entry =>
-      SettingsCubit.maybeOf(context)?.state.numberEntry ??
-      NumberEntry.keypadSteppers;
+  /// How the open set's values are typed: a timed one's always on the
+  /// keypad, whose keys are made for a time.
+  NumberEntry get _entry => _openTimed
+      ? NumberEntry.keypadSteppers
+      : SettingsCubit.maybeOf(context)?.state.numberEntry ??
+            NumberEntry.keypadSteppers;
 
   int get _changes => sessionChangeCount(widget.session, _draft);
 
@@ -562,7 +565,10 @@ class _SessionEditPageState extends State<SessionEditPage> {
       final error = requiredDuration(text);
       if (isOpen) setState(() => _repsError = error);
       if (error != null) return false;
-      _setReps(rowId, parseDuration(text)!);
+      final seconds = parseDuration(text)!;
+      // A time typed as 0:90 reads 1:30 once it is kept.
+      if (isOpen) _reps.text = formatDuration(seconds);
+      _setReps(rowId, seconds);
     } else {
       final error = requiredReps(text);
       if (isOpen) setState(() => _repsError = error);
@@ -735,7 +741,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
       _setWeight(rowId, next);
     } else if (_openTimed) {
       // Five seconds a step, never under one second.
-      final next = (current + 5.0 * direction)
+      final next = (current + KeypadSteps.holdStep * direction)
           .clamp(1.0, maximumHoldSeconds)
           .toDouble();
       setState(() {
@@ -904,8 +910,9 @@ class _SessionEditPageState extends State<SessionEditPage> {
     if (_entry.usesKeypad) {
       return NumberKeypad(
         caption: isWeight
-            ? '$who weight, in ${weightUnitOf(context).symbol}'
-            : '$who ${_openTimed ? 'time' : 'reps'}',
+            ? '$who ${_openTimed ? 'added weight' : 'weight'}, in '
+                  '${weightUnitOf(context).symbol}'
+            : '$who${_openTimed ? ', time held' : ' reps'}',
         allowSign: isWeight,
         logLabel: 'Done',
         live: false,
@@ -939,7 +946,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
             onStep: onStep,
           )
         : _openTimed
-        ? KeypadSteps.time(ruler: ruler, value: value, onStep: onStep)
+        ? KeypadSteps.time(value: value, onStep: onStep)
         : KeypadSteps.reps(ruler: ruler, value: value, onStep: onStep);
   }
 
@@ -955,13 +962,18 @@ class _SessionEditPageState extends State<SessionEditPage> {
         _unfocus();
       case KeypadKey.digit:
       case KeypadKey.backspace:
+      case KeypadKey.clear:
       case KeypadKey.sign:
-        applyKeypadKey(
-          _controllerOf(field),
-          key,
-          digit: digit,
-          allowNegative: field == _Field.weight,
-        );
+        if (_openTimed && field == _Field.reps) {
+          applyTimeKey(_reps, key, digit: digit);
+        } else {
+          applyKeypadKey(
+            _controllerOf(field),
+            key,
+            digit: digit,
+            allowNegative: field == _Field.weight,
+          );
+        }
         setState(() {});
         _overlay?.markNeedsBuild();
     }
@@ -1635,14 +1647,18 @@ class _SessionEditPageState extends State<SessionEditPage> {
     final values = Text.rich(
       TextSpan(
         children: <InlineSpan>[
-          if (!(timed && set.weight == 0)) ...[
+          if (timed) ...[
+            TextSpan(text: formatDuration(set.reps), style: number),
+            if (set.weight != 0)
+              TextSpan(
+                text: '   ${addedWeightLabel(context, set.weight)}',
+                style: quiet,
+              ),
+          ] else ...[
             TextSpan(text: _displayWeight(set.weight), style: number),
-            TextSpan(text: timed ? ' $unit · ' : ' $unit × ', style: quiet),
+            TextSpan(text: ' $unit × ', style: quiet),
+            TextSpan(text: formatReps(set.reps), style: number),
           ],
-          TextSpan(
-            text: _countText(set.reps, timed: timed),
-            style: number,
-          ),
         ],
       ),
       maxLines: 1,
@@ -1720,52 +1736,55 @@ class _SessionEditPageState extends State<SessionEditPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       const SizedBox(height: 6),
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 4),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Expanded(
-                              child: _withError(
-                                context,
-                                _stepperGroup(
+                      if (timed)
+                        _holdControls(context, set, live: open)
+                      else
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 4),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(
+                                child: _withError(
                                   context,
-                                  _Field.weight,
-                                  unit,
-                                  live: open,
-                                  set: set,
+                                  _stepperGroup(
+                                    context,
+                                    _Field.weight,
+                                    unit,
+                                    live: open,
+                                    set: set,
+                                  ),
+                                  open ? _weightError : null,
                                 ),
-                                open ? _weightError : null,
                               ),
-                            ),
-                            SizedBox(
-                              width: 18,
-                              height: 52,
-                              child: Center(
-                                child: Text(
-                                  '×',
-                                  style: theme.typography.body.xs.copyWith(
-                                    color: colors.mutedForeground,
+                              SizedBox(
+                                width: 18,
+                                height: 52,
+                                child: Center(
+                                  child: Text(
+                                    '×',
+                                    style: theme.typography.body.xs.copyWith(
+                                      color: colors.mutedForeground,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            Expanded(
-                              child: _withError(
-                                context,
-                                _stepperGroup(
+                              Expanded(
+                                child: _withError(
                                   context,
-                                  _Field.reps,
-                                  timed ? 'time' : 'reps',
-                                  live: open,
-                                  set: set,
+                                  _stepperGroup(
+                                    context,
+                                    _Field.reps,
+                                    'reps',
+                                    live: open,
+                                    set: set,
+                                  ),
+                                  open ? _repsError : null,
                                 ),
-                                open ? _repsError : null,
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
                       const SizedBox(height: 10),
                       Padding(
                         padding: const EdgeInsetsDirectional.only(start: 4),
@@ -1837,6 +1856,92 @@ class _SessionEditPageState extends State<SessionEditPage> {
     );
   }
 
+  /// What edits a timed set: its time as a big number between its steppers,
+  /// and the weight added to it. The fields are in the open row ([live])
+  /// only; one folding away shows its values as text.
+  Widget _holdControls(
+    BuildContext context,
+    SetDraft set, {
+    required bool live,
+  }) {
+    final colors = context.theme.colors;
+    final quiet = context.theme.typography.body.xs.copyWith(
+      fontWeight: FontWeight.w600,
+    );
+    final error = live ? _repsError ?? _weightError : null;
+    void onChanged() {
+      setState(() {
+        _weightError = null;
+        _repsError = null;
+      });
+      _overlay?.markNeedsBuild();
+    }
+
+    return Column(
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            HoldStepButton(
+              direction: -1,
+              onStep: (steps) => _step(_Field.reps, steps),
+            ),
+            Expanded(
+              child: SizedBox(
+                height: 66,
+                child: Center(
+                  child: live
+                      ? HoldTimeField(
+                          fieldKey: _repsFieldKey,
+                          controller: _reps,
+                          focusNode: _repsFocus,
+                          hint: _noTime,
+                          size: 54,
+                          accent: colors.foreground,
+                          onChanged: onChanged,
+                        )
+                      : Text(
+                          formatDuration(set.reps),
+                          maxLines: 1,
+                          style: holdNumberStyle(context, 54),
+                        ),
+                ),
+              ),
+            ),
+            HoldStepButton(
+              direction: 1,
+              onStep: (steps) => _step(_Field.reps, steps),
+            ),
+          ],
+        ),
+        if (error != null)
+          Text(error, style: quiet.copyWith(color: colors.error)),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: 36,
+          child: live
+              ? AddedWeightField(
+                  fieldKey: _weightFieldKey,
+                  controller: _weight,
+                  focusNode: _weightFocus,
+                  accent: colors.foreground,
+                  onChanged: onChanged,
+                )
+              : Center(
+                  child: Text(
+                    set.weight == 0
+                        ? 'Add weight'
+                        : addedWeightLabel(context, set.weight),
+                    style: quiet,
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
+  /// An emptied time.
+  static final _noTime = ValueNotifier(formatDuration(0));
+
   /// [field] with its error right under it, in its own column.
   Widget _withError(BuildContext context, Widget field, String? error) {
     if (error == null) return field;
@@ -1905,14 +2010,8 @@ class _SessionEditPageState extends State<SessionEditPage> {
                       : Center(
                           child: Text(
                             field == _Field.weight
-                                ? _weightText(
-                                    set.weight,
-                                    timed: _isTimed(set.exerciseId),
-                                  )
-                                : _countText(
-                                    set.reps,
-                                    timed: _isTimed(set.exerciseId),
-                                  ),
+                                ? _displayWeight(set.weight)
+                                : formatReps(set.reps),
                             maxLines: 1,
                             style: _valueStyle(context),
                           ),
@@ -1952,9 +2051,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
 
   Widget _stepButton(BuildContext context, _Field field, int direction) {
     final theme = context.theme;
-    final what = field == _Field.weight
-        ? 'weight'
-        : (_openTimed ? 'time' : 'reps');
+    final what = field == _Field.weight ? 'weight' : 'reps';
     return Semantics(
       button: true,
       label: direction > 0 ? 'Increase $what' : 'Decrease $what',
@@ -1997,12 +2094,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
       keyboardType: keypad
           ? TextInputType.none
           : TextInputType.numberWithOptions(decimal: true, signed: isWeight),
-      inputFormatters: [
-        if (!isWeight && _openTimed)
-          FilteringTextInputFormatter.allow(RegExp('[0-9:.]'))
-        else
-          DecimalInputFormatter(allowNegative: isWeight),
-      ],
+      inputFormatters: [DecimalInputFormatter(allowNegative: isWeight)],
       textAlign: TextAlign.center,
       textAlignVertical: TextAlignVertical.center,
       style: style,

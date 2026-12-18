@@ -114,8 +114,12 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
   /// A value as its field shows it: reps, or a time held.
   String _textOf(int value) => widget.timed ? holdLabel(value) : '$value';
 
+  /// How the values are typed: a time always on the time keypad.
+  NumberEntry get _entry =>
+      widget.timed ? NumberEntry.keypadSteppers : widget.entry;
+
   /// How far a step goes: a rep, or five seconds.
-  int get _stepSize => widget.timed ? 5 : 1;
+  int get _stepSize => widget.timed ? KeypadSteps.holdStep.toInt() : 1;
 
   /// The most a field takes: 999 reps, or three hours.
   int get _most => widget.timed ? maximumHoldSeconds.toInt() : 999;
@@ -233,7 +237,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
       }
     });
     final controller = _controllerOf(bound);
-    if (widget.entry.usesKeypad && _focusOf(bound).hasFocus) {
+    if (_entry.usesKeypad && _focusOf(bound).hasFocus) {
       // The next key typed starts the value over, as after focusing.
       controller.selection = TextSelection(
         baseOffset: 0,
@@ -245,18 +249,17 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
   /// The keypad's steppers for [bound], in the number entries that have
   /// them.
   KeypadSteps? _keypadSteps(_Bound bound) {
-    if (!widget.entry.usesKeypad) return null;
+    if (!_entry.usesKeypad) return null;
     final min = _valueOf(_Bound.min) ?? 1;
     final value = bound == _Bound.min ? min : _valueOf(_Bound.max) ?? min + 1;
     if (widget.timed) {
       return KeypadSteps.time(
-        ruler: widget.entry == NumberEntry.keypadRuler,
         value: value.toDouble(),
         onStep: (direction) => _step(bound, direction),
       );
     }
     return KeypadSteps.reps(
-      ruler: widget.entry == NumberEntry.keypadRuler,
+      ruler: _entry == NumberEntry.keypadRuler,
       value: value.toDouble(),
       what: bound == _Bound.min ? (_range ? 'min reps' : 'reps') : 'max reps',
       onStep: (direction) => _step(bound, direction),
@@ -274,12 +277,12 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
       case KeypadKey.hide:
         FocusScope.of(context).unfocus();
       case KeypadKey.digit:
-        // A time takes "." for its ":" ("1.30"); reps are whole.
-        if (digit == '.' && !widget.timed) return;
-        applyKeypadKey(_controllerOf(bound), key, digit: digit);
-        setState(() => _error = null);
       case KeypadKey.backspace:
-        applyKeypadKey(_controllerOf(bound), key);
+      case KeypadKey.clear:
+        // Reps are whole.
+        if (digit == '.') return;
+        final apply = widget.timed ? applyTimeKey : applyKeypadKey;
+        apply(_controllerOf(bound), key, digit: digit);
         setState(() => _error = null);
       case KeypadKey.sign:
         return;
@@ -290,8 +293,8 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
   SetTargetResult? get _current {
     final min = _valueOf(_Bound.min);
     final max = _range ? _valueOf(_Bound.max) : null;
-    if (min == null || min < 1) return null;
-    if (_range && (max == null || max <= min)) return null;
+    if (min == null || min < 1 || min > _most) return null;
+    if (_range && (max == null || max <= min || max > _most)) return null;
     return SetTargetResult(
       SetTarget(min, max).withWarmup(_warmup),
       applyToAll: _applyToAll && _sameType > 1,
@@ -303,14 +306,21 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
     final max = _range ? _valueOf(_Bound.max) : null;
     if (min == null || min < 1) {
       setState(
-        () => _error = widget.timed
-            ? 'Type a time, like 45 or 1:30.'
-            : 'Reps must be at least 1.',
+        () =>
+            _error = widget.timed ? 'Type a time.' : 'Reps must be at least 1.',
       );
       return;
     }
     if (_range && (max == null || max <= min)) {
-      setState(() => _error = 'The max must be above the min.');
+      setState(
+        () => _error = widget.timed
+            ? 'The longest must be above the shortest.'
+            : 'The max must be above the min.',
+      );
+      return;
+    }
+    if (min > _most || (max ?? 0) > _most) {
+      setState(() => _error = 'A hold is at most ${holdLabel(_most)}.');
       return;
     }
     Navigator.of(context).pop(
@@ -329,7 +339,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
         : _maxFocus.hasFocus
         ? _Bound.max
         : null;
-    final keypadOpen = widget.entry.usesKeypad && focused != null;
+    final keypadOpen = _entry.usesKeypad && focused != null;
     final sheet = SheetSurface(
       scrollable: true,
       child: Column(
@@ -351,10 +361,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
           const SizedBox(height: 14),
           Segmented<bool>(
             segments: widget.timed
-                ? const [
-                    Segment(false, 'Fixed time'),
-                    Segment(true, 'Time range'),
-                  ]
+                ? const [Segment(false, 'One time'), Segment(true, 'Range')]
                 : const [
                     Segment(false, 'Fixed reps'),
                     Segment(true, 'Rep range'),
@@ -501,20 +508,22 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
       height: 1.15,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    final label = bound == _Bound.min
-        ? (_range ? 'min' : (widget.timed ? 'time' : 'reps'))
-        : 'max';
+    final label = switch ((bound, timed: widget.timed)) {
+      (_Bound.min, timed: true) => _range ? 'shortest' : 'time',
+      (_Bound.max, timed: true) => 'longest',
+      (_Bound.min, timed: false) => _range ? 'min' : 'reps',
+      (_Bound.max, timed: false) => 'max',
+    };
     final value = TextField(
       controller: controller,
       focusNode: _focusOf(bound),
-      keyboardType: widget.entry.usesKeypad
+      keyboardType: _entry.usesKeypad
           ? TextInputType.none
-          : TextInputType.numberWithOptions(decimal: widget.timed),
+          : TextInputType.number,
       inputFormatters: [
-        if (widget.timed) ...[
-          FilteringTextInputFormatter.allow(RegExp('[0-9:.]')),
-          LengthLimitingTextInputFormatter(7),
-        ] else ...[
+        if (widget.timed)
+          const DurationInputFormatter()
+        else ...[
           FilteringTextInputFormatter.digitsOnly,
           LengthLimitingTextInputFormatter(3),
         ],
@@ -557,7 +566,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
       ),
     );
     // With the steppers in the keypad the box is the number alone.
-    final bare = widget.entry.usesKeypad;
+    final bare = _entry.usesKeypad;
     final group = Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(

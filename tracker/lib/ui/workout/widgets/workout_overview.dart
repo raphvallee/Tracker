@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/active_hold.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/split_draft.dart';
@@ -27,6 +28,7 @@ import 'exercise_at_gym.dart';
 import 'exercise_page.dart';
 import 'exercise_picker_page.dart';
 import 'finish_workout.dart';
+import 'hold_clock.dart';
 import 'gym_picker.dart';
 import 'plan_bar.dart';
 import 'swap_exercise.dart';
@@ -569,7 +571,25 @@ class _EntryTile extends StatelessWidget {
       color: theme.colors.mutedForeground,
     );
     final Widget subtitle;
-    if (entry.isDone) {
+    final hold = context.select<WorkoutCubit, ActiveHold?>(
+      (cubit) => cubit.state.hold,
+    );
+    if (hold != null && hold.exerciseId == entry.exercise.exerciseId) {
+      // Left mid-hold: its clock runs on here.
+      subtitle = HoldTicker(
+        hold: hold,
+        builder: (context, reading) => Text(
+          hold.isRunning
+              ? 'Holding ${holdClockLabel(reading!)}'
+              : 'Held ${holdClockLabel(reading!)}, not logged yet',
+          style: muted.copyWith(
+            color: accents.live,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      );
+    } else if (entry.isDone) {
       final best = _bestSet(entry.sets);
       final movement = entry.exercise.pattern?.inSentence;
       subtitle = Text(

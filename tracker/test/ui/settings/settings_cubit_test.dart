@@ -152,7 +152,7 @@ void main() {
         theme: AppTheme.dark,
       );
       final json = state.toJson();
-      expect(json['v'], 11);
+      expect(json['v'], 12);
       final restored = SettingsState.fromJson(json);
       expect(restored, state);
     });

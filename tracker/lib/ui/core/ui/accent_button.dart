@@ -16,6 +16,8 @@ class AccentButton extends StatelessWidget {
     this.trailing,
     this.large = false,
     this.labelKey,
+    this.fill,
+    this.ink,
   });
 
   final String label;
@@ -36,13 +38,18 @@ class AccentButton extends StatelessWidget {
   /// updated in place, so typing never animates it. Null never animates.
   final Object? labelKey;
 
+  /// The button's color and its label's, for a step that is not the blue
+  /// one (Stop); null for the live accent.
+  final Color? fill;
+  final Color? ink;
+
   @override
   Widget build(BuildContext context) {
     final accents = TrackerAccents.of(context);
     final colors = context.theme.colors;
     final enabled = onPress != null;
     final foreground = enabled
-        ? accents.liveForeground
+        ? ink ?? accents.liveForeground
         : colors.mutedForeground;
     final text = context.theme.typography.body.sm.copyWith(
       color: foreground,
@@ -96,7 +103,7 @@ class AccentButton extends StatelessWidget {
         height: large ? 52 : 44,
         padding: const EdgeInsets.only(left: 16),
         decoration: BoxDecoration(
-          color: enabled ? accents.live : colors.muted,
+          color: enabled ? fill ?? accents.live : colors.muted,
           borderRadius: BorderRadius.circular(8),
         ),
         // One tree whatever it shows: the rating's cell grows in from the

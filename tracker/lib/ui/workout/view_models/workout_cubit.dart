@@ -4,11 +4,13 @@ import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/gym_factors.dart';
+import 'package:tracker/domain/models/active_hold.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/utils/duration_input.dart';
 
 class ActiveSet {
   const ActiveSet({
@@ -419,6 +421,7 @@ class WorkoutState {
     this.nextGymId,
     this.lastSetAt,
     this.restSeconds,
+    this.hold,
     this.saveError,
     this.savedSnapshot,
     this.savedSessionId,
@@ -437,7 +440,8 @@ class WorkoutState {
     // planned warm-ups (`warmup`); v4 adds the gym picked for the next
     // workout and when the last set was logged; v5 adds the rest the last
     // set's exercise plans; v6 adds the plan's movements (`pattern`);
-    // v7 adds what an exercise was swapped in for (`swappedFrom`). v3's `lastGymId` (the last
+    // v7 adds what an exercise was swapped in for (`swappedFrom`); v8 adds
+    // the hold of a timed set that runs or waits to be logged. v3's `lastGymId` (the last
     // gym used, which the next workout started at) is dropped: workouts
     // start at the home gym.
     // Payloads written before versioning have no 'v' key and read as v1.
@@ -456,6 +460,8 @@ class WorkoutState {
       case 6:
       case 7:
         return _fromV5(json);
+      case 8:
+        return _fromV8(json);
       default:
         return WorkoutState.initial();
     }
@@ -493,6 +499,9 @@ class WorkoutState {
 
   static WorkoutState _fromV5(Map<String, dynamic> json) =>
       _fromV4(json).copyWith(restSeconds: _nullableInt(json['restSeconds']));
+
+  static WorkoutState _fromV8(Map<String, dynamic> json) =>
+      _fromV5(json).copyWith(hold: ActiveHold.tryFromJson(json['hold']));
 
   static WorkoutState _fromV1(Map<String, dynamic> json) {
     return WorkoutState(
@@ -551,6 +560,9 @@ class WorkoutState {
   /// The rest the exercise of the last logged set plans in its split day;
   /// null for the default rest.
   final int? restSeconds;
+
+  /// The timed set being held, or stopped and not logged yet.
+  final ActiveHold? hold;
 
   /// Set when the final Isar write in [WorkoutCubit.endWorkout] failed. Purely
   /// transient UI feedback - deliberately excluded from hydration JSON, so a
@@ -611,6 +623,7 @@ class WorkoutState {
       nextGymId == other.nextGymId &&
       lastSetAt == other.lastSetAt &&
       restSeconds == other.restSeconds &&
+      hold == other.hold &&
       saveError == other.saveError &&
       savedSnapshot == other.savedSnapshot &&
       savedSessionId == other.savedSessionId &&
@@ -633,6 +646,7 @@ class WorkoutState {
     nextGymId,
     lastSetAt,
     restSeconds,
+    hold,
     saveError,
     savedSnapshot,
     savedSessionId,
@@ -658,7 +672,7 @@ class WorkoutState {
   static WorkoutState initial() => WorkoutState(isInProgress: false);
 
   Map<String, dynamic> toJson() => {
-    'v': 7,
+    'v': 8,
     'isInProgress': isInProgress,
     'startTime': startTime?.toIso8601String(),
     'gymId': gymId,
@@ -670,6 +684,7 @@ class WorkoutState {
     'nextGymId': nextGymId,
     'lastSetAt': lastSetAt?.toIso8601String(),
     'restSeconds': restSeconds,
+    'hold': hold?.toJson(),
     'plan': plan.map((e) => e.toJson()).toList(),
     'sets': sets.map((s) => s.toJson()).toList(),
     // Restorable last-saved workout (v2). The discarded snapshot is
@@ -691,6 +706,7 @@ class WorkoutState {
     Object? nextGymId = _unset,
     Object? lastSetAt = _unset,
     Object? restSeconds = _unset,
+    Object? hold = _unset,
     Object? saveError = _unset,
     Object? savedSnapshot = _unset,
     Object? savedSessionId = _unset,
@@ -726,6 +742,7 @@ class WorkoutState {
       restSeconds: identical(restSeconds, _unset)
           ? this.restSeconds
           : restSeconds as int?,
+      hold: identical(hold, _unset) ? this.hold : hold as ActiveHold?,
       saveError: identical(saveError, _unset)
           ? this.saveError
           : saveError as String?,
@@ -777,6 +794,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         nextGymId: null,
         lastSetAt: null,
         restSeconds: null,
+        hold: null,
         saveError: null,
         plan: const [],
         sets: const [],
@@ -808,6 +826,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         nextGymId: null,
         lastSetAt: null,
         restSeconds: null,
+        hold: null,
         saveError: null,
         plan: exercises,
         sets: const [],
@@ -908,6 +927,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
             else
               e.swappedWith(exerciseId, name),
         ],
+        hold: _holdWithout(fromId),
       ),
     );
     return true;
@@ -929,6 +949,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         sets: [
           for (var i = 0; i < sets.length; i++) sets[i].copyWith(order: i),
         ],
+        hold: _holdWithout(exerciseId),
       ),
     );
   }
@@ -962,9 +983,52 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         sets: sets,
         lastSetAt: _now(),
         restSeconds: planned?.restSeconds,
+        hold: _holdWithout(exerciseId),
       ),
     );
   }
+
+  /// Starts holding a set of [exerciseId], after a few seconds to get in
+  /// position. There is one hold at a time: another one is dropped.
+  void startHold(int exerciseId, {int? target, double weight = 0}) {
+    if (!state.isInProgress) return;
+    emit(
+      state.copyWith(
+        hold: ActiveHold(
+          exerciseId: exerciseId,
+          start: _now().add(ActiveHold.leadIn),
+          target: target,
+          weight: weight,
+        ),
+      ),
+    );
+  }
+
+  /// Stops the running hold, whose time then waits to be logged. Stopped
+  /// while still counting down, there was none.
+  void stopHold() {
+    final hold = state.hold;
+    if (hold == null || !hold.isRunning) return;
+    final reading = hold.readAt(_now());
+    emit(
+      state.copyWith(
+        hold: reading.isCountingDown
+            ? null
+            : hold.stoppedAt(
+                reading.seconds.clamp(1, maximumHoldSeconds.toInt()),
+              ),
+      ),
+    );
+  }
+
+  /// Drops the hold: its set went, or its time was typed over.
+  void clearHold() {
+    if (state.hold != null) emit(state.copyWith(hold: null));
+  }
+
+  /// The hold, unless it is one of [exerciseId]'s.
+  ActiveHold? _holdWithout(int exerciseId) =>
+      state.hold?.exerciseId == exerciseId ? null : state.hold;
 
   void removeSet(int order) {
     var sets = state.sets.where((s) => s.order != order).toList();
@@ -1008,6 +1072,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         startTime: null,
         lastSetAt: null,
         restSeconds: null,
+        hold: null,
         gymId: null,
         gymName: null,
         planTitle: null,
@@ -1096,6 +1161,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         startTime: null,
         lastSetAt: null,
         restSeconds: null,
+        hold: null,
         gymId: null,
         gymName: null,
         planTitle: null,

@@ -38,7 +38,7 @@ bool isTimedExercise(BuildContext context, int exerciseId) =>
     false;
 
 /// A set in one line: "80 kg × 8", "12 reps" without weight; timed, "1:30"
-/// or "20 kg · 1:30".
+/// or "1:30 with 20 kg".
 String setLabel(
   BuildContext context,
   double weight,
@@ -48,11 +48,15 @@ String setLabel(
   if (timed) {
     return weight == 0
         ? formatDuration(reps)
-        : '${formatWeight(context, weight)} · ${formatDuration(reps)}';
+        : '${formatDuration(reps)} with ${formatWeight(context, weight)}';
   }
   if (weight == 0) return reps == 1 ? '1 rep' : '${formatReps(reps)} reps';
   return '${formatWeight(context, weight)} × ${formatReps(reps)}';
 }
+
+/// The weight added to a hold: "+10 kg", or "-10 kg" of help.
+String addedWeightLabel(BuildContext context, double kilograms) =>
+    '${kilograms < 0 ? '' : '+'}${formatWeight(context, kilograms)}';
 
 /// A total lifted, rounded and grouped by thousands: "5,540 kg".
 String formatVolume(BuildContext context, double kilograms) =>

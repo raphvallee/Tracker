@@ -107,6 +107,12 @@ SetGhost correctedGhost(
     return ghost;
   }
   if (!(atGym?.converted ?? false)) {
+    // Done without weight after a weighted set last time: it stays without.
+    if (logged.isNotEmpty &&
+        last[index].weight == 0 &&
+        last[logged.length - 1].weight != 0) {
+      return ghost;
+    }
     final carried = carriedWeight([
       for (final set in logged) (weight: set.weight, warmup: set.isWarmup),
     ], last);

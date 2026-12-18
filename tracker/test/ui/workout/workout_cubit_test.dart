@@ -183,6 +183,32 @@ void main() {
     });
   });
 
+  test('a hold survives a restart, and stops into a time to log', () {
+    var now = DateTime(2026, 12, 18, 10);
+    final cubit = WorkoutCubit(now: () => now);
+    addTearDown(cubit.close);
+    cubit.startWorkout();
+
+    // Stopped while still getting in position: there was no hold.
+    cubit.startHold(1, target: 60);
+    now = now.add(const Duration(seconds: 2));
+    cubit.stopHold();
+    expect(cubit.state.hold, isNull);
+
+    cubit.startHold(1, target: 60, weight: 10);
+    expect(WorkoutState.fromJson(cubit.state.toJson()), cubit.state);
+    now = now.add(const Duration(seconds: 71));
+    cubit.stopHold();
+    expect(cubit.state.hold?.held, 68);
+    expect(WorkoutState.fromJson(cubit.state.toJson()), cubit.state);
+
+    // Another exercise's set leaves it; its own takes it up.
+    cubit.logSet(exerciseId: 2, exerciseName: 'Row', weight: 50, reps: 8);
+    expect(cubit.state.hold, isNotNull);
+    cubit.logSet(exerciseId: 1, exerciseName: 'Plank', weight: 10, reps: 68);
+    expect(cubit.state.hold, isNull);
+  });
+
   group('WorkoutState schema versioning', () {
     test('legacy payloads without a version read as v1', () {
       final state = WorkoutState.fromJson({'isInProgress': true, 'gymId': 3});
@@ -202,7 +228,7 @@ void main() {
         ],
       );
       final json = state.toJson();
-      expect(json['v'], 7);
+      expect(json['v'], 8);
       final restored = WorkoutState.fromJson(json);
       expect(restored, state);
       expect(restored.startTime, state.startTime);
