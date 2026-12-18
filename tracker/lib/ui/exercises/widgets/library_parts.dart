@@ -16,10 +16,13 @@ import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
 /// The pieces the three Exercises tab layouts share: rows, the recently
 /// trained strip, the gauges and the tile that adds an exercise.
 
-/// A set in one line: "80 kg × 8", or "12 reps" for a set without weight.
-String topSetLabel(BuildContext context, WorkoutSet set) => set.weight == 0
-    ? (set.reps == 1 ? '1 rep' : '${formatReps(set.reps)} reps')
-    : '${formatWeight(context, set.weight)} × ${formatReps(set.reps)}';
+/// A set in one line: "80 kg × 8", or "12 reps" for a set without weight;
+/// for a [timed] exercise "1:30".
+String topSetLabel(
+  BuildContext context,
+  WorkoutSet set, {
+  bool timed = false,
+}) => setLabel(context, set.weight, set.reps, timed: timed);
 
 /// When an exercise was last trained, as a sentence start: "Yesterday",
 /// "3 days ago".
@@ -213,7 +216,7 @@ FItem exerciseItem(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
               Text(
-                topSetLabel(context, activity.topSet),
+                topSetLabel(context, activity.topSet, timed: exercise.timed),
                 style: theme.typography.body.sm.copyWith(
                   color: theme.colors.foreground,
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -296,7 +299,7 @@ class _RecentCard extends StatelessWidget {
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
               child: Text(
-                topSetLabel(context, activity.topSet),
+                topSetLabel(context, activity.topSet, timed: exercise.timed),
                 maxLines: 1,
                 style: theme.typography.body.md.copyWith(
                   fontWeight: FontWeight.w600,

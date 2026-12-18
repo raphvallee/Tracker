@@ -209,6 +209,7 @@ class GraphSeries {
         return sessions.isEmpty ? bestBefore : sessions.last.best;
       case GraphMetric.best1rm:
       case GraphMetric.peakWeight:
+      case GraphMetric.longestHold:
         return sessions.isEmpty ? null : sessions.last.value;
     }
   }
@@ -230,6 +231,7 @@ class GraphSeries {
         return sessions.last.best - start;
       case GraphMetric.best1rm:
       case GraphMetric.peakWeight:
+      case GraphMetric.longestHold:
         return sessions.length < 2
             ? null
             : sessions.last.value - sessions.first.value;
@@ -424,6 +426,8 @@ List<GraphSession> _measured({
     final value = switch (metric) {
       GraphMetric.volume => weight * set.reps,
       GraphMetric.peakWeight => weight,
+      // Seconds: a timed exercise's reps are the seconds held.
+      GraphMetric.longestHold => set.reps,
       GraphMetric.best1rm || GraphMetric.record1rm => oneRmOf(
         weight: weight,
         reps: set.reps,

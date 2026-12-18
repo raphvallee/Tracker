@@ -168,7 +168,9 @@ class _GraphChartState extends State<GraphChart>
     GraphMetric.volume => series.buckets.isNotEmpty,
     GraphMetric.record1rm =>
       series.sessions.isNotEmpty || series.bestBefore != null,
-    GraphMetric.best1rm || GraphMetric.peakWeight => series.sessions.isNotEmpty,
+    GraphMetric.best1rm ||
+    GraphMetric.peakWeight ||
+    GraphMetric.longestHold => series.sessions.isNotEmpty,
   };
 
   @override
@@ -383,7 +385,11 @@ class _Layout extends _View {
     required TextStyle tickStyle,
     required TextScaler textScaler,
   }) {
-    double show(double kilograms) => unit.fromKilograms(kilograms);
+    // A hold is seconds, shown as they are in any unit.
+    final shown = series.metric == GraphMetric.longestHold
+        ? WeightUnit.kilograms
+        : unit;
+    double show(double kilograms) => shown.fromKilograms(kilograms);
     final bars = series.metric == GraphMetric.volume;
     final values = <double>[
       if (bars)
@@ -395,7 +401,7 @@ class _Layout extends _View {
         ],
       if (series.metric == GraphMetric.record1rm && series.bestBefore != null)
         show(series.bestBefore!),
-      ?_referenceOf(series, unit),
+      ?_referenceOf(series, shown),
     ];
     var (lo, hi) = (0.0, 1.0);
     if (values.isNotEmpty) {
@@ -445,7 +451,7 @@ class _Layout extends _View {
     return _Layout._(
       series: series,
       size: size,
-      unit: unit,
+      unit: shown,
       compact: compact,
       tickStyle: tickStyle,
       textScaler: textScaler,
@@ -949,7 +955,9 @@ class _GraphPainter extends CustomPainter {
     ),
   };
 
-  double show(double kilograms) => unit.fromKilograms(kilograms);
+  double show(double kilograms) => plan.series.metric == GraphMetric.longestHold
+      ? kilograms
+      : unit.fromKilograms(kilograms);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -981,6 +989,7 @@ class _GraphPainter extends CustomPainter {
         _staircase(canvas, view, layouts, read);
       case GraphMetric.best1rm:
       case GraphMetric.peakWeight:
+      case GraphMetric.longestHold:
         _line(canvas, size, view, layouts, read);
     }
     final reference = view.reference;

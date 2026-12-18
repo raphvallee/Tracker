@@ -25,6 +25,13 @@ class ExerciseRepository {
     };
   }
 
+  /// Which of the exercises with [ids] are timed (`Exercise.timed`), read
+  /// at once like [getTitlesSync].
+  Set<int> getTimedSync(Iterable<int> ids) => {
+    for (final exercise in _isar.exercises.getAllSync(ids.toSet().toList()))
+      if (exercise != null && exercise.timed) exercise.id,
+  };
+
   Future<Exercise?> getByTitle(String title, {int? excludeId}) async {
     final matches = await _isar.exercises
         .filter()

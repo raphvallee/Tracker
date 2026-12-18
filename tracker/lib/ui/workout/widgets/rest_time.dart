@@ -257,7 +257,8 @@ class _RestAlarmState extends State<RestAlarm> {
   }
 
   void _schedule() {
-    final workout = context.read<WorkoutCubit>().state;
+    final workoutCubit = context.read<WorkoutCubit>();
+    final workout = workoutCubit.state;
     final at = workout.lastSetAt;
     final rest = restTimerLength(
       workout,
@@ -274,7 +275,10 @@ class _RestAlarmState extends State<RestAlarm> {
     final wait = due.difference(DateTime.now());
     if (wait.isNegative) return;
     _timer = Timer(wait, () {
-      if (DateTime.now().difference(due) < const Duration(seconds: 3)) {
+      // A buzz mid-hold would read as its target.
+      final holding = workoutCubit.state.hold?.isRunning ?? false;
+      if (!holding &&
+          DateTime.now().difference(due) < const Duration(seconds: 3)) {
         unawaited(HapticFeedback.vibrate());
       }
     });

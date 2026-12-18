@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/active_hold.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/split_draft.dart';
@@ -27,6 +28,7 @@ import 'exercise_at_gym.dart';
 import 'exercise_page.dart';
 import 'exercise_picker_page.dart';
 import 'finish_workout.dart';
+import 'hold_clock.dart';
 import 'gym_picker.dart';
 import 'plan_bar.dart';
 import 'swap_exercise.dart';
@@ -569,20 +571,39 @@ class _EntryTile extends StatelessWidget {
       color: theme.colors.mutedForeground,
     );
     final Widget subtitle;
-    if (entry.isDone) {
+    final hold = context.select<WorkoutCubit, ActiveHold?>(
+      (cubit) => cubit.state.hold,
+    );
+    if (hold != null && hold.exerciseId == entry.exercise.exerciseId) {
+      // Left mid-hold: its clock runs on here.
+      subtitle = HoldTicker(
+        hold: hold,
+        builder: (context, reading) => Text(
+          hold.isRunning
+              ? 'Holding ${holdClockLabel(reading!)}'
+              : 'Held ${holdClockLabel(reading!)}, not logged yet',
+          style: muted.copyWith(
+            color: accents.live,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      );
+    } else if (entry.isDone) {
       final best = _bestSet(entry.sets);
       final movement = entry.exercise.pattern?.inSentence;
       subtitle = Text(
         best == null
             ? 'Done'
             : '${movement == null ? 'Best set' : 'For $movement, best'} '
-                  '${formatWeight(context, best.weight)} × '
-                  '${formatReps(best.reps)}',
+                  '${setLabel(context, best.weight, best.reps, timed: isTimedExercise(context, entry.exercise.exerciseId))}',
         style: muted,
       );
     } else if (entry.exercise.isOpen) {
       subtitle = Text(
-        isCurrent ? 'Choose your exercise' : _upcomingDetail(entry),
+        isCurrent
+            ? 'Choose your exercise'
+            : _upcomingDetail(entry, timed: false),
         style: muted,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -596,19 +617,23 @@ class _EntryTile extends StatelessWidget {
         exerciseId: entry.exercise.exerciseId,
         builder: (context, atGym) {
           final top = entry.sets.isEmpty ? atGym?.previous?.topSet : null;
-          final detail = _upcomingDetail(entry);
+          final detail = _upcomingDetail(
+            entry,
+            timed: atGym?.exercise?.timed ?? false,
+          );
           // Converted from another gym's machine: about that much here.
           final about = atGym?.converted ?? false ? '≈ ' : '';
           final carried = carryOverLabel(atGym?.previous);
+          final timed = atGym?.exercise?.timed ?? false;
           return Text(
             top == null
                 ? detail
                 : carried == null
                 ? '$detail, last $about'
-                      '${formatWeight(context, top.weight)} × ${formatReps(top.reps)}'
+                      '${setLabel(context, top.weight, top.reps, timed: timed)}'
                 : '$detail, ${carried[0].toLowerCase()}${carried.substring(1)}: '
                       '$about'
-                      '${formatWeight(context, top.weight)} × ${formatReps(top.reps)}',
+                      '${setLabel(context, top.weight, top.reps, timed: timed)}',
             style: muted,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -728,7 +753,7 @@ class _EntryTile extends StatelessWidget {
 
   /// What a waiting exercise asks for: its rep target ("8-12 reps"), the
   /// count being on the right; without a plan, what is logged so far.
-  static String _upcomingDetail(WorkoutEntry entry) {
+  static String _upcomingDetail(WorkoutEntry entry, {required bool timed}) {
     if (entry.planned == 0) {
       return entry.sets.isEmpty
           ? 'No sets yet'
@@ -742,7 +767,11 @@ class _EntryTile extends StatelessWidget {
         if (!target.warmup) target,
     ];
     final warmups = targets.length - working.length;
-    final reps = working.every((target) => target == working.first)
+    final reps = timed
+        ? (working.every((target) => target == working.first)
+              ? working.first.timeLabel
+              : working.map((target) => target.timeLabel).join(', '))
+        : working.every((target) => target == working.first)
         ? '${working.first.label} ${working.first.unit}'
         : '${working.map((target) => target.label).join(', ')} reps';
     return warmups == 0 ? reps : '${plural('warm-up', warmups)}, then $reps';
@@ -840,14 +869,15 @@ class _NextSet extends StatelessWidget {
         final reps = ghost.reps;
         if (prefill && weight != null && reps != null) {
           return Text(
-            'Next set ${formatWeight(context, weight)} × ${formatReps(reps)}',
+            'Next set ${setLabel(context, weight, reps, timed: loaded?.exercise?.timed ?? false)}',
             style: style,
           );
         }
         final planned = plannedForRow(index, entry.exercise.sets, lead: lead);
         final target = planned == null
             ? null
-            : SetTarget.fromPlanned(planned).description;
+            : SetTarget.fromPlanned(planned)
+                  .describe(timed: loaded?.exercise?.timed ?? false);
         return Text(
           target == null ? 'Next: set ${index + 1}' : 'Next set: $target',
           style: style,

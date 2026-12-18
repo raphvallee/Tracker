@@ -13,9 +13,34 @@ import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/utils/duration_input.dart';
 
 /// A key of [NumberKeypad]: a digit or '.', or one of the actions.
-enum KeypadKey { digit, backspace, sign, next, hide }
+enum KeypadKey { digit, backspace, clear, sign, next, hide }
+
+/// Applies one press of the time keypad to [controller]. The digits fill in
+/// from the right (1, 3, 0 is 1:30); the first one after focusing starts the
+/// time over.
+void applyTimeKey(
+  TextEditingController controller,
+  KeypadKey key, {
+  String digit = '',
+}) {
+  final text = controller.text;
+  final selection = controller.selection;
+  final replaces = selection.isValid && !selection.isCollapsed;
+  final next = switch (key) {
+    KeypadKey.digit => spellDuration('${replaces ? '' : text}$digit'),
+    KeypadKey.backspace =>
+      text.isEmpty ? '' : spellDuration(text.substring(0, text.length - 1)),
+    KeypadKey.clear => '',
+    KeypadKey.sign || KeypadKey.next || KeypadKey.hide => text,
+  };
+  controller.value = TextEditingValue(
+    text: next,
+    selection: TextSelection.collapsed(offset: next.length),
+  );
+}
 
 /// Applies one keypad press to [controller]: the typed character replaces the
 /// selection (the whole value right after focusing), backspace deletes, sign
@@ -59,6 +84,9 @@ void applyKeypadKey(
         next = '-$text';
         caret = end + 1;
       }
+    case KeypadKey.clear:
+      next = '';
+      caret = 0;
     case KeypadKey.next:
     case KeypadKey.hide:
       return;
@@ -123,6 +151,27 @@ class KeypadSteps {
     last: last,
     onStep: onStep,
   );
+
+  /// A hold's steps: five seconds. They put the keypad in its time layout.
+  factory KeypadSteps.time({
+    required double value,
+    required ValueChanged<int> onStep,
+  }) => KeypadSteps(
+    ruler: false,
+    value: value,
+    step: holdStep,
+    what: _time,
+    label: (value) => '${formatDecimal(value)} s',
+    onStep: onStep,
+  );
+
+  static const _time = 'time';
+
+  /// How far a step moves a hold, in seconds.
+  static const double holdStep = 5;
+
+  /// The steps of a time, which is typed on keys of its own.
+  bool get isTime => what == _time;
 
   /// A ruler on top of the keys; false puts a rocker in their last column.
   final bool ruler;
@@ -310,17 +359,18 @@ class _NumberKeypadState extends State<NumberKeypad> {
 
     const gap = 6.0;
     const keyHeight = 48.0;
-    Widget row(List<Widget> keys) => SizedBox(
-      height: keyHeight,
-      child: Row(
-        children: <Widget>[
-          for (final (i, k) in keys.indexed) ...[
-            if (i > 0) const SizedBox(width: gap),
-            Expanded(flex: i == 3 ? 6 : 5, child: k),
-          ],
-        ],
-      ),
-    );
+    Widget row(List<Widget> keys, {List<int> flexes = const [5, 5, 5, 6]}) =>
+        SizedBox(
+          height: keyHeight,
+          child: Row(
+            children: <Widget>[
+              for (final (i, k) in keys.indexed) ...[
+                if (i > 0) const SizedBox(width: gap),
+                Expanded(flex: flexes[i], child: k),
+              ],
+            ],
+          ),
+        );
     // Two rows of three keys beside one key as tall as both, in the columns
     // of [row].
     Widget block(List<Widget> top, List<Widget> bottom, Widget side) =>
@@ -362,7 +412,18 @@ class _NumberKeypadState extends State<NumberKeypad> {
               ),
             ),
             const SizedBox(height: gap),
-            row([key('.'), key('0'), sign(), next()]),
+            if (steps.isTime)
+              // A time has no dot and no sign: its zero takes the room.
+              row(
+                [
+                  key('Clear', kind: KeypadKey.clear, action: true),
+                  key('0'),
+                  key('00'),
+                ],
+                flexes: const [5, 10, 6],
+              )
+            else
+              row([key('.'), key('0'), sign(), next()]),
           ]
         : <Widget>[
             row([key('1'), key('2'), key('3'), backspace()]),

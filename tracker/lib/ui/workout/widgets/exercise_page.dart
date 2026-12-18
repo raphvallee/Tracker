@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/active_hold.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_limits.dart';
@@ -15,6 +16,8 @@ import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
+import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -22,6 +25,7 @@ import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/effort_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_strip.dart';
+import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
@@ -35,6 +39,7 @@ import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/decimal_input.dart';
+import 'package:tracker/utils/duration_input.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 import 'block_previous.dart';
@@ -43,6 +48,7 @@ import 'elapsed_clock.dart';
 import 'exercise_at_gym.dart';
 import 'finish_workout.dart';
 import 'gym_conversion_card.dart';
+import 'hold_clock.dart';
 import 'machine_setup.dart';
 import 'plan_bar.dart';
 import 'rest_time.dart';
@@ -110,6 +116,7 @@ class _ExercisePageState extends State<ExercisePage> {
             isPlan: state.planTitle != null,
             startTime: state.startTime ?? DateTime.now(),
             lastSetAt: state.lastSetAt,
+            hold: state.hold?.exerciseId == _exerciseId ? state.hold : null,
             rest: restTimerLength(state, settings),
             previous: atGym?.previous,
             atGym: atGym,
@@ -178,6 +185,9 @@ class _Row {
   /// The rating (RPE) a pending row logs with.
   double? rpe;
 
+  /// The row's frame: a hold fills the screen out of it.
+  final frameKey = GlobalKey(debugLabel: 'set row frame');
+
   /// The row as last built, and what it was built from.
   (Object, Widget)? built;
 
@@ -237,6 +247,7 @@ class _ExerciseBody extends StatefulWidget {
     required this.isPlan,
     required this.startTime,
     required this.lastSetAt,
+    required this.hold,
     required this.rest,
     required this.previous,
     required this.atGym,
@@ -262,6 +273,9 @@ class _ExerciseBody extends StatefulWidget {
 
   /// When the workout's last set was logged: the rest clock counts from it.
   final DateTime? lastSetAt;
+
+  /// This exercise's set being held, or stopped and not logged yet.
+  final ActiveHold? hold;
 
   /// The rest the timer counts down from [lastSetAt]; null while the rest
   /// clock is a stopwatch.
@@ -314,6 +328,40 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   int get _exerciseId => widget.entry.exercise.exerciseId;
 
+  /// Held for a time (a plank): the second field is a time ("1:30"), and
+  /// the weight is optional.
+  bool get _timed => widget.atGym?.exercise?.timed ?? _timedAtFirst;
+
+  /// [_timed] until the exercise has loaded, so a plank never opens as a
+  /// weight and reps.
+  bool _timedAtFirst = false;
+
+  /// How the values are typed: a timed set always on the keypad, whose keys
+  /// are made for a time.
+  NumberEntry get _entryMode =>
+      _timed ? NumberEntry.keypadSteppers : widget.entryMode;
+
+  /// The row being held, or whose time waits to be logged, and the hold it
+  /// last followed.
+  _Row? _holdRow;
+  ActiveHold? _followedHold;
+
+  /// The row whose hold runs.
+  _Row? get _holding => widget.hold?.isRunning ?? false ? _holdRow : null;
+
+  /// The count typed in a row's second field: reps, or seconds held.
+  double? _parseCount(String text) =>
+      _timed ? parseDuration(text) : parseDecimal(text);
+
+  /// A count as its field shows it: "8", or "1:30" held.
+  String _formatCount(double count) =>
+      _timed ? formatDuration(count) : formatDecimal(count);
+
+  /// A weight as its field shows it; a timed set without one shows none.
+  String _formatWeightField(double kilograms) => _timed && kilograms == 0
+      ? ''
+      : formatDecimal(displayWeightOf(context, kilograms));
+
   /// The exercise's sets as the cubit holds them right now. Handlers read
   /// these rather than the widget's: the blur a tap causes can log a set
   /// before this page is rebuilt with it.
@@ -358,15 +406,21 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    _reconcile();
-  }
-
-  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _timedAtFirst = isTimedExercise(context, _exerciseId);
     _forget();
+    if (_rows.isEmpty) {
+      _reconcile();
+      _followHold();
+      // Back on a hold already running: its clock may open under the dock.
+      if (_holding case final row?) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final frame = row.frameKey.currentContext;
+          if (frame != null) _followOpening(frame, 1);
+        });
+      }
+    }
   }
 
   @override
@@ -374,6 +428,38 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     super.didUpdateWidget(oldWidget);
     _forget();
     _reconcile();
+    _followHold();
+  }
+
+  /// Puts the workout's hold on its row: the first one not logged, when the
+  /// page opens on a hold already running. Once stopped, its time is the
+  /// row's.
+  void _followHold() {
+    final hold = widget.hold;
+    if (hold == _followedHold) return;
+    _followedHold = hold;
+    if (hold == null) {
+      _holdRow = null;
+      return;
+    }
+    final logged = widget.entry.sets.length;
+    var row = _holdRow;
+    if (row == null || _rows.indexOf(row) < logged) {
+      if (_rows.length <= logged) {
+        _extraRows++;
+        _rows.add(_newRow());
+      }
+      row = _rows[logged];
+    }
+    _holdRow = row;
+    _selected = row;
+    if (hold.weight != 0 && row.weight.text.isEmpty) {
+      row.weight.text = _formatWeightField(hold.weight);
+    }
+    if (hold.held case final held?) {
+      row.reps.text = _formatCount(held.toDouble());
+      row.repsError = null;
+    }
   }
 
   @override
@@ -418,8 +504,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           !_sameKg(row.lastWeightKg!, set.weight) ||
           row.lastReps != set.reps;
       if (untouched) {
-        row.weight.text = formatDecimal(displayWeightOf(context, set.weight));
-        row.reps.text = formatDecimal(set.reps);
+        row.weight.text = _formatWeightField(set.weight);
+        row.reps.text = _formatCount(set.reps);
         row.lastWeightKg = set.weight;
         row.lastReps = set.reps;
       }
@@ -462,7 +548,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       previousWeight = typedWeight == null
           ? ghost.weight ?? previousWeight
           : kilogramsFromDisplay(context, typedWeight);
-      previousReps = parseDecimal(row.reps.text) ?? ghost.reps ?? previousReps;
+      previousReps = _parseCount(row.reps.text) ?? ghost.reps ?? previousReps;
     }
     return ghosts;
   }
@@ -522,7 +608,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               extentOffset: controller.text.length,
             );
           });
-          if (widget.entryMode.usesKeypad) _pendingReveal = field;
+          if (_entryMode.usesKeypad) _pendingReveal = field;
         }
         if (kind == _Kind.weight) {
           row.hadWeightFocus = focused;
@@ -538,6 +624,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// The keypad is an overlay the scroll view cannot see: scroll the field's
   /// row into the space above it. Runs after the frame that made the room.
   void _revealAboveKeypad(GlobalKey field) {
+    if (_timed) {
+      _revealHoldRow();
+      return;
+    }
     final fieldContext = field.currentContext;
     final box = fieldContext?.findRenderObject();
     if (fieldContext == null || box is! RenderBox || !box.attached) return;
@@ -546,7 +636,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final media = MediaQuery.of(fieldContext);
     final keypadTop =
         media.size.height -
-        NumberKeypad.heightOf(widget.entryMode) -
+        NumberKeypad.heightOf(_entryMode) -
         media.padding.bottom;
     // Leave the rest of the opened row (unit labels, its padding) in view.
     final rowBottom = box.localToGlobal(Offset(0, box.size.height)).dy + 40;
@@ -563,15 +653,45 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
+  /// The title bar's height, with a little room under it.
+  static const _titleBarHeight = 70.0;
+
+  /// Scrolls a timed set's whole row clear of the keypad, once the rows have
+  /// opened and folded: it is tall, and a row folding above it moves it up.
+  Future<void> _revealHoldRow() async {
+    await Future<void>.delayed(Motion.of(context, Motion.state));
+    if (!mounted) return;
+    final frame = _focused?.row.frameKey.currentContext;
+    if (frame == null || !frame.mounted) return;
+    final box = frame.findRenderObject()! as RenderBox;
+    final top = box.localToGlobal(Offset.zero).dy;
+    final bottom = top + box.size.height;
+    final bar = MediaQuery.paddingOf(context).top + _titleBarHeight;
+    final hidden = bottom + 12 - _visibleBottom();
+    // Under the keypad it comes up; scrolled past the title bar while the
+    // rows moved, it comes back down.
+    if (hidden <= 0 && top >= bar) return;
+    final position = Scrollable.of(frame).position;
+    await position.animateTo(
+      (position.pixels + math.max(hidden, top - bar)).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      ),
+      duration:
+          Motion.of(context, Motion.state) + const Duration(milliseconds: 1),
+      curve: Motion.enter,
+    );
+  }
+
   /// Where the page stops being seen, in global coordinates: the keypad's
   /// top while it is up (or on its way up), the phone keyboard's bar, else
   /// the dock's top.
   double _visibleBottom() {
     final size = MediaQuery.sizeOf(context);
     if (_focused != null) {
-      if (widget.entryMode.usesKeypad) {
+      if (_entryMode.usesKeypad) {
         return size.height -
-            NumberKeypad.heightOf(widget.entryMode) -
+            NumberKeypad.heightOf(_entryMode) -
             MediaQuery.paddingOf(context).bottom;
       }
       final keyboard = MediaQuery.viewInsetsOf(context).bottom;
@@ -646,7 +766,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       left: 0,
       right: 0,
       // The keyboard bar rides on the phone's keyboard.
-      bottom: widget.entryMode.usesKeypad
+      bottom: _entryMode.usesKeypad
           ? 0
           : MediaQuery.viewInsetsOf(overlayContext).bottom,
       child: IgnorePointer(
@@ -662,14 +782,22 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final ghosts = _ghosts(sets);
     final badges = _badges(sets, ghosts);
     final logged = index < sets.length;
-    final logLabel = logged ? 'Done' : _logLabel(index, ghosts, badges);
-    final rating = logged ? null : focused.row.rpe;
+    // A weight added to a hold is no reason to log it yet.
+    final weighing = _timed && !logged && focused.kind == _Kind.weight;
+    final logLabel = logged || weighing
+        ? 'Done'
+        : _logLabel(index, ghosts, badges);
+    final rating = logged || weighing ? null : focused.row.rpe;
     final logTrailing = rating == null
         ? null
         : effortLabel(widget.effort, rating);
-    final onLog = logged ? _unfocus : () => _logRow(focused.row);
+    final onLog = logged
+        ? _unfocus
+        : weighing
+        ? () => _putKeypadAway(focused.row)
+        : () => _logRow(focused.row);
     // A new set crossfades the Log label; typing updates it in place.
-    final logKey = (logged ? 'done' : 'log', focused.row);
+    final logKey = (logged || weighing ? 'done' : 'log', focused.row);
     // The keypad covers the dock: the rest clock comes along beside Log.
     final lastSetAt = context.read<WorkoutCubit>().state.lastSetAt;
     final restClock = lastSetAt == null
@@ -679,12 +807,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         ? null
         : RestTime(since: lastSetAt, rest: widget.rest, compact: true);
     final isWeight = focused.kind == _Kind.weight;
-    if (widget.entryMode.usesKeypad) {
+    if (_entryMode.usesKeypad) {
       final unit = weightUnitOf(context).symbol;
+      final who = badges[index] == 'W' ? 'Warm-up' : 'Set ${badges[index]}';
       return NumberKeypad(
         caption: isWeight
-            ? 'Set ${badges[index]} weight, in $unit'
-            : 'Set ${badges[index]} reps',
+            ? '$who ${_timed ? 'added weight' : 'weight'}, in $unit'
+            : '$who${_timed ? ', time held' : ' reps'}',
         allowSign: isWeight,
         logLabel: logLabel,
         logTrailing: logTrailing,
@@ -713,7 +842,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     int index,
     SetGhost ghost,
   ) {
-    final entry = widget.entryMode;
+    final entry = _entryMode;
     if (!entry.usesKeypad) return null;
     final ruler = entry == NumberEntry.keypadRuler;
     final value = _stepBase(field.row, field.kind, ghost);
@@ -730,6 +859,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             last: last == null ? null : displayWeightOf(context, last.weight),
             onStep: onStep,
           )
+        : _timed
+        ? KeypadSteps.time(value: value, onStep: onStep)
         : KeypadSteps.reps(
             ruler: ruler,
             value: value,
@@ -746,22 +877,27 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         } else {
           final index = _rows.indexOf(field.row);
           if (index >= 0 && index + 1 < _rows.length) {
-            _rows[index + 1].weightFocus.requestFocus();
+            _rows[index + 1].focusOf(_firstField).requestFocus();
           } else {
             _unfocus();
           }
         }
       case KeypadKey.hide:
-        _unfocus();
+        _timed ? _putKeypadAway(field.row) : _unfocus();
       case KeypadKey.digit:
       case KeypadKey.backspace:
+      case KeypadKey.clear:
       case KeypadKey.sign:
-        applyKeypadKey(
-          field.row.controllerOf(field.kind),
-          key,
-          digit: digit,
-          allowNegative: field.kind == _Kind.weight,
-        );
+        if (_timed && field.kind == _Kind.reps) {
+          applyTimeKey(field.row.reps, key, digit: digit);
+        } else {
+          applyKeypadKey(
+            field.row.controllerOf(field.kind),
+            key,
+            digit: digit,
+            allowNegative: field.kind == _Kind.weight,
+          );
+        }
         setState(() {});
         _overlay?.markNeedsBuild();
     }
@@ -773,6 +909,59 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (mounted) setState(() {});
   }
 
+  /// Closes the keypad with [row] still the set being done: its values wait
+  /// for Log.
+  void _putKeypadAway(_Row row) {
+    _unfocus();
+    if (_rows.indexOf(row) >= _liveSets.length) _selected = row;
+    setState(() {});
+  }
+
+  // Holding -------------------------------------------------------------
+
+  /// Starts the clock on [row], at the size the last hold was left in.
+  void _startHold(_Row row) {
+    final index = _rows.indexOf(row);
+    if (index < 0) return;
+    _unfocus();
+    final typed = parseDecimal(row.weight.text, allowNegative: true);
+    _holdRow = row;
+    _selected = row;
+    context.read<WorkoutCubit>().startHold(
+      _exerciseId,
+      target: _plannedAt(index)?.minReps,
+      weight: typed == null ? 0 : kilogramsFromDisplay(context, typed),
+    );
+    if (SettingsCubit.maybeOf(context)?.state.holdFullScreen ?? false) {
+      _fillScreen(row);
+    }
+  }
+
+  /// Shows [row]'s hold over the whole screen. The next hold opens at the
+  /// size this one is left in.
+  void _fillScreen(_Row row) {
+    final index = _rows.indexOf(row);
+    if (index < 0) return;
+    final settings = SettingsCubit.maybeOf(context);
+    settings?.setHoldFullScreen(true);
+    final sets = _liveSets;
+    final badge = _badges(sets, _ghosts(sets))[index];
+    showFullScreenHold(
+      context,
+      title:
+          '${widget.entry.exercise.name}, '
+          '${badge == 'W' ? 'warm-up' : 'set $badge'}',
+      last: _lastValue(index, _Kind.reps),
+      cardRect: () {
+        final box = row.frameKey.currentContext?.findRenderObject();
+        return box is RenderBox && box.attached && box.hasSize
+            ? box.localToGlobal(Offset.zero) & box.size
+            : null;
+      },
+      onLeave: () => settings?.setHoldFullScreen(false),
+    );
+  }
+
   // Logging -------------------------------------------------------------
 
   String _logLabel(int index, List<SetGhost> ghosts, List<String> badges) {
@@ -781,10 +970,18 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final ghost = ghosts[index];
     final weight =
         parseDecimal(row.weight.text, allowNegative: true) ??
-        (ghost.weight == null ? null : displayWeightOf(context, ghost.weight!));
-    final reps = parseDecimal(row.reps.text) ?? ghost.reps;
+        (ghost.weight == null
+            ? (_timed ? 0.0 : null)
+            : displayWeightOf(context, ghost.weight!));
+    final reps = _parseCount(row.reps.text) ?? ghost.reps;
     if (weight == null || reps == null) {
       return badges[index] == 'W' ? 'Log warm-up' : 'Log set ${badges[index]}';
+    }
+    if (_timed) {
+      return weight == 0
+          ? 'Log ${formatDuration(reps)}'
+          : 'Log ${formatDuration(reps)} with ${formatDecimal(weight)} '
+                '${weightUnitOf(context).symbol}';
     }
     return 'Log ${formatDecimal(weight)} ${weightUnitOf(context).symbol} × '
         '${formatDecimal(reps)}';
@@ -802,12 +999,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final next = sets.length < _rows.length ? _rows[sets.length] : null;
     if (typing && next != null) {
       _selected = next;
-      next.weightFocus.requestFocus();
+      next.focusOf(_firstField).requestFocus();
       setState(() {});
     } else {
       _unfocus();
     }
   }
+
+  /// The value a set is typed from: its weight, or the time held.
+  _Kind get _firstField => _timed ? _Kind.reps : _Kind.weight;
 
   /// The set at [index] last time, to hold a doubtful value against.
   ConfirmValue? _lastTimeAt(int index) {
@@ -818,7 +1018,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     return (
       value:
           '${widget.atGym?.converted ?? false ? '≈ ' : ''}'
-          '${formatWeight(context, set.weight)} × ${formatReps(set.reps)}',
+          '${setLabel(context, set.weight, set.reps, timed: _timed)}',
       label: percent == null ? 'last time' : 'last block, $percent%',
     );
   }
@@ -829,6 +1029,18 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (index < 0) return;
     var sets = _liveSets;
     final mapped = index < sets.length ? sets[index] : null;
+
+    if (_timed && mapped == null && !explicit) {
+      // Only Log logs a hold: leaving a field to add a weight, or to start
+      // the clock, must not.
+      final seconds = parseDuration(row.reps.text);
+      setState(() {
+        row.weightError = null;
+        row.repsError = null;
+        if (seconds != null) row.reps.text = _formatCount(seconds);
+      });
+      return;
+    }
 
     var weightText = row.weight.text.trim();
     var repsText = row.reps.text.trim();
@@ -848,13 +1060,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       // one value was typed and the row was left.
       final ghost = _ghostAt(index);
       if (weightText.isEmpty && ghost.weight != null) {
-        row.weight.text = formatDecimal(
-          displayWeightOf(context, ghost.weight!),
-        );
+        row.weight.text = _formatWeightField(ghost.weight!);
         weightText = row.weight.text;
       }
       if (repsText.isEmpty && ghost.reps != null) {
-        row.reps.text = formatDecimal(ghost.reps!);
+        row.reps.text = _formatCount(ghost.reps!);
         repsText = row.reps.text;
       }
     }
@@ -862,10 +1072,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     // Values keep the typed digits (never rounded): the input formatter caps
     // both fields at two decimal places, and the parse truncates pasted or
     // hand-set values the same way.
-    final weightDisplay = parseDecimal(weightText, allowNegative: true);
-    final reps = parseDecimal(repsText);
-    final weightError = requiredWeight(weightText);
-    final repsError = requiredReps(repsText);
+    // A timed set without a weight holds none: 0.
+    final weightless = _timed && weightText.isEmpty;
+    final weightDisplay = weightless
+        ? 0.0
+        : parseDecimal(weightText, allowNegative: true);
+    final reps = _parseCount(repsText);
+    final weightError = weightless ? null : requiredWeight(weightText);
+    final repsError = _timed
+        ? requiredDuration(repsText)
+        : requiredReps(repsText);
     if (weightError != null ||
         repsError != null ||
         weightDisplay == null ||
@@ -902,7 +1118,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       live: live,
     );
     if (!mounted) return;
-    if (answer == EntryAnswer.use && mapped?.reps != reps) {
+    if (answer == EntryAnswer.use && !_timed && mapped?.reps != reps) {
       asked = _Kind.reps;
       answer = await confirmRepsEntry(
         context,
@@ -960,6 +1176,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     // text (kg is exact; in lb the display rounds to the stored value).
     row.weightError = null;
     row.repsError = null;
+    // A time typed as 0:90 reads 1:30 once it is kept.
+    if (_timed) row.reps.text = _formatCount(reps);
     row.lastWeightKg = kilograms;
     row.lastReps = reps;
     setState(() {});
@@ -1056,6 +1274,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     setState(() {
       _rows.removeAt(index);
       if (identical(_selected, row)) _selected = null;
+      if (identical(_holdRow, row)) {
+        _holdRow = null;
+        context.read<WorkoutCubit>().clearHold();
+      }
       _disposeLater(row);
       if (_extraRows > 0) {
         _extraRows--;
@@ -1072,7 +1294,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             (ghost.weight == null
                 ? 0.0
                 : displayWeightOf(context, ghost.weight!))
-      : parseDecimal(row.reps.text) ?? ghost.reps ?? 0;
+      : _parseCount(row.reps.text) ?? ghost.reps ?? 0;
 
   /// Moves the [kind] value of [row] by [steps], down when negative.
   void _step(_Row row, _Kind kind, int steps) {
@@ -1084,6 +1306,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       final step = weightUnitOf(context) == WeightUnit.kilograms ? 2.5 : 5.0;
       final next = (current + step * steps).clamp(minimumWeight, maximumWeight);
       text = formatDecimal(next.toDouble());
+    } else if (_timed) {
+      // Five seconds a step, never under one second.
+      final next = (current + KeypadSteps.holdStep * steps).clamp(
+        1.0,
+        maximumHoldSeconds,
+      );
+      text = formatDuration(next.toDouble());
     } else {
       // Stepping never goes below one rep, or below a partial rep typed in.
       final next = (current + steps).clamp(
@@ -1093,7 +1322,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       text = formatDecimal(next.toDouble());
     }
     final controller = row.controllerOf(kind);
-    if (widget.entryMode.usesKeypad && row.focusOf(kind).hasFocus) {
+    if (_entryMode.usesKeypad && row.focusOf(kind).hasFocus) {
       // The next key typed starts the value over, as after focusing.
       controller.value = TextEditingValue(
         text: text,
@@ -1102,6 +1331,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     } else {
       controller.text = text;
     }
+    if (_timed && kind == _Kind.reps) row.repsError = null;
     _shareStep();
     setState(() {});
     _overlay?.markNeedsBuild();
@@ -1217,6 +1447,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   // Build ---------------------------------------------------------------
 
   int? _currentIndex(List<ActiveSet> sets) {
+    // A set being held stays open: its clock is on it.
+    final holding = _holding == null ? -1 : _rows.indexOf(_holding!);
+    if (holding >= 0) return holding;
     for (var i = 0; i < _rows.length; i++) {
       if (_rows[i].hasFocus) return i;
     }
@@ -1235,7 +1468,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final ghosts = _ghosts(sets);
     final badges = _badges(sets, ghosts);
     final current = _currentIndex(sets);
-    final keypadOpen = widget.entryMode.usesKeypad && _focused != null;
+    final keypadOpen = _entryMode.usesKeypad && _focused != null;
     final reveal = _pendingReveal;
     if (keypadOpen && reveal != null) {
       _pendingReveal = null;
@@ -1245,7 +1478,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     }
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final bottomRoom = keypadOpen
-        ? NumberKeypad.heightOf(widget.entryMode) + 24
+        ? NumberKeypad.heightOf(_entryMode) + 24
         : keyboard > 0
         ? keyboard + 80
         : 96.0;
@@ -1293,7 +1526,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                             ..._swapNotice(context),
                             ..._atGym(context),
                             ..._carryOverNote(context),
-                            _columnHeader(context),
+                            if (!_timed) _columnHeader(context),
                           ],
                         ),
                         for (var i = 0; i < _rows.length; i++)
@@ -1572,15 +1805,19 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final sets = widget.previous?.sets;
     if (sets == null || index >= sets.length) return null;
     final set = sets[index];
+    // A timed set held without weight has none to recall.
+    if (kind == _Kind.weight && _timed && set.weight == 0) return null;
     final value = kind == _Kind.weight
         ? formatDecimal(displayWeightOf(context, set.weight))
-        : formatReps(set.reps);
+        : formatSetCount(set.reps, timed: _timed);
     if (ghost != null) {
       final shown = kind == _Kind.weight
           ? (ghost.weight == null
                 ? null
                 : formatDecimal(displayWeightOf(context, ghost.weight!)))
-          : (ghost.reps == null ? null : formatReps(ghost.reps!));
+          : (ghost.reps == null
+                ? null
+                : formatSetCount(ghost.reps!, timed: _timed));
       if (shown == value) return null;
     }
     return value;
@@ -1643,7 +1880,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final colors = context.theme.colors;
     final warmup = _isWarmup(index, sets, ghosts);
     final ghost = ghosts[index];
-    final comparison = isCurrent
+    final comparison = isCurrent && !_timed
         ? _comparison(index, ghost, warmup: warmup)
         : null;
     final weightHint = _hint(_Kind.weight, ghost);
@@ -1662,6 +1899,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       (row.weightError, row.repsError),
       (row.weightFocus.hasFocus, row.repsFocus.hasFocus),
       _canDelete(index),
+      !_timed
+          ? null
+          : (
+              identical(row, _holdRow) ? widget.hold : null,
+              row.weight.text,
+              row.reps.text,
+              ghost.weight,
+              ghost.reps,
+            ),
     );
     final built = row.built;
     if (built != null &&
@@ -1758,67 +2004,69 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       kind == _Kind.weight ? row.weightError : row.repsError,
     );
 
-    final line = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        _fold(
-          1 - t,
-          AlignmentDirectional.centerEnd,
-          _leaving(
-            open,
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                _badge(context, row, badge, warmup),
-                const SizedBox(width: 8),
-              ],
-            ),
-          ),
-        ),
-        Expanded(child: cell(_Kind.weight)),
-        _times(context, height: _lerp(40, 52, t)),
-        Expanded(child: cell(_Kind.reps)),
-        _fold(
-          1 - t,
-          AlignmentDirectional.centerStart,
-          _leaving(
-            open,
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const SizedBox(width: 6),
-                // A waiting set has nothing to rate or tick yet.
-                if (logged || rpe != null)
-                  _effortCell(
-                    context,
-                    row,
-                    rpe: rpe,
-                    badge: badge,
-                    logged: logged,
-                  )
-                else
-                  const SizedBox(width: _effortWidth),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 40,
-                  height: 40,
-                  // The tick grows in as the set is logged.
-                  child: logged
-                      ? Opacity(
-                          opacity: motion.logged,
-                          child: Transform.scale(
-                            scale: 0.6 + 0.4 * motion.logged,
-                            child: _loggedMark(context, badge),
-                          ),
-                        )
-                      : null,
+    final line = _timed
+        ? null
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              _fold(
+                1 - t,
+                AlignmentDirectional.centerEnd,
+                _leaving(
+                  open,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      _badge(context, row, badge, warmup),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
                 ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
+              ),
+              Expanded(child: cell(_Kind.weight)),
+              _times(context, height: _lerp(40, 52, t)),
+              Expanded(child: cell(_Kind.reps)),
+              _fold(
+                1 - t,
+                AlignmentDirectional.centerStart,
+                _leaving(
+                  open,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const SizedBox(width: 6),
+                      // A waiting set has nothing to rate or tick yet.
+                      if (logged || rpe != null)
+                        _effortCell(
+                          context,
+                          row,
+                          rpe: rpe,
+                          badge: badge,
+                          logged: logged,
+                        )
+                      else
+                        const SizedBox(width: _effortWidth),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 40,
+                        height: 40,
+                        // The tick grows in as the set is logged.
+                        child: logged
+                            ? Opacity(
+                                opacity: motion.logged,
+                                child: Transform.scale(
+                                  scale: 0.6 + 0.4 * motion.logged,
+                                  child: _loggedMark(context, badge),
+                                ),
+                              )
+                            : null,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
 
     // A set reads its state from its row: a waiting one is outlined in grey,
     // the one being done in blue (the open row), a logged one filled in.
@@ -1826,6 +2074,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final rest = hasError ? colors.error : colors.border;
     final foldedBorder = rest.withValues(alpha: rest.a * (1 - motion.logged));
     final frame = Container(
+      key: row.frameKey,
       constraints: const BoxConstraints(minHeight: 54),
       // The outline starts below the labels' midline, and ends above the
       // comparison's.
@@ -1847,26 +2096,30 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          line,
-          if (shown)
-            _leaving(
-              !open,
-              ClipRect(
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  heightFactor: t,
-                  // Fades with the room it takes, so that room never
-                  // opens empty.
-                  child: Opacity(
-                    opacity: ((t - 0.3) / 0.7).clamp(0.0, 1.0),
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: _effortStrip(context, row, rpe: rpe, badge: badge),
-                    ),
-                  ),
+          if (line == null)
+            _holdSet(
+              context,
+              index,
+              ghost: ghost,
+              badge: badge,
+              warmup: warmup,
+              logged: logged,
+              rpe: rpe,
+              open: open,
+              motion: motion,
+            )
+          else ...[
+            line,
+            if (shown)
+              _opening(
+                t,
+                gone: !open,
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: _effortStrip(context, row, rpe: rpe, badge: badge),
                 ),
               ),
-            ),
+          ],
         ],
       ),
     );
@@ -1876,7 +2129,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final note = logged
         ? 'Logged'
         : target != null
-        ? 'Aim for ${target.label} ${target.unit}'
+        ? 'Aim for ${_timed ? target.timeLabel : '${target.label} ${target.unit}'}'
         : null;
     final label = theme.typography.body.xs.copyWith(
       fontWeight: FontWeight.w700,
@@ -1938,6 +2191,17 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 ),
               ),
             ),
+          if (identical(row, _holding))
+            Positioned(
+              top: 10,
+              right: 4,
+              child: HoldSizeButton(
+                icon: FLucideIcons.maximize2,
+                label: 'Full screen',
+                color: colors.foreground,
+                onTap: () => _fillScreen(row),
+              ),
+            ),
           if (shown && (motion.comparing || compare > 0))
             Positioned(
               left: 12,
@@ -1977,9 +2241,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// typed in, the keypad (or keyboard) stays up and moves on to the row's
   /// weight; the row left saves as its focus goes.
   void _onRowTap(_Row row) {
+    if (_holding != null) return;
     if (_focused != null) {
       _selected = row;
-      row.weightFocus.requestFocus();
+      row.focusOf(_firstField).requestFocus();
       return;
     }
     _select(row);
@@ -2059,6 +2324,324 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
+  /// [child] taking [factor] of its height and fading with that room, so it
+  /// never opens empty.
+  Widget _opening(double factor, Widget child, {required bool gone}) =>
+      _leaving(
+        gone,
+        ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: factor,
+            child: Opacity(
+              opacity: ((factor - 0.3) / 0.7).clamp(0.0, 1.0),
+              child: child,
+            ),
+          ),
+        ),
+      );
+
+  /// What a timed set's row holds. Folded, a line: badge, time, the weight
+  /// added, rating, tick. Open, the time as one big number between its
+  /// steppers, with the weight and the rating below. While it is held, the
+  /// clock grows over all of that with the progress to the target under it.
+  /// The number moves and grows from look to look.
+  Widget _holdSet(
+    BuildContext context,
+    int index, {
+    required SetGhost ghost,
+    required String badge,
+    required bool warmup,
+    required bool logged,
+    required double? rpe,
+    required bool open,
+    required _RowMotionValues motion,
+  }) {
+    final row = _rows[index];
+    final theme = context.theme;
+    final colors = theme.colors;
+    final accents = TrackerAccents.of(context);
+    final hold = identical(row, _holdRow) ? widget.hold : null;
+    final holding = hold?.isRunning ?? false;
+    final t = motion.open;
+    final shown = open || t > 0;
+    final hasTime = logged || row.reps.text.isNotEmpty;
+    final last = _lastValue(index, _Kind.reps);
+    final quiet = theme.typography.body.xs.copyWith(
+      color: colors.mutedForeground,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    // The weight on the folded line: what is logged or typed, or on a
+    // waiting set the one it takes.
+    final typedWeight = parseDecimal(row.weight.text, allowNegative: true);
+    final weight = typedWeight == null
+        ? (logged ? 0.0 : ghost.weight ?? 0.0)
+        : kilogramsFromDisplay(context, typedWeight);
+    final caption = _holdCaption(
+      context,
+      index,
+      ghost,
+      warmup: warmup,
+      hasTime: hasTime,
+      last: last,
+      style: quiet,
+    );
+
+    return RowMotion(
+      open: holding,
+      // The clock takes more room than the set did: keep it clear of the
+      // dock.
+      onOpening: _followOpening,
+      builder: (context, held) => HoldTicker(
+        hold: hold,
+        builder: (context, reading) {
+          final h = held.open;
+          final size = _lerp(_lerp(16, 54, t), 96, h);
+          final number = holding && reading != null
+              ? FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    holdClockLabel(reading),
+                    maxLines: 1,
+                    style: holdNumberStyle(context, size),
+                  ),
+                )
+              : HoldTimeField(
+                  fieldKey: row.repsKey,
+                  controller: row.reps,
+                  focusNode: row.repsFocus,
+                  hint: row.repsHint,
+                  size: size,
+                  accent: accents.live,
+                  enabled: open,
+                  onChanged: _onTyped,
+                );
+          Widget stepper(int direction) => _fold(
+            t * (1 - h),
+            direction < 0
+                ? AlignmentDirectional.centerStart
+                : AlignmentDirectional.centerEnd,
+            _leaving(
+              !open || holding,
+              HoldStepButton(
+                direction: direction,
+                onStep: (steps) => _step(row, _Kind.reps, steps),
+              ),
+            ),
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              // Room for the full screen arrows over the clock.
+              SizedBox(height: 26 * h),
+              SizedBox(
+                height: _lerp(_lerp(40, 66, t), 106, h),
+                child: Row(
+                  children: <Widget>[
+                    _fold(
+                      1 - t,
+                      AlignmentDirectional.centerEnd,
+                      _leaving(
+                        open,
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 12),
+                          child: _badge(context, row, badge, warmup),
+                        ),
+                      ),
+                    ),
+                    if (shown) stepper(-1),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional(t - 1, 0),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Flexible(child: number),
+                            if (weight != 0)
+                              _fold(
+                                1 - t,
+                                AlignmentDirectional.centerStart,
+                                _leaving(
+                                  open,
+                                  Padding(
+                                    padding: const EdgeInsetsDirectional.only(
+                                      start: 10,
+                                    ),
+                                    child: Text(
+                                      addedWeightLabel(context, weight),
+                                      maxLines: 1,
+                                      style: quiet,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (shown) stepper(1),
+                    _fold(
+                      1 - t,
+                      AlignmentDirectional.centerStart,
+                      _leaving(
+                        open,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            if (logged || rpe != null)
+                              _effortCell(
+                                context,
+                                row,
+                                rpe: rpe,
+                                badge: badge,
+                                logged: logged,
+                              ),
+                            const SizedBox(width: 8),
+                            if (logged)
+                              SizedBox(
+                                width: 40,
+                                height: 40,
+                                child: Opacity(
+                                  opacity: motion.logged,
+                                  child: Transform.scale(
+                                    scale: 0.6 + 0.4 * motion.logged,
+                                    child: _loggedMark(context, badge),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (shown && h < 1)
+                _opening(
+                  t * (1 - h),
+                  gone: !open || holding,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      const SizedBox(height: 4),
+                      Center(child: caption),
+                      const SizedBox(height: 6),
+                      Center(
+                        child: AddedWeightField(
+                          fieldKey: row.weightKey,
+                          controller: row.weight,
+                          focusNode: row.weightFocus,
+                          accent: accents.live,
+                          ghost: logged || ghost.weight == null
+                              ? null
+                              : displayWeightOf(context, ghost.weight!),
+                          onChanged: _onTyped,
+                        ),
+                      ),
+                      // There is nothing to rate before the hold is done.
+                      AnimatedReveal(
+                        child: !hasTime
+                            ? null
+                            : Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: _effortStrip(
+                                  context,
+                                  row,
+                                  rpe: rpe,
+                                  badge: badge,
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (h > 0 && reading != null)
+                _opening(
+                  h,
+                  gone: !holding,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 10, 8, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        HoldProgress(
+                          reading: reading,
+                          color: accents.live,
+                          track: accents.liveSoft,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          holdStatus(reading, last: last),
+                          textAlign: TextAlign.center,
+                          style: theme.typography.body.sm.copyWith(
+                            color: colors.mutedForeground,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// The line under a timed set's number: what is wrong with it, how it
+  /// compares with last time, or before there is one what it did last time.
+  Widget _holdCaption(
+    BuildContext context,
+    int index,
+    SetGhost ghost, {
+    required bool warmup,
+    required bool hasTime,
+    required String? last,
+    required TextStyle style,
+  }) {
+    final row = _rows[index];
+    Widget line(String text, [TextStyle? own]) => Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: own ?? style,
+    );
+    final error = row.repsError ?? row.weightError;
+    if (error != null) {
+      return line(error, style.copyWith(color: context.theme.colors.error));
+    }
+    if (!hasTime) {
+      return line(last == null ? 'tap to type' : 'last $last, tap to type');
+    }
+    final comparison = _comparison(index, ghost, warmup: warmup);
+    if (comparison == null) {
+      return line(
+        last == null || _isLastWarmup(index) != warmup
+            ? 'tap to change'
+            : 'same as last time',
+      );
+    }
+    return line(
+      comparison.text,
+      style.copyWith(
+        fontWeight: FontWeight.w600,
+        color: comparison.isAhead ? TrackerAccents.of(context).live : null,
+      ),
+    );
+  }
+
+  bool _isLastWarmup(int index) {
+    final sets = widget.previous?.sets;
+    return sets != null && index < sets.length && sets[index].isWarmup;
+  }
+
+  void _onTyped() {
+    setState(() {});
+    _overlay?.markNeedsBuild();
+  }
+
   /// The open row's rating in one tap (see [EffortStrip]).
   Widget _effortStrip(
     BuildContext context,
@@ -2089,10 +2672,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final row = _rows[index];
     final weight =
         parseDecimal(row.weight.text, allowNegative: true) ??
-        (ghost.weight == null ? null : displayWeightOf(context, ghost.weight!));
-    final reps = parseDecimal(row.reps.text) ?? ghost.reps;
+        (ghost.weight == null
+            ? (_timed ? 0.0 : null)
+            : displayWeightOf(context, ghost.weight!));
+    final reps = _parseCount(row.reps.text) ?? ghost.reps;
     if (weight == null || reps == null) return null;
     return compareWithLast(
+      timed: _timed,
       weight: weight,
       reps: reps,
       lastWeight: displayWeightOf(context, last.weight),
@@ -2164,7 +2750,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final colors = theme.colors;
     // With the steppers in the keypad the box is the number alone, outlined
     // while the keypad types into it.
-    final bare = widget.entryMode.usesKeypad;
+    final bare = _entryMode.usesKeypad;
     final error = kind == _Kind.weight ? row.weightError : row.repsError;
     final outline = error != null
         ? colors.error
@@ -2292,10 +2878,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// What an empty [kind] field shows: its placeholder, else what goes there.
   String _hint(_Kind kind, SetGhost ghost) => kind == _Kind.weight
-      ? (ghost.weight == null
+      ? (ghost.weight == null || (_timed && ghost.weight == 0)
             ? weightUnitOf(context).symbol
             : formatDecimal(displayWeightOf(context, ghost.weight!)))
-      : (ghost.reps == null ? 'Reps' : formatDecimal(ghost.reps!));
+      : (ghost.reps == null
+            ? (_timed ? formatDuration(0) : 'Reps')
+            : _formatCount(ghost.reps!));
 
   Widget _valueField(
     BuildContext context,
@@ -2324,7 +2912,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         .merge(textStyle)
         .copyWith(color: theme.colors.mutedForeground);
 
-    final keypad = widget.entryMode.usesKeypad;
+    final keypad = _entryMode.usesKeypad;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return TextField(
       key: isWeight ? row.weightKey : row.repsKey,
@@ -2352,7 +2940,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       },
       scrollPadding: EdgeInsets.only(
         bottom: keypad
-            ? NumberKeypad.heightOf(widget.entryMode) + 40
+            ? NumberKeypad.heightOf(_entryMode) + 40
             : keyboard + 120,
       ),
       decoration: InputDecoration.collapsed(
@@ -2430,6 +3018,73 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
+  /// The dock of a timed set walks through it: Start hold, then Stop, then
+  /// Log, with the other way on beside it.
+  Widget _holdDock(
+    BuildContext context,
+    _Row row,
+    int index,
+    List<SetGhost> ghosts,
+    List<String> badges,
+  ) {
+    final hold = identical(row, _holdRow) ? widget.hold : null;
+    final holding = hold?.isRunning ?? false;
+    final hasTime = row.reps.text.isNotEmpty;
+    final lastTime = ghosts[index].reps;
+    final lastSetAt = widget.lastSetAt;
+    final Widget step;
+    if (holding) {
+      step = HoldTicker(
+        hold: hold,
+        builder: (context, reading) => HoldStopButton(reading: reading!),
+      );
+    } else if (hasTime) {
+      step = Row(
+        children: <Widget>[
+          _SecondAction(
+            label: hold == null ? 'Start hold' : 'Redo',
+            onPress: () => _startHold(row),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: AccentButton(
+              large: true,
+              label: _logLabel(index, ghosts, badges),
+              onPress: () => _logRow(row),
+            ),
+          ),
+        ],
+      );
+    } else {
+      step = Row(
+        children: <Widget>[
+          Expanded(
+            child: AccentButton(
+              large: true,
+              label: 'Start hold',
+              onPress: () => _startHold(row),
+            ),
+          ),
+          if (lastTime != null) ...[
+            const SizedBox(width: 8),
+            _SecondAction(
+              label: 'Log ${formatDuration(lastTime)}',
+              onPress: () => _logRow(row),
+            ),
+          ],
+        ],
+      );
+    }
+    return WorkoutDock(
+      leading: holding || hasTime || lastSetAt == null
+          ? null
+          : RestTime(since: lastSetAt, rest: widget.rest),
+      child: AnimatedSwap(
+        child: KeyedSubtree(key: ValueKey((holding, hasTime)), child: step),
+      ),
+    );
+  }
+
   Widget _dock(
     BuildContext context,
     List<ActiveSet> sets,
@@ -2439,6 +3094,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   ) {
     final lastSetAt = widget.lastSetAt;
     final Widget button;
+    if (_timed && current != null && current >= sets.length) {
+      return _holdDock(context, _rows[current], current, ghosts, badges);
+    }
     if (current != null && current >= sets.length) {
       final rating = _rows[current].rpe;
       button = AccentButton(
@@ -2499,6 +3157,46 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           ? null
           : RestTime(since: lastSetAt, rest: widget.rest),
       child: button,
+    );
+  }
+}
+
+/// The quieter of two buttons in the dock, as tall as the other one.
+class _SecondAction extends StatelessWidget {
+  const _SecondAction({required this.label, required this.onPress});
+
+  final String label;
+  final VoidCallback onPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    return FTappable(
+      onPress: onPress,
+      builder: (context, states, child) => AnimatedOpacity(
+        duration: Motion.of(context, Motion.press),
+        curve: Motion.enter,
+        opacity: states.contains(FTappableVariant.pressed) ? 0.6 : 1,
+        child: child,
+      ),
+      child: Container(
+        height: 52,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: theme.colors.background,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: theme.colors.border),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          style: theme.typography.body.sm.copyWith(
+            fontWeight: FontWeight.w600,
+            height: 1.2,
+          ),
+        ),
+      ),
     );
   }
 }

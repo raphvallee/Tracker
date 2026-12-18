@@ -60,6 +60,12 @@ class _GraphSheetState extends State<_GraphSheet> {
       setState(() {
         _exercise = picked;
         _missingExercise = false;
+        // A timed exercise has its own measure, and only that one.
+        if (!_metric.fits(timed: picked.timed)) {
+          _metric = picked.timed
+              ? GraphMetric.longestHold
+              : GraphMetric.best1rm;
+        }
       });
     } finally {
       _picking = false;
@@ -124,26 +130,27 @@ class _GraphSheetState extends State<_GraphSheet> {
             divider: .full,
             children: <FItemMixin>[
               for (final metric in graphMetrics)
-                FItem(
-                  selected: metric == _metric,
-                  semanticsInMutuallyExclusiveGroup: true,
-                  title: Text(
-                    graphMetricLabel(metric),
-                    style: metric == _metric
-                        ? const TextStyle(fontWeight: FontWeight.w600)
-                        : null,
+                if (metric.fits(timed: _exercise?.timed ?? false))
+                  FItem(
+                    selected: metric == _metric,
+                    semanticsInMutuallyExclusiveGroup: true,
+                    title: Text(
+                      graphMetricLabel(metric),
+                      style: metric == _metric
+                          ? const TextStyle(fontWeight: FontWeight.w600)
+                          : null,
+                    ),
+                    subtitle: Text(
+                      graphMetricDescription(metric),
+                      softWrap: true,
+                      overflow: TextOverflow.visible,
+                      style: const TextStyle(height: 1.35),
+                    ),
+                    suffix: metric == _metric
+                        ? const Icon(FLucideIcons.check)
+                        : const SizedBox(width: 16),
+                    onPress: () => setState(() => _metric = metric),
                   ),
-                  subtitle: Text(
-                    graphMetricDescription(metric),
-                    softWrap: true,
-                    overflow: TextOverflow.visible,
-                    style: const TextStyle(height: 1.35),
-                  ),
-                  suffix: metric == _metric
-                      ? const Icon(FLucideIcons.check)
-                      : const SizedBox(width: 16),
-                  onPress: () => setState(() => _metric = metric),
-                ),
             ],
           ),
         ],

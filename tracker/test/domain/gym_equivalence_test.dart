@@ -58,15 +58,21 @@ Gym _gym(
 void main() {
   group('convertsAcrossGyms', () {
     test('machines and cables convert, plates and dumbbells do not', () {
-      expect(convertsAcrossGyms([Equipment.machine]), isTrue);
-      expect(convertsAcrossGyms([Equipment.cable]), isTrue);
-      expect(convertsAcrossGyms([Equipment.barbell]), isFalse);
-      expect(convertsAcrossGyms([Equipment.dumbbell]), isFalse);
-      expect(convertsAcrossGyms([Equipment.bodyweight]), isFalse);
-      expect(
-        convertsAcrossGyms([Equipment.barbell, Equipment.machine]),
-        isTrue,
-      );
+      bool converts(List<Equipment> equipment, {bool timed = false}) =>
+          convertsAcrossGyms(
+            Exercise(
+              title: 'x',
+              primaryMuscle: const [],
+              equipment: equipment,
+              timed: timed,
+            ),
+          );
+      expect(converts([Equipment.machine]), isTrue);
+      expect(converts([Equipment.cable]), isTrue);
+      expect(converts([Equipment.barbell]), isFalse);
+      expect(converts([Equipment.dumbbell]), isFalse);
+      expect(converts([Equipment.bodyweight]), isFalse);
+      expect(converts([Equipment.barbell, Equipment.machine]), isTrue);
     });
   });
 

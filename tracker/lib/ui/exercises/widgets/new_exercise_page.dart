@@ -32,6 +32,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
   final Set<Muscle> _primary = {};
   final Set<Muscle> _secondary = {};
   final Set<Equipment> _equipment = {Equipment.bodyweight};
+  bool _timed = false;
 
   String? _duplicateError;
   bool _saving = false;
@@ -45,6 +46,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
       _title.text = exercise.title;
       _description.text = exercise.description ?? '';
       _movements = exercise.movementPatterns;
+      _timed = exercise.timed;
       _primary.addAll(exercise.primaryMuscle);
       _secondary.addAll(exercise.secondaryMuscle ?? const []);
       _equipment
@@ -96,7 +98,8 @@ class _NewExercisePageState extends State<NewExercisePage> {
       ..equipment = _equipment.isEmpty
           ? [Equipment.bodyweight]
           : _equipment.toList()
-      ..movementPatterns = _movements;
+      ..movementPatterns = _movements
+      ..timed = _timed;
     // Error-surfacing contract for writes (mirrors session_detail_page): a
     // failed save keeps the form open with the Save button restored, and the
     // failure is toasted once. Without this the _saving flag would never
@@ -218,6 +221,23 @@ class _NewExercisePageState extends State<NewExercisePage> {
                           ),
                           suffix: const Icon(FLucideIcons.chevronRight),
                           onPress: _pickMovements,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ItemCard(
+                      children: <FItem>[
+                        FItem(
+                          title: const Text('Timed'),
+                          subtitle: wrappingText(
+                            'Each set is held for a time, like a plank, '
+                            'with a weight if you add one',
+                          ),
+                          suffix: FSwitch(
+                            value: _timed,
+                            onChange: (value) => setState(() => _timed = value),
+                          ),
+                          onPress: () => setState(() => _timed = !_timed),
                         ),
                       ],
                     ),

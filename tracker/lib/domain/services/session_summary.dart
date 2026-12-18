@@ -52,9 +52,13 @@ bool _heavier(WorkoutSet set, WorkoutSet? than) =>
 int workingSetCount(Iterable<WorkoutSet> sets) =>
     sets.where((set) => !set.isWarmup).length;
 
-/// Kilograms lifted in working sets: weight times reps, warm-ups left out.
-double workingVolumeOf(Iterable<WorkoutSet> sets) => sets
-    .where((set) => !set.isWarmup)
+/// Kilograms lifted in working sets: weight times reps, warm-ups and the
+/// sets of [timed] exercises (their reps are seconds) left out.
+double workingVolumeOf(
+  Iterable<WorkoutSet> sets, {
+  Set<int> timed = const {},
+}) => sets
+    .where((set) => !set.isWarmup && !timed.contains(set.exerciseId))
     .fold<double>(0, (sum, set) => sum + set.weight * set.reps);
 
 /// The exercises of a workout in one line: "Bench press, Overhead press and

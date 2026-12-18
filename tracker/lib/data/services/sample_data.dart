@@ -123,7 +123,7 @@ Future<SampleData> seedSampleData(
   final ids = {for (final exercise in library) exercise.title: exercise.id};
   final machines = {
     for (final exercise in library)
-      if (convertsAcrossGyms(exercise.equipment)) exercise.title,
+      if (convertsAcrossGyms(exercise)) exercise.title,
   };
 
   final home = Gym(name: 'Iron Temple', isPrimary: true, order: 0);

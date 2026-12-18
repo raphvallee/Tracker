@@ -1,7 +1,27 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tracker/utils/duration_input.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 void main() {
+  test('a time fills in from the right', () {
+    const times = {
+      '5': ('0:05', 5),
+      '45': ('0:45', 45),
+      '130': ('1:30', 90),
+      // Over 59 seconds typed at once still count as seconds.
+      '90': ('0:90', 90),
+      '1:30': ('1:30', 90),
+      '1:02:05': ('1:02:05', 3725),
+    };
+    for (final MapEntry(key: text, value: (spelled, seconds))
+        in times.entries) {
+      expect(spellDuration(text), spelled);
+      expect(parseDuration(text), seconds);
+    }
+    expect(parseDuration('0:00'), isNull);
+    expect(requiredDuration('3:00:01'), isNotNull);
+  });
+
   group('requiredWeight', () {
     const message = 'Must be between -1000 and 10000';
 

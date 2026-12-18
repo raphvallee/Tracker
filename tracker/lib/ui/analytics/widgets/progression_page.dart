@@ -93,18 +93,24 @@ class _ProgressionPageState extends State<ProgressionPage> {
       final gyms = await repo?.gyms.getAll() ?? const [];
       final exercises = await repo?.exercises.getAll() ?? const [];
       if (!mounted) return;
+      // A timed exercise's reps are seconds: no volume, no 1RM.
+      final timed = {
+        for (final exercise in exercises)
+          if (exercise.timed) exercise.id,
+      };
       setState(() {
         _sessions = sessions;
         final exerciseMultipliers = machineFactors(gyms, exercises);
         _snapshot = _analytics.snapshot(
-          sessions: sessions,
+          sessions: withoutTimedSets(sessions, timed),
           multipliers: const {},
           exerciseMultipliers: exerciseMultipliers,
           exerciseId: null,
           revision: sessions.length,
         );
+        final measured = withoutTimedSets(allSessions, timed);
         GraphSeries series(GraphMetric metric) => graphSeries(
-          sessions: allSessions,
+          sessions: measured,
           exerciseId: null,
           metric: metric,
           range: GraphTimeframe.all,

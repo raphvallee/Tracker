@@ -26,7 +26,8 @@ class SettingsState {
     // a movement's exercise in one tap. v9 adds whether the graphs lead
     // with the training block or with every workout. v10 added how an
     // exercise is swapped, a setting since removed: its key is ignored.
-    // v11 adds the theme (system, light or dark).
+    // v11 adds the theme (system, light or dark). v12 adds whether a hold
+    // fills the screen.
     // Unknown future
     // versions fall back to defaults instead of crashing.
     switch (json['v'] as int? ?? 1) {
@@ -52,6 +53,8 @@ class SettingsState {
         return _fromV9(json);
       case 11:
         return _fromV11(json);
+      case 12:
+        return _fromV12(json);
       default:
         return SettingsState();
     }
@@ -83,6 +86,7 @@ class SettingsState {
     this.blockPromptDismissedAt,
     this.oneTapExercise = false,
     this.theme = AppTheme.system,
+    this.holdFullScreen = false,
   }) : splitsUsedAt = Map.unmodifiable(splitsUsedAt),
        graphs = List.unmodifiable(graphs),
        trainingBlocks = List.unmodifiable(_sortedBlocks(trainingBlocks));
@@ -221,6 +225,9 @@ class SettingsState {
         theme: AppTheme.values.asNameMap()[json['theme']] ?? AppTheme.system,
       );
 
+  static SettingsState _fromV12(Map<String, dynamic> json) =>
+      _fromV11(json).copyWith(holdFullScreen: json['holdFullScreen'] == true);
+
   static List<TrainingBlock> _trainingBlocks(Object? json) {
     if (json is! List) return const [];
     return [for (final entry in json) ?TrainingBlock.tryFromJson(entry)];
@@ -308,6 +315,10 @@ class SettingsState {
   /// Whether the app is drawn light, dark, or as the device is set.
   final AppTheme theme;
 
+  /// Whether the clock of a timed set fills the screen while it is held: as
+  /// it was left by the last one, with no setting of its own.
+  final bool holdFullScreen;
+
   /// The block in force at [now]: the latest whose start is not after it.
   TrainingBlock? currentBlockAt(DateTime now) =>
       currentBlockOf(trainingBlocks, now);
@@ -344,6 +355,7 @@ class SettingsState {
     Object? blockPromptDismissedAt = _unset,
     bool? oneTapExercise,
     AppTheme? theme,
+    bool? holdFullScreen,
   }) {
     return SettingsState(
       unit: unit ?? this.unit,
@@ -376,6 +388,7 @@ class SettingsState {
           : blockPromptDismissedAt as DateTime?,
       oneTapExercise: oneTapExercise ?? this.oneTapExercise,
       theme: theme ?? this.theme,
+      holdFullScreen: holdFullScreen ?? this.holdFullScreen,
     );
   }
 
@@ -406,7 +419,8 @@ class SettingsState {
       _listEquals(trainingBlocks, other.trainingBlocks) &&
       blockPromptDismissedAt == other.blockPromptDismissedAt &&
       oneTapExercise == other.oneTapExercise &&
-      theme == other.theme;
+      theme == other.theme &&
+      holdFullScreen == other.holdFullScreen;
 
   @override
   int get hashCode => Object.hash(
@@ -439,6 +453,7 @@ class SettingsState {
       oneTapExercise,
       graphScope,
       theme,
+      holdFullScreen,
     ),
   );
 
@@ -461,7 +476,7 @@ class SettingsState {
   }
 
   Map<String, dynamic> toJson() => {
-    'v': 11,
+    'v': 12,
     'unit': unit.name,
     'notificationsEnabled': notificationsEnabled,
     'analyticsEnabled': analyticsEnabled,
@@ -490,6 +505,7 @@ class SettingsState {
     'blockPromptDismissedAt': blockPromptDismissedAt?.toIso8601String(),
     'oneTapExercise': oneTapExercise,
     'theme': theme.name,
+    'holdFullScreen': holdFullScreen,
   };
 }
 
@@ -592,6 +608,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   void setExercisesLayout(ExercisesLayout layout) =>
       emit(state.copyWith(exercisesLayout: layout));
+
+  void setHoldFullScreen(bool value) =>
+      emit(state.copyWith(holdFullScreen: value));
 
   void setTheme(AppTheme theme) => emit(state.copyWith(theme: theme));
 

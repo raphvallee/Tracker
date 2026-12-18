@@ -58,7 +58,7 @@ class ExerciseAtGym {
   /// A machine or a cable: its weights differ from gym to gym.
   bool get isMachine {
     final exercise = this.exercise;
-    return exercise != null && convertsAcrossGyms(exercise.equipment);
+    return exercise != null && convertsAcrossGyms(exercise);
   }
 
   /// How the machine is set up at [gym]; null without a note.
@@ -107,6 +107,12 @@ SetGhost correctedGhost(
     return ghost;
   }
   if (!(atGym?.converted ?? false)) {
+    // Done without weight after a weighted set last time: it stays without.
+    if (logged.isNotEmpty &&
+        last[index].weight == 0 &&
+        last[logged.length - 1].weight != 0) {
+      return ghost;
+    }
     final carried = carriedWeight([
       for (final set in logged) (weight: set.weight, warmup: set.isWarmup),
     ], last);
@@ -236,7 +242,7 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym> {
     final exercise = _exercise;
     final logged = _logged;
     final conversion = gymConversionOf(
-      converts: exercise != null && convertsAcrossGyms(exercise.equipment),
+      converts: exercise != null && convertsAcrossGyms(exercise),
       gyms: gyms,
       exerciseId: widget.exerciseId,
       fromGymId: logged?.gymId,

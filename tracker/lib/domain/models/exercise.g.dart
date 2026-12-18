@@ -46,7 +46,8 @@ const ExerciseSchema = CollectionSchema(
       type: IsarType.byteList,
       enumMap: _ExercisesecondaryMuscleEnumValueMap,
     ),
-    r'title': PropertySchema(id: 5, name: r'title', type: IsarType.string),
+    r'timed': PropertySchema(id: 5, name: r'timed', type: IsarType.bool),
+    r'title': PropertySchema(id: 6, name: r'title', type: IsarType.string),
   },
 
   estimateSize: _exerciseEstimateSize,
@@ -118,7 +119,8 @@ void _exerciseSerialize(
     offsets[4],
     object.secondaryMuscle?.map((e) => e.index).toList(),
   );
-  writer.writeString(offsets[5], object.title);
+  writer.writeBool(offsets[5], object.timed);
+  writer.writeString(offsets[6], object.title);
 }
 
 Exercise _exerciseDeserialize(
@@ -161,7 +163,8 @@ Exercise _exerciseDeserialize(
           (e) => _ExercisesecondaryMuscleValueEnumMap[e] ?? Muscle.abdominals,
         )
         .toList(),
-    title: reader.readString(offsets[5]),
+    timed: reader.readBoolOrNull(offsets[5]) ?? false,
+    title: reader.readString(offsets[6]),
   );
   object.id = id;
   return object;
@@ -219,6 +222,8 @@ P _exerciseDeserializeProp<P>(
               .toList())
           as P;
     case 5:
+      return (reader.readBoolOrNull(offset) ?? false) as P;
+    case 6:
       return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -1234,6 +1239,16 @@ extension ExerciseQueryFilter
     });
   }
 
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition> timedEqualTo(
+    bool value,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'timed', value: value),
+      );
+    });
+  }
+
   QueryBuilder<Exercise, Exercise, QAfterFilterCondition> titleEqualTo(
     String value, {
     bool caseSensitive = true,
@@ -1400,6 +1415,18 @@ extension ExerciseQuerySortBy on QueryBuilder<Exercise, Exercise, QSortBy> {
     });
   }
 
+  QueryBuilder<Exercise, Exercise, QAfterSortBy> sortByTimed() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'timed', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterSortBy> sortByTimedDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'timed', Sort.desc);
+    });
+  }
+
   QueryBuilder<Exercise, Exercise, QAfterSortBy> sortByTitle() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'title', Sort.asc);
@@ -1436,6 +1463,18 @@ extension ExerciseQuerySortThenBy
   QueryBuilder<Exercise, Exercise, QAfterSortBy> thenByIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'id', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterSortBy> thenByTimed() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'timed', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterSortBy> thenByTimedDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'timed', Sort.desc);
     });
   }
 
@@ -1483,6 +1522,12 @@ extension ExerciseQueryWhereDistinct
   QueryBuilder<Exercise, Exercise, QDistinct> distinctBySecondaryMuscle() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'secondaryMuscle');
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QDistinct> distinctByTimed() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'timed');
     });
   }
 
@@ -1534,6 +1579,12 @@ extension ExerciseQueryProperty
   secondaryMuscleProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'secondaryMuscle');
+    });
+  }
+
+  QueryBuilder<Exercise, bool, QQueryOperations> timedProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'timed');
     });
   }
 

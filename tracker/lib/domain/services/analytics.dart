@@ -25,6 +25,34 @@ Map<int, double> flattenExerciseMultipliers(
   Map<int, double> values,
 ) => {for (final entry in values.entries) entry.key: entry.value};
 
+/// [sessions] without the sets of [timed] exercises (`Exercise.timed`),
+/// whose reps are seconds: for what sums or compares every exercise's
+/// weight × reps. Sessions with nothing else left are dropped.
+List<WorkoutSession> withoutTimedSets(
+  List<WorkoutSession> sessions,
+  Set<int> timed,
+) {
+  if (timed.isEmpty) return sessions;
+  return [
+    for (final session in sessions)
+      if (session.sets.any((set) => !timed.contains(set.exerciseId)))
+        session.sets.every((set) => !timed.contains(set.exerciseId))
+            ? session
+            : (WorkoutSession(
+                title: session.title,
+                startTime: session.startTime,
+                endTime: session.endTime,
+                gymId: session.gymId,
+                sets: [
+                  for (final set in session.sets)
+                    if (!timed.contains(set.exerciseId)) set,
+                ],
+                splitId: session.splitId,
+                splitDayIndex: session.splitDayIndex,
+              )..id = session.id),
+  ];
+}
+
 double epley1rm({required double weight, required double reps}) =>
     reps <= 1 ? weight : weight * (1 + reps / 30);
 

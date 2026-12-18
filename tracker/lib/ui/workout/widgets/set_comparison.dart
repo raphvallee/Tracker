@@ -31,6 +31,7 @@ SetComparison? compareWithLast({
   required double lastReps,
   required String unit,
   int? carryOverPercent,
+  bool timed = false,
 }) {
   final reference = carryOverPercent == null
       ? 'last time'
@@ -43,13 +44,19 @@ SetComparison? compareWithLast({
   if (byWeight == 0 && byReps == 0) return null;
 
   final weightPart = '${formatDecimal(byWeight.abs())} $unit';
-  final repsPart =
-      '${formatDecimal(byReps.abs())} ${byReps.abs() == 1 ? 'rep' : 'reps'}';
+  // A timed set's reps are seconds: "15 s longer", "1:30 shorter".
+  final repsPart = timed
+      ? (byReps.abs() < 60
+            ? '${formatDecimal(byReps.abs())} s'
+            : formatDuration(byReps.abs()))
+      : '${formatDecimal(byReps.abs())} ${byReps.abs() == 1 ? 'rep' : 'reps'}';
+  final more = timed ? 'longer' : 'more';
+  final fewer = timed ? 'shorter' : 'fewer';
   final String text;
   if (byReps == 0) {
     text = '$weightPart ${byWeight > 0 ? 'more' : 'less'} than $reference';
   } else if (byWeight == 0) {
-    text = '$repsPart ${byReps > 0 ? 'more' : 'fewer'} than $reference';
+    text = '$repsPart ${byReps > 0 ? more : fewer} than $reference';
   } else if (byWeight > 0 == byReps > 0) {
     text =
         '$weightPart and $repsPart ${byWeight > 0 ? 'more' : 'less'} '
@@ -57,7 +64,7 @@ SetComparison? compareWithLast({
   } else {
     text =
         '$weightPart ${byWeight > 0 ? 'more' : 'less'}, '
-        '$repsPart ${byReps > 0 ? 'more' : 'fewer'} than $reference';
+        '$repsPart ${byReps > 0 ? more : fewer} than $reference';
   }
   return SetComparison(text, isAhead: byWeight >= 0 && byReps >= 0);
 }

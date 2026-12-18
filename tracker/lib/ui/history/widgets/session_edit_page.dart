@@ -29,6 +29,7 @@ import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/effort_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_strip.dart';
+import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
@@ -48,6 +49,7 @@ import 'package:tracker/ui/workout/widgets/block_previous.dart';
 import 'package:tracker/ui/workout/widgets/exercise_picker_page.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 import 'package:tracker/utils/decimal_input.dart';
+import 'package:tracker/utils/duration_input.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 /// What the edit page hands back when it closes on purpose.
@@ -100,6 +102,10 @@ class _SessionEditPageState extends State<SessionEditPage> {
 
   List<Gym> _gyms = const [];
   Map<int, String> _names = {};
+
+  /// The exercises held for a time: their counts are times ("1:30"), and
+  /// their weight is optional.
+  Set<int> _timed = {};
   bool _didLoad = false;
 
   /// Saving or deleting: the page waits on the repository.
@@ -163,11 +169,9 @@ class _SessionEditPageState extends State<SessionEditPage> {
     _didLoad = true;
     // A handful of names and gyms, read at once: the first frame shows them.
     final repo = RepositoryScope.maybeOf(context);
-    _names = {
-      ...?repo?.exercises.getTitlesSync(
-        widget.session.sets.map((set) => set.exerciseId),
-      ),
-    };
+    final ids = widget.session.sets.map((set) => set.exerciseId);
+    _names = {...?repo?.exercises.getTitlesSync(ids)};
+    _timed = {...?repo?.exercises.getTimedSync(ids)};
     try {
       _gyms = repo?.gyms.getAllSync() ?? const [];
     } on Object catch (error, stackTrace) {
@@ -188,14 +192,33 @@ class _SessionEditPageState extends State<SessionEditPage> {
 
   List<int> _freshRowIds() => [for (final _ in _draft.sets) _nextRowId++];
 
-  NumberEntry get _entry =>
-      SettingsCubit.maybeOf(context)?.state.numberEntry ??
-      NumberEntry.keypadSteppers;
+  /// How the open set's values are typed: a timed one's always on the
+  /// keypad, whose keys are made for a time.
+  NumberEntry get _entry => _openTimed
+      ? NumberEntry.keypadSteppers
+      : SettingsCubit.maybeOf(context)?.state.numberEntry ??
+            NumberEntry.keypadSteppers;
 
   int get _changes => sessionChangeCount(widget.session, _draft);
 
   String _nameOf(int exerciseId) =>
       _names[exerciseId] ?? 'Exercise $exerciseId';
+
+  bool _isTimed(int exerciseId) => _timed.contains(exerciseId);
+
+  /// Whether the open set's exercise is held for a time.
+  bool get _openTimed {
+    final index = _openIndex;
+    return index != null && _isTimed(_draft.sets[index].exerciseId);
+  }
+
+  /// A set's count as its field shows it: "8", or "1:30" held.
+  String _countText(double reps, {required bool timed}) =>
+      timed ? formatDuration(reps) : formatReps(reps);
+
+  /// A weight as its field shows it; a timed set without one shows none.
+  String _weightText(double kilograms, {required bool timed}) =>
+      timed && kilograms == 0 ? '' : _displayWeight(kilograms);
 
   String get _gymLabel => _gymNameOf(_draft.gymId);
 
@@ -365,10 +388,11 @@ class _SessionEditPageState extends State<SessionEditPage> {
     final index = _rowIds.indexOf(rowId);
     if (index < 0) return;
     final set = _draft.sets[index];
+    final timed = _isTimed(set.exerciseId);
     setState(() {
       _openId = rowId;
-      _weight.text = _displayWeight(set.weight);
-      _reps.text = formatReps(set.reps);
+      _weight.text = _weightText(set.weight, timed: timed);
+      _reps.text = _countText(set.reps, timed: timed);
       _weightError = null;
       _repsError = null;
     });
@@ -454,6 +478,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
     );
     if (exercise == null || !mounted) return;
     _names[exercise.id] = exercise.title;
+    if (exercise.timed) _timed.add(exercise.id);
     if (_draft.sets.any((set) => set.exerciseId == exercise.id)) {
       _addSet(exercise.id);
       return;
@@ -473,7 +498,9 @@ class _SessionEditPageState extends State<SessionEditPage> {
     _addSet(
       exercise.id,
       weight: top?.weight ?? 0,
-      reps: top?.reps ?? (settings?.defaultReps ?? 8).toDouble(),
+      reps:
+          top?.reps ??
+          (exercise.timed ? 30 : (settings?.defaultReps ?? 8).toDouble()),
     );
   }
 
@@ -511,11 +538,16 @@ class _SessionEditPageState extends State<SessionEditPage> {
     if (index < 0) return true;
     final set = _draft.sets[index];
     final isOpen = _openId == rowId;
+    final timed = _isTimed(set.exerciseId);
     if (field == _Field.weight) {
-      final error = requiredWeight(text);
+      // A timed set's weight is optional: none is 0.
+      final weightless = timed && text.trim().isEmpty;
+      final error = weightless ? null : requiredWeight(text);
       if (isOpen) setState(() => _weightError = error);
       if (error != null) return false;
-      final displayed = parseDecimal(text, allowNegative: true)!;
+      final displayed = weightless
+          ? 0.0
+          : parseDecimal(text, allowNegative: true)!;
       if (formatDecimal(displayed) == _displayWeight(set.weight)) return true;
       final answer = await confirmWeightEntry(
         context,
@@ -529,6 +561,14 @@ class _SessionEditPageState extends State<SessionEditPage> {
         return false;
       }
       _setWeight(rowId, displayed);
+    } else if (timed) {
+      final error = requiredDuration(text);
+      if (isOpen) setState(() => _repsError = error);
+      if (error != null) return false;
+      final seconds = parseDuration(text)!;
+      // A time typed as 0:90 reads 1:30 once it is kept.
+      if (isOpen) _reps.text = formatDuration(seconds);
+      _setReps(rowId, seconds);
     } else {
       final error = requiredReps(text);
       if (isOpen) setState(() => _repsError = error);
@@ -552,11 +592,15 @@ class _SessionEditPageState extends State<SessionEditPage> {
   }
 
   /// The set as it is before the value asked about.
-  ConfirmValue _referenceOf(SetDraft set) =>
-      (value: _setLabel(set.weight, set.reps), label: 'before');
+  ConfirmValue _referenceOf(SetDraft set) => (
+    value: _setLabel(set.weight, set.reps, timed: _isTimed(set.exerciseId)),
+    label: 'before',
+  );
 
-  String _setLabel(double kilograms, double reps) =>
-      '${formatWeight(context, kilograms)} × ${formatReps(reps)}';
+  String _setLabel(double kilograms, double reps, {required bool timed}) =>
+      timed
+      ? setLabel(context, kilograms, reps, timed: true)
+      : '${formatWeight(context, kilograms)} × ${formatReps(reps)}';
 
   /// A value that was not used: the set's own is back in its field, which
   /// opens to type another when that was the answer.
@@ -572,9 +616,10 @@ class _SessionEditPageState extends State<SessionEditPage> {
     final index = _rowIds.indexOf(rowId);
     if (index < 0 || _openId != rowId) return;
     final set = _draft.sets[index];
+    final timed = _isTimed(set.exerciseId);
     setState(() {
-      _weight.text = _displayWeight(set.weight);
-      _reps.text = formatReps(set.reps);
+      _weight.text = _weightText(set.weight, timed: timed);
+      _reps.text = _countText(set.reps, timed: timed);
     });
   }
 
@@ -626,7 +671,8 @@ class _SessionEditPageState extends State<SessionEditPage> {
     return field == _Field.weight
         ? parseDecimal(_weight.text, allowNegative: true) ??
               displayWeightOf(context, set.weight)
-        : parseDecimal(_reps.text) ?? set.reps;
+        : (_openTimed ? parseDuration(_reps.text) : parseDecimal(_reps.text)) ??
+              set.reps;
   }
 
   /// Asks [ask] for a step, keeping the steps after it (a hold, a drag on
@@ -693,6 +739,17 @@ class _SessionEditPageState extends State<SessionEditPage> {
       });
       _selectForKeypad(field);
       _setWeight(rowId, next);
+    } else if (_openTimed) {
+      // Five seconds a step, never under one second.
+      final next = (current + KeypadSteps.holdStep * direction)
+          .clamp(1.0, maximumHoldSeconds)
+          .toDouble();
+      setState(() {
+        _reps.text = formatDuration(next);
+        _repsError = null;
+      });
+      _selectForKeypad(field);
+      _setReps(rowId, next);
     } else {
       // Stepping never goes below one rep, or below a partial rep typed in.
       final next = (current + direction)
@@ -853,8 +910,9 @@ class _SessionEditPageState extends State<SessionEditPage> {
     if (_entry.usesKeypad) {
       return NumberKeypad(
         caption: isWeight
-            ? '$who weight, in ${weightUnitOf(context).symbol}'
-            : '$who reps',
+            ? '$who ${_openTimed ? 'added weight' : 'weight'}, in '
+                  '${weightUnitOf(context).symbol}'
+            : '$who${_openTimed ? ', time held' : ' reps'}',
         allowSign: isWeight,
         logLabel: 'Done',
         live: false,
@@ -887,6 +945,8 @@ class _SessionEditPageState extends State<SessionEditPage> {
             unit: weightUnitOf(context),
             onStep: onStep,
           )
+        : _openTimed
+        ? KeypadSteps.time(value: value, onStep: onStep)
         : KeypadSteps.reps(ruler: ruler, value: value, onStep: onStep);
   }
 
@@ -902,13 +962,18 @@ class _SessionEditPageState extends State<SessionEditPage> {
         _unfocus();
       case KeypadKey.digit:
       case KeypadKey.backspace:
+      case KeypadKey.clear:
       case KeypadKey.sign:
-        applyKeypadKey(
-          _controllerOf(field),
-          key,
-          digit: digit,
-          allowNegative: field == _Field.weight,
-        );
+        if (_openTimed && field == _Field.reps) {
+          applyTimeKey(_reps, key, digit: digit);
+        } else {
+          applyKeypadKey(
+            _controllerOf(field),
+            key,
+            digit: digit,
+            allowNegative: field == _Field.weight,
+          );
+        }
         setState(() {});
         _overlay?.markNeedsBuild();
     }
@@ -1027,7 +1092,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
         final retyped = edited && draft.warmup != was.isWarmup;
         String label(double kilograms, double reps, double? rpe, bool warmup) =>
             [
-              _setLabel(kilograms, reps),
+              _setLabel(kilograms, reps, timed: _isTimed(exerciseId)),
               if (rated)
                 rpe == null
                     ? 'not rated'
@@ -1486,9 +1551,11 @@ class _SessionEditPageState extends State<SessionEditPage> {
         children: <InlineSpan>[
           const TextSpan(text: 'Was '),
           TextSpan(
-            text:
-                '${formatWeight(context, saved.weight)} × '
-                '${formatReps(saved.reps)}',
+            text: _setLabel(
+              saved.weight,
+              saved.reps,
+              timed: _isTimed(saved.exerciseId),
+            ),
             style: const TextStyle(decoration: TextDecoration.lineThrough),
           ),
           if (rpe != null)
@@ -1571,6 +1638,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
       fontFeatures: tabular,
     );
     final unit = weightUnitOf(context).symbol;
+    final timed = _isTimed(set.exerciseId);
     final rpe = set.rpe;
     final t = motion.open;
     // The open look's own parts are there while it is open or on its way.
@@ -1579,9 +1647,18 @@ class _SessionEditPageState extends State<SessionEditPage> {
     final values = Text.rich(
       TextSpan(
         children: <InlineSpan>[
-          TextSpan(text: _displayWeight(set.weight), style: number),
-          TextSpan(text: ' $unit × ', style: quiet),
-          TextSpan(text: formatReps(set.reps), style: number),
+          if (timed) ...[
+            TextSpan(text: formatDuration(set.reps), style: number),
+            if (set.weight != 0)
+              TextSpan(
+                text: '   ${addedWeightLabel(context, set.weight)}',
+                style: quiet,
+              ),
+          ] else ...[
+            TextSpan(text: _displayWeight(set.weight), style: number),
+            TextSpan(text: ' $unit × ', style: quiet),
+            TextSpan(text: formatReps(set.reps), style: number),
+          ],
         ],
       ),
       maxLines: 1,
@@ -1659,52 +1736,55 @@ class _SessionEditPageState extends State<SessionEditPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       const SizedBox(height: 6),
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 4),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Expanded(
-                              child: _withError(
-                                context,
-                                _stepperGroup(
+                      if (timed)
+                        _holdControls(context, set, live: open)
+                      else
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 4),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(
+                                child: _withError(
                                   context,
-                                  _Field.weight,
-                                  unit,
-                                  live: open,
-                                  set: set,
+                                  _stepperGroup(
+                                    context,
+                                    _Field.weight,
+                                    unit,
+                                    live: open,
+                                    set: set,
+                                  ),
+                                  open ? _weightError : null,
                                 ),
-                                open ? _weightError : null,
                               ),
-                            ),
-                            SizedBox(
-                              width: 18,
-                              height: 52,
-                              child: Center(
-                                child: Text(
-                                  '×',
-                                  style: theme.typography.body.xs.copyWith(
-                                    color: colors.mutedForeground,
+                              SizedBox(
+                                width: 18,
+                                height: 52,
+                                child: Center(
+                                  child: Text(
+                                    '×',
+                                    style: theme.typography.body.xs.copyWith(
+                                      color: colors.mutedForeground,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            Expanded(
-                              child: _withError(
-                                context,
-                                _stepperGroup(
+                              Expanded(
+                                child: _withError(
                                   context,
-                                  _Field.reps,
-                                  'reps',
-                                  live: open,
-                                  set: set,
+                                  _stepperGroup(
+                                    context,
+                                    _Field.reps,
+                                    'reps',
+                                    live: open,
+                                    set: set,
+                                  ),
+                                  open ? _repsError : null,
                                 ),
-                                open ? _repsError : null,
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
                       const SizedBox(height: 10),
                       Padding(
                         padding: const EdgeInsetsDirectional.only(start: 4),
@@ -1775,6 +1855,92 @@ class _SessionEditPageState extends State<SessionEditPage> {
       ),
     );
   }
+
+  /// What edits a timed set: its time as a big number between its steppers,
+  /// and the weight added to it. The fields are in the open row ([live])
+  /// only; one folding away shows its values as text.
+  Widget _holdControls(
+    BuildContext context,
+    SetDraft set, {
+    required bool live,
+  }) {
+    final colors = context.theme.colors;
+    final quiet = context.theme.typography.body.xs.copyWith(
+      fontWeight: FontWeight.w600,
+    );
+    final error = live ? _repsError ?? _weightError : null;
+    void onChanged() {
+      setState(() {
+        _weightError = null;
+        _repsError = null;
+      });
+      _overlay?.markNeedsBuild();
+    }
+
+    return Column(
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            HoldStepButton(
+              direction: -1,
+              onStep: (steps) => _step(_Field.reps, steps),
+            ),
+            Expanded(
+              child: SizedBox(
+                height: 66,
+                child: Center(
+                  child: live
+                      ? HoldTimeField(
+                          fieldKey: _repsFieldKey,
+                          controller: _reps,
+                          focusNode: _repsFocus,
+                          hint: _noTime,
+                          size: 54,
+                          accent: colors.foreground,
+                          onChanged: onChanged,
+                        )
+                      : Text(
+                          formatDuration(set.reps),
+                          maxLines: 1,
+                          style: holdNumberStyle(context, 54),
+                        ),
+                ),
+              ),
+            ),
+            HoldStepButton(
+              direction: 1,
+              onStep: (steps) => _step(_Field.reps, steps),
+            ),
+          ],
+        ),
+        if (error != null)
+          Text(error, style: quiet.copyWith(color: colors.error)),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: 36,
+          child: live
+              ? AddedWeightField(
+                  fieldKey: _weightFieldKey,
+                  controller: _weight,
+                  focusNode: _weightFocus,
+                  accent: colors.foreground,
+                  onChanged: onChanged,
+                )
+              : Center(
+                  child: Text(
+                    set.weight == 0
+                        ? 'Add weight'
+                        : addedWeightLabel(context, set.weight),
+                    style: quiet,
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
+  /// An emptied time.
+  static final _noTime = ValueNotifier(formatDuration(0));
 
   /// [field] with its error right under it, in its own column.
   Widget _withError(BuildContext context, Widget field, String? error) {

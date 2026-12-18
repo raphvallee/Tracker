@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
+import 'package:tracker/domain/models/hold_time.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
+import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/utils/decimal_input.dart';
 
@@ -19,6 +21,42 @@ String formatWeight(BuildContext context, double kilograms) {
 }
 
 String formatReps(double reps) => formatDecimal(reps);
+
+/// A hold of [seconds] as a clock: "0:45", "1:30", "1:02:05".
+String formatDuration(double seconds) => holdLabel(seconds);
+
+/// A set's count: its reps, or for a timed exercise the time held.
+String formatSetCount(double reps, {required bool timed}) =>
+    timed ? formatDuration(reps) : formatReps(reps);
+
+/// Whether the exercise with [exerciseId] is held for a time, read at once
+/// from the repository (false without one).
+bool isTimedExercise(BuildContext context, int exerciseId) =>
+    RepositoryScope.maybeOf(context)?.exercises
+        .getTimedSync([exerciseId])
+        .isNotEmpty ??
+    false;
+
+/// A set in one line: "80 kg × 8", "12 reps" without weight; timed, "1:30"
+/// or "1:30 with 20 kg".
+String setLabel(
+  BuildContext context,
+  double weight,
+  double reps, {
+  bool timed = false,
+}) {
+  if (timed) {
+    return weight == 0
+        ? formatDuration(reps)
+        : '${formatDuration(reps)} with ${formatWeight(context, weight)}';
+  }
+  if (weight == 0) return reps == 1 ? '1 rep' : '${formatReps(reps)} reps';
+  return '${formatWeight(context, weight)} × ${formatReps(reps)}';
+}
+
+/// The weight added to a hold: "+10 kg", or "-10 kg" of help.
+String addedWeightLabel(BuildContext context, double kilograms) =>
+    '${kilograms < 0 ? '' : '+'}${formatWeight(context, kilograms)}';
 
 /// A total lifted, rounded and grouped by thousands: "5,540 kg".
 String formatVolume(BuildContext context, double kilograms) =>

@@ -19,7 +19,7 @@ Future<void> refreshGymFactors(
   ).wait;
   final machines = [
     for (final exercise in exercises)
-      if (convertsAcrossGyms(exercise.equipment)) exercise.id,
+      if (convertsAcrossGyms(exercise)) exercise.id,
   ];
   // The gyms are read in the write itself: a factor set by hand meanwhile
   // is kept.

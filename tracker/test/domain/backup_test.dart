@@ -9,10 +9,11 @@ import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/backup.dart';
 
-Exercise _exercise(int id, String title) => Exercise(
+Exercise _exercise(int id, String title, {bool timed = false}) => Exercise(
   title: title,
   primaryMuscle: [Muscle.chest],
   equipment: [Equipment.machine],
+  timed: timed,
 )..id = id;
 
 WorkoutSplit _split(int id, String title, int exerciseId) => WorkoutSplit(
@@ -64,7 +65,10 @@ WorkoutSession _session(
 
 Backup _backup() => Backup(
   exportedAt: DateTime.utc(2026, 11, 14, 21, 10),
-  exercises: [_exercise(1, 'Chest press'), _exercise(2, 'Pec deck')],
+  exercises: [
+    _exercise(1, 'Chest press'),
+    _exercise(2, 'Pec deck', timed: true),
+  ],
   gyms: [
     Gym(
       name: 'Home gym',
@@ -101,6 +105,8 @@ void main() {
     final read = Backup.parse(backup.toJsonText());
     expect(jsonEncode(read.toJson()), jsonEncode(backup.toJson()));
     expect(read.gyms.first.unavailableExercises, [2]);
+    // Its sets' reps are seconds: lost, they would read as reps.
+    expect(read.exercises.last.timed, isTrue);
     expect(read.sessions.first.sets.last.rpe, 8);
     expect(read.sessions.first.sets.first.type, SetType.warmup);
     expect(read.gyms.last.perExerciseMultipliers.single.multiplier, 0.88);
@@ -148,8 +154,10 @@ void main() {
       lines[1],
       contains(',Hotel,Push day,Push,Chest press,1,warmup,20,10,'),
     );
-    expect(lines[2], endsWith(',Chest press,2,working,82.5,8,8'));
+    expect(lines[2], endsWith(',Chest press,2,working,82.5,8,,8'));
     expect(lines[3], contains(',Home gym,,,Pec deck,1,'));
+    // A timed exercise's sets hold seconds, in their own column.
+    expect(lines[4], endsWith(',Pec deck,2,working,82.5,,8,8'));
   });
 
   group('planBackupMerge', () {

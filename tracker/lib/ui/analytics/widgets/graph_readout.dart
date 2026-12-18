@@ -21,6 +21,7 @@ const graphMetrics = [
   GraphMetric.record1rm,
   GraphMetric.peakWeight,
   GraphMetric.volume,
+  GraphMetric.longestHold,
 ];
 
 String graphRangeLabel(GraphTimeframe range) => switch (range) {
@@ -35,6 +36,7 @@ String graphMetricLabel(GraphMetric metric) => switch (metric) {
   GraphMetric.record1rm => '1RM PR',
   GraphMetric.peakWeight => 'Heaviest weight',
   GraphMetric.volume => 'Volume',
+  GraphMetric.longestHold => 'Longest hold',
 };
 
 String graphMetricShortLabel(GraphMetric metric) => switch (metric) {
@@ -42,6 +44,7 @@ String graphMetricShortLabel(GraphMetric metric) => switch (metric) {
   GraphMetric.record1rm => '1RM PR',
   GraphMetric.peakWeight => 'Heaviest',
   GraphMetric.volume => 'Volume',
+  GraphMetric.longestHold => 'Longest',
 };
 
 String graphMetricDescription(GraphMetric metric) => switch (metric) {
@@ -49,6 +52,7 @@ String graphMetricDescription(GraphMetric metric) => switch (metric) {
   GraphMetric.record1rm => 'Your best 1RM ever. It only climbs on a new PR',
   GraphMetric.peakWeight => 'The most weight on the bar each session, any reps',
   GraphMetric.volume => 'Weight × reps of every working set, by week or month',
+  GraphMetric.longestHold => 'Your longest working set each session',
 };
 
 /// "in 3 months", or "since Oct 2025" for all time.
@@ -100,12 +104,23 @@ String graphBucketLabel(GraphBucket bucket, GraphPeriod period) =>
     };
 
 /// A graph value in the unit shown: kilograms to one decimal, volume
-/// rounded and grouped ("21,216").
+/// rounded and grouped ("21,216"), a hold as a clock ("1:30").
 String graphNumber(BuildContext context, GraphMetric metric, double kilograms) {
+  if (metric == GraphMetric.longestHold) return formatDuration(kilograms);
   final shown = displayWeightOf(context, kilograms);
   if (metric == GraphMetric.volume) return groupedNumber(shown);
   return formatDecimal((shown * 10).round() / 10);
 }
+
+/// A graph value with its unit: "102.5 kg", "1:30" for a hold.
+String graphValueLabel(
+  BuildContext context,
+  GraphMetric metric,
+  double kilograms,
+) => metric == GraphMetric.longestHold
+    ? graphNumber(context, metric, kilograms)
+    : '${graphNumber(context, metric, kilograms)} '
+          '${weightUnitOf(context).symbol}';
 
 /// What a graph's headline says: a value, and under it either how far the
 /// value moved (with an arrow) or a note.
@@ -115,6 +130,7 @@ class GraphHeadline {
     this.change,
     required this.note,
     this.record,
+    this.hold = false,
   });
 
   /// The number, without its unit; null when there is nothing to show.
@@ -128,12 +144,37 @@ class GraphHeadline {
 
   /// The PR the value read is, if any.
   final GraphRecord? record;
+
+  /// A hold: [value] and [change] are times, with no weight unit.
+  final bool hold;
 }
 
 /// The headline of [series]: the point [selected] while one is read, else
 /// the newest value and how far it moved, or the best ever (the average for
 /// volume) when the graph leads with every workout next to a block. [short] words it for a tile.
 GraphHeadline graphHeadline(
+  BuildContext context,
+  GraphSeries series, {
+  int? selected,
+  bool short = false,
+}) {
+  final headline = _graphHeadline(
+    context,
+    series,
+    selected: selected,
+    short: short,
+  );
+  if (series.metric != GraphMetric.longestHold) return headline;
+  return GraphHeadline(
+    value: headline.value,
+    change: headline.change,
+    note: headline.note,
+    record: headline.record,
+    hold: true,
+  );
+}
+
+GraphHeadline _graphHeadline(
   BuildContext context,
   GraphSeries series, {
   int? selected,
@@ -213,7 +254,9 @@ GraphHeadline graphHeadline(
   }
   return GraphHeadline(
     value: number(latest),
-    change: displayWeightOf(context, change),
+    change: series.metric == GraphMetric.longestHold
+        ? change
+        : displayWeightOf(context, change),
     note: range,
   );
 }
@@ -258,7 +301,7 @@ class GraphHeadlineView extends StatelessWidget {
     );
     final value = headline.value;
     final change = headline.change;
-    final unit = weightUnitOf(context).symbol;
+    final unit = headline.hold ? '' : ' ${weightUnitOf(context).symbol}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -284,7 +327,7 @@ class GraphHeadlineView extends StatelessWidget {
                           text: value,
                           children: <InlineSpan>[
                             TextSpan(
-                              text: ' $unit',
+                              text: unit,
                               style: TextStyle(
                                 fontSize: unitSize,
                                 fontWeight: FontWeight.w500,
@@ -331,7 +374,10 @@ class GraphHeadlineView extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  '${formatDecimal((change.abs() * 10).round() / 10)} $unit ',
+                  headline.hold
+                      ? '${formatDuration(change.abs())} '
+                      : '${formatDecimal((change.abs() * 10).round() / 10)}'
+                            '$unit ',
                   style: noteStyle.copyWith(color: theme.colors.foreground),
                 ),
               ],

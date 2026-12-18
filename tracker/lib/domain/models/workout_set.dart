@@ -17,6 +17,9 @@ class WorkoutSet {
 
   int exerciseId;
   double weight;
+
+  /// The reps done, or for a timed exercise (`Exercise.timed`) the seconds
+  /// held.
   double reps;
   @enumerated
   SetType type;
