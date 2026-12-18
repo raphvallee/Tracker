@@ -19,6 +19,7 @@ import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/peek.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
+import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/sliding_column.dart';
@@ -29,7 +30,6 @@ import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
 
 import 'draft_marks.dart';
-import 'drag_grip.dart';
 import 'new_split_sheet.dart';
 import 'review_changes_sheet.dart';
 import 'share_split_sheet.dart';
@@ -628,11 +628,7 @@ class _DayList extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          ReorderableListView(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            buildDefaultDragHandles: false,
-            onReorderStart: (_) => HapticFeedback.mediumImpact(),
+          ReorderList(
             onReorderItem: (oldIndex, newIndex) => drafts.edit(
               split,
               (current) => current.reorderDay(oldIndex, newIndex),
