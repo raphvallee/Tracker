@@ -22,7 +22,6 @@ import 'package:tracker/ui/settings/widgets/gyms_page.dart';
 import 'package:tracker/ui/settings/widgets/logging_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/rest_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
-import 'package:tracker/ui/settings/widgets/swap_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/training_block_page.dart';
 import 'package:tracker/ui/splits/widgets/set_target_sheet.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
@@ -147,12 +146,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 title: 'Rest',
                 summary: restSummary(state),
                 onPress: () => pushTo(context, const RestSettingsPage()),
-              ),
-              SettingsLinkItem(
-                icon: FLucideIcons.arrowRightLeft,
-                title: 'Swapping exercises',
-                summary: swapStyleLabel(state.swapStyle),
-                onPress: () => pushTo(context, const SwapSettingsPage()),
               ),
               SettingsSegmentItem<WeightUnit>(
                 title: 'Weight unit',

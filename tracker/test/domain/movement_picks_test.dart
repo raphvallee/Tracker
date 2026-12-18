@@ -69,23 +69,4 @@ void main() {
     );
     expect(picks.map((e) => e.title), ['Dips', 'Bench Press']);
   });
-
-  test('a day never gets the same replacement twice', () {
-    const press = MovementPattern.chestPress;
-    final bench = _exercise(3, 'Bench Press', press);
-    final dips = _exercise(4, 'Dips', press);
-    final picks = {
-      1: [bench, dips],
-      2: [bench, dips],
-    };
-    Map<int, int> swaps(List<int> plan, [Map<int, Exercise>? chosen]) =>
-        suggestedSwaps(
-          plan: plan,
-          picks: picks,
-          chosen: chosen ?? const {},
-        ).map((id, exercise) => MapEntry(id, exercise.id));
-    expect(swaps([1, 2]), {1: 3, 2: 4});
-    expect(swaps([1, 2, 3]), {1: 4}, reason: 'bench is planned already');
-    expect(swaps([1, 2], {2: bench}), {1: 4, 2: 3}, reason: 'a choice wins');
-  });
 }

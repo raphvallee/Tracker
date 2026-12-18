@@ -40,35 +40,6 @@ List<Exercise> swapPicks(
   lastDone: lastDone,
 );
 
-/// What replaces each exercise of a day its gym does not have, by the id
-/// of the exercise replaced: the one [chosen] for it, else the first of its
-/// [picks] (in order) that the day does not have yet. [plan] is the day's
-/// exercises; no exercise is given twice, and one without a pick left is
-/// not in the result.
-Map<int, Exercise> suggestedSwaps({
-  required List<int> plan,
-  required Map<int, List<Exercise>> picks,
-  Map<int, Exercise> chosen = const {},
-}) {
-  final used = {...plan};
-  final swaps = <int, Exercise>{};
-  for (final id in plan) {
-    final own = chosen[id];
-    if (picks.containsKey(id) && own != null && used.add(own.id)) {
-      swaps[id] = own;
-    }
-  }
-  for (final id in plan) {
-    if (swaps.containsKey(id)) continue;
-    for (final pick in picks[id] ?? const <Exercise>[]) {
-      if (!used.add(pick.id)) continue;
-      swaps[id] = pick;
-      break;
-    }
-  }
-  return swaps;
-}
-
 /// [exercises], the ones done in the most of [recent] (the latest
 /// [movementPickWindow] workouts) first. Equals go by [lastDone], the
 /// latest first and the ones never done last, then A to Z.

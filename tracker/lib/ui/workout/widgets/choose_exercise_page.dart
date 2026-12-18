@@ -117,7 +117,6 @@ class _ChooseExercisePageState extends State<ChooseExercisePage> {
       available: true,
     );
     if (!mounted) return;
-    context.read<WorkoutCubit>().setSwapping(null);
     replaceWith<void>(context, ExercisePage(exerciseId: widget.slotId));
   }
 
