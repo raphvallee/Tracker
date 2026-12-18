@@ -41,13 +41,20 @@ jobs:
         # would be saved on every release (37 s) and never read.
     - name: Install Dependencies
       run: flutter pub get
-    - name: Build Windows
-      run: flutter build windows --release
     - name: Extract version
       id: version
       run: |
         $version = (Get-Content pubspec.yaml | Where-Object { $_ -match '^version:' }) -replace '^version:\s*', ''
         "version=$version" >> $env:GITHUB_OUTPUT
+    - name: Build Windows
+      # The version and commit go into the app as dart-defines
+      # (lib/data/services/build_info.dart): Settings shows which build it is.
+      run: |
+        $date = git log -1 --format=%cI
+        flutter build windows --release `
+          --dart-define=APP_VERSION=${{ steps.version.outputs.version }} `
+          --dart-define=GIT_COMMIT=${{ github.sha }} `
+          --dart-define=GIT_COMMIT_DATE=$date
     - name: Archive build
       run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath tracker-${{ steps.version.outputs.version }}-windows-x64.zip
     - name: Upload artifact

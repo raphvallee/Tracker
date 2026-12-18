@@ -68,14 +68,20 @@ jobs:
         export ANDROID_HOME="$SDK_ROOT"
         export PATH="$SDK_ROOT/cmdline-tools/latest/bin:$PATH"
         yes | sdkmanager --licenses > /dev/null
+    - name: Extract version
+      id: version
+      run: echo "version=$(grep -m1 '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//')" >> "$GITHUB_OUTPUT"
     - name: Build APK
       # Release builds are debug-signed for now (no signing config yet in
       # android/app/build.gradle.kts), so the APK is installable for testing
       # but not Play Store ready.
-      run: flutter build apk --release
-    - name: Extract version
-      id: version
-      run: echo "version=$(grep -m1 '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//')" >> "$GITHUB_OUTPUT"
+      # The version and commit go into the app as dart-defines
+      # (lib/data/services/build_info.dart): Settings shows which build it is.
+      run: >-
+        flutter build apk --release
+        --dart-define=APP_VERSION=${{ steps.version.outputs.version }}
+        --dart-define=GIT_COMMIT=${{ github.sha }}
+        --dart-define=GIT_COMMIT_DATE="$(git log -1 --format=%cI)"
     - name: Rename APK
       run: cp build/app/outputs/flutter-apk/app-release.apk tracker-${{ steps.version.outputs.version }}-android.apk
     - name: Upload artifact
