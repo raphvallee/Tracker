@@ -98,7 +98,10 @@ function Get-CommitIpa([string]$Sha, [string]$App, [string]$Branch) {
         # failed is not worth trying again. An older commit's may be: a
         # failing test fails the build, and this commit can have fixed it.
         $conclusion = gh run view $id --json conclusion -q .conclusion
-        if ($conclusion -and $conclusion -ne 'success') { $script:settledSha = $builtSha }
+        if ($conclusion -and $conclusion -ne 'success') {
+            $script:settledSha = $builtSha
+            $script:failedRun = $id
+        }
         Stop-Script "The build did not succeed. Read it with: gh run view $id --log-failed"
     }
     if (-not (Save-RunIpa $id $dir)) { Stop-Script "Build $id has no tracker-ios artifact to download." }
@@ -167,6 +170,9 @@ function Stop-Locked {
 $readyApp = ''
 $installedApp = ''
 $settledSha = ''
+# The failed build behind settledSha, if that is why it needs nothing more: a
+# rerun of it (same run, same commit) makes the commit worth trying again.
+$failedRun = ''
 $looping = $false
 $keepAlive = $null
 
@@ -252,6 +258,7 @@ function Install-Tracker([string]$Sha, [string]$Branch) {
     Write-Step "Installed: $installed"
     $script:installedApp = $app
     $script:settledSha = $Sha
+    $script:failedRun = ''
 
     Wait-Unlocked
     Write-Step 'Opening it'
@@ -279,7 +286,14 @@ function Watch-Branch([string]$Branch) {
             continue
         }
         $sha = (git rev-parse "refs/remotes/origin/$Branch").Trim()
-        if ($sha -eq $script:settledSha) { continue }
+        if ($sha -eq $script:settledSha) {
+            if (-not $script:failedRun) { continue }
+            $run = gh run view $script:failedRun --json status,conclusion 2>$null | ConvertFrom-Json
+            if (-not $run -or ($run.status -eq 'completed' -and $run.conclusion -ne 'success')) { continue }
+            Write-Step "Build $($script:failedRun) runs again"
+            $script:settledSha = ''
+            $script:failedRun = ''
+        }
         $app = Get-AppCommit $sha
         # Its IPA waits for the iPhone to be plugged in.
         if ($app -and $app -eq $script:readyApp -and $app -ne $script:installedApp -and -not (Get-Iphone)) { continue }
@@ -293,6 +307,7 @@ function Watch-Branch([string]$Branch) {
         catch {
             Write-Host "STOPPED: $_"
             if ($sha -ne $script:settledSha) { Write-Step 'The loop tries again by itself' }
+            elseif ($script:failedRun) { Write-Step "The loop goes on when build $($script:failedRun) is run again or a new commit is pushed" }
         }
         Write-Step $waiting
     }
