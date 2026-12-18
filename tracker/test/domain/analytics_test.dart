@@ -15,6 +15,30 @@ void main() {
       expect(effectiveRepsOf(8, 7), 11);
       expect(effectiveRepsOf(8, 10), 8);
       expect(effectiveRepsOf(8, 9.5), 8.5);
+      expect(effectiveRepsOf(8, 5), 12);
+    });
+
+    test('oneRmOf uses effective reps and drops sets above the cut-off', () {
+      expect(
+        oneRmOf(weight: 100, reps: 5),
+        closeTo(wathen1rm(weight: 100, reps: 5), 1e-9),
+      );
+      expect(
+        oneRmOf(weight: 100, reps: 10, rpe: 8),
+        closeTo(wathen1rm(weight: 100, reps: 12), 1e-9),
+      );
+      expect(oneRmOf(weight: 100, reps: 1, rpe: 10), 100);
+      expect(
+        oneRmOf(weight: 100, reps: 12, rpe: 7),
+        closeTo(wathen1rm(weight: 100, reps: 15), 1e-9),
+      );
+      expect(oneRmOf(weight: 100, reps: 12, rpe: 8), isNotNull);
+      expect(
+        oneRmOf(weight: 100, reps: 15),
+        closeTo(wathen1rm(weight: 100, reps: 15), 1e-9),
+      );
+      expect(oneRmOf(weight: 100, reps: 13, rpe: 7), isNull);
+      expect(oneRmOf(weight: 100, reps: 16), isNull);
     });
   });
 
@@ -52,8 +76,40 @@ void main() {
       final series = exerciseBest1rm(sessions, multipliers, 7);
       expect(series, hasLength(2));
       expect(series[0].date, DateTime(2026, 1, 1));
-      expect(series[0].value, closeTo(epley1rm(weight: 100, reps: 5), 0.001));
-      expect(series[1].value, closeTo(epley1rm(weight: 99, reps: 5), 0.001));
+      expect(series[0].value, closeTo(wathen1rm(weight: 100, reps: 5), 0.001));
+      expect(series[1].value, closeTo(wathen1rm(weight: 99, reps: 5), 0.001));
+    });
+  });
+
+  group('high-rep sets', () {
+    test('are left out of 1RM but still count for volume and peak weight', () {
+      final sessions = [
+        _session(DateTime(2026, 1, 1), 1, [_set(7, 100, 16, SetType.working)]),
+        _session(DateTime(2026, 1, 2), 1, [_set(7, 100, 5, SetType.working)]),
+      ];
+
+      expect(
+        exerciseBest1rm(sessions, const {}, 7).single.value,
+        closeTo(wathen1rm(weight: 100, reps: 5), 0.001),
+      );
+      expect(
+        exerciseSummary(sessions, const {}, 7).best1rm,
+        closeTo(wathen1rm(weight: 100, reps: 5), 0.001),
+      );
+
+      final snapshot = AnalyticsService().compute(
+        sessions: sessions,
+        multipliers: const {},
+        exerciseId: 7,
+      );
+      expect(snapshot.best1rm, hasLength(1));
+      expect(
+        snapshot.best1rm.single.value,
+        closeTo(wathen1rm(weight: 100, reps: 5), 0.001),
+      );
+      expect(snapshot.peakWeight, hasLength(2));
+      expect(snapshot.volume.map((p) => p.value), [1600, 500]);
+      expect(snapshot.summary.peakVolume, 1600);
     });
   });
 

@@ -392,7 +392,6 @@ List<GraphSession> _measured({
   for (final set in session.sets) {
     if (set.isWarmup) continue;
     if (exerciseId != null && set.exerciseId != exerciseId) continue;
-    count++;
     final weight = normalizedWeight(
       set.weight,
       multipliers,
@@ -403,9 +402,16 @@ List<GraphSession> _measured({
     final value = switch (metric) {
       GraphMetric.volume => weight * set.reps,
       GraphMetric.peakWeight => weight,
-      GraphMetric.best1rm ||
-      GraphMetric.record1rm => epley1rm(weight: weight, reps: set.reps),
+      GraphMetric.best1rm || GraphMetric.record1rm => oneRmOf(
+        weight: weight,
+        reps: set.reps,
+        rpe: set.rpe,
+      ),
     };
+    // A set above [maxOneRmReps] effective reps gives no 1RM at all, so it
+    // does not count here either; volume and peak weight still count it.
+    if (value == null) continue;
+    count++;
     total += value;
     // Of equally heavy sets, the one with the most reps tells most.
     if (best == null ||

@@ -109,6 +109,7 @@ void main() {
         _session(1, _hotel, 500, type: SetType.warmup),
         _session(2, _hotel, 1100),
         _session(3, _hotel, 110),
+        _session(6, _home, 100),
       ]);
       expect(result!.factor, closeTo(100 / 110, 0.001));
       expect(result.samples, 1);
@@ -116,6 +117,12 @@ void main() {
 
     test('is null without a workout at both gyms near each other', () {
       expect(estimate([_session(0, _home, 100)]), isNull);
+      // After the last home workout: it waits for the next one rather than
+      // carry the home trend forward.
+      expect(
+        estimate([_session(0, _home, 100), _session(3, _hotel, 110)]),
+        isNull,
+      );
       expect(estimate([_session(0, _hotel, 100)]), isNull);
       expect(
         estimate([_session(0, _home, 100), _session(400, _hotel, 110)]),

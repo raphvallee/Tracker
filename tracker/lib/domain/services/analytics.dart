@@ -28,6 +28,20 @@ Map<int, double> flattenExerciseMultipliers(
 double epley1rm({required double weight, required double reps}) =>
     reps <= 1 ? weight : weight * (1 + reps / 30);
 
+/// Wathen (1994): [weight] lifted [reps] times to failure as an estimated
+/// 1RM. It follows tested maxima closer than Epley at 2 to 5 reps (Epley
+/// reads 1 to 2% high there) and stays smooth past 10. Between 1 and 2 reps
+/// it blends from the weight itself, so a single at RPE 10 is its weight.
+double wathen1rm({required double weight, required double reps}) {
+  if (reps <= 1) return weight;
+  double share(double r) => (48.8 + 53.8 * math.exp(-0.075 * r)) / 100;
+  if (reps < 2) {
+    final atTwo = weight / share(2);
+    return weight + (atTwo - weight) * (reps - 1);
+  }
+  return weight / share(reps);
+}
+
 /// Reps in reserve count up to this many: a set rated easier than RPE 6 is
 /// too far from failure for its rating to say much.
 const double maxRepsInReserve = 4;
@@ -38,6 +52,23 @@ const double maxRepsInReserve = 4;
 double effectiveRepsOf(double reps, double? rpe) => rpe == null
     ? reps
     : reps + math.min(maxRepsInReserve, math.max(0.0, 10 - rpe));
+
+/// Sets above this many effective reps say too little about a 1RM: the
+/// published formulas disagree by 25% at 15, rating accuracy falls as reps
+/// rise and loads drop, and validation studies support linear prediction only
+/// through about 15 valid reps. Such a set is left out of a 1RM, never
+/// shortened. The evidence is in `docs/ONE_REP_MAX.md`.
+const double maxOneRmReps = 15;
+
+/// [weight] lifted [reps] times, rated [rpe], as an estimated 1RM
+/// ([wathen1rm]), or null when the set is above [maxOneRmReps] effective
+/// reps and so says too little. A rated set counts the reps it had left
+/// ([effectiveRepsOf]), so going easier reads as no heavier.
+double? oneRmOf({required double weight, required double reps, double? rpe}) {
+  final effective = effectiveRepsOf(reps, rpe);
+  if (effective > maxOneRmReps) return null;
+  return wathen1rm(weight: weight, reps: effective);
+}
 
 class ProgressionPoint {
   const ProgressionPoint({required this.date, required this.value});
@@ -102,6 +133,7 @@ class AnalyticsService {
       var hasSelectedSets = false;
       var selectedPeakWeight = 0.0;
       var hasWorkingSets = false;
+      var hasSelectedOneRm = false;
 
       for (final set in session.sets) {
         if (set.isWarmup) continue;
@@ -118,7 +150,9 @@ class AnalyticsService {
         hasSelectedSets = true;
         selectedVolume += weight * set.reps;
         if (weight > selectedPeakWeight) selectedPeakWeight = weight;
-        final oneRm = epley1rm(weight: weight, reps: set.reps);
+        final oneRm = oneRmOf(weight: weight, reps: set.reps, rpe: set.rpe);
+        if (oneRm == null) continue;
+        hasSelectedOneRm = true;
         if (oneRm > sessionBest) sessionBest = oneRm;
       }
 
@@ -130,13 +164,15 @@ class AnalyticsService {
       if (!hasSelectedSets) continue;
 
       sessionCount++;
-      best1rm.add(
-        ProgressionPoint(date: session.startTime, value: sessionBest),
-      );
+      if (hasSelectedOneRm) {
+        best1rm.add(
+          ProgressionPoint(date: session.startTime, value: sessionBest),
+        );
+        if (sessionBest > best) best = sessionBest;
+      }
       peakWeight.add(
         ProgressionPoint(date: session.startTime, value: selectedPeakWeight),
       );
-      if (sessionBest > best) best = sessionBest;
       if (selectedVolume > peakVolume) peakVolume = selectedVolume;
     }
 
@@ -281,21 +317,22 @@ List<ProgressionPoint> exerciseBest1rm(
   for (final session in sessions) {
     final sets = _workingSets(session)
         .where((set) => exerciseId == null || set.exerciseId == exerciseId);
-    if (sets.isEmpty) continue;
-    final best = sets
-        .map(
-          (s) => epley1rm(
-            weight: normalizedWeight(
-              s.weight,
-              multipliers,
-              session.gymId,
-              s.exerciseId,
-              exerciseMultipliers,
-            ),
-            reps: s.reps,
-          ),
-        )
-        .reduce((a, b) => a > b ? a : b);
+    double? best;
+    for (final set in sets) {
+      final oneRm = oneRmOf(
+        weight: normalizedWeight(
+          set.weight,
+          multipliers,
+          session.gymId,
+          set.exerciseId,
+          exerciseMultipliers,
+        ),
+        reps: set.reps,
+        rpe: set.rpe,
+      );
+      if (oneRm != null && (best == null || oneRm > best)) best = oneRm;
+    }
+    if (best == null) continue;
     points.add(ProgressionPoint(date: session.startTime, value: best));
   }
   points.sort((a, b) => a.date.compareTo(b.date));
@@ -392,8 +429,8 @@ ExerciseSummary exerciseSummary(
         exerciseMultipliers,
       );
       volume += weight * set.reps;
-      final oneRm = epley1rm(weight: weight, reps: set.reps);
-      if (oneRm > best) best = oneRm;
+      final oneRm = oneRmOf(weight: weight, reps: set.reps, rpe: set.rpe);
+      if (oneRm != null && oneRm > best) best = oneRm;
     }
     if (volume > peak) peak = volume;
   }
