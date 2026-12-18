@@ -203,6 +203,7 @@ class SettingsSegmentItem<T> extends StatelessWidget with FItemMixin {
     required this.segments,
     required this.value,
     required this.onChanged,
+    this.width = 112,
   });
 
   final String title;
@@ -210,6 +211,9 @@ class SettingsSegmentItem<T> extends StatelessWidget with FItemMixin {
   final List<Segment<T>> segments;
   final T value;
   final ValueChanged<T> onChanged;
+
+  /// How wide the options are drawn: 112 fits two short ones.
+  final double width;
 
   @override
   Widget build(BuildContext context) => FItem.raw(
@@ -235,7 +239,7 @@ class SettingsSegmentItem<T> extends StatelessWidget with FItemMixin {
         ),
         const SizedBox(width: 12),
         SizedBox(
-          width: 112,
+          width: width,
           child: Segmented<T>(
             height: 36,
             segments: segments,

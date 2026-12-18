@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
+import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/exercises_layout.dart';
 import 'package:tracker/domain/models/graph_config.dart';
@@ -25,6 +26,7 @@ class SettingsState {
     // a movement's exercise in one tap. v9 adds whether the graphs lead
     // with the training block or with every workout. v10 added how an
     // exercise is swapped, a setting since removed: its key is ignored.
+    // v11 adds the theme (system, light or dark).
     // Unknown future
     // versions fall back to defaults instead of crashing.
     switch (json['v'] as int? ?? 1) {
@@ -48,6 +50,8 @@ class SettingsState {
         return _fromV9(json);
       case 10:
         return _fromV9(json);
+      case 11:
+        return _fromV11(json);
       default:
         return SettingsState();
     }
@@ -78,6 +82,7 @@ class SettingsState {
     List<TrainingBlock> trainingBlocks = const [],
     this.blockPromptDismissedAt,
     this.oneTapExercise = false,
+    this.theme = AppTheme.system,
   }) : splitsUsedAt = Map.unmodifiable(splitsUsedAt),
        graphs = List.unmodifiable(graphs),
        trainingBlocks = List.unmodifiable(_sortedBlocks(trainingBlocks));
@@ -211,6 +216,11 @@ class SettingsState {
             GraphScope.block,
       );
 
+  static SettingsState _fromV11(Map<String, dynamic> json) => _fromV9(json)
+      .copyWith(
+        theme: AppTheme.values.asNameMap()[json['theme']] ?? AppTheme.system,
+      );
+
   static List<TrainingBlock> _trainingBlocks(Object? json) {
     if (json is! List) return const [];
     return [for (final entry in json) ?TrainingBlock.tryFromJson(entry)];
@@ -295,6 +305,9 @@ class SettingsState {
   /// away instead of selecting it for a button to confirm.
   final bool oneTapExercise;
 
+  /// Whether the app is drawn light, dark, or as the device is set.
+  final AppTheme theme;
+
   /// The block in force at [now]: the latest whose start is not after it.
   TrainingBlock? currentBlockAt(DateTime now) =>
       currentBlockOf(trainingBlocks, now);
@@ -330,6 +343,7 @@ class SettingsState {
     List<TrainingBlock>? trainingBlocks,
     Object? blockPromptDismissedAt = _unset,
     bool? oneTapExercise,
+    AppTheme? theme,
   }) {
     return SettingsState(
       unit: unit ?? this.unit,
@@ -361,6 +375,7 @@ class SettingsState {
           ? this.blockPromptDismissedAt
           : blockPromptDismissedAt as DateTime?,
       oneTapExercise: oneTapExercise ?? this.oneTapExercise,
+      theme: theme ?? this.theme,
     );
   }
 
@@ -390,7 +405,8 @@ class SettingsState {
       defaultRestSeconds == other.defaultRestSeconds &&
       _listEquals(trainingBlocks, other.trainingBlocks) &&
       blockPromptDismissedAt == other.blockPromptDismissedAt &&
-      oneTapExercise == other.oneTapExercise;
+      oneTapExercise == other.oneTapExercise &&
+      theme == other.theme;
 
   @override
   int get hashCode => Object.hash(
@@ -422,6 +438,7 @@ class SettingsState {
       blockPromptDismissedAt,
       oneTapExercise,
       graphScope,
+      theme,
     ),
   );
 
@@ -444,7 +461,7 @@ class SettingsState {
   }
 
   Map<String, dynamic> toJson() => {
-    'v': 10,
+    'v': 11,
     'unit': unit.name,
     'notificationsEnabled': notificationsEnabled,
     'analyticsEnabled': analyticsEnabled,
@@ -472,6 +489,7 @@ class SettingsState {
     'trainingBlocks': [for (final block in trainingBlocks) block.toJson()],
     'blockPromptDismissedAt': blockPromptDismissedAt?.toIso8601String(),
     'oneTapExercise': oneTapExercise,
+    'theme': theme.name,
   };
 }
 
@@ -574,6 +592,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   void setExercisesLayout(ExercisesLayout layout) =>
       emit(state.copyWith(exercisesLayout: layout));
+
+  void setTheme(AppTheme theme) => emit(state.copyWith(theme: theme));
 
   void setEffectiveReps(bool value) =>
       emit(state.copyWith(effectiveReps: value));

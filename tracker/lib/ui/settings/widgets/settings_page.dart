@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_env.dart';
 import 'package:tracker/data/services/build_info.dart';
+import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
@@ -29,6 +30,12 @@ import 'package:tracker/ui/workout/widgets/start_workout.dart';
 const _unitSegments = <Segment<WeightUnit>>[
   Segment(WeightUnit.kilograms, 'kg', semantics: 'Kilograms'),
   Segment(WeightUnit.pounds, 'lb', semantics: 'Pounds'),
+];
+
+const _themeSegments = <Segment<AppTheme>>[
+  Segment(AppTheme.system, 'System', semantics: 'Follow the device'),
+  Segment(AppTheme.light, 'Light'),
+  Segment(AppTheme.dark, 'Dark'),
 ];
 
 /// The settings home. What moves as you train is on top: the training block
@@ -168,6 +175,18 @@ class _SettingsPageState extends State<SettingsPage> {
                 title: 'Exercises tab',
                 summary: exercisesLayoutLabel(state.exercisesLayout),
                 onPress: () => pushTo(context, const ExercisesSettingsPage()),
+              ),
+            ],
+          ),
+          SettingsSection(
+            title: 'Appearance',
+            children: [
+              SettingsSegmentItem<AppTheme>(
+                title: 'Theme',
+                segments: _themeSegments,
+                value: state.theme,
+                onChanged: cubit.setTheme,
+                width: 200,
               ),
             ],
           ),

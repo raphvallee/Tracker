@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
+import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/exercises_layout.dart';
 import 'package:tracker/domain/models/graph_config.dart';
@@ -148,9 +149,10 @@ void main() {
           ),
         ],
         blockPromptDismissedAt: DateTime(2026, 12, 1, 10),
+        theme: AppTheme.dark,
       );
       final json = state.toJson();
-      expect(json['v'], 10);
+      expect(json['v'], 11);
       final restored = SettingsState.fromJson(json);
       expect(restored, state);
     });

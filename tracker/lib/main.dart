@@ -5,6 +5,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,11 +17,13 @@ import 'package:tracker/data/services/db.dart';
 import 'package:tracker/data/services/sample_data.dart';
 import 'package:tracker/data/services/seed.dart';
 import 'package:tracker/data/services/test_mode.dart';
+import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/routing/app_session.dart';
 import 'package:tracker/routing/home_page.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/test_mode_scope.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/widgets/incoming_splits.dart';
 import 'package:window_size/window_size.dart';
 
@@ -132,6 +135,10 @@ class MyApp extends StatelessWidget {
       strengthenNavLabels(darkTheme),
     );
 
+    final theme = context.select<SettingsCubit, AppTheme>(
+      (cubit) => cubit.state.theme,
+    );
+
     return MaterialApp(
       supportedLocales: FLocalizations.supportedLocales,
       localizationsDelegates: const [
@@ -165,7 +172,11 @@ class MyApp extends StatelessWidget {
           ),
         ),
       ),
-      themeMode: ThemeMode.system,
+      themeMode: switch (theme) {
+        AppTheme.system => ThemeMode.system,
+        AppTheme.light => ThemeMode.light,
+        AppTheme.dark => ThemeMode.dark,
+      },
       debugShowCheckedModeBanner: false,
     );
   }
