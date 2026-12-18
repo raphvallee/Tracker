@@ -311,9 +311,9 @@ class _GraphPageState extends State<GraphPage> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (point.isRecord && !volume) ...[
+          if (point.record case final record? when !volume) ...[
             const SizedBox(width: 6),
-            const RecordTag(),
+            RecordTag(record: record),
           ],
         ],
       ),

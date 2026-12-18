@@ -348,7 +348,13 @@ List<Exercise> seedExercises() => [
     movementPatterns: [MovementPattern.bicepsCurl],
   ),
   Exercise(
-    title: 'Preacher Curl',
+    title: 'EZ Bar Preacher Curl',
+    primaryMuscle: [Muscle.biceps],
+    equipment: [Equipment.barbell],
+    movementPatterns: [MovementPattern.bicepsCurl],
+  ),
+  Exercise(
+    title: 'Machine Preacher Curl',
     primaryMuscle: [Muscle.biceps],
     equipment: [Equipment.machine],
     movementPatterns: [MovementPattern.bicepsCurl],

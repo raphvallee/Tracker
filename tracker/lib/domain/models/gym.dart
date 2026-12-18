@@ -9,7 +9,6 @@ class Gym {
     this.description,
     this.isPrimary = false,
     this.order = -1,
-    this.multiplier = 1.0,
     this.perExerciseMultipliers = const [],
     this.machineSetups = const [],
     this.unavailableExercises = const [],
@@ -21,12 +20,10 @@ class Gym {
   bool isPrimary;
   int order;
 
-  /// The gym's overall factor: what machines and cables not trained here
-  /// yet go by (see `gym_equivalence.dart`).
-  double multiplier;
-
   /// A factor per machine or cable exercise: estimated from workouts here
-  /// and at the primary gym, or set by hand.
+  /// and at the primary gym, or set by hand. Each machine has its own: two
+  /// gyms' machines share no ratio, so a machine without a row here has no
+  /// factor at all (see `gym_equivalence.dart`).
   List<GymExerciseMultiplier> perExerciseMultipliers;
 
   /// How each machine is set up here (seat 4, pad 2), one per exercise.

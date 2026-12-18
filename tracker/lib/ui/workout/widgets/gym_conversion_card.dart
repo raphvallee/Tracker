@@ -13,7 +13,8 @@ import 'gym_picker.dart';
 
 /// Last time's top set at another gym and what it comes to here: the weight
 /// converted by the machine's factors, the range it likely sits in, where
-/// the factor comes from, and Adjust to set it by hand.
+/// the factor comes from, and Adjust to set it by hand. Only for a machine
+/// measured at both gyms ([GymConversion.isKnown]).
 class GymConversionCard extends StatelessWidget {
   const GymConversionCard({
     super.key,
@@ -192,7 +193,7 @@ class GymConversionCard extends StatelessWidget {
 }
 
 /// Where the factor a conversion hangs on comes from: "Hotel gym ×0.90,
-/// from 6 workouts", "set by you", or the gym's overall factor.
+/// from 6 workouts", "set by you", or that the machine is not measured yet.
 String conversionSourceLabel(GymConversion conversion) {
   final factor = conversion.basis;
   final gym = conversion.basisGym.name;
@@ -203,11 +204,7 @@ String conversionSourceLabel(GymConversion conversion) {
       factor.samples == 0
           ? '$gym $value, estimated'
           : '$gym $value, from ${plural('workout', factor.samples)}',
-    FactorSource.gym =>
-      factor.value == 1
-          ? 'Nothing to compare at $gym yet'
-          : '$gym $value, its overall factor',
-    FactorSource.home => gym,
+    FactorSource.unknown || FactorSource.home => gym,
   };
 }
 

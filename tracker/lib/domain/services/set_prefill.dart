@@ -121,19 +121,17 @@ double? carriedWeight(
 const double _easyRpe = 6;
 const double _hardRpe = 10;
 
-/// What a working set logged without a rating is taken to have felt like.
-const double _typicalRpe = 8;
-
 /// How much more the next sets can take after a set of [reps] rated [rpe],
-/// against last time's rating ([expected]; [_typicalRpe] without one), both
-/// read as effective reps ([effectiveRepsOf]): RPE 6 where 8 was expected
-/// makes 10 reps count as 14 against 12, so about 5% more. 1 unless the set
-/// was rated very easy or very hard: a rating in between is a usual day.
+/// against last time's rating ([expected]), both read as effective reps
+/// ([effectiveRepsOf]): RPE 6 where 8 was expected makes 10 reps count as
+/// 14 against 12, so about 5% more. A set without a rating counts its reps
+/// as done, none in reserve. 1 unless the set was rated very easy or very
+/// hard: a rating in between is a usual day.
 double _effortCorrection(double reps, double? rpe, double? expected) {
   if (rpe == null || (rpe > _easyRpe && rpe < _hardRpe)) return 1;
-  double capacity(double rating) =>
+  double capacity(double? rating) =>
       epley1rm(weight: 1, reps: effectiveRepsOf(reps, rating));
-  return capacity(rpe) / capacity(expected ?? _typicalRpe);
+  return capacity(rpe) / capacity(expected);
 }
 
 /// Placeholder values for a set row that is not logged yet.

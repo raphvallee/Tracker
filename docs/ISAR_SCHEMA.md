@@ -37,7 +37,6 @@ schema changes):
 | `description` | `String?` | |
 | `isPrimary` | `bool` | primary gym = baseline, multiplier 1.0 |
 | `order` | `int` | |
-| `multiplier` | `double` | the gym's overall machine factor vs. the primary gym (median of its estimates); machines and cables not measured here go by it |
 | `perExerciseMultipliers` | `List<GymExerciseMultiplier>` | embedded rows, one per machine or cable exercise (estimated or set by hand) |
 | `machineSetups` | `List<GymMachineSetup>` | embedded rows: how each machine is set up at this gym |
 | `unavailableExercises` | `List<int>` | ids of the exercises this gym does not have (empty by default; older gyms read empty). Any exercise, not only machines; an exercise not listed is not known to be missing |

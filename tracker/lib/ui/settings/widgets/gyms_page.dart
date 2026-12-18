@@ -59,13 +59,6 @@ class _GymsPageState extends State<GymsPage> {
     super.dispose();
   }
 
-  Gym? get _home {
-    for (final gym in _gyms) {
-      if (gym.isPrimary) return gym;
-    }
-    return null;
-  }
-
   Future<void> _addGym() async {
     final repo = RepositoryScope.maybeOf(context);
     final gyms = _gyms;
@@ -77,7 +70,6 @@ class _GymsPageState extends State<GymsPage> {
       title: 'New gym',
       initial: Gym(name: '', order: nextOrder, isPrimary: gyms.isEmpty),
       getExistingGyms: repo?.gyms.getAll,
-      homeName: _home?.name,
     );
     if (created != null && repo != null) {
       await repo.gyms.put(created.gym);
@@ -93,7 +85,6 @@ class _GymsPageState extends State<GymsPage> {
       title: 'Edit gym',
       initial: gym,
       getExistingGyms: repo?.gyms.getAll,
-      homeName: _home?.name,
       missing: [
         for (final exercise in library)
           if (gym.unavailableExercises.contains(exercise.id)) exercise,
@@ -203,15 +194,16 @@ class _GymsPageState extends State<GymsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final home = _home;
     return BlocBuilder<SettingsCubit, SettingsState>(
       builder: (context, state) => SettingsScaffold(
         title: 'Gyms',
         sections: <Widget>[
           SettingsBlock(
             footer:
-                'Only machines and cables convert. Plates and dumbbells weigh '
-                'the same everywhere.',
+                'Each machine and cable is measured on its own, from your '
+                'workouts at both gyms or set by hand: two gyms\' machines '
+                'share no single ratio. Plates and dumbbells weigh the same '
+                'everywhere.',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -219,7 +211,6 @@ class _GymsPageState extends State<GymsPage> {
                   _GymCard(
                     key: ValueKey<int>(gym.id),
                     gym: gym,
-                    home: home,
                     onPress: () => _editGym(gym),
                   ),
                   const SizedBox(height: 10),
@@ -250,50 +241,18 @@ class _GymsPageState extends State<GymsPage> {
   }
 }
 
-/// A gym, and what a round weight on its machines feels like at home.
+/// A gym: whether it is home, how many of its machines are measured
+/// against home, and what it does not have.
 class _GymCard extends StatelessWidget {
-  const _GymCard({
-    super.key,
-    required this.gym,
-    required this.home,
-    required this.onPress,
-  });
+  const _GymCard({super.key, required this.gym, required this.onPress});
 
   final Gym gym;
-  final Gym? home;
   final VoidCallback onPress;
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.theme;
-    final home = this.home;
     final measured = gym.perExerciseMultipliers.length;
     final missing = gym.unavailableExercises.length;
-    final (there, atHome) = gymFeelsLike(gym, weightUnitOf(context));
-    final muted = theme.typography.body.xs.copyWith(
-      color: theme.colors.mutedForeground,
-      height: 1.35,
-    );
-    Widget side(String weight, String where, TextAlign align) => Expanded(
-      child: Text.rich(
-        TextSpan(
-          children: <InlineSpan>[
-            TextSpan(
-              text: '$weight\n',
-              style: theme.typography.body.md.copyWith(
-                fontWeight: FontWeight.w600,
-                color: theme.colors.foreground,
-              ),
-            ),
-            TextSpan(text: where),
-          ],
-        ),
-        textAlign: align,
-        softWrap: true,
-        overflow: TextOverflow.visible,
-        style: muted,
-      ),
-    );
     return ItemCard(
       divider: .full,
       children: <FItem>[
@@ -315,30 +274,6 @@ class _GymCard extends StatelessWidget {
           suffix: const Icon(FLucideIcons.chevronRight),
           onPress: onPress,
         ),
-        if (!gym.isPrimary && home != null)
-          FItem.raw(
-            onPress: onPress,
-            child: MergeSemantics(
-              // Large text needs the full width: it reads as a sentence.
-              child: MediaQuery.textScalerOf(context).scale(10) > 13
-                  ? Text(
-                      '$there on a machine here feels like $atHome at ${home.name}',
-                      softWrap: true,
-                      overflow: TextOverflow.visible,
-                      style: muted,
-                    )
-                  : Row(
-                      children: <Widget>[
-                        side(there, 'on a machine here', TextAlign.start),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Text('feels like', style: muted),
-                        ),
-                        side(atHome, 'at ${home.name}', TextAlign.end),
-                      ],
-                    ),
-            ),
-          ),
       ],
     );
   }
