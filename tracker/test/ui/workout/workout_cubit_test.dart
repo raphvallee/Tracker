@@ -209,6 +209,43 @@ void main() {
     expect(cubit.state.hold, isNull);
   });
 
+  test('a set keeps when it was logged and the rest before it', () {
+    var now = DateTime(2026, 9, 3, 10);
+    final cubit = WorkoutCubit(now: () => now);
+    addTearDown(cubit.close);
+    void logAfter(int seconds, int exerciseId) {
+      now = now.add(Duration(seconds: seconds));
+      cubit.logSet(
+        exerciseId: exerciseId,
+        exerciseName: 'E$exerciseId',
+        weight: 50,
+        reps: 8,
+      );
+    }
+
+    cubit.startWorkout();
+    logAfter(60, 1);
+    logAfter(120, 1);
+    // Logged by mistake and removed: the rest still runs from the set before.
+    logAfter(5, 1);
+    cubit.removeSet(2);
+    logAfter(85, 2);
+    // A hold ends its rest when it starts, after the 3 second lead-in.
+    now = now.add(const Duration(seconds: 57));
+    cubit.startHold(3);
+    now = now.add(const Duration(seconds: 33));
+    cubit.stopHold();
+    logAfter(10, 3);
+    cubit
+      ..setRpe(1, 8)
+      ..updateSet(1, reps: 7);
+
+    final sets = cubit.state.sets;
+    expect([for (final s in sets) s.restBeforeSeconds], [null, 120, 90, 60]);
+    expect(sets.last.loggedAt, now);
+    expect(WorkoutState.fromJson(cubit.state.toJson()), cubit.state);
+  });
+
   group('WorkoutState schema versioning', () {
     test('legacy payloads without a version read as v1', () {
       final state = WorkoutState.fromJson({'isInProgress': true, 'gymId': 3});
@@ -228,7 +265,7 @@ void main() {
         ],
       );
       final json = state.toJson();
-      expect(json['v'], 8);
+      expect(json['v'], 9);
       final restored = WorkoutState.fromJson(json);
       expect(restored, state);
       expect(restored.startTime, state.startTime);

@@ -59,7 +59,15 @@ WorkoutSession _session(
       type: SetType.warmup,
       order: 0,
     ),
-    WorkoutSet(exerciseId: exerciseId, weight: 82.5, reps: 8, order: 1, rpe: 8),
+    WorkoutSet(
+      exerciseId: exerciseId,
+      weight: 82.5,
+      reps: 8,
+      order: 1,
+      rpe: 8,
+      loggedAt: start.add(const Duration(minutes: 5)),
+      restBeforeSeconds: 150,
+    ),
   ],
 )..id = id;
 
@@ -108,6 +116,11 @@ void main() {
     // Its sets' reps are seconds: lost, they would read as reps.
     expect(read.exercises.last.timed, isTrue);
     expect(read.sessions.first.sets.last.rpe, 8);
+    expect(read.sessions.first.sets.last.restBeforeSeconds, 150);
+    expect(
+      read.sessions.first.sets.last.loggedAt,
+      DateTime.utc(2026, 11, 2, 17, 5).toLocal(),
+    );
     expect(read.sessions.first.sets.first.type, SetType.warmup);
     expect(read.gyms.last.perExerciseMultipliers.single.multiplier, 0.88);
     expect(
@@ -154,10 +167,11 @@ void main() {
       lines[1],
       contains(',Hotel,Push day,Push,Chest press,1,warmup,20,10,'),
     );
-    expect(lines[2], endsWith(',Chest press,2,working,82.5,8,,8'));
+    expect(lines[2], contains(',Chest press,2,working,82.5,8,,8,'));
+    expect(lines[2], endsWith(':05:00,150'));
     expect(lines[3], contains(',Home gym,,,Pec deck,1,'));
     // A timed exercise's sets hold seconds, in their own column.
-    expect(lines[4], endsWith(',Pec deck,2,working,82.5,,8,8'));
+    expect(lines[4], contains(',Pec deck,2,working,82.5,,8,8,'));
   });
 
   group('planBackupMerge', () {
@@ -210,6 +224,8 @@ void main() {
         expect(added.splitId, 5);
         expect(added.splitDayIndex, 0);
         expect(added.sets.map((s) => s.exerciseId), [5, 5]);
+        expect(added.sets.map((s) => s.restBeforeSeconds), [null, 150]);
+        expect(added.sets.last.loggedAt, isNotNull);
       },
     );
   });

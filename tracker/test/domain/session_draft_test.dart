@@ -21,7 +21,15 @@ WorkoutSession _saved() => WorkoutSession(
     ),
     WorkoutSet(exerciseId: 1, weight: 80, reps: 8, order: 1, rpe: 8),
     WorkoutSet(exerciseId: 2, weight: 50, reps: 8, order: 2),
-    WorkoutSet(exerciseId: 1, weight: 80, reps: 7, order: 3, rpe: 9),
+    WorkoutSet(
+      exerciseId: 1,
+      weight: 80,
+      reps: 7,
+      order: 3,
+      rpe: 9,
+      loggedAt: DateTime(2026, 11, 9, 18, 40),
+      restBeforeSeconds: 180,
+    ),
   ],
 )..id = 42;
 
@@ -31,6 +39,7 @@ void main() {
       final saved = _saved();
       final written = SessionDraft.of(saved)
           .copyWith(title: '  Pull  ')
+          .updateSet(3, (set) => set.copyWith(reps: 8))
           .applyTo(saved);
       expect(written.id, 42);
       expect(written.title, 'Pull');
@@ -41,6 +50,9 @@ void main() {
       expect([for (final s in written.sets) s.rpe], [null, 8, null, 9]);
       expect([for (final s in written.sets) s.order], [0, 1, 2, 3]);
       expect(written.sets.first.isWarmup, isTrue);
+      expect(written.sets.last.reps, 8);
+      expect(written.sets.last.loggedAt, DateTime(2026, 11, 9, 18, 40));
+      expect(written.sets.last.restBeforeSeconds, 180);
     });
 
     test('adds a set after the exercise\'s last one, with its values', () {

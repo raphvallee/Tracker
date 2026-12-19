@@ -68,6 +68,8 @@ void main() {
     expect(session.gymId, gymId);
     expect(session.sets, hasLength(3));
     expect(session.sets[1].type, SetType.warmup);
+    expect([for (final s in session.sets) s.restBeforeSeconds], [null, 0, 0]);
+    expect(session.sets.last.loggedAt, isNotNull);
     expect(session.endTime, isNotNull);
     expect(
       session.endTime!.difference(session.startTime),

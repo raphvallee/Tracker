@@ -138,6 +138,8 @@ String backupSetsCsv(Backup backup) {
       'reps',
       'seconds',
       'rpe',
+      'logged_at',
+      'rest_before_seconds',
     ],
   ];
   final sessions = [...backup.sessions]
@@ -180,6 +182,8 @@ String backupSetsCsv(Backup backup) {
           null,
         ],
         set.rpe == null ? null : _number(set.rpe!),
+        set.loggedAt == null ? null : _localTime(set.loggedAt!),
+        set.restBeforeSeconds,
       ]);
     }
   }
@@ -367,6 +371,8 @@ BackupMerge planBackupMerge(Backup incoming, Backup current) {
                 type: set.type,
                 order: set.order,
                 rpe: set.rpe,
+                loggedAt: set.loggedAt,
+                restBeforeSeconds: set.restBeforeSeconds,
               ),
         ],
       )..id = sessionId++,
@@ -651,6 +657,8 @@ Map<String, dynamic> _sessionJson(WorkoutSession s) => {
         'weightKg': set.weight,
         'reps': set.reps,
         'rpe': set.rpe,
+        'loggedAt': set.loggedAt == null ? null : _time(set.loggedAt!),
+        'restBeforeSeconds': set.restBeforeSeconds,
       },
   ],
 };
@@ -674,6 +682,10 @@ WorkoutSession _sessionFrom(Object? json) {
           weight: _double(set['weightKg']),
           reps: _double(set['reps']),
           rpe: _doubleOrNull(set['rpe']),
+          loggedAt: set['loggedAt'] == null
+              ? null
+              : _parseTime(set['loggedAt']),
+          restBeforeSeconds: _intOrNull(set['restBeforeSeconds']),
         ),
     ],
   )..id = _int(map['id']);
@@ -936,6 +948,19 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
               'rpe': {
                 'type': ['number', 'null'],
                 'description': 'Effort, 0 to 10. Reps in reserve = 10 - rpe.',
+              },
+              'loggedAt': {
+                'type': ['string', 'null'],
+                'format': 'date-time',
+                'description': 'When the set was logged.',
+              },
+              'restBeforeSeconds': {
+                'type': ['integer', 'null'],
+                'description':
+                    'Seconds from logging the set before it, of any '
+                    'exercise, to logging this one, doing it included; for a '
+                    'timed exercise, to the start of its hold. Null for the '
+                    'first set.',
               },
             },
           },

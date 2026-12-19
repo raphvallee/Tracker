@@ -12,6 +12,8 @@ class SetDraft {
     this.rpe,
     this.order = 0,
     this.origin,
+    this.loggedAt,
+    this.restBeforeSeconds,
   });
 
   factory SetDraft.of(WorkoutSet set, int origin) => SetDraft(
@@ -22,6 +24,8 @@ class SetDraft {
     rpe: set.rpe,
     order: set.order,
     origin: origin,
+    loggedAt: set.loggedAt,
+    restBeforeSeconds: set.restBeforeSeconds,
   );
 
   final int exerciseId;
@@ -41,6 +45,11 @@ class SetDraft {
   /// added in the draft.
   final int? origin;
 
+  /// The saved set's own, kept as they are; null for a set added in the
+  /// draft.
+  final DateTime? loggedAt;
+  final int? restBeforeSeconds;
+
   bool get isNew => origin == null;
 
   SetDraft copyWith({
@@ -56,6 +65,8 @@ class SetDraft {
     rpe: identical(rpe, _unset) ? this.rpe : (rpe as num?)?.toDouble(),
     order: order,
     origin: origin,
+    loggedAt: loggedAt,
+    restBeforeSeconds: restBeforeSeconds,
   );
 
   static const _unset = Object();
@@ -67,6 +78,8 @@ class SetDraft {
     type: warmup ? SetType.warmup : SetType.working,
     order: order,
     rpe: rpe,
+    loggedAt: loggedAt,
+    restBeforeSeconds: restBeforeSeconds,
   );
 
   /// Whether it would save anything other than [saved].
