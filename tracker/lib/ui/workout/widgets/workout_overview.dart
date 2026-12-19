@@ -112,9 +112,13 @@ class WorkoutOverview extends StatelessWidget {
             child: MaxWidth(
               child: overview.entries.isEmpty
                   ? const _NoExercises()
-                  : _ExerciseList(
-                      overview: overview,
-                      onAdd: () => _addExercise(context),
+                  // Fills the height: a short list would shrink to its rows
+                  // and be centered.
+                  : SizedBox.expand(
+                      child: _ExerciseList(
+                        overview: overview,
+                        onAdd: () => _addExercise(context),
+                      ),
                     ),
             ),
           ),
