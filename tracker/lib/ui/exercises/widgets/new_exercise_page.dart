@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
@@ -31,6 +32,11 @@ class _NewExercisePageState extends State<NewExercisePage> {
   List<MovementPattern> _movements = const [];
   final Set<Muscle> _primary = {};
   final Set<Muscle> _secondary = {};
+
+  /// The muscles ticked or unticked by hand: picking a movement leaves them
+  /// as they are.
+  final Set<Muscle> _ownPrimary = {};
+  final Set<Muscle> _ownSecondary = {};
   final Set<Equipment> _equipment = {Equipment.bodyweight};
   bool _timed = false;
 
@@ -133,7 +139,49 @@ class _NewExercisePageState extends State<NewExercisePage> {
         actionLabel: (_) => 'Done',
       ),
     );
-    if (picked != null && mounted) setState(() => _movements = picked);
+    if (picked == null || !mounted) return;
+    setState(() {
+      _movements = picked;
+      _fillMuscles();
+    });
+    if (_saveAttempted) {
+      // The muscle fields take their new values in the next build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _formKey.currentState?.validate();
+      });
+    }
+  }
+
+  /// Ticks the muscles the movements work and unticks those they no longer
+  /// do, all but the ones set by hand. Only for a new exercise: a saved one
+  /// keeps its muscles.
+  void _fillMuscles() {
+    if (widget.exercise != null) return;
+    final worked = musclesWorkedBy(_movements);
+    _primary
+      ..removeWhere((m) => !_ownPrimary.contains(m))
+      ..addAll(worked.primary.difference(_ownPrimary));
+    _secondary
+      ..removeWhere((m) => !_ownSecondary.contains(m))
+      ..addAll(worked.secondary.difference(_ownSecondary).difference(_primary));
+  }
+
+  /// "From Chest press: pectoralis major": what the movements filled in of
+  /// [selected], whose ticks may be off screen. Null when nothing.
+  String? _filledNote(
+    Set<Muscle> worked,
+    Set<Muscle> selected,
+    Set<Muscle> own,
+  ) {
+    if (widget.exercise != null) return null;
+    final filled = [
+      for (final m in Muscle.values)
+        if (worked.contains(m) && selected.contains(m) && !own.contains(m))
+          m.scientificName,
+    ];
+    if (filled.isEmpty) return null;
+    return 'From ${_movements.map((m) => m.label).join(', ')}: '
+        '${filled.join(', ')}';
   }
 
   Future<void> _delete() async {
@@ -168,6 +216,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
 
   @override
   Widget build(BuildContext context) {
+    final worked = musclesWorkedBy(_movements);
     return CustomScrollView(
       slivers: <Widget>[
         CustomAppBar(
@@ -244,17 +293,19 @@ class _NewExercisePageState extends State<NewExercisePage> {
                     const SizedBox(height: 16),
                     _MuscleSelectGroup(
                       label: 'Primary muscles',
+                      note: _filledNote(worked.primary, _primary, _ownPrimary),
                       selected: _primary,
                       validator: (selected) =>
                           selected == null || selected.isEmpty
                           ? 'Pick at least one target muscle'
                           : null,
                       onChange: (sel) {
-                        setState(
-                          () => _primary
+                        setState(() {
+                          _ownPrimary.addAll(_changed(_primary, sel));
+                          _primary
                             ..clear()
-                            ..addAll(sel),
-                        );
+                            ..addAll(sel);
+                        });
                         if (_saveAttempted) {
                           _formKey.currentState?.validate();
                         }
@@ -262,12 +313,18 @@ class _NewExercisePageState extends State<NewExercisePage> {
                     ),
                     _MuscleSelectGroup(
                       label: 'Secondary muscles (optional)',
-                      selected: _secondary,
-                      onChange: (sel) => setState(
-                        () => _secondary
-                          ..clear()
-                          ..addAll(sel),
+                      note: _filledNote(
+                        worked.secondary,
+                        _secondary,
+                        _ownSecondary,
                       ),
+                      selected: _secondary,
+                      onChange: (sel) => setState(() {
+                        _ownSecondary.addAll(_changed(_secondary, sel));
+                        _secondary
+                          ..clear()
+                          ..addAll(sel);
+                      }),
                     ),
                     const SizedBox(height: 16),
                     Text('Equipment', style: context.theme.typography.body.sm),
@@ -300,24 +357,48 @@ class _NewExercisePageState extends State<NewExercisePage> {
   }
 }
 
+Set<Muscle> _changed(Set<Muscle> before, Set<Muscle> after) =>
+    before.difference(after).union(after.difference(before));
+
 class _MuscleSelectGroup extends StatelessWidget {
   const _MuscleSelectGroup({
     required this.label,
     required this.selected,
     required this.onChange,
+    this.note,
     this.validator,
   });
 
   final String label;
+
+  /// Under the label: where its ticks come from.
+  final String? note;
   final Set<Muscle> selected;
   final ValueChanged<Set<Muscle>> onChange;
   final FormFieldValidator<Set<Muscle>>? validator;
 
   @override
   Widget build(BuildContext context) {
+    final theme = context.theme;
+    final note = this.note;
     return FSelectGroup<Muscle>(
       style: _tallRows,
-      label: Text(label),
+      label: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(label),
+          AnimatedReveal(
+            child: note == null
+                ? null
+                : Text(
+                    note,
+                    style: theme.typography.body.xs.copyWith(
+                      color: theme.colors.mutedForeground,
+                    ),
+                  ),
+          ),
+        ],
+      ),
       control: FMultiValueControl<Muscle>.lifted(
         value: selected,
         onChange: onChange,
