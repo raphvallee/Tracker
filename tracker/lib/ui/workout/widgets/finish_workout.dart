@@ -152,9 +152,9 @@ class _FinishSheet extends StatelessWidget {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      state.planTitle == null
+                      state.title == null && state.planTitle == null
                           ? 'Finish workout?'
-                          : 'Finish ${state.planTitle}?',
+                          : 'Finish ${state.name}?',
                       style: theme.typography.body.lg.copyWith(
                         fontWeight: FontWeight.w700,
                       ),

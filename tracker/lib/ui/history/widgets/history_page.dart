@@ -1234,7 +1234,7 @@ class _RestoreSlotState extends State<_RestoreSlot> {
               ? Padding(
                   padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
                   child: RestoreStrip(
-                    title: snapshot.planTitle ?? 'Free workout',
+                    title: snapshot.name,
                     discardedAt: state.discardedAt!,
                     sets: snapshot.sets.length,
                     onRestore: () {

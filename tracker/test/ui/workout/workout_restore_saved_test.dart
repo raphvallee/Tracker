@@ -6,8 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:isar_community/isar.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import '../../../testing/fakes/in_memory_storage.dart';
@@ -25,6 +29,7 @@ void main() {
     isar = await openTestIsar([
       WorkoutSessionSchema,
       GymSchema,
+      ExerciseSchema,
     ], name: 'workout_restore_saved');
     repo = TrackerRepository(isar);
     cubit = WorkoutCubit(repository: repo);
@@ -35,11 +40,19 @@ void main() {
     await isar.close();
   });
 
-  test('saved workout can always be restored (leaving history)', () async {
+  test('a saved workout is restored as History last had it', () async {
     cubit.startPlanWorkout(
       title: 'PPL · Push',
-      exercises: const [
-        PlanExercise(exerciseId: 1, name: 'Bench Press', order: 0),
+      exercises: [
+        PlanExercise(
+          exerciseId: 1,
+          name: 'Bench Press',
+          sets: [
+            PlannedSet(minReps: 5),
+            PlannedSet(order: 1, minReps: 5),
+            PlannedSet(order: 2, minReps: 5),
+          ],
+        ),
       ],
     );
     final originalStart = cubit.state.startTime;
@@ -72,5 +85,45 @@ void main() {
     expect(sessions, hasLength(1));
     expect(sessions.single.sets, hasLength(1));
     expect(sessions.single.startTime, originalStart);
+
+    // Edited in History: renamed, started earlier, the weight fixed, a set
+    // added and an exercise the plan did not have.
+    final start = originalStart!.subtract(const Duration(minutes: 10));
+    final bench = sessions.single.sets.single..weight = 105;
+    // The first one saved takes id 1, the bench press's.
+    late int row;
+    for (final title in ['Bench Press', 'Row']) {
+      row = await repo.exercises.put(
+        Exercise(
+          title: title,
+          primaryMuscle: [Muscle.lats],
+          equipment: [Equipment.cable],
+        ),
+      );
+    }
+    await repo.sessions.put(
+      sessions.single
+        ..title = 'Heavy push'
+        ..startTime = start
+        ..sets = [
+          bench,
+          WorkoutSet(exerciseId: 1, weight: 100, reps: 4, order: 1),
+          WorkoutSet(exerciseId: row, weight: 60, reps: 8, order: 2),
+        ],
+    );
+    await cubit.restoreSavedWorkout();
+
+    expect(cubit.state.name, 'Heavy push');
+    expect(cubit.state.startTime, start);
+    expect(cubit.state.sets.map((s) => s.weight), [105, 100, 60]);
+    expect(cubit.state.sets.first.loggedAt, isNotNull);
+    expect(cubit.state.plan.map((e) => e.name), ['Bench Press', 'Row']);
+    expect(
+      cubit.state.plan.first.sets,
+      hasLength(3),
+      reason: 'the added set was one of the two still open',
+    );
+    await cubit.endWorkout();
+    expect((await repo.sessions.getAll()).single.title, 'Heavy push');
   });
 }

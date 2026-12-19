@@ -1,3 +1,4 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
@@ -13,6 +14,7 @@ import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 class NewExercisePage extends StatefulWidget {
@@ -193,16 +195,24 @@ class _NewExercisePageState extends State<NewExercisePage> {
     final sessionCount = await repo.sessions.countLoggingSessions(exercise.id);
     if (!mounted) return;
 
-    final referenced = splitCount + sessionCount > 0;
+    // The running workout is in no saved session yet.
+    final training = context.read<WorkoutCubit>().state.uses(exercise.id);
+    final referenced = training || splitCount + sessionCount > 0;
+    final places = [
+      if (training) 'your current workout',
+      if (splitCount > 0) plural('split', splitCount),
+      if (sessionCount > 0) plural('logged workout', sessionCount),
+    ];
+    final where = places.length < 3
+        ? places.join(' and ')
+        : '${places[0]}, ${places[1]} and ${places[2]}';
     final confirmed = await askInSheet(
       context,
       title: referenced
           ? '${exercise.title} is in use'
           : 'Delete ${exercise.title}?',
       message: referenced
-          ? 'It is in ${plural('split', splitCount)} and '
-                '${plural('logged workout', sessionCount)}. Remove it from '
-                'those first to delete it.'
+          ? 'It is in $where. Remove it from there first to delete it.'
           : "It leaves your exercises. This can't be undone.",
       confirmLabel: referenced ? null : 'Delete exercise',
       cancelLabel: referenced ? 'Close' : 'Keep exercise',

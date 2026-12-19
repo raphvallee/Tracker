@@ -45,7 +45,7 @@ export 'workout_entries.dart';
 
 class _Overview {
   _Overview(WorkoutState state, this.missing)
-    : title = state.planTitle ?? 'Free workout',
+    : title = state.name,
       gymId = state.gymId,
       gymName = state.gymName,
       startTime = state.startTime ?? DateTime.now(),
@@ -640,6 +640,13 @@ class _EntryTile extends StatelessWidget {
           ),
         ),
       );
+    } else if (entry.exercise.typed.isNotEmpty) {
+      subtitle = Text(
+        _typedLabel(context, entry.exercise),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: muted.copyWith(color: accents.live, fontWeight: FontWeight.w600),
+      );
     } else if (entry.isDone) {
       final best = _bestSet(entry.sets);
       final movement = entry.exercise.pattern?.inSentence;
@@ -829,6 +836,21 @@ class _EntryTile extends StatelessWidget {
   }
 }
 
+/// What waits for Log in [exercise]'s rows: "Not logged yet: 80 kg × 8".
+String _typedLabel(BuildContext context, PlanExercise exercise) {
+  final typed = exercise.typed;
+  final (:weight, :reps, place: _, rpe: _, warmup: _) = typed.first;
+  final timed = isTimedExercise(context, exercise.exerciseId);
+  final what = typed.length > 1
+      ? plural('set', typed.length)
+      : reps != null
+      ? setLabel(context, weight ?? 0, reps, timed: timed)
+      : weight != null
+      ? formatWeight(context, weight)
+      : plural('set', 1);
+  return 'Not logged yet: $what';
+}
+
 ActiveSet? _bestSet(List<ActiveSet> sets) {
   ActiveSet? best;
   for (final set in sets) {
@@ -862,7 +884,7 @@ class _DoneMark extends StatelessWidget {
 String? _nextSetName(WorkoutEntry entry, PreviousPerformance? previous) {
   if (entry.planned == 0) return null;
   final index = entry.sets.length;
-  final lead = leadingWarmupRows(entry.exercise.sets, previous);
+  final lead = entry.exercise.leadOver(previous);
   final planned = plannedForRow(index, entry.exercise.sets, lead: lead);
   if (index < lead || (planned?.isWarmup ?? false)) return 'Warm-up';
   return 'Set ${entry.workingLogged + 1}';
@@ -897,11 +919,12 @@ class _NextSet extends StatelessWidget {
     final prefill = settingsOf(context)?.prefillSets ?? true;
     return _WithPrevious(
       exerciseId: entry.exercise.exerciseId,
-      builder: (context, loaded) {
+      builder: (context, atGym) {
+        final loaded = atGym?.beside(entry.exercise);
         final index = entry.sets.length;
         final last = entry.sets.isEmpty ? null : entry.sets.last;
         final previous = prefill ? loaded?.previous : null;
-        final lead = leadingWarmupRows(entry.exercise.sets, previous);
+        final lead = entry.exercise.leadOver(previous);
         final ghost = correctedGhost(
           ghostForRow(
             index: index,
