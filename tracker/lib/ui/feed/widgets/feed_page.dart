@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/routing/tab_navigation.dart';
@@ -15,6 +16,7 @@ import 'package:tracker/ui/analytics/widgets/graph_tile.dart';
 import 'package:tracker/ui/analytics/widgets/progression_page.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
@@ -32,14 +34,13 @@ class FeedPage extends StatefulWidget {
   State<FeedPage> createState() => _FeedPageState();
 }
 
-class _FeedPageState extends State<FeedPage> {
+class _FeedPageState extends State<FeedPage> with DataRefresh {
   FeedCubit? _cubit;
   Map<int, String> _gymNames = const {};
 
   /// What the graphs are drawn from; null until first read.
   AnalyticsData? _analytics;
   bool _didLoad = false;
-  bool _wasActive = true;
   Object? _analyticsError;
 
   SettingsCubit? get _settings => SettingsCubit.maybeOf(context);
@@ -68,6 +69,16 @@ class _FeedPageState extends State<FeedPage> {
     }
   }
 
+  @override
+  List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.sessions.watchChanges(),
+    repo.exercises.watchChanges(),
+    repo.gyms.watchChanges(),
+  ];
+
+  @override
+  Future<void> refreshData() => _loadAnalyticsData();
+
   Future<void> _addGraph() async {
     final settings = _settings;
     if (settings == null) return;
@@ -79,11 +90,8 @@ class _FeedPageState extends State<FeedPage> {
     settings.addGraph(result);
   }
 
-  Future<void> _openGraph(int index, AnalyticsData data) async {
-    await pushTo<void>(context, GraphPage(index: index, data: data));
-    // A past workout may have been edited from the graph.
-    if (mounted) await _loadAnalyticsData();
-  }
+  Future<void> _openGraph(int index, AnalyticsData data) =>
+      pushTo<void>(context, GraphPage(index: index, data: data));
 
   Widget _analyticsSection(BuildContext context) {
     final settings = _settings;
@@ -196,11 +204,6 @@ class _FeedPageState extends State<FeedPage> {
       _loadGyms();
       _loadAnalyticsData();
     }
-    // Tabs stay mounted, so returning to Feed must re-read sessions and gyms
-    // that were edited or deleted on another tab.
-    final isActive = TabVisibilityScope.isActiveOf(context);
-    if (isActive && !_wasActive) _loadAnalyticsData();
-    _wasActive = isActive;
   }
 
   @override
@@ -290,7 +293,6 @@ class _FeedPageState extends State<FeedPage> {
                   gymName: sessions[index].gymId == null
                       ? null
                       : _gymNames[sessions[index].gymId],
-                  onReturn: _loadAnalyticsData,
                 ),
               ),
             ),
@@ -398,15 +400,10 @@ class _FeedMessage extends StatelessWidget {
 }
 
 class _ActivityCard extends StatelessWidget {
-  const _ActivityCard({
-    required this.session,
-    required this.onReturn,
-    this.gymName,
-  });
+  const _ActivityCard({required this.session, this.gymName});
 
   final WorkoutSession session;
   final String? gymName;
-  final Future<void> Function() onReturn;
 
   @override
   Widget build(BuildContext context) {
@@ -419,13 +416,10 @@ class _ActivityCard extends StatelessWidget {
         ? Duration.zero
         : session.endTime!.difference(session.startTime);
     return FItem.raw(
-      onPress: () async {
-        await pushTo(
-          context,
-          SessionDetailPage(session: session, gymName: gymName),
-        );
-        await onReturn();
-      },
+      onPress: () => pushTo(
+        context,
+        SessionDetailPage(session: session, gymName: gymName),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(

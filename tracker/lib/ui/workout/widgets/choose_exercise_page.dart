@@ -1,11 +1,13 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -38,7 +40,8 @@ class ChooseExercisePage extends StatefulWidget {
   State<ChooseExercisePage> createState() => _ChooseExercisePageState();
 }
 
-class _ChooseExercisePageState extends State<ChooseExercisePage> {
+class _ChooseExercisePageState extends State<ChooseExercisePage>
+    with DataRefresh {
   /// Null until loaded.
   SwapPicks? _loaded;
   int? _selected;
@@ -79,13 +82,31 @@ class _ChooseExercisePageState extends State<ChooseExercisePage> {
     );
     if (!mounted) return;
     final taken = takenIn(state, widget.slotId);
+    bool offered(int? id) => loaded.picks.any((e) => e.id == id);
     setState(() {
+      // Read again, what was picked stays picked.
+      final keeps = _loaded != null && offered(_selected);
       _loaded = loaded;
+      if (keeps) return;
       // A movement's exercise stays selected while the gym has it.
-      _selected = loaded.picks.any((e) => e.id == widget.slotId)
+      _selected = offered(widget.slotId)
           ? widget.slotId
           : loaded.picks.where((e) => !taken.contains(e.id)).firstOrNull?.id;
     });
+  }
+
+  // An exercise created or edited, or one missing at the gym, changes what
+  // fits; a finished workout what comes first.
+  @override
+  List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.exercises.watchChanges(),
+    repo.gyms.watchChanges(),
+    repo.sessions.watchChanges(),
+  ];
+
+  @override
+  Future<void> refreshData() async {
+    if (!_leaving) await _load();
   }
 
   void _choose(Exercise exercise) {

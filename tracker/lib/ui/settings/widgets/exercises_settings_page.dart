@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercises_layout.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
+import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/exercises/widgets/read_library.dart';
@@ -49,7 +51,8 @@ class ExercisesSettingsPage extends StatefulWidget {
   State<ExercisesSettingsPage> createState() => _ExercisesSettingsPageState();
 }
 
-class _ExercisesSettingsPageState extends State<ExercisesSettingsPage> {
+class _ExercisesSettingsPageState extends State<ExercisesSettingsPage>
+    with DataRefresh {
   ValueNotifier<ExerciseLibrary>? _library;
   bool _started = false;
 
@@ -62,12 +65,27 @@ class _ExercisesSettingsPageState extends State<ExercisesSettingsPage> {
     unawaited(_read());
   }
 
+  @override
+  List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.exercises.watchChanges(),
+    repo.sessions.watchChanges(),
+    repo.splits.watchChanges(),
+  ];
+
+  @override
+  Future<void> refreshData() => _read();
+
   Future<void> _read() async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
     try {
       final library = await readExerciseLibrary(context, repo);
-      if (mounted) setState(() => _library = ValueNotifier(library));
+      if (!mounted) return;
+      if (_library case final shown?) {
+        shown.value = library;
+      } else {
+        setState(() => _library = ValueNotifier(library));
+      }
     } catch (error, stack) {
       AppLog.error('settings', error, stack);
     }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -11,6 +12,7 @@ import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
@@ -38,7 +40,8 @@ class SessionDetailPage extends StatefulWidget {
   State<SessionDetailPage> createState() => _SessionDetailPageState();
 }
 
-class _SessionDetailPageState extends State<SessionDetailPage> {
+class _SessionDetailPageState extends State<SessionDetailPage>
+    with DataRefresh {
   late WorkoutSession _session;
   String? _gymName;
   Map<int, String> _names = const {};
@@ -46,6 +49,7 @@ class _SessionDetailPageState extends State<SessionDetailPage> {
   /// The exercises held for a time: their sets read as times.
   Set<int> _timed = const {};
   bool _didLoad = false;
+  bool _restoring = false;
 
   /// Exercises folded to one line, while the page is open.
   final Set<int> _folded = {};
@@ -64,6 +68,36 @@ class _SessionDetailPageState extends State<SessionDetailPage> {
     _didLoad = true;
     _readNames();
     if (_gymName == null) _resolveGymName();
+  }
+
+  // The same workout can be open, and edited, on another tab.
+  @override
+  List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.sessions.watchChanges(),
+    repo.exercises.watchChanges(),
+    repo.gyms.watchChanges(),
+  ];
+
+  @override
+  Future<void> refreshData() async {
+    final repo = RepositoryScope.maybeOf(context);
+    final fresh = repo?.sessions.getByIdsSync([_session.id]).firstOrNull;
+    if (fresh == null) {
+      // Deleted, or restored, on another tab: nothing is left to show. From
+      // this page, [_edit] and [_restore] see to leaving it.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _restoring) return;
+        if (ModalRoute.of(context)?.isCurrent ?? false) {
+          Navigator.of(context).pop();
+        }
+      });
+      return;
+    }
+    setState(() {
+      _session = fresh;
+      _readNames();
+    });
+    await _resolveGymName();
   }
 
   /// A handful of names, read at once: the first frame shows them.
@@ -114,8 +148,10 @@ class _SessionDetailPageState extends State<SessionDetailPage> {
   Future<void> _restore() async {
     final cubit = context.read<WorkoutCubit>();
     final navigator = Navigator.of(context);
+    _restoring = true;
     await cubit.restoreSavedWorkout();
     if (!mounted) return;
+    _restoring = false;
     if (!cubit.state.isInProgress) {
       showFToast(
         context: context,

@@ -1,8 +1,10 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import '../../../testing/fakes/in_memory_storage.dart';
@@ -78,6 +80,34 @@ void main() {
       expect(cubit.state.sets.single.weight, -20);
       expect(textOf(tester, 0), '-20');
       expect(textOf(tester, 1), '8');
+    });
+  });
+
+  group('switching kg and lb with the exercise open', () {
+    testWidgets('values are converted, and a logged set keeps its weight', (
+      tester,
+    ) async {
+      final cubit = await pumpLogger(tester);
+      await enterSet(tester, weight: '80');
+      await addSet(tester);
+      await tester.tap(find.text('Add set'));
+      await tester.pumpAndSettle();
+      await tester.enterText(inputOf(2), '100');
+
+      tester
+          .element(find.byType(TextField).first)
+          .read<SettingsCubit>()
+          .setUnit(WeightUnit.pounds);
+      await tester.pumpAndSettle();
+      expect(textOf(tester, 0), '176.37');
+      expect(textOf(tester, 2), '220.46');
+
+      // Leaving a logged row saves what its fields say.
+      await tester.tap(find.byType(TextField).at(1));
+      await tester.pumpAndSettle();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(cubit.state.sets.single.weight, 80);
     });
   });
 

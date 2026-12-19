@@ -10,6 +10,7 @@ import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -21,7 +22,7 @@ SetTarget defaultSetTarget(SettingsState settings) =>
     : SetTarget(settings.defaultRepRangeMin, settings.defaultRepRangeMax);
 
 SetTarget defaultSetTargetOf(BuildContext context) =>
-    defaultSetTarget(SettingsCubit.maybeOf(context)?.state ?? SettingsState());
+    defaultSetTarget(settingsOf(context) ?? SettingsState());
 
 /// The gym a new workout starts at: the home (primary) gym, unless another
 /// one was picked for this workout ([pickedGymId]); the first gym when none
