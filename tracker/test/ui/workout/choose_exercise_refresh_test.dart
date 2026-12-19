@@ -2,6 +2,8 @@
 // flutter_tester process with a fresh libisar native worker pool (see
 // docs/TESTING_ISAR_CI.md).
 
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
@@ -64,6 +66,13 @@ void main() {
       fail('expected $finder to become visible');
     }
 
+    // Never awaited: the pages' own reads only end between pumps, and until
+    // then they can hold every worker of a 4 vCPU runner, so waiting here for
+    // the write would hang. [pumpUntil] lets both through.
+    Future<void> write(Exercise exercise) => tester.runAsync(() async {
+      unawaited(repo.exercises.put(exercise));
+    });
+
     final cubit = WorkoutCubit(repository: repo)
       ..startPlanWorkout(
         title: 'Legs',
@@ -105,8 +114,7 @@ void main() {
 
     openTab(4);
     await tester.pump();
-    await tester.runAsync(() => repo.exercises.put(squat('Front Squat')));
-    await tester.pump();
+    await write(squat('Front Squat'));
     openTab(2);
     await pumpUntil(find.text('Front Squat'));
     // What was picked stays picked.
@@ -115,9 +123,7 @@ void main() {
     // Once chosen, the running workout follows its name too.
     await tester.tap(find.text('Use Back Squat'));
     await pumpUntil(find.textContaining('exercise 1 of 1'));
-    await tester.runAsync(
-      () => repo.exercises.put(back..title = 'High Bar Squat'),
-    );
+    await write(back..title = 'High Bar Squat');
     await pumpUntil(find.text('High Bar Squat'));
     expect(cubit.state.plan.single.name, 'High Bar Squat');
   });
