@@ -5,8 +5,9 @@ import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
-/// An open set row's rating in one tap: the usual values in a strip, the
-/// rest behind its last chip ([onMore], the full sheet). Tapping the picked
+/// An open set row's rating in one tap: every RIR value, 0 to 5+, or the
+/// usual RPE values with the rest behind the first chip ([onMore], the full
+/// sheet). Tapping the picked
 /// value again clears it. It stays quiet: the numbers are what the row is
 /// about.
 class EffortStrip extends StatelessWidget {
@@ -41,11 +42,12 @@ class EffortStrip extends StatelessWidget {
     final theme = context.theme;
     final accents = TrackerAccents.of(context);
     final picked = rpe == null ? null : scale.fromRpe(rpe!);
-    // RPE 6 to 10 (RIR 4 to 0) cover nearly every set worth rating.
+    // RPE 6 to 10 cover nearly every set worth rating.
     final common = scale == EffortScale.rpe
         ? const [6, 7, 8, 9, 10]
         : const [0, 1, 2, 3, 4];
     final rarePicked = picked != null && !common.any((v) => v == picked);
+    final openPicked = rpe != null && isOpenRir(scale, rpe!);
     final selectedFill = live ? accents.liveSoft : theme.colors.foreground;
     final selectedText = live ? accents.live : theme.colors.background;
 
@@ -91,13 +93,20 @@ class EffortStrip extends StatelessWidget {
       ),
     );
 
-    final rare = chip(
-      rarePicked
-          ? formatEffort(scale, rpe!)
-          : (scale == EffortScale.rpe ? '<6' : '5+'),
+    // RPE's way to the sheet. RIR needs none: its last chip is a value.
+    Widget rare() => chip(
+      rarePicked ? formatEffort(scale, rpe!) : '<6',
       selected: rarePicked,
       semantics: 'Rate $who, other ${scale.label} values',
       onTap: onMore,
+    );
+    Widget open() => chip(
+      '${EffortScale.openRir}+',
+      selected: openPicked,
+      semantics: 'Rate $who ${scale.label} ${EffortScale.openRir}+',
+      onTap: () => onRate(
+        openPicked ? null : scale.toRpe(EffortScale.openRir.toDouble()),
+      ),
     );
     final chips = <Widget>[
       for (final value in common)
@@ -122,9 +131,9 @@ class EffortStrip extends StatelessWidget {
           ),
         ),
         for (final (i, item) in [
-          if (scale == EffortScale.rpe) rare,
+          if (scale == EffortScale.rpe) rare(),
           ...chips,
-          if (scale == EffortScale.rir) rare,
+          if (scale == EffortScale.rir) open(),
         ].indexed) ...[if (i > 0) const SizedBox(width: 5), item],
       ],
     );

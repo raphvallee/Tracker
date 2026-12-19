@@ -2,6 +2,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 
 /// What the effort sheet hands back: the rating picked, as RPE, or null to
@@ -12,8 +13,8 @@ class EffortChoice {
   final double? rpe;
 }
 
-/// Asks how hard a set was on [scale], from 0 to 10: one tap picks and
-/// closes. [rpe] is the set's rating so far, marked in the live accent, or
+/// Asks how hard a set was on [scale], RPE 0 to 10 or RIR 0 to 5+: one tap
+/// picks and closes. [rpe] is the set's rating so far, marked in the live accent, or
 /// in ink when not [live] (a past workout's set). Null when dismissed.
 Future<EffortChoice?> showEffortSheet(
   BuildContext context, {
@@ -52,19 +53,23 @@ class _EffortSheet extends StatelessWidget {
     final muted = theme.typography.body.xs.copyWith(
       color: theme.colors.mutedForeground,
     );
-    final current = rpe == null ? null : scale.fromRpe(rpe!);
+    final current = rpe == null ? null : formatEffort(scale, rpe!);
     final selectedFill = live ? accents.live : theme.colors.foreground;
     final selectedText = live
         ? accents.liveForeground
         : theme.colors.background;
 
     Widget value(int n) {
-      final selected = current == n;
+      final stored = scale.toRpe(n.toDouble());
+      final label = formatEffort(scale, stored);
+      final selected = current == label;
       return FTappable(
-        semanticsLabel: '${scale.label} $n',
+        semanticsLabel: '${scale.label} $label',
         selected: selected,
+        // Picking the marked value again keeps the rating as stored: an older
+        // RIR 7 reads 5+ and stays 7.
         onPress: () =>
-            Navigator.of(context).pop(EffortChoice(scale.toRpe(n.toDouble()))),
+            Navigator.of(context).pop(EffortChoice(selected ? rpe : stored)),
         child: Container(
           height: 48,
           alignment: Alignment.center,
@@ -73,7 +78,7 @@ class _EffortSheet extends StatelessWidget {
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text(
-            '$n',
+            label,
             style: theme.typography.body.md.copyWith(
               fontWeight: FontWeight.w700,
               color: selected ? selectedText : null,
@@ -84,7 +89,7 @@ class _EffortSheet extends StatelessWidget {
       );
     }
 
-    // Six even columns: 0 to 5, then 6 to 10 nearer the thumb.
+    // Six even columns: 0 to 5, then for RPE 6 to 10 nearer the thumb.
     Widget row(int from, int to) => Row(
       children: <Widget>[
         for (var n = from; n < from + 6; n++) ...[
@@ -106,11 +111,18 @@ class _EffortSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          Text('${scale.title}, from 0 to 10', style: muted),
+          Text(
+            scale == EffortScale.rpe
+                ? '${scale.title}, from 0 to 10'
+                : '${scale.title}, from 0 to ${EffortScale.openRir}+',
+            style: muted,
+          ),
           const SizedBox(height: 14),
           row(0, 5),
-          const SizedBox(height: 6),
-          row(6, 10),
+          if (scale == EffortScale.rpe) ...[
+            const SizedBox(height: 6),
+            row(6, 10),
+          ],
           const SizedBox(height: 12),
           Text(
             scale == EffortScale.rpe
