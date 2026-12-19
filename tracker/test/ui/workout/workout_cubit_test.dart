@@ -629,6 +629,26 @@ void main() {
       expect(cubit.state.plan.map((e) => e.name), ['A', 'B', 'C']);
     });
 
+    test('ending an empty workout costs no discarded sets', () async {
+      cubit.startWorkout();
+      cubit.logSet(exerciseId: 1, exerciseName: 'A', weight: 10, reps: 5);
+      await cubit.discardWorkout();
+      final discarded = cubit.state.discardedSnapshot;
+
+      cubit.startWorkout();
+      cubit.addExercise(exerciseId: 2, name: 'B');
+      final start = cubit.state.startTime;
+      await cubit.discardWorkout();
+      expect(cubit.state.discardedSnapshot, discarded);
+
+      cubit.undoEmptyEnd();
+      expect(cubit.state.isInProgress, isTrue);
+      expect(cubit.state.startTime, start);
+      expect(cubit.state.plan.single.name, 'B');
+      expect(cubit.state.discardedSnapshot, discarded);
+      expect(cubit.state.endedEmpty, isNull);
+    });
+
     test('restore slots survive starting a later workout', () async {
       cubit.startWorkout();
       cubit.logSet(exerciseId: 1, exerciseName: 'A', weight: 10, reps: 5);

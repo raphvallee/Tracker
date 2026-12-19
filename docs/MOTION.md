@@ -162,6 +162,10 @@ same way, resting on each tab a little before it slips to the next, also once
 the finger has left the bar. Let go, it settles on the picked tab on a spring
 from its own speed, then shrinks into the icon (240 ms).
 
+A notice (`notice_strip.dart`) is dragged to either side or down. Let go past
+a third of its size, or flicked, it fades out the way it was going at the
+finger's speed, and its room closes behind it. Anything less settles back.
+
 A row being reordered (`reorder_list.dart`) stays under the finger the same
 way. Near the top or bottom of the page it scrolls the page under it: the
 speed follows how deep the finger is in the edge zone, eases in and out, and

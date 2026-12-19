@@ -28,14 +28,20 @@ class PlanSegment {
 /// shape of the day), on the exercise list and on each exercise. A finished
 /// workout's bar is drawn in [ink]: it is a record, not a live workout.
 class PlanBar extends StatelessWidget {
-  const PlanBar({super.key, required this.segments, this.ink = false});
+  const PlanBar({
+    super.key,
+    required this.segments,
+    this.ink = false,
+    this.height = 6,
+  });
 
   final List<PlanSegment> segments;
 
   /// Fills in the foreground color instead of the live accent.
   final bool ink;
 
-  static const double height = 6;
+  /// How thick it is drawn: thicker where the bar is what the screen shows.
+  final double height;
 
   @override
   Widget build(BuildContext context) {

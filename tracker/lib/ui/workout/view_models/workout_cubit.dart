@@ -693,6 +693,10 @@ class WorkoutSnapshot {
   );
 }
 
+/// A workout ended with nothing logged: the workout as it was, and the hold
+/// that ran in it.
+typedef EndedEmpty = ({WorkoutSnapshot workout, ActiveHold? hold});
+
 class WorkoutState {
   WorkoutState({
     required this.isInProgress,
@@ -714,6 +718,7 @@ class WorkoutState {
     this.savedAt,
     this.discardedSnapshot,
     this.discardedAt,
+    this.endedEmpty,
     List<PlanExercise> plan = const [],
     List<ActiveSet> sets = const [],
   }) : _plan = List.unmodifiable(plan),
@@ -877,6 +882,11 @@ class WorkoutState {
   final WorkoutSnapshot? discardedSnapshot;
   final DateTime? discardedAt;
 
+  /// The last workout when it ended with nothing logged: the Workout tab
+  /// offers to undo that for a moment. In memory only, and apart from
+  /// [discardedSnapshot], so it never costs a discarded workout its sets.
+  final EndedEmpty? endedEmpty;
+
   static const Duration discardRestoreWindow = Duration(minutes: 15);
 
   bool canRestoreSaved({DateTime? now}) {
@@ -927,6 +937,7 @@ class WorkoutState {
       savedAt == other.savedAt &&
       discardedSnapshot == other.discardedSnapshot &&
       discardedAt == other.discardedAt &&
+      endedEmpty == other.endedEmpty &&
       _listEquals(plan, other.plan) &&
       _listEquals(sets, other.sets);
 
@@ -949,7 +960,8 @@ class WorkoutState {
     savedSessionId,
     savedAt,
     discardedSnapshot,
-    discardedAt,
+    // Object.hash takes twenty values at most.
+    Object.hash(discardedAt, endedEmpty),
     Object.hashAll(plan),
     Object.hashAll(sets),
   );
@@ -1031,6 +1043,7 @@ class WorkoutState {
     Object? savedAt = _unset,
     Object? discardedSnapshot = _unset,
     Object? discardedAt = _unset,
+    Object? endedEmpty = _unset,
     List<PlanExercise>? plan,
     List<ActiveSet>? sets,
   }) {
@@ -1078,6 +1091,9 @@ class WorkoutState {
       discardedAt: identical(discardedAt, _unset)
           ? this.discardedAt
           : discardedAt as DateTime?,
+      endedEmpty: identical(endedEmpty, _unset)
+          ? this.endedEmpty
+          : endedEmpty as EndedEmpty?,
       plan: plan ?? this.plan,
       sets: sets ?? this.sets,
     );
@@ -1449,10 +1465,14 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     ),
   );
 
+  /// Ends the workout without saving it. With sets logged it can be restored
+  /// from History; with none, [undoEmptyEnd] brings it back, and an earlier
+  /// discarded workout stays restorable.
   Future<void> discardWorkout() async {
     final s = state;
     if (!s.isInProgress) return;
-    final neverModified = s.sets.isEmpty;
+    final empty = s.sets.isEmpty;
+    final snapshot = WorkoutSnapshot.fromState(s);
     emit(
       s.copyWith(
         isInProgress: false,
@@ -1470,8 +1490,9 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         saveError: null,
         plan: const [],
         sets: const [],
-        discardedSnapshot: neverModified ? null : WorkoutSnapshot.fromState(s),
-        discardedAt: neverModified ? null : _now(),
+        discardedSnapshot: empty ? s.discardedSnapshot : snapshot,
+        discardedAt: empty ? s.discardedAt : _now(),
+        endedEmpty: empty ? (workout: snapshot, hold: s.hold) : null,
       ),
     );
   }
@@ -1561,6 +1582,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         savedSnapshot: WorkoutSnapshot.fromState(s).withoutTyped(),
         savedSessionId: sessionId,
         savedAt: _now(),
+        endedEmpty: null,
       ),
     );
   }
@@ -1650,6 +1672,36 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         sets: snapshot.sets,
         discardedSnapshot: null,
         discardedAt: null,
+      ),
+    );
+  }
+
+  /// The offer to undo an empty workout's end ran out or was swiped away.
+  void forgetEmptyEnd() => emit(state.copyWith(endedEmpty: null));
+
+  /// Brings back the workout that just ended with nothing logged, its clock,
+  /// gym, plan and hold as they were.
+  void undoEmptyEnd() {
+    final s = state;
+    final ended = s.endedEmpty;
+    if (ended == null || s.isInProgress) return;
+    final workout = ended.workout;
+    emit(
+      s.copyWith(
+        isInProgress: true,
+        startTime: workout.startTime,
+        gymId: workout.gymId,
+        gymName: workout.gymName,
+        title: workout.title,
+        planTitle: workout.planTitle,
+        splitTitle: workout.splitTitle,
+        splitId: workout.splitId,
+        splitDayIndex: workout.splitDayIndex,
+        hold: ended.hold,
+        saveError: null,
+        plan: workout.plan,
+        sets: workout.sets,
+        endedEmpty: null,
       ),
     );
   }

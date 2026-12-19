@@ -3,17 +3,17 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/session_summary.dart';
-import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
-import 'package:tracker/ui/core/ui/icon_button.dart';
-import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
+import 'plan_bar.dart';
 import 'workout_entries.dart';
 
 /// What the finish sheet closes with.
@@ -25,22 +25,17 @@ class _Save extends _FinishChoice {
   const _Save();
 }
 
-class _Discard extends _FinishChoice {
-  const _Discard();
-}
-
 class _GoTo extends _FinishChoice {
   const _GoTo(this.exerciseId);
 
   final int exerciseId;
 }
 
-/// Finish, from the overview or an exercise page: a sheet sums up what gets
-/// saved (length, sets, weight lifted) and lists the exercises still open,
-/// each a tap away through [openExercise]; Save workout writes it to
-/// history. Discarding is the quiet trash icon in the title row, asked
-/// again before anything goes. With nothing logged there is nothing to
-/// save, so it offers to discard the workout.
+/// Finish, from the overview or an exercise page. With nothing logged there
+/// is nothing to decide: the workout ends at once and the start screen
+/// offers Undo. With anything logged a sheet says what is left, each open
+/// exercise a tap away through [openExercise], and only Save workout writes
+/// it to history.
 Future<void> finishWorkout(
   BuildContext context, {
   required ValueChanged<int> openExercise,
@@ -52,14 +47,7 @@ Future<void> finishWorkout(
   await WidgetsBinding.instance.endOfFrame;
   if (!context.mounted || !cubit.state.isInProgress) return;
   if (cubit.state.sets.isEmpty) {
-    final confirmed = await showConfirmSheet(
-      context,
-      title: 'Discard workout?',
-      message: 'Nothing is logged yet, so there is nothing to save.',
-      confirmLabel: 'Discard workout',
-      cancelLabel: 'Keep going',
-    );
-    if (confirmed && context.mounted) await cubit.discardWorkout();
+    await cubit.discardWorkout();
     return;
   }
   final choice = await showFSheet<_FinishChoice>(
@@ -73,10 +61,6 @@ Future<void> finishWorkout(
   switch (choice) {
     case _Save():
       await cubit.endWorkout(effectiveReps: countsEffectiveReps(context));
-    case _Discard():
-      if (await confirmDiscardWorkout(context) && context.mounted) {
-        await cubit.discardWorkout();
-      }
     case _GoTo(:final exerciseId):
       openExercise(exerciseId);
     case null:
@@ -84,7 +68,8 @@ Future<void> finishWorkout(
   }
 }
 
-/// Asks before a running workout is thrown away, saying what goes with it.
+/// Asks before a running workout's logged sets are thrown away, saying what
+/// goes with it.
 Future<bool> confirmDiscardWorkout(BuildContext context) {
   final state = context.read<WorkoutCubit>().state;
   final sets = state.sets.length;
@@ -95,24 +80,20 @@ Future<bool> confirmDiscardWorkout(BuildContext context) {
   return showConfirmSheet(
     context,
     title: 'Discard workout?',
-    message: sets == 0
-        ? 'Nothing is logged yet. The workout will not be saved.'
-        : 'This deletes the ${plural('set', sets)} logged in this workout.',
+    message: 'This deletes the ${plural('set', sets)} logged in this workout.',
     confirmLabel: 'Discard workout',
     cancelLabel: 'Keep going',
     tone: ConfirmTone.destructive,
-    child: logged.isEmpty
-        ? null
-        : ConfirmRows([
-            for (final entry in logged)
-              ConfirmRow(
-                entry.exercise.name,
-                detail: setCountsLabel(
-                  entry.sets.where((set) => !set.isWarmup).length,
-                  entry.sets.where((set) => set.isWarmup).length,
-                ),
-              ),
-          ]),
+    child: ConfirmRows([
+      for (final entry in logged)
+        ConfirmRow(
+          entry.exercise.name,
+          detail: setCountsLabel(
+            entry.sets.where((set) => !set.isWarmup).length,
+            entry.sets.where((set) => set.isWarmup).length,
+          ),
+        ),
+    ]),
   );
 }
 
@@ -125,110 +106,62 @@ class _FinishSheet extends StatelessWidget {
     return BlocBuilder<WorkoutCubit, WorkoutState>(
       builder: (context, state) {
         if (!state.isInProgress) return const SizedBox.shrink();
+        final entries = workoutEntries(state);
         final open = [
-          for (final entry in workoutEntries(state))
+          for (final entry in entries)
             if (entry.hasWorkLeft) entry,
         ];
-        final working = state.sets.where((set) => !set.isWarmup).toList();
-        // A timed exercise's reps are seconds: it lifts nothing to count.
-        final timed =
-            RepositoryScope.maybeOf(context)?.exercises
-                .getTimedSync(working.map((set) => set.exerciseId)) ??
-            const <int>{};
-        final volume = working
-            .where((set) => !timed.contains(set.exerciseId))
-            .fold<double>(0, (sum, set) => sum + set.weight * set.reps);
-        final length = DateTime.now().difference(
-          state.startTime ?? DateTime.now(),
-        );
         void close(_FinishChoice? choice) => Navigator.of(context).pop(choice);
+        final (:headline, :facts) = _summary(context, state, entries, open);
         return SheetSurface(
           scrollable: true,
+          // Docked: a long plan scrolls, the two answers stay in view.
+          footerLine: false,
+          footer: Row(
+            children: <Widget>[
+              Expanded(
+                flex: 2,
+                child: _KeepGoingButton(onPress: () => close(null)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 3,
+                child: AccentButton(
+                  large: true,
+                  label: 'Save workout',
+                  onPress: () => close(const _Save()),
+                ),
+              ),
+            ],
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      state.title == null && state.planTitle == null
-                          ? 'Finish workout?'
-                          : 'Finish ${state.name}?',
-                      style: theme.typography.body.lg.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  // Rarely wanted: a quiet icon up top, away from the thumb,
-                  // and it still asks before anything goes.
-                  AppIconButton(
-                    icon: FLucideIcons.trash2,
-                    tooltip: 'Discard workout',
-                    color: theme.colors.mutedForeground,
-                    onPress: () => close(const _Discard()),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: <Widget>[
-                  Expanded(child: _Stat(stat: _lengthStat(length))),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _Stat(
-                      stat: (
-                        value: '${working.length}',
-                        label: working.length == 1
-                            ? 'set logged'
-                            : 'sets logged',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _Stat(
-                      stat: (
-                        value: groupedNumber(displayWeightOf(context, volume)),
-                        label: '${weightUnitOf(context).symbol} lifted',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (open.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text(
-                  'Still open',
-                  style: theme.typography.body.sm.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+              Text(
+                headline,
+                style: theme.typography.body.xl2.copyWith(
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
                 ),
-                const SizedBox(height: 8),
-                ItemCard(
-                  children: <FItemMixin>[
-                    for (final entry in open)
-                      FItem(
-                        title: Text(entry.exercise.name),
-                        subtitle: Text(_openLabel(entry)),
-                        suffix: const _GoToTag(),
-                        onPress: () => close(_GoTo(entry.exercise.exerciseId)),
-                      ),
-                  ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                facts,
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.mutedForeground,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-              ],
-              const SizedBox(height: 16),
-              AccentButton(
-                large: true,
-                label: 'Save workout',
-                onPress: () => close(const _Save()),
               ),
-              const SizedBox(height: 12),
-              FButton(
-                variant: .ghost,
-                onPress: () => close(null),
-                child: const Text('Keep going'),
-              ),
+              const SizedBox(height: 18),
+              PlanBar(height: 10, segments: _segments(entries)),
+              if (open.isNotEmpty) const SizedBox(height: 10),
+              for (final (i, entry) in open.indexed)
+                _OpenRow(
+                  entry: entry,
+                  line: i > 0,
+                  onPress: () => close(_GoTo(entry.exercise.exerciseId)),
+                ),
             ],
           ),
         );
@@ -237,88 +170,161 @@ class _FinishSheet extends StatelessWidget {
   }
 }
 
-typedef _StatValue = ({String value, String label});
-
-/// The workout's length as a stat: "58 minutes", from an hour "1:12 hours".
-_StatValue _lengthStat(Duration length) {
-  final minutes = length.isNegative ? 0 : length.inMinutes;
-  if (minutes < 60) {
-    return (value: '$minutes', label: minutes == 1 ? 'minute' : 'minutes');
-  }
-  final rest = (minutes % 60).toString().padLeft(2, '0');
-  return (value: '${minutes ~/ 60}:$rest', label: 'hours');
+/// What the sheet leads with, the planned sets left when there are any
+/// ("5 sets left"), and what gets saved, in one line under it.
+({String headline, String facts}) _summary(
+  BuildContext context,
+  WorkoutState state,
+  List<WorkoutEntry> entries,
+  List<WorkoutEntry> open,
+) {
+  final working = state.sets.where((set) => !set.isWarmup).toList();
+  final logged = setCountsLabel(
+    working.length,
+    // Warm-ups count only when there is nothing else to show for it.
+    working.isEmpty ? state.sets.length : 0,
+  );
+  // A timed exercise's reps are seconds: it lifts nothing to count.
+  final timed =
+      RepositoryScope.maybeOf(context)?.exercises
+          .getTimedSync(working.map((set) => set.exerciseId)) ??
+      const <int>{};
+  final volume = working
+      .where((set) => !timed.contains(set.exerciseId))
+      .fold<double>(0, (sum, set) => sum + set.weight * set.reps);
+  final length = DateTime.now().difference(state.startTime ?? DateTime.now());
+  final plan = plannedProgress(entries);
+  final left = plan.total - plan.done;
+  return (
+    headline: left > 0
+        ? '${plural('set', left)} left'
+        : plan.total > 0 && open.isEmpty
+        ? 'All ${plural('set', working.length)} done'
+        : '$logged logged',
+    facts: [
+      if (left > 0) '$logged done',
+      lengthLabel(length),
+      if (volume > 0)
+        '${groupedNumber(displayWeightOf(context, volume))} '
+            '${weightUnitOf(context).symbol} lifted',
+    ].join(', '),
+  );
 }
 
-/// How much of an open exercise is left: "2 of 3 sets left", "Not started".
-String _openLabel(WorkoutEntry entry) {
-  if (entry.sets.isEmpty) return 'Not started';
-  final left = entry.planned - entry.workingLogged;
-  return '$left of ${entry.planned} sets left';
-}
+/// The workout as the sheet's bar: an exercise without a plan is as wide as
+/// the sets it got, so a free workout shows how it was split up.
+List<PlanSegment> _segments(List<WorkoutEntry> entries) => [
+  for (final entry in entries)
+    PlanSegment(
+      sets: entry.planned > 0 ? entry.planned : entry.workingLogged,
+      progress: entry.progress,
+    ),
+];
 
-/// One number of the summary over what it counts, in an outlined tile.
-class _Stat extends StatelessWidget {
-  const _Stat({required this.stat});
+/// How much of an open exercise is left: "2 sets left", "Not started".
+String _openLabel(WorkoutEntry entry) => entry.sets.isEmpty
+    ? 'Not started'
+    : '${plural('set', entry.planned - entry.workingLogged)} left';
 
-  final _StatValue stat;
+/// An exercise still open; the whole row goes to it.
+class _OpenRow extends StatelessWidget {
+  const _OpenRow({
+    required this.entry,
+    required this.line,
+    required this.onPress,
+  });
+
+  final WorkoutEntry entry;
+
+  /// A hairline over it, between two rows.
+  final bool line;
+  final VoidCallback onPress;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        border: Border.all(color: theme.colors.border),
-        borderRadius: BorderRadius.circular(12),
+    final colors = theme.colors;
+    return FTappable(
+      onPress: onPress,
+      builder: (context, states, child) => AnimatedOpacity(
+        duration: Motion.of(context, Motion.press),
+        curve: Motion.enter,
+        opacity: states.contains(FTappableVariant.pressed) ? 0.6 : 1,
+        child: child,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          // A long workout or a big total shrinks to fit a narrow tile.
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              stat.value,
-              maxLines: 1,
-              style: theme.typography.body.xl.copyWith(
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: line
+            ? BoxDecoration(
+                border: Border(top: BorderSide(color: colors.border)),
+              )
+            : null,
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                entry.exercise.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.typography.body.sm.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-          ),
-          Text(
-            stat.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.typography.body.xs.copyWith(
-              color: theme.colors.mutedForeground,
+            const SizedBox(width: 12),
+            Text(
+              _openLabel(entry),
+              style: theme.typography.body.sm.copyWith(
+                color: colors.mutedForeground,
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: 8),
+            Icon(
+              FLucideIcons.chevronRight,
+              size: 18,
+              color: colors.mutedForeground,
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// The blue pill on an open exercise's row; the whole row opens it.
-class _GoToTag extends StatelessWidget {
-  const _GoToTag();
+/// The way back into the workout, as tall as Save beside it.
+class _KeepGoingButton extends StatelessWidget {
+  const _KeepGoingButton({required this.onPress});
+
+  final VoidCallback onPress;
 
   @override
   Widget build(BuildContext context) {
-    final live = TrackerAccents.of(context).live;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(
-        border: Border.all(color: live),
-        borderRadius: BorderRadius.circular(999),
+    final theme = context.theme;
+    return FTappable(
+      onPress: onPress,
+      builder: (context, states, child) => AnimatedOpacity(
+        duration: Motion.of(context, Motion.press),
+        curve: Motion.enter,
+        opacity: states.contains(FTappableVariant.pressed) ? 0.6 : 1,
+        child: child,
       ),
-      child: Text(
-        'Go to',
-        style: context.theme.typography.body.xs.copyWith(
-          color: live,
-          fontWeight: FontWeight.w600,
+      child: Container(
+        height: 52,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          border: Border.all(color: theme.colors.border),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          'Keep going',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.typography.body.sm.copyWith(
+            fontWeight: FontWeight.w600,
+            height: 1.2,
+          ),
         ),
       ),
     );
