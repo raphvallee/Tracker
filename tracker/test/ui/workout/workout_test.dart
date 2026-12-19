@@ -124,8 +124,8 @@ void main() {
 
       await tester.tap(find.text('Finish workout'));
       await tester.pumpAndSettle();
-      expect(find.text('Finish Push Day?'), findsOneWidget);
-      expect(find.text('Still open'), findsNothing);
+      expect(find.text('All 5 sets done'), findsOneWidget);
+      expect(find.text('Not started'), findsNothing);
       await tester.tap(find.text('Save workout'));
       await tester.pumpAndSettle();
       expect(cubit.state.isInProgress, isFalse);
@@ -184,48 +184,48 @@ void main() {
       );
     });
 
-    testWidgets('Finish saves; with nothing logged it offers to discard', (
-      tester,
-    ) async {
-      final cubit = await pumpPush(tester);
-      await openWorkoutTab(tester);
+    testWidgets(
+      'Finish asks before saving; with nothing logged it ends with Undo',
+      (tester) async {
+        final cubit = await pumpPush(tester);
+        await openWorkoutTab(tester);
 
-      await tester.tap(find.text('Finish'));
-      await tester.pumpAndSettle();
-      expect(find.text('Discard workout?'), findsOneWidget);
-      await tester.tap(find.text('Keep going'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Finish'));
+        await tester.pumpAndSettle();
+        expect(cubit.state.isInProgress, isFalse);
+        expect(find.text('Push Day ended'), findsOneWidget);
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(cubit.state.isInProgress, isTrue);
+        expect(cubit.state.plan, hasLength(2));
 
-      cubit.logSet(
-        exerciseId: 1,
-        exerciseName: 'Bench Press',
-        weight: 60,
-        reps: 8,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Finish'));
-      await tester.pumpAndSettle();
-      expect(find.text('Finish Push Day?'), findsOneWidget);
-      // One working set of 60 kg x 8: the summary, then what is left.
-      expect(find.text('set logged'), findsOneWidget);
-      expect(find.text('480'), findsOneWidget);
-      expect(find.text('kg lifted'), findsOneWidget);
-      expect(find.text('Still open'), findsOneWidget);
-      expect(find.text('1 of 2 sets left'), findsOneWidget);
-      expect(find.text('Not started'), findsOneWidget);
-      // Discard is no button of its own, only the title row's icon.
-      expect(find.text('Discard workout'), findsNothing);
-      await tester.tap(find.text('Keep going'));
-      await tester.pumpAndSettle();
-      expect(cubit.state.isInProgress, isTrue);
+        cubit.logSet(
+          exerciseId: 1,
+          exerciseName: 'Bench Press',
+          weight: 60,
+          reps: 8,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Finish'));
+        await tester.pumpAndSettle();
+        // One working set of 60 kg x 8 out of five planned.
+        expect(find.text('4 sets left'), findsOneWidget);
+        expect(find.textContaining('1 set done, '), findsOneWidget);
+        expect(find.textContaining('480 kg lifted'), findsOneWidget);
+        expect(find.text('1 set left'), findsOneWidget);
+        expect(find.text('Not started'), findsOneWidget);
+        await tester.tap(find.text('Keep going'));
+        await tester.pumpAndSettle();
+        expect(cubit.state.isInProgress, isTrue);
 
-      await tester.tap(find.text('Finish'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save workout'));
-      await tester.pumpAndSettle();
-      expect(cubit.state.isInProgress, isFalse);
-      expect(cubit.state.savedSnapshot!.planTitle, 'Push Day');
-    });
+        await tester.tap(find.text('Finish'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save workout'));
+        await tester.pumpAndSettle();
+        expect(cubit.state.isInProgress, isFalse);
+        expect(cubit.state.savedSnapshot!.planTitle, 'Push Day');
+      },
+    );
 
     testWidgets('Discard workout in the menu discards after asking', (
       tester,

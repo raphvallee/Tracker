@@ -4,7 +4,7 @@ import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 
 // Every question the app asks before it goes on ("Delete Push Day?") is a
-// bottom sheet shaped like the Finish sheet: what happens on top, the action,
+// bottom sheet: what happens on top, the action,
 // and the way out under it. Closing it without an answer changes nothing.
 
 /// How the action of a [ConfirmSheet] is drawn.

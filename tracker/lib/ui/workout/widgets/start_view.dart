@@ -21,6 +21,7 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/notice_strip.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
@@ -299,6 +300,7 @@ class _StartViewState extends State<StartView> {
               ],
             ),
           ),
+          _undoEnd(context),
           _dock(context, shown, dayIndex),
         ],
       );
@@ -313,6 +315,32 @@ class _StartViewState extends State<StartView> {
   /// runs to the screen edges.
   Widget _inset(Widget child, {double top = 0}) =>
       Padding(padding: EdgeInsets.fromLTRB(16, top, 16, 0), child: child);
+
+  /// Right above Start: the workout that just ended with nothing logged, and
+  /// Undo to carry on with it.
+  Widget _undoEnd(BuildContext context) {
+    final cubit = context.read<WorkoutCubit>();
+    return BlocSelector<WorkoutCubit, WorkoutState, EndedEmpty?>(
+      selector: (state) => state.endedEmpty,
+      builder: (context, ended) {
+        final title = ended?.workout.name ?? '';
+        return NoticeStrip(
+          onDismiss: cubit.forgetEmptyEnd,
+          notice: ended == null
+              ? null
+              : Notice(
+                  id: ended,
+                  title: '$title ended',
+                  detail: 'Nothing was logged',
+                  actionLabel: 'Undo',
+                  actionSemantics: 'Undo, carry on with $title',
+                  onAction: cubit.undoEmptyEnd,
+                  live: true,
+                ),
+        );
+      },
+    );
+  }
 
   /// The one next step: start the day that is open, or with no day to
   /// start, an empty workout. The gym it starts at sits right above.
