@@ -9,6 +9,7 @@ import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/domain/models/hold_time.dart';
 import 'package:tracker/utils/duration_input.dart';
@@ -459,38 +460,46 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
               ),
             ),
           const SizedBox(height: 12),
-          if (keypadOpen)
-            NumberKeypad(
-              caption: focused == _Bound.min
-                  ? (widget.timed
-                        ? (_range ? 'Shortest hold' : 'Time')
-                        : (_range ? 'Fewest reps' : 'Reps'))
-                  : (widget.timed ? 'Longest hold' : 'Most reps'),
-              allowSign: false,
-              logLabel: 'Done',
-              onLog: _done,
-              onKey: (key, digit) => _onKey(focused, key, digit),
-              steps: _keypadSteps(focused),
-            )
-          else ...[
-            FButton(onPress: _done, child: const Text('Done')),
-            if (widget.sets.length > 1) ...[
-              const SizedBox(height: 6),
-              FButton(
-                variant: .ghost,
-                onPress: () =>
-                    Navigator.of(context).pop(const SetTargetResult.delete()),
-                prefix: Icon(
-                  FLucideIcons.trash2,
-                  color: theme.colors.destructive,
-                ),
-                child: Text(
-                  'Delete set',
-                  style: TextStyle(color: theme.colors.destructive),
-                ),
-              ),
-            ],
-          ],
+          SlideUpRoom(
+            onDismiss: () => FocusScope.of(context).unfocus(),
+            panel: !keypadOpen
+                ? null
+                : NumberKeypad(
+                    semanticsLabel: focused == _Bound.min
+                        ? (widget.timed
+                              ? (_range ? 'Shortest hold' : 'Time')
+                              : (_range ? 'Fewest reps' : 'Reps'))
+                        : (widget.timed ? 'Longest hold' : 'Most reps'),
+                    allowSign: false,
+                    logLabel: 'Done',
+                    onLog: _done,
+                    onKey: (key, digit) => _onKey(focused, key, digit),
+                    steps: _keypadSteps(focused),
+                  ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                FButton(onPress: _done, child: const Text('Done')),
+                if (widget.sets.length > 1) ...[
+                  const SizedBox(height: 6),
+                  FButton(
+                    variant: .ghost,
+                    onPress: () =>
+                        Navigator.of(context)
+                            .pop(const SetTargetResult.delete()),
+                    prefix: Icon(
+                      FLucideIcons.trash2,
+                      color: theme.colors.destructive,
+                    ),
+                    child: Text(
+                      'Delete set',
+                      style: TextStyle(color: theme.colors.destructive),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );

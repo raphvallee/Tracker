@@ -771,7 +771,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           : MediaQuery.viewInsetsOf(overlayContext).bottom,
       child: IgnorePointer(
         ignoring: _overlayClosing,
-        child: SlideUpPanel(key: _panelKey, child: panel),
+        child: SlideUpPanel(
+          key: _panelKey,
+          onDismiss: _entryMode.usesKeypad ? _dismissKeypad : null,
+          child: panel,
+        ),
       ),
     );
   }
@@ -811,7 +815,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       final unit = weightUnitOf(context).symbol;
       final who = badges[index] == 'W' ? 'Warm-up' : 'Set ${badges[index]}';
       return NumberKeypad(
-        caption: isWeight
+        semanticsLabel: isWeight
             ? '$who ${_timed ? 'added weight' : 'weight'}, in $unit'
             : '$who${_timed ? ', time held' : ' reps'}',
         allowSign: isWeight,
@@ -883,7 +887,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           }
         }
       case KeypadKey.hide:
-        _timed ? _putKeypadAway(field.row) : _unfocus();
+        _dismissKeypad();
       case KeypadKey.digit:
       case KeypadKey.backspace:
       case KeypadKey.clear:
@@ -907,6 +911,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     FocusManager.instance.primaryFocus?.unfocus();
     _selected = null;
     if (mounted) setState(() {});
+  }
+
+  /// Closes the keypad by its own key or a drag.
+  void _dismissKeypad() {
+    final row = _focused?.row;
+    _timed && row != null ? _putKeypadAway(row) : _unfocus();
   }
 
   /// Closes the keypad with [row] still the set being done: its values wait
@@ -1513,8 +1523,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                             keyboard > 0 ||
                             MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
-                        : Motion.panelOut,
-                    curve: Motion.exit,
+                        : Motion.keypadOut,
+                    curve: Motion.leave,
                     padding: EdgeInsets.only(bottom: bottomRoom),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
