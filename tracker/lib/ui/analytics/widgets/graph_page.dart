@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/training_block.dart';
@@ -15,6 +16,7 @@ import 'package:tracker/ui/analytics/widgets/graph_scope_view.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
@@ -33,14 +35,14 @@ class GraphPage extends StatefulWidget {
   /// The graph's place in the saved graphs.
   final int index;
 
-  /// What the Feed read; read again after a past workout was opened.
+  /// What the Feed read; read again when it changes.
   final AnalyticsData data;
 
   @override
   State<GraphPage> createState() => _GraphPageState();
 }
 
-class _GraphPageState extends State<GraphPage> {
+class _GraphPageState extends State<GraphPage> with DataRefresh {
   late AnalyticsData _data = widget.data;
   int? _read;
 
@@ -59,6 +61,16 @@ class _GraphPageState extends State<GraphPage> {
     }
   }
 
+  @override
+  List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.sessions.watchChanges(),
+    repo.exercises.watchChanges(),
+    repo.gyms.watchChanges(),
+  ];
+
+  @override
+  Future<void> refreshData() => _reload();
+
   Future<void> _openSession(GraphSession point) async {
     final session = _data.session(point.sessionId);
     if (session == null) return;
@@ -70,8 +82,6 @@ class _GraphPageState extends State<GraphPage> {
         gymName: gymId == null ? null : _data.gymNames[gymId],
       ),
     );
-    // The workout may have been edited or deleted there.
-    if (mounted) await _reload();
   }
 
   Future<void> _edit(GraphConfig config) async {

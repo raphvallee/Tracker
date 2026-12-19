@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/gym.dart';
@@ -14,6 +15,7 @@ import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/analytics/widgets/graph_panel.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -32,7 +34,8 @@ class ExerciseDetailPage extends StatefulWidget {
   State<ExerciseDetailPage> createState() => _ExerciseDetailPageState();
 }
 
-class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
+class _ExerciseDetailPageState extends State<ExerciseDetailPage>
+    with DataRefresh {
   bool _didLoad = false;
   final AnalyticsService _analytics = AnalyticsService();
   late Exercise _exercise = widget.exercise;
@@ -78,6 +81,16 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
     super.dispose();
   }
 
+  @override
+  List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.sessions.watchChanges(),
+    repo.exercises.watchChanges(),
+    repo.gyms.watchChanges(),
+  ];
+
+  @override
+  Future<void> refreshData() => _load();
+
   Future<void> _load() async {
     final repo = RepositoryScope.maybeOf(context);
     _blockStart ??= blockStartOf(context);
@@ -89,8 +102,10 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
         ? sessions
         : await repo?.sessions.getAll() ?? const <WorkoutSession>[];
     final gyms = await repo?.gyms.getAll() ?? const [];
+    final exercise = await repo?.exercises.getById(_exercise.id);
     if (!mounted) return;
     setState(() {
+      _exercise = exercise ?? _exercise;
       _allSessions = allSessions;
       _gyms = gyms;
       final exerciseMultipliers = machineFactors(gyms, [_exercise]);

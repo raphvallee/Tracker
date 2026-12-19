@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
+import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -50,6 +51,8 @@ class TrainingBlockPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final repo = RepositoryScope.maybeOf(context);
+    // Counted again when its tab is shown: workouts are logged in others.
+    TabVisibilityScope.isActiveOf(context);
     return BlocBuilder<SettingsCubit, SettingsState>(
       builder: (context, state) {
         final now = DateTime.now();

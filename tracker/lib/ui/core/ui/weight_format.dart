@@ -2,11 +2,11 @@ import 'package:flutter/widgets.dart';
 import 'package:tracker/domain/models/hold_time.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
-import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/utils/decimal_input.dart';
 
 WeightUnit weightUnitOf(BuildContext context) {
-  return SettingsCubit.maybeOf(context)?.state.unit ?? WeightUnit.kilograms;
+  return settingsOf(context)?.unit ?? WeightUnit.kilograms;
 }
 
 double displayWeightOf(BuildContext context, double kilograms) =>
@@ -24,6 +24,25 @@ String formatReps(double reps) => formatDecimal(reps);
 
 /// A hold of [seconds] as a clock: "0:45", "1:30", "1:02:05".
 String formatDuration(double seconds) => holdLabel(seconds);
+
+/// [text], a weight typed in [from], as its field shows it in [to]. While it
+/// still reads as [kilograms] it is written from that, so nothing is lost to
+/// rounding; what is not a weight stays as it is.
+String convertWeightText(
+  String text, {
+  required WeightUnit from,
+  required WeightUnit to,
+  double? kilograms,
+}) {
+  final typed = parseDecimal(text, allowNegative: true);
+  if (typed == null) return text;
+  final exact =
+      kilograms != null &&
+      formatDecimal(typed) == formatDecimal(from.fromKilograms(kilograms));
+  return formatDecimal(
+    to.fromKilograms(exact ? kilograms : from.toKilograms(typed)),
+  );
+}
 
 /// A set's count: its reps, or for a timed exercise the time held.
 String formatSetCount(double reps, {required bool timed}) =>

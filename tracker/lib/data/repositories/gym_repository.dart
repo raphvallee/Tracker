@@ -89,6 +89,9 @@ class GymRepository {
         await _isar.gyms.put(gym);
       });
 
+  /// A signal on every gym change, without loading anything.
+  Stream<void> watchChanges() => _isar.gyms.watchLazy();
+
   Stream<List<Gym>> watchAll() =>
       _isar.gyms.where().watch(fireImmediately: true);
 }

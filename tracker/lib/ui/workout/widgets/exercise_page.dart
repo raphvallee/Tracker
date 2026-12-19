@@ -301,6 +301,9 @@ class _ExerciseBody extends StatefulWidget {
 class _ExerciseBodyState extends State<_ExerciseBody> {
   final List<_Row> _rows = [];
 
+  /// The unit the rows' weights are typed in.
+  WeightUnit? _unit;
+
   /// Rows added with Add set beyond the base rows.
   int _extraRows = 0;
 
@@ -409,6 +412,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _timedAtFirst = isTimedExercise(context, _exerciseId);
+    _followUnit();
     _forget();
     if (_rows.isEmpty) {
       _reconcile();
@@ -426,9 +430,28 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   @override
   void didUpdateWidget(covariant _ExerciseBody oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _followUnit();
     _forget();
     _reconcile();
     _followHold();
+  }
+
+  /// Settings switched units: the weights in the fields are the same weights
+  /// in the new one. Left as they were, leaving a logged row would save its
+  /// old number in the new unit.
+  void _followUnit() {
+    final unit = weightUnitOf(context);
+    final from = _unit;
+    _unit = unit;
+    if (from == null || from == unit) return;
+    for (final row in _rows) {
+      row.weight.text = convertWeightText(
+        row.weight.text,
+        from: from,
+        to: unit,
+        kilograms: row.lastWeightKg,
+      );
+    }
   }
 
   /// Puts the workout's hold on its row: the first one not logged, when the
@@ -1107,7 +1130,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       return;
     }
 
-    final kilograms = kilogramsFromDisplay(context, weightDisplay);
+    // The kilograms stay untouched unless the shown value moved.
+    final kilograms =
+        mapped != null &&
+            formatDecimal(weightDisplay) ==
+                formatDecimal(displayWeightOf(context, mapped.weight))
+        ? mapped.weight
+        : kilogramsFromDisplay(context, weightDisplay);
     if (mapped != null &&
         _sameKg(mapped.weight, kilograms) &&
         mapped.reps == reps) {

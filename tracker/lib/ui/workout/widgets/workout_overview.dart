@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/active_hold.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
@@ -11,14 +14,15 @@ import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
-import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
@@ -90,8 +94,49 @@ class _Overview {
 
 /// The running workout: its exercises in order, each opening its own page,
 /// and the next step docked at the bottom.
-class WorkoutOverview extends StatelessWidget {
+class WorkoutOverview extends StatefulWidget {
   const WorkoutOverview({super.key});
+
+  @override
+  State<WorkoutOverview> createState() => _WorkoutOverviewState();
+}
+
+class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    // Renamed before this tab was first opened, on a workout still running.
+    unawaited(refreshData());
+  }
+
+  // The workout keeps the names it started with: an exercise or a gym
+  // renamed meanwhile is renamed in it too.
+  @override
+  List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.exercises.watchChanges(),
+    repo.gyms.watchChanges(),
+  ];
+
+  @override
+  Future<void> refreshData() async {
+    final repo = RepositoryScope.maybeOf(context);
+    if (repo == null) return;
+    final (exercises, gyms) = await (
+      repo.exercises.getAll(),
+      repo.gyms.getAll(),
+    ).wait;
+    if (!mounted) return;
+    context.read<WorkoutCubit>().rename(
+      exercises: {
+        for (final exercise in exercises) exercise.id: exercise.title,
+      },
+      gyms: {for (final gym in gyms) gym.id: gym.name},
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -141,7 +186,7 @@ class WorkoutOverview extends StatelessWidget {
       );
     }
     if (upNext != null) {
-      final prefill = SettingsCubit.maybeOf(context)?.state.prefillSets ?? true;
+      final prefill = settingsOf(context)?.prefillSets ?? true;
       // The set the page opens on rides on the side: "Set 3".
       return _WithPrevious(
         exerciseId: upNext.exercise.exerciseId,
@@ -849,7 +894,7 @@ class _NextSet extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final style = theme.typography.body.xs;
-    final prefill = SettingsCubit.maybeOf(context)?.state.prefillSets ?? true;
+    final prefill = settingsOf(context)?.prefillSets ?? true;
     return _WithPrevious(
       exerciseId: entry.exercise.exerciseId,
       builder: (context, loaded) {

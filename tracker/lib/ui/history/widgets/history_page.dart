@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph, RenderSliver;
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -54,7 +55,7 @@ class _HistoryPageState extends State<HistoryPage> {
   static const _pageSize = 24;
 
   TrackerRepository? _repo;
-  StreamSubscription<void>? _changes;
+  final List<StreamSubscription<void>> _changes = [];
   StreamSubscription<DateTime?>? _blockSub;
 
   /// When the current training block started at the last load; null reads
@@ -115,10 +116,28 @@ class _HistoryPageState extends State<HistoryPage> {
     if (!_didLoad) {
       _didLoad = true;
       _repo = RepositoryScope.maybeOf(context);
-      _changes = _repo?.sessions.watchChanges().listen(
-        (_) => _onSessionsChanged(),
-        onError: _onLoadError,
-      );
+      if (_repo case final repo?) {
+        _changes
+          ..add(
+            repo.sessions.watchChanges().listen(
+              (_) => _onDataChanged(),
+              onError: _onLoadError,
+            ),
+          )
+          // Exercises and gyms can be renamed.
+          ..add(
+            repo.exercises.watchChanges().listen(
+              (_) => _onDataChanged(),
+              onError: _onLoadError,
+            ),
+          )
+          ..add(
+            repo.gyms.watchChanges().listen(
+              (_) => _onGymsChanged(repo),
+              onError: _onLoadError,
+            ),
+          );
+      }
       // A new (or undone) block re-scopes the list (and search, if open).
       _blockSub = SettingsCubit.maybeOf(context)?.stream
           .map((state) => state.blockStart)
@@ -138,7 +157,7 @@ class _HistoryPageState extends State<HistoryPage> {
           });
       // Synchronous reads, so the very first frame already shows the list
       // instead of a loading spinner.
-      _load(includeGyms: true);
+      _load();
     } else if (_active && (_stale || _error != null)) {
       // Shown again: catch up on saves made meanwhile, or retry a failed
       // read.
@@ -149,7 +168,9 @@ class _HistoryPageState extends State<HistoryPage> {
 
   @override
   void dispose() {
-    _changes?.cancel();
+    for (final changes in _changes) {
+      unawaited(changes.cancel());
+    }
     unawaited(_blockSub?.cancel() ?? Future.value());
     _unmark?.cancel();
     _scroll.dispose();
@@ -157,7 +178,18 @@ class _HistoryPageState extends State<HistoryPage> {
     super.dispose();
   }
 
-  void _onSessionsChanged() {
+  /// Every saved workout also writes the gyms' machine factors: only their
+  /// names show here.
+  void _onGymsChanged(TrackerRepository repo) {
+    if (_active && mapEquals(_readGymNames(repo), _gymNames)) return;
+    _onDataChanged();
+  }
+
+  static Map<int, String> _readGymNames(TrackerRepository repo) => {
+    for (final gym in repo.gyms.getAllSync()) gym.id: gym.name,
+  };
+
+  void _onDataChanged() {
     // History is built ahead of time while hidden: defer the reload to when
     // the tab is shown instead of rebuilding offstage on every save.
     if (!_active) {
@@ -175,14 +207,12 @@ class _HistoryPageState extends State<HistoryPage> {
     if (mounted) setState(() => _error = error);
   }
 
-  void _load({bool includeGyms = false}) {
+  void _load() {
     _stale = false;
     final repo = _repo;
     if (repo == null) return;
     try {
-      if (includeGyms) {
-        _gymNames = {for (final g in repo.gyms.getAllSync()) g.id: g.name};
-      }
+      _gymNames = _readGymNames(repo);
       final blockStart = blockStartOf(context);
       _blockStart = blockStart;
       if (blockStart == null) {

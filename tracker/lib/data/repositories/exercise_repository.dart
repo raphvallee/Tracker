@@ -74,6 +74,9 @@ class ExerciseRepository {
         ]);
       });
 
+  /// A signal on every library change, without loading anything.
+  Stream<void> watchChanges() => _isar.exercises.watchLazy();
+
   Stream<List<Exercise>> watchAll() =>
       _isar.exercises.where().watch(fireImmediately: true);
 }
