@@ -150,8 +150,12 @@ edge always goes back.
 The keypad (`slide_up_panel.dart`) drags down from anywhere on it. Let go past
 a third of its height, or flicked, it keeps the finger's speed until it is off
 the screen, never slower than 1800 px/s: a slower one picks up to that within
-a few frames. Anything less settles back. The keypad's rocker keeps its
+a few frames. Anything less settles back. The keypad's stepper keeps its
 drags.
+
+The keypad stepper's handle (`number_keypad.dart`) cannot go as far as the
+finger, so it leans its way inside the block while the track behind it runs
+1:1 with the finger; let go, it eases back to the middle (220 ms).
 
 The bottom bar's glow (`tab_glow.dart`) follows a drag across the tabs the
 same way, resting on each tab a little before it slips to the next, also once
