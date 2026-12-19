@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/domain/models/number_entry.dart';
+import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -44,6 +45,11 @@ Future<WorkoutCubit> pumpPush(WidgetTester tester) async {
   );
   return cubit;
 }
+
+/// The keypad typing [what].
+Finder keypadFor(String what) => find.byWidgetPredicate(
+  (widget) => widget is NumberKeypad && widget.semanticsLabel == what,
+);
 
 void main() {
   setUp(() => HydratedBloc.storage = InMemoryStorage());
@@ -426,7 +432,7 @@ void main() {
 
       await tester.tap(weightField(0));
       await tester.pumpAndSettle();
-      expect(find.text('Set 1 weight, in kg'), findsOneWidget);
+      expect(keypadFor('Set 1 weight, in kg'), findsOneWidget);
       for (final key in ['1', '0', '2', '.', '5']) {
         await tester.tap(labelled(key));
         await tester.pump();
@@ -438,7 +444,7 @@ void main() {
 
       await tester.tap(labelled('Next'));
       await tester.pumpAndSettle();
-      expect(find.text('Set 1 reps'), findsOneWidget);
+      expect(keypadFor('Set 1 reps'), findsOneWidget);
       await tester.tap(labelled('6'));
       await tester.pump();
       expect(
@@ -451,8 +457,23 @@ void main() {
       expect(cubit.state.sets.single.weight, 102);
       expect(cubit.state.sets.single.reps, 6);
       // The keypad stays up and moves on to the next set.
-      expect(find.text('Set 1 reps'), findsNothing);
-      expect(find.text('Set 2 weight, in kg'), findsOneWidget);
+      expect(keypadFor('Set 1 reps'), findsNothing);
+      expect(keypadFor('Set 2 weight, in kg'), findsOneWidget);
+
+      // Dragged down by a key it closes, and the key types nothing.
+      final key = find.descendant(
+        of: find.byType(NumberKeypad),
+        matching: labelled('5'),
+      );
+      final before = textIn(tester, weightField(1));
+      await tester.timedDrag(
+        key,
+        const Offset(0, 250),
+        const Duration(milliseconds: 500),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(NumberKeypad), findsNothing);
+      expect(textIn(tester, weightField(1)), before);
     });
 
     testWidgets('the keypad sign key logs an assisted weight', (tester) async {

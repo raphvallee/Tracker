@@ -44,8 +44,8 @@ class LoggingPreview extends StatelessWidget {
   /// How much of the entry's panel shows: its keys, not the Log button
   /// under them.
   double get _shown => switch (entry) {
-    NumberEntry.keypadSteppers => 261,
-    NumberEntry.keypadRuler => 333,
+    NumberEntry.keypadSteppers => 277,
+    NumberEntry.keypadRuler => 337,
     NumberEntry.phoneKeyboard => 276,
   };
 
@@ -94,7 +94,7 @@ class LoggingPreview extends StatelessWidget {
                   ],
                 )
               : NumberKeypad(
-                  caption: 'Set 3 weight, in ${unit.symbol}',
+                  semanticsLabel: 'Set 3 weight, in ${unit.symbol}',
                   onKey: (_, _) {},
                   logLabel: 'Log ${previewSetLabel(unit)}',
                   onLog: () {},

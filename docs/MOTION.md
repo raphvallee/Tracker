@@ -118,7 +118,8 @@ short because the room was not there yet.
 |---|---|---|
 | Press feedback, label crossfade | 100 to 150 ms | `easeOutCubic` in, `easeInCubic` out |
 | A state change in place (open, fold, tint, tick) | 220 ms | `easeOutCubic`, reverse `easeInCubic` |
-| A panel sliding in and out (keypad, sheet, bar) | 240 ms in, 170 ms out | `easeOutCubic` in, `easeInCubic` out |
+| A panel sliding in and out (sheet, bar) | 240 ms in, 170 ms out | `easeOutCubic` in, `easeInCubic` out |
+| The keypad sliding in and out | 240 ms in, 250 ms out | `easeOutCubic` in, `Motion.leave` out: seen all the way down |
 | Room opening and closing (`AnimatedReveal`) | 320 ms in, 240 ms out | `easeOutCubic` |
 
 Two things that answer the same action share one row of this table.
@@ -145,6 +146,12 @@ asks. Sideways drags on the page (a chart scrub, the keypad's ruler, a
 segmented control's slide, a text
 field's caret, an open swipe-to-delete row) keep their swipes; the leading
 edge always goes back.
+
+The keypad (`slide_up_panel.dart`) drags down from anywhere on it. Let go past
+a third of its height, or flicked, it keeps the finger's speed until it is off
+the screen, never slower than 1800 px/s: a slower one picks up to that within
+a few frames. Anything less settles back. The keypad's rocker keeps its
+drags.
 
 The bottom bar's glow (`tab_glow.dart`) follows a drag across the tabs the
 same way, resting on each tab a little before it slips to the next, also once

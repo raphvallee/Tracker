@@ -19,6 +19,10 @@ abstract final class Motion {
   /// A panel sliding out.
   static const panelOut = Duration(milliseconds: 170);
 
+  /// The keypad sliding all the way off the screen. Longer than [panelOut],
+  /// so the whole way down can be seen.
+  static const keypadOut = Duration(milliseconds: 250);
+
   /// Room opening for something that arrives.
   static const roomIn = Duration(milliseconds: 320);
 
@@ -32,6 +36,10 @@ abstract final class Motion {
   /// it is [enter] backwards, so a folding thing loses room exactly as fast
   /// as an opening one gains it.
   static const Curve exit = Curves.easeInCubic;
+
+  /// The keypad's way out: a soft start, and still moving as it leaves the
+  /// screen.
+  static const Curve leave = Cubic(0.333, 0.133, 0.667, 0.583);
 
   /// Whether the platform asks for no animation.
   static bool reduced(BuildContext context) =>
