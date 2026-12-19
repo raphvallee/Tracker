@@ -50,7 +50,8 @@ void main() {
   }
 
   Future<void> addSet(WidgetTester tester) async {
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    await tester.tap(find.textContaining(RegExp(r'^Log \S+ (kg|lb)')).first);
     await tester.pumpAndSettle();
   }
 

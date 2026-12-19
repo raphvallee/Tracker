@@ -293,28 +293,22 @@ void main() {
       expect(find.text('Aim for 6-8 reps'), findsOneWidget);
     });
 
-    testWidgets('typing one value and leaving logs it with the placeholder', (
-      tester,
-    ) async {
-      final cubit = await pumpPush(tester);
-      await openExercise(tester, 'Bench Press');
-      await typeSet(tester, 0, weight: '90');
-      await leaveRow(tester);
-      expect(cubit.state.sets.single.reps, 8);
-    });
-
     testWidgets('partial reps log; outside 0.1 to 2000 is an error', (
       tester,
     ) async {
       final cubit = await pumpPush(tester);
       await openExercise(tester, 'Bench Press');
       await typeSet(tester, 0, weight: '60', reps: '0.05');
-      await leaveRow(tester);
+      await tester.pump();
+      await tester.tap(find.text('Log 60 kg × 0.05').first);
+      await tester.pumpAndSettle();
       expect(find.text('Must be between 0.1 and 2000'), findsOneWidget);
       expect(cubit.state.sets, isEmpty);
 
       await typeSet(tester, 0, reps: '0.5');
-      await leaveRow(tester);
+      await tester.pump();
+      await tester.tap(find.text('Log 60 kg × 0.5').first);
+      await tester.pumpAndSettle();
       expect(cubit.state.sets.single.reps, 0.5);
     });
 
@@ -328,6 +322,8 @@ void main() {
       await tester.pumpAndSettle();
       await typeSet(tester, 0, weight: '40', reps: '12');
       await leaveRow(tester);
+      await tester.tap(find.text('Log 40 kg × 12'));
+      await tester.pumpAndSettle();
       expect(cubit.state.sets.single.type, SetType.warmup);
       // Warm-ups do not count: the next row is working set 1.
       expect(find.text('Log 40 kg × 8'), findsOneWidget);
@@ -367,6 +363,8 @@ void main() {
       expect(labelled('Set 1, tap for a warm-up'), findsOneWidget);
       await typeSet(tester, 0, weight: '40', reps: '12');
       await leaveRow(tester);
+      await tester.tap(find.text('Log 40 kg × 12'));
+      await tester.pumpAndSettle();
       expect(cubit.state.sets.single.type, SetType.warmup);
     });
 
@@ -491,6 +489,12 @@ void main() {
       await tester.pump();
       expect(textIn(tester, weightField(0)), '-20');
       await tester.tap(labelled('Close keypad'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NumberKeypad), findsNothing);
+      expect(find.byType(ConfirmSheet), findsNothing, reason: 'only closes');
+      expect(cubit.state.sets, isEmpty);
+      expect(textIn(tester, weightField(0)), '-20');
+      await tester.tap(find.text('Log -20 kg × 8'));
       await tester.pumpAndSettle();
       expect(find.text('Log -20 kg × 8?'), findsOneWidget);
       await tester.tap(find.text('Log as assisted'));

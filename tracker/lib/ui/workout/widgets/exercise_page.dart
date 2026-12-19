@@ -881,9 +881,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         } else {
           final index = _rows.indexOf(field.row);
           if (index >= 0 && index + 1 < _rows.length) {
+            _selected = _rows[index + 1];
             _rows[index + 1].focusOf(_firstField).requestFocus();
           } else {
-            _unfocus();
+            _dismissKeypad();
           }
         }
       case KeypadKey.hide:
@@ -913,10 +914,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (mounted) setState(() {});
   }
 
-  /// Closes the keypad by its own key or a drag.
+  /// Closes the keypad by its own key or a drag, which never logs.
   void _dismissKeypad() {
     final row = _focused?.row;
-    _timed && row != null ? _putKeypadAway(row) : _unfocus();
+    row != null ? _putKeypadAway(row) : _unfocus();
   }
 
   /// Closes the keypad with [row] still the set being done: its values wait
@@ -1040,13 +1041,21 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     var sets = _liveSets;
     final mapped = index < sets.length ? sets[index] : null;
 
-    if (_timed && mapped == null && !explicit) {
-      // Only Log logs a hold: leaving a field to add a weight, or to start
-      // the clock, must not.
-      final seconds = parseDuration(row.reps.text);
+    if (mapped == null && !explicit) {
+      // Only Log logs a set: one left by closing the keypad, or for another
+      // row, keeps what was typed and waits. An error Log showed goes once
+      // its value is fixed or cleared.
+      final seconds = _timed ? parseDuration(row.reps.text) : null;
+      final weight = row.weight.text.trim();
+      final reps = row.reps.text.trim();
       setState(() {
-        row.weightError = null;
-        row.repsError = null;
+        if (weight.isEmpty || requiredWeight(weight) == null) {
+          row.weightError = null;
+        }
+        if (reps.isEmpty ||
+            (_timed ? requiredDuration(reps) : requiredReps(reps)) == null) {
+          row.repsError = null;
+        }
         if (seconds != null) row.reps.text = _formatCount(seconds);
       });
       return;
@@ -1054,20 +1063,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
     var weightText = row.weight.text.trim();
     var repsText = row.reps.text.trim();
-    if (weightText.isEmpty && repsText.isEmpty && !explicit) {
+    if (mapped != null && weightText.isEmpty && repsText.isEmpty) {
       row.weightError = null;
       row.repsError = null;
-      if (mapped != null) {
-        _removeLoggedSet(index, sets, mapped);
-      } else {
-        setState(() {});
-      }
+      _removeLoggedSet(index, sets, mapped);
       return;
     }
 
     if (mapped == null) {
-      // Blanks take the row's placeholder: when logging on purpose, or when
-      // one value was typed and the row was left.
+      // Blanks take the row's placeholder, as the Log button spells out.
       final ghost = _ghostAt(index);
       if (weightText.isEmpty && ghost.weight != null) {
         row.weight.text = _formatWeightField(ghost.weight!);
@@ -1211,8 +1215,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   void _toggleWarmup(_Row row) {
     final index = _rows.indexOf(row);
     if (index < 0) return;
-    // A tap can blur the typed row first, and that blur may already have
-    // logged it: then the toggle flips the logged set's type.
     final sets = _liveSets;
     if (index < sets.length) {
       final set = sets[index];
@@ -1241,9 +1243,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     _rate(row, choice.rpe);
   }
 
-  /// Rates [row]'s set ([rpe] null clears it). The tap that rated it can
-  /// blur the row, and that blur may have logged it since: re-read where the
-  /// rating goes.
+  /// Rates [row]'s set ([rpe] null clears it). It may have been
+  /// logged since the sheet opened: re-read where the rating goes.
   void _rate(_Row row, double? rpe) {
     final at = _rows.indexOf(row);
     if (at < 0) return;
@@ -1345,8 +1346,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     _shareStep();
     setState(() {});
     _overlay?.markNeedsBuild();
-    // A logged set saves right away; a pending one waits for Log, or for
-    // its row to be left when a field holds the focus.
+    // A logged set saves right away; or once its row is left when a
+    // field holds the focus; a pending one waits for Log.
     if (index < _liveSets.length && !row.hasFocus) _commitRow(row);
   }
 
@@ -1931,8 +1932,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     row.repsHint = ValueNotifier(repsHint);
     if (comparison != null) row.comparison = ValueNotifier(comparison);
     final frame = Focus(
-      // The row commits when focus leaves any of its fields; the wrapper
-      // must not capture focus or join traversal.
+      // A logged set saves its edits when focus leaves the row's fields (a
+      // pending one only keeps what was typed); the wrapper must not capture focus or join traversal.
       canRequestFocus: false,
       skipTraversal: true,
       onFocusChange: (focused) {
@@ -2249,7 +2250,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// A tap on a folded row makes it the set being done. While a field is
   /// typed in, the keypad (or keyboard) stays up and moves on to the row's
-  /// weight; the row left saves as its focus goes.
+  /// weight; the row left keeps what was typed.
   void _onRowTap(_Row row) {
     if (_holding != null) return;
     if (_focused != null) {
