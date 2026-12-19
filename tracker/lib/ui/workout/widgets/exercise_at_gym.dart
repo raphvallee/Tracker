@@ -50,6 +50,19 @@ class ExerciseAtGym {
   /// both gyms has one that does not convert ([GymConversion.isKnown]).
   final GymConversion? conversion;
 
+  /// The same with [previous] in the order [row]'s sets stand beside it.
+  ExerciseAtGym beside(PlanExercise row) => row.lastOrder == null
+      ? this
+      : ExerciseAtGym(
+          exercise: exercise,
+          gym: gym,
+          home: home,
+          logged: logged,
+          previous: row.lastTime(previous),
+          conversion: conversion,
+          effectiveReps: effectiveReps,
+        );
+
   /// Whether [previous] is [logged] converted for [gym].
   bool get converted => conversion?.isKnown ?? false;
 

@@ -4,6 +4,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
+import 'package:material_ui/material_ui.dart' show TextField;
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
@@ -366,6 +367,137 @@ void main() {
       await tester.tap(find.text('Log 40 kg × 12'));
       await tester.pumpAndSettle();
       expect(cubit.state.sets.single.type, SetType.warmup);
+    });
+
+    testWidgets('the count asked for follows the set rows', (tester) async {
+      useTallWindow(tester);
+      final cubit = await pumpApp(tester);
+      cubit.startPlanWorkout(
+        title: 'Push Day',
+        exercises: [
+          PlanExercise(
+            exerciseId: 1,
+            name: 'Bench Press',
+            sets: [
+              PlannedSet(minReps: 12, isWarmup: true),
+              PlannedSet(order: 1, minReps: 8),
+              PlannedSet(order: 2, minReps: 8),
+            ],
+          ),
+        ],
+      );
+      for (final type in [SetType.warmup, SetType.working]) {
+        cubit.logSet(
+          exerciseId: 1,
+          exerciseName: 'Bench Press',
+          weight: 60,
+          reps: 8,
+          type: type,
+        );
+      }
+      await openExercise(tester, 'Bench Press');
+      expect(weightField(2), findsOneWidget);
+
+      for (var i = 0; i < 2; i++) {
+        await tester.timedDrag(
+          weightField(2),
+          const Offset(-700, 0),
+          const Duration(milliseconds: 300),
+          warnIfMissed: false,
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(TextField), findsNWidgets(4));
+      expect(cubit.state.sets, hasLength(2));
+
+      await tester.tap(find.textContaining('exercise 1 of 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 of 1'), findsOneWidget);
+      expect(find.text('1 of 1 set'), findsOneWidget);
+
+      await tester.tap(find.text('Bench Press').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNWidgets(4), reason: 'still gone');
+
+      Future<void> expectCount(String count) async {
+        await tester.tap(find.textContaining('exercise 1 of 1'));
+        await tester.pumpAndSettle();
+        expect(find.text(count), findsOneWidget);
+        await tester.tap(find.text('Bench Press').first);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('Add set'));
+      await tester.pumpAndSettle();
+      await expectCount('1 of 2');
+      expect(find.byType(TextField), findsNWidgets(6), reason: 'kept');
+
+      // The logged warm-up counts as a working set, and back.
+      await tester.tap(labelled('Warm-up set, tap for a working set'));
+      await tester.pumpAndSettle();
+      await expectCount('2 of 3');
+      await tester.tap(labelled('Set 1, tap for a warm-up'));
+      await tester.pumpAndSettle();
+      await expectCount('1 of 2');
+
+      // A logged set deleted is open again, as the kind it was.
+      for (var i = 0; i < 2; i++) {
+        await tester.timedDrag(
+          weightField(0),
+          const Offset(-700, 0),
+          const Duration(milliseconds: 300),
+          warnIfMissed: false,
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(cubit.state.sets.single.type, SetType.working);
+      expect(cubit.state.plan.single.sets.map((set) => set.isWarmup), [
+        false,
+        true,
+        false,
+      ]);
+      await expectCount('1 of 2');
+    });
+
+    testWidgets('a set typed but not logged is kept until it is logged', (
+      tester,
+    ) async {
+      final cubit = await pumpPush(tester);
+      await openExercise(tester, 'Bench Press');
+      await typeSet(tester, 1, weight: '62.5', reps: '9');
+      Future<void> leaveAndReturn() async {
+        await tester.tap(find.textContaining('exercise 1 of 2'));
+        await tester.pumpAndSettle();
+        expect(find.text('Not logged yet: 62.5 kg × 9'), findsOneWidget);
+        await tester.tap(find.text('Bench Press').first);
+        await tester.pumpAndSettle();
+      }
+
+      await leaveAndReturn();
+      expect(cubit.state.sets, isEmpty);
+      expect(textIn(tester, weightField(1)), '62.5');
+      expect(textIn(tester, repsField(1)), '9');
+      expect(
+        WorkoutState.fromJson(cubit.state.toJson()).plan,
+        cubit.state.plan,
+      );
+
+      // It follows its row when the one above goes, and ends with Log.
+      for (var i = 0; i < 2; i++) {
+        await tester.timedDrag(
+          weightField(0),
+          const Offset(-700, 0),
+          const Duration(milliseconds: 300),
+          warnIfMissed: false,
+        );
+        await tester.pumpAndSettle();
+      }
+      await leaveAndReturn();
+      expect(textIn(tester, weightField(0)), '62.5');
+      await tester.tap(find.text('Log 62.5 kg × 9'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.sets.single.reps, 9);
+      expect(cubit.state.plan.first.typed, isEmpty);
     });
 
     testWidgets('a logged set goes in two swipes, never one', (tester) async {

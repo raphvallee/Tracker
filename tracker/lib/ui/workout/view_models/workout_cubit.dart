@@ -11,6 +11,7 @@ import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/utils/duration_input.dart';
 
 class ActiveSet {
@@ -125,6 +126,17 @@ class ActiveSet {
       value is num ? value.toDouble() : double.tryParse('$value') ?? 0;
 }
 
+/// What was typed in a set row and not logged yet, [place] being the row's
+/// among the exercise's: the weight in kilograms, the reps (seconds held when
+/// timed), the rating, and the kind it was switched to where no plan says it.
+typedef TypedSet = ({
+  int place,
+  double? weight,
+  double? reps,
+  double? rpe,
+  bool? warmup,
+});
+
 /// One exercise of the running workout, fixed by the plan or chosen for a
 /// movement ([pattern]). Until a movement's exercise is chosen the row
 /// [isOpen]: [exerciseId] is then a stand-in below zero, unique in the plan,
@@ -138,6 +150,8 @@ class PlanExercise {
     this.restSeconds,
     this.pattern,
     this.swappedFrom,
+    this.lastOrder,
+    this.typed = const [],
   });
 
   /// The row at [order] of a plan, whose exercise is still to be chosen.
@@ -148,7 +162,9 @@ class PlanExercise {
     this.restSeconds,
   }) : exerciseId = -(order + 1),
        name = pattern.label,
-       swappedFrom = null;
+       swappedFrom = null,
+       lastOrder = null,
+       typed = const [];
 
   factory PlanExercise.fromJson(Map<String, dynamic> json) {
     // Bind to a local first: type promotion lets `.whereType().map()` dispatch
@@ -170,8 +186,30 @@ class PlanExercise {
       restSeconds: _intValueOrNull(json['restSeconds']),
       pattern: MovementPattern.values.asNameMap()[json['pattern']],
       swappedFrom: _swappedFrom(json['swappedFrom']),
+      lastOrder: switch (json['lastOrder']) {
+        final List<dynamic> order => order.whereType<int>().toList(
+          growable: false,
+        ),
+        _ => null,
+      },
+      typed: switch (json['typed']) {
+        final List<dynamic> typed => [
+          for (final set in typed.whereType<Map<dynamic, dynamic>>())
+            (
+              place: _intValue(set['place']),
+              weight: _doubleOrNull(set['weight']),
+              reps: _doubleOrNull(set['reps']),
+              rpe: _doubleOrNull(set['rpe']),
+              warmup: set['warmup'] is bool ? set['warmup'] as bool : null,
+            ),
+        ],
+        _ => const [],
+      },
     );
   }
+
+  static double? _doubleOrNull(Object? value) =>
+      value is num ? value.toDouble() : null;
 
   static ({int id, String name})? _swappedFrom(Object? json) {
     if (json is! Map) return null;
@@ -205,6 +243,12 @@ class PlanExercise {
       restSeconds == other.restSeconds &&
       pattern == other.pattern &&
       swappedFrom == other.swappedFrom &&
+      (lastOrder == null) == (other.lastOrder == null) &&
+      WorkoutState._listEquals(
+        lastOrder ?? const <int>[],
+        other.lastOrder ?? const <int>[],
+      ) &&
+      WorkoutState._listEquals(typed, other.typed) &&
       _listEquals(sets, other.sets);
 
   @override
@@ -215,6 +259,8 @@ class PlanExercise {
     restSeconds,
     pattern,
     swappedFrom,
+    Object.hashAll(lastOrder ?? const <int>[]),
+    Object.hashAll(typed),
     Object.hashAll(sets),
   );
   final int exerciseId;
@@ -232,6 +278,25 @@ class PlanExercise {
   /// workout only; null when nothing was swapped.
   final ({int id, String name})? swappedFrom;
 
+  /// Once the set rows were changed during the workout (one added, removed,
+  /// moved or switched to a warm-up): the places of last time's sets, in the
+  /// order the rows now stand beside them. [sets] then lists every row. Null
+  /// while the rows are as planned.
+  final List<int>? lastOrder;
+
+  /// What was typed in its rows and waits for Log.
+  final List<TypedSet> typed;
+
+  /// Last time's sets in the order this exercise's rows stand beside them.
+  PreviousPerformance? lastTime(PreviousPerformance? previous) {
+    final order = lastOrder;
+    return order == null ? previous : previous?.inOrder(order);
+  }
+
+  /// Rows ahead of the first planned one (see [leadingWarmupRows]).
+  int leadOver(PreviousPerformance? previous) =>
+      lastOrder == null ? leadingWarmupRows(sets, previous) : 0;
+
   /// A movement whose exercise is not chosen yet.
   bool get isOpen => exerciseId < 0;
 
@@ -244,6 +309,8 @@ class PlanExercise {
     restSeconds: restSeconds,
     pattern: pattern,
     swappedFrom: swappedFrom,
+    lastOrder: lastOrder,
+    typed: typed,
   );
 
   /// The same plan done with another exercise, remembering the one it was
@@ -260,6 +327,33 @@ class PlanExercise {
     );
   }
 
+  /// The same row planning [sets], beside last time's in [lastOrder].
+  PlanExercise withSets(List<PlannedSet> sets, List<int> lastOrder) =>
+      PlanExercise(
+        exerciseId: exerciseId,
+        name: name,
+        order: order,
+        sets: sets,
+        restSeconds: restSeconds,
+        pattern: pattern,
+        swappedFrom: swappedFrom,
+        lastOrder: lastOrder,
+        typed: typed,
+      );
+
+  /// The same row with [typed] waiting for Log.
+  PlanExercise withTyped(List<TypedSet> typed) => PlanExercise(
+    exerciseId: exerciseId,
+    name: name,
+    order: order,
+    sets: sets,
+    restSeconds: restSeconds,
+    pattern: pattern,
+    swappedFrom: swappedFrom,
+    lastOrder: lastOrder,
+    typed: typed,
+  );
+
   /// The same row with its exercises named as in [names], by id.
   PlanExercise renamed(Map<int, String> names) {
     final from = swappedFrom;
@@ -273,6 +367,8 @@ class PlanExercise {
       swappedFrom: from == null
           ? null
           : (id: from.id, name: names[from.id] ?? from.name),
+      lastOrder: lastOrder,
+      typed: typed,
     );
   }
 
@@ -303,6 +399,18 @@ class PlanExercise {
     'pattern': pattern?.name,
     if (swappedFrom case final from?)
       'swappedFrom': {'id': from.id, 'name': from.name},
+    'lastOrder': ?lastOrder,
+    if (typed.isNotEmpty)
+      'typed': [
+        for (final set in typed)
+          {
+            'place': set.place,
+            'weight': set.weight,
+            'reps': set.reps,
+            'rpe': set.rpe,
+            'warmup': set.warmup,
+          },
+      ],
   };
 }
 
@@ -362,6 +470,7 @@ class WorkoutSnapshot {
     required this.startTime,
     this.gymId,
     this.gymName,
+    this.title,
     this.planTitle,
     this.splitTitle,
     this.splitId,
@@ -374,6 +483,7 @@ class WorkoutSnapshot {
     startTime: state.startTime ?? DateTime.now(),
     gymId: state.gymId,
     gymName: state.gymName,
+    title: state.title,
     planTitle: state.planTitle,
     splitTitle: state.splitTitle,
     splitId: state.splitId,
@@ -389,6 +499,7 @@ class WorkoutSnapshot {
           : DateTime.now(),
       gymId: WorkoutState._nullableInt(json['gymId']),
       gymName: json['gymName'] is String ? json['gymName'] as String : null,
+      title: json['title'] is String ? json['title'] as String : null,
       planTitle: json['planTitle'] is String
           ? json['planTitle'] as String
           : null,
@@ -407,6 +518,8 @@ class WorkoutSnapshot {
   final int? gymId;
   final String? gymName;
 
+  /// The name given to it in History; null for its usual one.
+  final String? title;
   final String? planTitle;
   final String? splitTitle;
   final int? splitId;
@@ -414,10 +527,135 @@ class WorkoutSnapshot {
   final List<PlanExercise> plan;
   final List<ActiveSet> sets;
 
+  /// What it is called where it shows on its own.
+  String get name => title ?? planTitle ?? 'Free workout';
+
+  /// What it is saved to History as.
+  String get sessionTitle =>
+      title ??
+      switch ((planTitle, splitTitle)) {
+        (null, _) => gymName != null ? '$gymName workout' : 'Workout',
+        (final plan?, null) => plan,
+        (final plan?, final split?) => '$split · $plan',
+      };
+
+  /// The same workout without what was typed and never logged.
+  WorkoutSnapshot withoutTyped() =>
+      _with(plan: [for (final row in plan) row.withTyped(const [])]);
+
+  /// This workout as [session], its saved copy, reads now that History may
+  /// have changed it. Sets still to do stay to do; an exercise added there
+  /// joins the plan. [names] titles the session's exercises by id.
+  WorkoutSnapshot editedAs(
+    WorkoutSession session, {
+    required Map<int, String> names,
+    required String? gymName,
+  }) {
+    final known = {
+      for (final set in this.sets) set.exerciseId: set.exerciseName,
+      for (final row in plan) row.exerciseId: row.name,
+      ...names,
+    };
+    final saved = [...session.sets]..sort((a, b) => a.order.compareTo(b.order));
+    final sets = [
+      for (final (i, set) in saved.indexed)
+        ActiveSet(
+          exerciseId: set.exerciseId,
+          exerciseName: known[set.exerciseId] ?? 'Exercise ${set.exerciseId}',
+          weight: set.weight,
+          reps: set.reps,
+          type: set.type,
+          order: i,
+          rpe: set.rpe,
+          loggedAt: set.loggedAt,
+          restBeforeSeconds: set.restBeforeSeconds,
+        ),
+    ];
+    final before = _groupSets(this.sets);
+    final now = _groupSets(sets);
+    final planned = {for (final row in plan) row.exerciseId};
+    final rows = [
+      for (final row in plan)
+        _planAfter(
+          row,
+          before[row.exerciseId] ?? const [],
+          now[row.exerciseId] ?? const [],
+        ),
+      for (final id in now.keys)
+        if (!planned.contains(id))
+          PlanExercise(exerciseId: id, name: now[id]!.first.exerciseName),
+    ];
+    return WorkoutSnapshot(
+      startTime: session.startTime,
+      gymId: session.gymId,
+      gymName: gymName,
+      title: session.title == sessionTitle ? title : session.title,
+      planTitle: planTitle,
+      splitTitle: splitTitle,
+      splitId: splitId,
+      splitDayIndex: splitDayIndex,
+      plan: [for (final (i, row) in rows.indexed) row.withOrder(i)],
+      sets: sets,
+    );
+  }
+
+  /// [row] planning the sets logged [now] and those it still had open after
+  /// [before], so its count follows sets added, deleted or switched to a
+  /// warm-up since.
+  static PlanExercise _planAfter(
+    PlanExercise row,
+    List<ActiveSet> before,
+    List<ActiveSet> now,
+  ) {
+    final changed =
+        before.length != now.length ||
+        before.indexed.any((set) => set.$2.isWarmup != now[set.$1].isWarmup);
+    if (row.sets.isEmpty || !changed) return row;
+    final open = [...row.sets];
+    final done = <PlannedSet>[];
+    for (final set in before) {
+      final at = open.indexWhere((planned) => planned.isWarmup == set.isWarmup);
+      if (at >= 0) done.add(open.removeAt(at));
+    }
+    // A set added in History is one that was still open.
+    for (final set in now.skip(before.length)) {
+      final at = open.indexWhere((planned) => planned.isWarmup == set.isWarmup);
+      if (at >= 0) done.add(open.removeAt(at));
+    }
+    final rows = [
+      for (final (i, set) in now.indexed)
+        (i < done.length ? done[i] : row.sets.last, set.isWarmup),
+      for (final set in open) (set, set.isWarmup),
+    ];
+    return row.withSets([
+      for (final (i, (like, warmup)) in rows.indexed)
+        PlannedSet(
+          order: i,
+          minReps: like.minReps,
+          maxReps: like.maxReps,
+          isWarmup: warmup,
+        ),
+    ], row.lastOrder ?? List.generate(rows.length, (i) => i));
+  }
+
+  WorkoutSnapshot _with({required List<PlanExercise> plan}) => WorkoutSnapshot(
+    startTime: startTime,
+    gymId: gymId,
+    gymName: gymName,
+    title: title,
+    planTitle: planTitle,
+    splitTitle: splitTitle,
+    splitId: splitId,
+    splitDayIndex: splitDayIndex,
+    plan: plan,
+    sets: sets,
+  );
+
   Map<String, dynamic> toJson() => {
     'startTime': startTime.toIso8601String(),
     'gymId': gymId,
     'gymName': gymName,
+    'title': title,
     'planTitle': planTitle,
     'splitTitle': splitTitle,
     'splitId': splitId,
@@ -432,6 +670,7 @@ class WorkoutSnapshot {
       startTime == other.startTime &&
       gymId == other.gymId &&
       gymName == other.gymName &&
+      title == other.title &&
       planTitle == other.planTitle &&
       splitTitle == other.splitTitle &&
       splitId == other.splitId &&
@@ -444,6 +683,7 @@ class WorkoutSnapshot {
     startTime,
     gymId,
     gymName,
+    title,
     planTitle,
     splitTitle,
     splitId,
@@ -459,6 +699,7 @@ class WorkoutState {
     this.startTime,
     this.gymId,
     this.gymName,
+    this.title,
     this.planTitle,
     this.splitTitle,
     this.splitId,
@@ -560,6 +801,7 @@ class WorkoutState {
           : null,
       gymId: _nullableInt(json['gymId']),
       gymName: json['gymName'] is String ? json['gymName'] as String : null,
+      title: json['title'] is String ? json['title'] as String : null,
       planTitle: json['planTitle'] is String
           ? json['planTitle'] as String
           : null,
@@ -587,7 +829,14 @@ class WorkoutState {
   final int? gymId;
   final String? gymName;
 
+  /// The name a restored workout was given in History; null for its usual
+  /// one.
+  final String? title;
+
   final String? planTitle;
+
+  /// What the running workout is called.
+  String get name => title ?? planTitle ?? 'Free workout';
 
   /// Title of the split a plan workout came from; [planTitle] holds the day.
   final String? splitTitle;
@@ -663,6 +912,7 @@ class WorkoutState {
       startTime == other.startTime &&
       gymId == other.gymId &&
       gymName == other.gymName &&
+      title == other.title &&
       planTitle == other.planTitle &&
       splitTitle == other.splitTitle &&
       splitId == other.splitId &&
@@ -686,7 +936,7 @@ class WorkoutState {
     startTime,
     gymId,
     gymName,
-    planTitle,
+    Object.hash(title, planTitle),
     splitTitle,
     splitId,
     splitDayIndex,
@@ -712,6 +962,25 @@ class WorkoutState {
     return true;
   }
 
+  /// Whether the running workout has the exercise [exerciseId], logged or
+  /// not, or could put it back where it was swapped out.
+  bool uses(int exerciseId) =>
+      isInProgress &&
+      (plan.any(
+            (row) =>
+                row.exerciseId == exerciseId ||
+                row.swappedFrom?.id == exerciseId,
+          ) ||
+          setsByExercise.containsKey(exerciseId));
+
+  /// Whether [other] differs from this only in what is typed, not logged.
+  bool sameButTyped(WorkoutState other) {
+    WorkoutState bare(WorkoutState state) => state.copyWith(
+      plan: [for (final row in state.plan) row.withTyped(const [])],
+    );
+    return bare(this) == bare(other);
+  }
+
   double get workingVolume => _workingVolumeCache[this] ??= sets
       .where((set) => !set.isWarmup)
       .fold<double>(0, (total, set) => total + set.weight * set.reps);
@@ -724,6 +993,7 @@ class WorkoutState {
     'startTime': startTime?.toIso8601String(),
     'gymId': gymId,
     'gymName': gymName,
+    'title': title,
     'planTitle': planTitle,
     'splitTitle': splitTitle,
     'splitId': splitId,
@@ -746,6 +1016,7 @@ class WorkoutState {
     Object? startTime = _unset,
     Object? gymId = _unset,
     Object? gymName = _unset,
+    Object? title = _unset,
     Object? planTitle = _unset,
     Object? splitTitle = _unset,
     Object? splitId = _unset,
@@ -770,6 +1041,7 @@ class WorkoutState {
           : startTime as DateTime?,
       gymId: identical(gymId, _unset) ? this.gymId : gymId as int?,
       gymName: identical(gymName, _unset) ? this.gymName : gymName as String?,
+      title: identical(title, _unset) ? this.title : title as String?,
       planTitle: identical(planTitle, _unset)
           ? this.planTitle
           : planTitle as String?,
@@ -834,6 +1106,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         startTime: DateTime.now(),
         gymId: gym?.id,
         gymName: gym?.name,
+        title: null,
         planTitle: null,
         splitTitle: null,
         splitId: null,
@@ -866,6 +1139,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         startTime: DateTime.now(),
         gymId: gym?.id,
         gymName: gym?.name,
+        title: null,
         planTitle: title,
         splitTitle: splitTitle,
         splitId: splitId,
@@ -1005,6 +1279,8 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
       for (final s in state.sets)
         if (s.exerciseId != exerciseId) s,
     ];
+    // The set being rested after goes with it.
+    final endsRest = state.sets.lastOrNull?.exerciseId == exerciseId;
     emit(
       state.copyWith(
         plan: [for (var i = 0; i < plan.length; i++) plan[i].withOrder(i)],
@@ -1012,6 +1288,8 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
           for (var i = 0; i < sets.length; i++) sets[i].copyWith(order: i),
         ],
         hold: _holdWithout(exerciseId),
+        lastSetAt: endsRest ? null : state.lastSetAt,
+        restSeconds: endsRest ? null : state.restSeconds,
       ),
     );
   }
@@ -1104,13 +1382,48 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   ActiveHold? _holdWithout(int exerciseId) =>
       state.hold?.exerciseId == exerciseId ? null : state.hold;
 
+  /// Deletes the set at [order]; the latest one takes the rest after it
+  /// along.
   void removeSet(int order) {
+    final endsRest = state.sets.lastOrNull?.order == order;
     var sets = state.sets.where((s) => s.order != order).toList();
     for (var i = 0; i < sets.length; i++) {
       sets[i] = sets[i].copyWith(order: i);
     }
-    emit(state.copyWith(sets: sets));
+    emit(
+      state.copyWith(
+        sets: sets,
+        lastSetAt: endsRest ? null : state.lastSetAt,
+        restSeconds: endsRest ? null : state.restSeconds,
+      ),
+    );
   }
+
+  /// Changes the sets [exerciseId] plans, for this workout only, so every
+  /// count follows its rows: [sets] lists them all, beside last time's sets
+  /// in [lastOrder].
+  void setPlannedSets(
+    int exerciseId,
+    List<PlannedSet> sets,
+    List<int> lastOrder,
+  ) => emit(
+    state.copyWith(
+      plan: [
+        for (final e in state.plan)
+          if (e.exerciseId == exerciseId) e.withSets(sets, lastOrder) else e,
+      ],
+    ),
+  );
+
+  /// Keeps what is typed in [exerciseId]'s rows until it is logged.
+  void setTyped(int exerciseId, List<TypedSet> typed) => emit(
+    state.copyWith(
+      plan: [
+        for (final e in state.plan)
+          if (e.exerciseId == exerciseId) e.withTyped(typed) else e,
+      ],
+    ),
+  );
 
   void updateSet(int order, {double? weight, double? reps, SetType? type}) {
     emit(
@@ -1149,6 +1462,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         hold: null,
         gymId: null,
         gymName: null,
+        title: null,
         planTitle: null,
         splitTitle: null,
         splitId: null,
@@ -1176,11 +1490,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
       if (s.saveError != null) emit(s.copyWith(saveError: null));
 
       final completed = WorkoutSession(
-        title: s.planTitle == null
-            ? (s.gymName != null ? '${s.gymName} workout' : 'Workout')
-            : s.splitTitle == null
-            ? s.planTitle!
-            : '${s.splitTitle} · ${s.planTitle}',
+        title: WorkoutSnapshot.fromState(s).sessionTitle,
         startTime: s.startTime ?? DateTime.now(),
         endTime: DateTime.now(),
         gymId: s.gymId,
@@ -1240,6 +1550,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         hold: null,
         gymId: null,
         gymName: null,
+        title: null,
         planTitle: null,
         splitTitle: null,
         splitId: null,
@@ -1247,7 +1558,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         saveError: null,
         plan: const [],
         sets: const [],
-        savedSnapshot: WorkoutSnapshot.fromState(s),
+        savedSnapshot: WorkoutSnapshot.fromState(s).withoutTyped(),
         savedSessionId: sessionId,
         savedAt: _now(),
       ),
@@ -1257,16 +1568,31 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   /// Restore the last saved workout as the in-progress session. The saved
   /// session is taken back out of history (it becomes ongoing again), so
   /// re-saving cannot duplicate it. If that delete fails, the restore is
-  /// aborted rather than risking a duplicate history entry.
+  /// aborted rather than risking a duplicate history entry. What History
+  /// changed in it since comes back too.
   Future<void> restoreSavedWorkout() async {
     final s = state;
-    final snapshot = s.savedSnapshot;
+    var snapshot = s.savedSnapshot;
     if (snapshot == null || s.isInProgress) return;
 
     final sessionId = s.savedSessionId;
     final repo = repository;
     if (sessionId != null && repo != null) {
       try {
+        final session = await repo.sessions.getById(sessionId);
+        if (session != null) {
+          final gymId = session.gymId;
+          snapshot = snapshot.editedAs(
+            session,
+            names: repo.exercises.getTitlesSync(
+              session.sets.map((set) => set.exerciseId),
+            ),
+            gymName: gymId == null
+                ? null
+                : (await repo.gyms.getById(gymId))?.name ??
+                      (gymId == snapshot.gymId ? snapshot.gymName : null),
+          );
+        }
         await repo.sessions.delete(sessionId);
       } catch (error, stackTrace) {
         AppLog.error('workout-restore', error, stackTrace);
@@ -1283,6 +1609,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         startTime: snapshot.startTime,
         gymId: snapshot.gymId,
         gymName: snapshot.gymName,
+        title: snapshot.title,
         planTitle: snapshot.planTitle,
         splitTitle: snapshot.splitTitle,
         splitId: snapshot.splitId,
@@ -1313,6 +1640,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         startTime: snapshot.startTime,
         gymId: snapshot.gymId,
         gymName: snapshot.gymName,
+        title: snapshot.title,
         planTitle: snapshot.planTitle,
         splitTitle: snapshot.splitTitle,
         splitId: snapshot.splitId,

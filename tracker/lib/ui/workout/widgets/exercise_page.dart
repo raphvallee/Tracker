@@ -91,6 +91,8 @@ class _ExercisePageState extends State<ExercisePage> {
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<WorkoutCubit, WorkoutState>(
+      // The page wrote what is typed: it shows it already.
+      buildWhen: (a, b) => !a.sameButTyped(b),
       builder: (context, state) {
         final entries = state.isInProgress
             ? workoutEntries(state)
@@ -107,24 +109,27 @@ class _ExercisePageState extends State<ExercisePage> {
           key: ValueKey(_exerciseId),
           exerciseId: _exerciseId,
           gymId: state.gymId,
-          builder: (context, atGym) => _ExerciseBody(
-            entry: entries[index],
-            index: index,
-            entries: entries,
-            next: nextEntryAfter(entries, index),
-            title: state.planTitle ?? 'Free workout',
-            isPlan: state.planTitle != null,
-            startTime: state.startTime ?? DateTime.now(),
-            lastSetAt: state.lastSetAt,
-            hold: state.hold?.exerciseId == _exerciseId ? state.hold : null,
-            rest: restTimerLength(state, settings),
-            previous: atGym?.previous,
-            atGym: atGym,
-            prefill: settings.prefillSets,
-            entryMode: settings.numberEntry,
-            effort: settings.effortScale,
-            onSwapped: (id) => setState(() => _exerciseId = id),
-          ),
+          builder: (context, loaded) {
+            final atGym = loaded?.beside(entries[index].exercise);
+            return _ExerciseBody(
+              entry: entries[index],
+              index: index,
+              entries: entries,
+              next: nextEntryAfter(entries, index),
+              title: state.name,
+              isPlan: state.planTitle != null,
+              startTime: state.startTime ?? DateTime.now(),
+              lastSetAt: state.lastSetAt,
+              hold: state.hold?.exerciseId == _exerciseId ? state.hold : null,
+              rest: restTimerLength(state, settings),
+              previous: atGym?.previous,
+              atGym: atGym,
+              prefill: settings.prefillSets,
+              entryMode: settings.numberEntry,
+              effort: settings.effortScale,
+              onSwapped: (id) => setState(() => _exerciseId = id),
+            );
+          },
         );
         // A swap turns the page into the other exercise's.
         Widget body(SettingsState settings) => AnimatedSwitcher(
@@ -304,11 +309,19 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// The unit the rows' weights are typed in.
   WeightUnit? _unit;
 
-  /// Rows added with Add set beyond the base rows.
+  /// Rows added with Add set to an exercise without a plan (a planned one
+  /// gets the set in its plan).
   int _extraRows = 0;
 
-  /// Base rows swiped away before they were logged.
-  int _removedBaseRows = 0;
+  /// Kept for the writes that outlive the page's context.
+  late WorkoutCubit _cubit;
+
+  /// What was typed here before and waits for its row: rows come as last
+  /// time's sets load.
+  late final List<TypedSet> _toRestore = [...widget.entry.exercise.typed];
+
+  /// Runs from the last value typed until it is kept ([_keepTyped]).
+  Timer? _typing;
 
   /// The row tapped, which has no focus to follow.
   _Row? _selected;
@@ -376,7 +389,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// Rows ahead of the first planned one (see [leadingWarmupRows]).
   int get _lead =>
-      leadingWarmupRows(_plan, widget.prefill ? widget.previous : null);
+      widget.entry.exercise.leadOver(widget.prefill ? widget.previous : null);
 
   PlannedSet? _plannedAt(int index) => plannedForRow(index, _plan, lead: _lead);
 
@@ -390,8 +403,56 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     return count > 0 ? count : 1;
   }
 
-  int _rowCountFor(int logged) =>
-      math.max(math.max(_baseRows - _removedBaseRows, 0), logged) + _extraRows;
+  int _rowCountFor(int logged) => math.max(_baseRows, logged) + _extraRows;
+
+  /// Changes the workout's plan along with the rows: [edit] gets the planned
+  /// set of every row (none without a plan) and the places of last time's
+  /// sets beside them.
+  void _editPlan(void Function(List<PlannedSet> sets, List<int> last) edit) {
+    final cubit = context.read<WorkoutCubit>();
+    // Read live: an edit may follow another before the page is rebuilt.
+    final exercise = cubit.state.plan
+        .where((e) => e.exerciseId == _exerciseId)
+        .firstOrNull;
+    if (exercise == null) return;
+    final previous = widget.previous?.sets ?? const <WorkoutSet>[];
+    final lead = exercise.leadOver(widget.prefill ? widget.previous : null);
+    final sets = [
+      // Last time's opening warm-ups become planned ones.
+      for (final set in previous.take(lead))
+        PlannedSet(minReps: set.reps.round(), isWarmup: true),
+      ...exercise.sets,
+    ];
+    final last = [
+      ...exercise.lastOrder ?? Iterable<int>.generate(previous.length),
+    ];
+    edit(sets, last);
+    cubit.setPlannedSets(_exerciseId, [
+      for (final (i, set) in sets.indexed) _plannedSet(set, order: i),
+    ], last);
+  }
+
+  static PlannedSet _plannedSet(PlannedSet set, {int? order, bool? isWarmup}) =>
+      PlannedSet(
+        order: order ?? set.order,
+        minReps: set.minReps,
+        maxReps: set.maxReps,
+        isWarmup: isWarmup ?? set.isWarmup,
+      );
+
+  /// Moves the row at [from] to [to] in the plan, with last time's set
+  /// beside it.
+  void _movePlanned(int from, int to) {
+    if (from == to) return;
+    _editPlan((sets, last) {
+      if (math.max(from, to) < sets.length) {
+        sets.insert(to, sets.removeAt(from));
+      }
+      if (math.max(from, to) < last.length) {
+        last.insert(to, last.removeAt(from));
+      }
+    });
+  }
 
   /// What no typed value changes, kept between builds: a step of the number
   /// entry's ruler rebuilds the page on every frame of a drag, so it must
@@ -411,6 +472,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _cubit = context.read<WorkoutCubit>();
     _timedAtFirst = isTimedExercise(context, _exerciseId);
     _followUnit();
     _forget();
@@ -488,6 +550,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   @override
   void dispose() {
     _repeat?.cancel();
+    if (_typing?.isActive ?? false) _keepTyped();
     _removeOverlay();
     for (final row in _rows) {
       row.dispose();
@@ -499,7 +562,72 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final row = _Row();
     row.weightFocus.addListener(_onFocusChange);
     row.repsFocus.addListener(_onFocusChange);
+    row.weight.addListener(_keepTypedSoon);
+    row.reps.addListener(_keepTypedSoon);
     return row;
+  }
+
+  /// Keeps what is typed once typing (or a step's drag) pauses: saving the
+  /// workout on each change would cost it frames.
+  void _keepTypedSoon() {
+    _typing?.cancel();
+    _typing = Timer(const Duration(milliseconds: 400), _keepTyped);
+  }
+
+  /// Saves what the rows not logged yet hold with the workout, so leaving the
+  /// page or closing the app loses none of it.
+  void _keepTyped() {
+    _typing?.cancel();
+    if (_cubit.isClosed || !_cubit.state.isInProgress) return;
+    final logged = _cubit.state.setsByExercise[_exerciseId]?.length ?? 0;
+    _cubit.setTyped(_exerciseId, [
+      for (var i = logged; i < _rows.length; i++) ?_typedIn(_rows[i], i),
+      for (final typed in _toRestore)
+        if (typed.place >= math.max(logged, _rows.length)) typed,
+    ]);
+  }
+
+  TypedSet? _typedIn(_Row row, int place) {
+    final weight = parseDecimal(row.weight.text, allowNegative: true);
+    final reps = _parseCount(row.reps.text);
+    return weight == null &&
+            reps == null &&
+            row.rpe == null &&
+            row.warmup == null
+        ? null
+        : (
+            place: place,
+            weight: weight == null ? null : _unit!.toKilograms(weight),
+            reps: reps,
+            rpe: row.rpe,
+            warmup: row.warmup,
+          );
+  }
+
+  /// Puts what was typed here before back in its rows.
+  void _restoreTyped() {
+    if (_toRestore.isEmpty) return;
+    // Once last time's sets have loaded, a row still missing was added by
+    // hand.
+    if (widget.atGym != null) {
+      while (_rows.length <= _toRestore.last.place) {
+        _extraRows++;
+        _rows.add(_newRow());
+      }
+    }
+    final logged = widget.entry.sets.length;
+    _toRestore.removeWhere((typed) {
+      if (typed.place >= _rows.length) return false;
+      final row = _rows[typed.place];
+      if (typed.place < logged || row.hasText) return true;
+      if (typed.weight case final weight?) {
+        row.weight.text = _formatWeightField(weight);
+      }
+      if (typed.reps case final reps?) row.reps.text = _formatCount(reps);
+      row.rpe = typed.rpe;
+      row.warmup = typed.warmup;
+      return true;
+    });
   }
 
   void _disposeLater(_Row row) {
@@ -533,6 +661,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         row.lastReps = set.reps;
       }
     }
+    _restoreTyped();
   }
 
   // Placeholders --------------------------------------------------------
@@ -640,6 +769,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         }
       }
     }
+    // Left a field, perhaps by leaving the page.
+    if (_typing?.isActive ?? false) _keepTyped();
     setState(() {});
     _syncOverlay();
   }
@@ -1197,6 +1328,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       // open row and leave this one behind as a stale copy.
       if (index > sets.length) {
         _rows.insert(sets.length, _rows.removeAt(index));
+        _movePlanned(index, sets.length);
       }
       final rowsBefore = _rowCountFor(sets.length);
       cubit.logSet(
@@ -1223,6 +1355,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (_timed) row.reps.text = _formatCount(reps);
     row.lastWeightKg = kilograms;
     row.lastReps = reps;
+    _keepTyped();
     setState(() {});
     _overlay?.markNeedsBuild();
   }
@@ -1230,12 +1363,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// Rows map to sets by position, so removing a logged set shifts every
   /// later set up one row. Clear the rows from [index] on, so the next
   /// reconcile refills them from the shifted sets instead of leaving the
-  /// last one behind as a stale copy of the set it held.
+  /// last one behind as a stale copy of the set it held. Its planned set is
+  /// the next one to do.
   void _removeLoggedSet(int index, List<ActiveSet> sets, ActiveSet mapped) {
     for (var j = index; j < sets.length && j < _rows.length; j++) {
       _rows[j].clear();
     }
     context.read<WorkoutCubit>().removeSet(mapped.order);
+    _movePlanned(index, sets.length - 1);
+    _keepTyped();
     setState(() {});
   }
 
@@ -1245,16 +1381,24 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final index = _rows.indexOf(row);
     if (index < 0) return;
     final sets = _liveSets;
+    final warmup = !_isWarmup(index, sets, _ghosts(sets));
     if (index < sets.length) {
-      final set = sets[index];
       context.read<WorkoutCubit>().updateSet(
-        set.order,
-        type: set.isWarmup ? SetType.working : SetType.warmup,
+        sets[index].order,
+        type: warmup ? SetType.warmup : SetType.working,
       );
-      return;
     }
-    final ghosts = _ghosts(sets);
-    setState(() => row.warmup = !(row.warmup ?? ghosts[index].warmup));
+    if (_plan.isNotEmpty) {
+      // The plan asks for as many working sets as there are working rows.
+      _editPlan((sets, _) {
+        if (index < sets.length) {
+          sets[index] = _plannedSet(sets[index], isWarmup: warmup);
+        }
+      });
+    } else if (index >= sets.length) {
+      setState(() => row.warmup = warmup);
+      _keepTyped();
+    }
   }
 
   Future<void> _pickEffort(_Row row) async {
@@ -1282,11 +1426,23 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       context.read<WorkoutCubit>().setRpe(live[at].order, rpe);
     } else {
       setState(() => row.rpe = rpe);
+      _keepTyped();
       _overlay?.markNeedsBuild();
     }
   }
 
   void _addRow() {
+    if (_plan.isNotEmpty) {
+      // One more working set to do, like the last one planned.
+      _editPlan((sets, _) {
+        final like = sets.lastWhere(
+          (set) => !set.isWarmup,
+          orElse: () => sets.last,
+        );
+        sets.add(_plannedSet(like, isWarmup: false));
+      });
+      return;
+    }
     setState(() {
       _extraRows++;
       // Materialize the row now: build() walks _rows, so without this the
@@ -1311,21 +1467,32 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       _removeLoggedSet(index, sets, sets[index]);
       return;
     }
+    if (identical(_holdRow, row)) {
+      _holdRow = null;
+      context.read<WorkoutCubit>().clearHold();
+    }
+    if (_rows.length == 1) {
+      // An exercise keeps a row: only what was typed goes.
+      setState(row.clear);
+      _keepTyped();
+      return;
+    }
     setState(() {
       _rows.removeAt(index);
       if (identical(_selected, row)) _selected = null;
-      if (identical(_holdRow, row)) {
-        _holdRow = null;
-        context.read<WorkoutCubit>().clearHold();
-      }
       _disposeLater(row);
-      if (_extraRows > 0) {
-        _extraRows--;
+      if (index < _baseRows && _baseRows > 1) {
+        // The page is rebuilt with a row less.
+        _editPlan((sets, last) {
+          if (index < sets.length) sets.removeAt(index);
+          if (index < last.length) last.removeAt(index);
+        });
       } else {
-        _removedBaseRows++;
+        if (_extraRows > 0) _extraRows--;
+        _reconcile();
       }
-      _reconcile();
     });
+    _keepTyped();
   }
 
   /// The value a step starts from: what is typed, else the placeholder.

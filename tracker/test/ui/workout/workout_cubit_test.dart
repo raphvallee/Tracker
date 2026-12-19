@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 // No Isar: the cases that persist through Isar live one per file in
 // workout_*_test.dart.
 
@@ -475,6 +477,38 @@ void main() {
       expect(cubit.state.sets.map((s) => s.order).toList(), [0, 1]);
       expect(cubit.state.sets.first.exerciseName, 'A');
       expect(cubit.state.sets.last.exerciseName, 'C');
+    });
+
+    test('deleting the latest set ends its rest; an earlier one does not', () {
+      cubit.startWorkout();
+      cubit.logSet(exerciseId: 1, exerciseName: 'A', weight: 10, reps: 5);
+      cubit.logSet(exerciseId: 2, exerciseName: 'B', weight: 20, reps: 5);
+      cubit.logSet(exerciseId: 2, exerciseName: 'B', weight: 30, reps: 5);
+
+      cubit.removeSet(1);
+      cubit.removeExercise(1);
+      expect(cubit.state.lastSetAt, isNotNull);
+      cubit.removeSet(0);
+      expect(cubit.state.lastSetAt, isNull);
+
+      cubit.logSet(exerciseId: 1, exerciseName: 'A', weight: 10, reps: 5);
+      cubit.removeExercise(1);
+      expect(cubit.state.lastSetAt, isNull);
+    });
+
+    test('sets changed during the workout survive a restart', () {
+      cubit.startPlanWorkout(
+        title: 'Push',
+        exercises: [
+          PlanExercise(exerciseId: 1, name: 'A', sets: [PlannedSet()]),
+        ],
+      );
+      cubit.setPlannedSets(1, [PlannedSet(), PlannedSet(minReps: 8)], [2, 0]);
+      final restored = WorkoutState.fromJson(
+        jsonDecode(jsonEncode(cubit.state.toJson())) as Map<String, dynamic>,
+      );
+      expect(restored.plan, cubit.state.plan);
+      expect(restored.plan.single.lastOrder, [2, 0]);
     });
 
     test('updateSet edits weight/reps in place, keeping type and order', () {

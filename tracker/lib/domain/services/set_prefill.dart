@@ -52,6 +52,18 @@ class PreviousPerformance {
     return top;
   }
 
+  /// The sets at [places], in that order; a place it has no set at is
+  /// skipped.
+  PreviousPerformance inOrder(List<int> places) => PreviousPerformance(
+    date: date,
+    gymId: gymId,
+    carryOverPercent: carryOverPercent,
+    sets: [
+      for (final place in places)
+        if (place >= 0 && place < sets.length) sets[place],
+    ],
+  );
+
   /// The same sets with each weight passed through [weight]: how they read
   /// at another gym.
   PreviousPerformance withWeights(double Function(double kilograms) weight) =>
