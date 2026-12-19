@@ -370,12 +370,13 @@ class _NumberKeypadState extends State<NumberKeypad> {
       semantics: 'Delete',
       zone: right,
     );
-    Widget sign() => key(
+    Widget sign({EdgeInsets? zone}) => key(
       '±',
       kind: KeypadKey.sign,
       action: true,
       enabled: widget.allowSign,
       semantics: 'Negative weight',
+      zone: zone ?? const EdgeInsets.all(_gap / 2),
     );
     Widget next() =>
         key('Next', kind: KeypadKey.next, primary: true, zone: right);
@@ -446,7 +447,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
                       [first, 2 * middle, last],
                     )
                   else
-                    row([digit('.', zone: left), digit('0'), sign(), next()]),
+                    row([sign(zone: left), digit('0'), digit('.'), next()]),
                 ]
               : <Widget>[
                   block(
@@ -456,7 +457,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
                   ),
                   block(
                     [digit('7', zone: left), digit('8'), digit('9')],
-                    [digit('.', zone: left), digit('0'), sign()],
+                    [sign(zone: left), digit('0'), digit('.')],
                     next(),
                   ),
                 ],
