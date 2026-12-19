@@ -426,23 +426,15 @@ class _NumberKeypadState extends State<NumberKeypad> {
               row([key('.'), key('0'), sign(), next()]),
           ]
         : <Widget>[
-            row([key('1'), key('2'), key('3'), backspace()]),
-            const SizedBox(height: gap),
-            row([key('4'), key('5'), key('6'), sign()]),
+            block(
+              [key('1'), key('2'), key('3')],
+              [key('4'), key('5'), key('6')],
+              backspace(),
+            ),
             const SizedBox(height: gap),
             block(
               [key('7'), key('8'), key('9')],
-              [
-                key('.'),
-                key('0'),
-                key(
-                  '',
-                  kind: KeypadKey.hide,
-                  icon: FLucideIcons.chevronDown,
-                  action: true,
-                  semantics: 'Close keypad',
-                ),
-              ],
+              [key('.'), key('0'), sign()],
               next(),
             ),
           ];
@@ -494,7 +486,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 if (rocker)
-                  // The rocker takes the close key's place: it moves up here.
+                  // Only this keypad has a close button; a swipe down closes both.
                   Padding(
                     padding: const EdgeInsets.only(left: 4),
                     child: Row(
