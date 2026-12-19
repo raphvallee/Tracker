@@ -1,16 +1,22 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/swipeable_text.dart';
 
 class CustomAppBar extends StatelessWidget {
   const CustomAppBar(
     BuildContext context, {
     super.key,
     required this.title,
+    this.scrollTitle = false,
     this.actionButton,
     this.trailing,
   });
 
   final String title;
+
+  /// Whether a [title] too long for the bar scrolls sideways instead of being
+  /// cut short.
+  final bool scrollTitle;
   final ({String title, VoidCallback onPressed})? actionButton;
 
   /// Shown after [actionButton], e.g. an icon button or a menu.
@@ -27,7 +33,9 @@ class CustomAppBar extends StatelessWidget {
         background: context.theme.colors.background,
         child: FHeader.nested(
           titleAlignment: .centerLeft,
-          title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          title: scrollTitle
+              ? SwipeableText(title, key: ValueKey(title))
+              : Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
           prefixes: [
             if (ModalRoute.isFirstOf(context) == false)
               FButton(

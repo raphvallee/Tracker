@@ -1533,6 +1533,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               _appBar ??= CustomAppBar(
                 context,
                 title: widget.entry.exercise.name,
+                scrollTitle: true,
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
