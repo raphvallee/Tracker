@@ -7,9 +7,15 @@ import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 EffortScale effortScaleOf(BuildContext context) =>
     SettingsCubit.maybeOf(context)?.state.effortScale ?? EffortScale.rpe;
 
-/// A stored RPE on [scale], as a bare number: "8", "2".
-String formatEffort(EffortScale scale, double rpe) =>
-    formatDecimal(scale.fromRpe(rpe));
+/// A stored RPE on [scale], as a bare number: "8", "2", or "5+" for five or
+/// more reps in reserve.
+String formatEffort(EffortScale scale, double rpe) => isOpenRir(scale, rpe)
+    ? '${EffortScale.openRir}+'
+    : formatDecimal(scale.fromRpe(rpe));
+
+/// Whether a stored RPE falls in the RIR scale's last, open step ("5+").
+bool isOpenRir(EffortScale scale, double rpe) =>
+    scale == EffortScale.rir && scale.fromRpe(rpe) >= EffortScale.openRir;
 
 /// "RPE 8", "RIR 2".
 String effortLabel(EffortScale scale, double rpe) =>

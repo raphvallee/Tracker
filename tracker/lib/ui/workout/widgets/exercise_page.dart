@@ -2293,7 +2293,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         : '$who ${effortLabel(scale, rpe)}';
   }
 
-  /// The set's rating in its own column: a tap opens the 0 to 10 picker.
+  /// The set's rating in its own column: a tap opens the picker.
   Widget _effortCell(
     BuildContext context,
     _Row row, {
