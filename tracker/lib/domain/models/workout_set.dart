@@ -13,6 +13,8 @@ class WorkoutSet {
     this.type = SetType.working,
     this.order = 0,
     this.rpe,
+    this.loggedAt,
+    this.restBeforeSeconds,
   });
 
   int exerciseId;
@@ -28,6 +30,16 @@ class WorkoutSet {
   /// How hard the set was, as RPE (0 to 10); null when not rated. Settings
   /// can show it as reps in reserve instead (10 minus RPE).
   double? rpe;
+
+  /// When the set was logged; null for a set added to a past workout, or
+  /// logged before times were kept.
+  DateTime? loggedAt;
+
+  /// The seconds between logging the set before this one, of any exercise,
+  /// and this one. A timed set's end at the start of its hold; any other's
+  /// at its logging, so they include doing the set. Null for a workout's
+  /// first set and wherever [loggedAt] is.
+  int? restBeforeSeconds;
 
   bool get isWarmup => type == SetType.warmup;
 }

@@ -256,10 +256,12 @@ Future<SampleData> seedSampleData(
         );
       }
     }
+    final length = Duration(minutes: 50 + random.nextInt(35));
+    _spreadOver(sets, start, length);
     return WorkoutSession(
       title: title,
       startTime: start,
-      endTime: start.add(Duration(minutes: 50 + random.nextInt(35))),
+      endTime: start.add(length),
       gymId: atAway ? away.id : home.id,
       splitId: splitId,
       splitDayIndex: dayIndex,
@@ -318,6 +320,23 @@ Future<SampleData> seedSampleData(
     previousSplitId: upperLower.id,
     previousSplitUsedAt: lastUpperLower ?? today,
   );
+}
+
+/// Logs [sets] through a workout of [length], each after a somewhat
+/// different rest.
+void _spreadOver(List<WorkoutSet> sets, DateTime start, Duration length) {
+  // Its own random numbers, so the rest of the sample does not depend on it.
+  final random = math.Random(sets.length + start.day);
+  final slot = length.inSeconds / (sets.length + 1);
+  var at = start.add(Duration(seconds: slot.round()));
+  for (final (i, set) in sets.indexed) {
+    if (i > 0) {
+      final rest = (slot * (0.7 + random.nextDouble() * 0.5)).round();
+      set.restBeforeSeconds = rest;
+      at = at.add(Duration(seconds: rest));
+    }
+    set.loggedAt = at;
+  }
 }
 
 /// Home kilograms per kilogram on [machine] at the sample away gym: each

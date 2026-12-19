@@ -19,16 +19,26 @@ const WorkoutSetSchema = Schema(
       type: IsarType.long,
     ),
     r'isWarmup': PropertySchema(id: 1, name: r'isWarmup', type: IsarType.bool),
-    r'order': PropertySchema(id: 2, name: r'order', type: IsarType.long),
-    r'reps': PropertySchema(id: 3, name: r'reps', type: IsarType.double),
-    r'rpe': PropertySchema(id: 4, name: r'rpe', type: IsarType.double),
-    r'type': PropertySchema(
+    r'loggedAt': PropertySchema(
+      id: 2,
+      name: r'loggedAt',
+      type: IsarType.dateTime,
+    ),
+    r'order': PropertySchema(id: 3, name: r'order', type: IsarType.long),
+    r'reps': PropertySchema(id: 4, name: r'reps', type: IsarType.double),
+    r'restBeforeSeconds': PropertySchema(
       id: 5,
+      name: r'restBeforeSeconds',
+      type: IsarType.long,
+    ),
+    r'rpe': PropertySchema(id: 6, name: r'rpe', type: IsarType.double),
+    r'type': PropertySchema(
+      id: 7,
       name: r'type',
       type: IsarType.byte,
       enumMap: _WorkoutSettypeEnumValueMap,
     ),
-    r'weight': PropertySchema(id: 6, name: r'weight', type: IsarType.double),
+    r'weight': PropertySchema(id: 8, name: r'weight', type: IsarType.double),
   },
 
   estimateSize: _workoutSetEstimateSize,
@@ -54,11 +64,13 @@ void _workoutSetSerialize(
 ) {
   writer.writeLong(offsets[0], object.exerciseId);
   writer.writeBool(offsets[1], object.isWarmup);
-  writer.writeLong(offsets[2], object.order);
-  writer.writeDouble(offsets[3], object.reps);
-  writer.writeDouble(offsets[4], object.rpe);
-  writer.writeByte(offsets[5], object.type.index);
-  writer.writeDouble(offsets[6], object.weight);
+  writer.writeDateTime(offsets[2], object.loggedAt);
+  writer.writeLong(offsets[3], object.order);
+  writer.writeDouble(offsets[4], object.reps);
+  writer.writeLong(offsets[5], object.restBeforeSeconds);
+  writer.writeDouble(offsets[6], object.rpe);
+  writer.writeByte(offsets[7], object.type.index);
+  writer.writeDouble(offsets[8], object.weight);
 }
 
 WorkoutSet _workoutSetDeserialize(
@@ -69,13 +81,15 @@ WorkoutSet _workoutSetDeserialize(
 ) {
   final object = WorkoutSet(
     exerciseId: reader.readLongOrNull(offsets[0]) ?? 0,
-    order: reader.readLongOrNull(offsets[2]) ?? 0,
-    reps: reader.readDoubleOrNull(offsets[3]) ?? 0,
-    rpe: reader.readDoubleOrNull(offsets[4]),
+    loggedAt: reader.readDateTimeOrNull(offsets[2]),
+    order: reader.readLongOrNull(offsets[3]) ?? 0,
+    reps: reader.readDoubleOrNull(offsets[4]) ?? 0,
+    restBeforeSeconds: reader.readLongOrNull(offsets[5]),
+    rpe: reader.readDoubleOrNull(offsets[6]),
     type:
-        _WorkoutSettypeValueEnumMap[reader.readByteOrNull(offsets[5])] ??
+        _WorkoutSettypeValueEnumMap[reader.readByteOrNull(offsets[7])] ??
         SetType.working,
-    weight: reader.readDoubleOrNull(offsets[6]) ?? 0,
+    weight: reader.readDoubleOrNull(offsets[8]) ?? 0,
   );
   return object;
 }
@@ -92,16 +106,20 @@ P _workoutSetDeserializeProp<P>(
     case 1:
       return (reader.readBool(offset)) as P;
     case 2:
-      return (reader.readLongOrNull(offset) ?? 0) as P;
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 3:
-      return (reader.readDoubleOrNull(offset) ?? 0) as P;
+      return (reader.readLongOrNull(offset) ?? 0) as P;
     case 4:
-      return (reader.readDoubleOrNull(offset)) as P;
+      return (reader.readDoubleOrNull(offset) ?? 0) as P;
     case 5:
+      return (reader.readLongOrNull(offset)) as P;
+    case 6:
+      return (reader.readDoubleOrNull(offset)) as P;
+    case 7:
       return (_WorkoutSettypeValueEnumMap[reader.readByteOrNull(offset)] ??
               SetType.working)
           as P;
-    case 6:
+    case 8:
       return (reader.readDoubleOrNull(offset) ?? 0) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -174,6 +192,80 @@ extension WorkoutSetQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.equalTo(property: r'isWarmup', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> loggedAtIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'loggedAt'),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition>
+  loggedAtIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'loggedAt'),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> loggedAtEqualTo(
+    DateTime? value,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'loggedAt', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition>
+  loggedAtGreaterThan(DateTime? value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'loggedAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> loggedAtLessThan(
+    DateTime? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'loggedAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> loggedAtBetween(
+    DateTime? lower,
+    DateTime? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'loggedAt',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
       );
     });
   }
@@ -306,6 +398,79 @@ extension WorkoutSetQueryFilter
           includeUpper: includeUpper,
 
           epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition>
+  restBeforeSecondsIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'restBeforeSeconds'),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition>
+  restBeforeSecondsIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'restBeforeSeconds'),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition>
+  restBeforeSecondsEqualTo(int? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'restBeforeSeconds', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition>
+  restBeforeSecondsGreaterThan(int? value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'restBeforeSeconds',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition>
+  restBeforeSecondsLessThan(int? value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'restBeforeSeconds',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition>
+  restBeforeSecondsBetween(
+    int? lower,
+    int? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'restBeforeSeconds',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
         ),
       );
     });
