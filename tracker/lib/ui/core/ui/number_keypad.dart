@@ -11,6 +11,7 @@ import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
+import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/utils/duration_input.dart';
@@ -207,7 +208,7 @@ class KeypadSteps {
 class NumberKeypad extends StatefulWidget {
   const NumberKeypad({
     super.key,
-    required this.caption,
+    required this.semanticsLabel,
     required this.onKey,
     required this.logLabel,
     required this.onLog,
@@ -219,7 +220,9 @@ class NumberKeypad extends StatefulWidget {
     this.steps,
   });
 
-  final String caption;
+  /// What it types, for screen readers: "Set 2 weight, in kg". On screen the
+  /// field being typed in says it.
+  final String semanticsLabel;
   final void Function(KeypadKey key, String digit) onKey;
   final String logLabel;
 
@@ -243,10 +246,10 @@ class NumberKeypad extends StatefulWidget {
 
   /// Height of the panel without the bottom safe area, so pages can keep
   /// the focused row above it.
-  static const double height = 340;
+  static const double height = 356;
 
   /// What the ruler adds to [height].
-  static const double rulerHeight = 80;
+  static const double rulerHeight = 60;
 
   /// [height] for [entry]'s keypad.
   static double heightOf(NumberEntry entry) =>
@@ -261,6 +264,13 @@ class _NumberKeypadState extends State<NumberKeypad> {
   /// changes what is around them every frame of a drag, never the keys. They
   /// call back through [widget], so they always reach the current field.
   Widget? _keys;
+
+  /// The room between two keys, and beside the outer ones.
+  static const double _gap = 6;
+  static const double _side = 12;
+
+  /// A key is 52 px tall; its tap zone adds half the gap above and below.
+  static const double _zoneHeight = 52 + _gap;
 
   @override
   void didChangeDependencies() {
@@ -295,6 +305,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
       bool primary = false,
       bool enabled = true,
       String? semantics,
+      EdgeInsets zone = const EdgeInsets.all(_gap / 2),
     }) {
       final background = primary
           ? colors.primary
@@ -316,7 +327,9 @@ class _NumberKeypadState extends State<NumberKeypad> {
           opacity: states.contains(FTappableVariant.pressed) ? 0.6 : 1,
           child: child,
         ),
+        // The room around the key takes taps too.
         child: Container(
+          margin: zone,
           decoration: BoxDecoration(
             color: background,
             borderRadius: BorderRadius.circular(10),
@@ -341,12 +354,19 @@ class _NumberKeypadState extends State<NumberKeypad> {
       );
     }
 
+    // The keys' zones share their edges, and the outer ones reach the
+    // panel's: no tap between two keys is lost.
+    const left = EdgeInsets.fromLTRB(_side, _gap / 2, _gap / 2, _gap / 2);
+    const right = EdgeInsets.fromLTRB(_gap / 2, _gap / 2, _side, _gap / 2);
+    Widget digit(String label, {EdgeInsets? zone}) =>
+        key(label, zone: zone ?? const EdgeInsets.all(_gap / 2));
     Widget backspace() => key(
       '',
       kind: KeypadKey.backspace,
       icon: FLucideIcons.delete,
       action: true,
       semantics: 'Delete',
+      zone: right,
     );
     Widget sign() => key(
       '±',
@@ -355,93 +375,91 @@ class _NumberKeypadState extends State<NumberKeypad> {
       enabled: widget.allowSign,
       semantics: 'Negative weight',
     );
-    Widget next() => key('Next', kind: KeypadKey.next, primary: true);
+    Widget next() =>
+        key('Next', kind: KeypadKey.next, primary: true, zone: right);
 
-    const gap = 6.0;
-    const keyHeight = 48.0;
-    Widget row(List<Widget> keys, {List<int> flexes = const [5, 5, 5, 6]}) =>
-        SizedBox(
-          height: keyHeight,
-          child: Row(
-            children: <Widget>[
-              for (final (i, k) in keys.indexed) ...[
-                if (i > 0) const SizedBox(width: gap),
-                Expanded(flex: flexes[i], child: k),
-              ],
-            ],
-          ),
-        );
-    // Two rows of three keys beside one key as tall as both, in the columns
-    // of [row].
-    Widget block(List<Widget> top, List<Widget> bottom, Widget side) =>
-        SizedBox(
-          height: keyHeight * 2 + gap,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (var i = 0; i < 3; i++) ...[
-                Expanded(
-                  flex: 5,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Expanded(child: top[i]),
-                      const SizedBox(height: gap),
-                      Expanded(child: bottom[i]),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: gap),
-              ],
-              Expanded(flex: 6, child: side),
-            ],
-          ),
-        );
-
-    final rows = rocker
-        ? <Widget>[
-            row([key('1'), key('2'), key('3'), backspace()]),
-            const SizedBox(height: gap),
-            block(
-              [key('4'), key('5'), key('6')],
-              [key('7'), key('8'), key('9')],
-              _Rocker(
-                what: steps.what,
-                stepLabel: steps.label(steps.step),
-                onStep: (count) => widget.steps?.onStep(count),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Three columns of 5 and one of 6, between the gaps and the sides.
+        final unit = (constraints.maxWidth - 2 * _side - 3 * _gap) / 21;
+        final first = _side + 5 * unit + _gap / 2;
+        final middle = 5 * unit + _gap;
+        final last = _gap / 2 + 6 * unit + _side;
+        Widget row(List<Widget> keys, [List<double>? widths]) => Row(
+          children: <Widget>[
+            for (final (i, k) in keys.indexed)
+              SizedBox(
+                width: (widths ?? [first, middle, middle, last])[i],
+                height: _zoneHeight,
+                child: k,
               ),
+          ],
+        );
+        // Two rows of three keys beside one key as tall as both.
+        Widget block(List<Widget> top, List<Widget> bottom, Widget side) => Row(
+          children: <Widget>[
+            SizedBox(
+              width: first + 2 * middle,
+              child: Column(children: <Widget>[row(top), row(bottom)]),
             ),
-            const SizedBox(height: gap),
-            if (steps.isTime)
-              // A time has no dot and no sign: its zero takes the room.
-              row(
-                [
-                  key('Clear', kind: KeypadKey.clear, action: true),
-                  key('0'),
-                  key('00'),
+            SizedBox(width: last, height: 2 * _zoneHeight, child: side),
+          ],
+        );
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: rocker
+              ? <Widget>[
+                  row([
+                    digit('1', zone: left),
+                    digit('2'),
+                    digit('3'),
+                    backspace(),
+                  ]),
+                  block(
+                    [digit('4', zone: left), digit('5'), digit('6')],
+                    [digit('7', zone: left), digit('8'), digit('9')],
+                    Padding(
+                      padding: right,
+                      child: _Rocker(
+                        what: steps.what,
+                        stepLabel: steps.label(steps.step),
+                        onStep: (count) => widget.steps?.onStep(count),
+                      ),
+                    ),
+                  ),
+                  if (steps.isTime)
+                    // A time has no dot and no sign: its zero takes the room.
+                    row(
+                      [
+                        key(
+                          'Clear',
+                          kind: KeypadKey.clear,
+                          action: true,
+                          zone: left,
+                        ),
+                        digit('0'),
+                        digit('00', zone: right),
+                      ],
+                      [first, 2 * middle, last],
+                    )
+                  else
+                    row([digit('.', zone: left), digit('0'), sign(), next()]),
+                ]
+              : <Widget>[
+                  block(
+                    [digit('1', zone: left), digit('2'), digit('3')],
+                    [digit('4', zone: left), digit('5'), digit('6')],
+                    backspace(),
+                  ),
+                  block(
+                    [digit('7', zone: left), digit('8'), digit('9')],
+                    [digit('.', zone: left), digit('0'), sign()],
+                    next(),
+                  ),
                 ],
-                flexes: const [5, 10, 6],
-              )
-            else
-              row([key('.'), key('0'), sign(), next()]),
-          ]
-        : <Widget>[
-            block(
-              [key('1'), key('2'), key('3')],
-              [key('4'), key('5'), key('6')],
-              backspace(),
-            ),
-            const SizedBox(height: gap),
-            block(
-              [key('7'), key('8'), key('9')],
-              [key('.'), key('0'), sign()],
-              next(),
-            ),
-          ];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: rows,
+        );
+      },
     );
   }
 
@@ -451,17 +469,10 @@ class _NumberKeypadState extends State<NumberKeypad> {
     final colors = theme.colors;
     final steps = widget.steps;
     final rocker = steps != null && !steps.ruler;
-    final captionText = Text(
-      widget.caption,
-      style: theme.typography.body.xs.copyWith(color: colors.mutedForeground),
-    );
-    return GestureDetector(
-      // Swiping the panel down closes it, like the phone keyboard.
-      onVerticalDragEnd: (details) {
-        if ((details.primaryVelocity ?? 0) > 200) {
-          widget.onKey(KeypadKey.hide, '');
-        }
-      },
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: widget.semanticsLabel,
       child: Container(
         decoration: BoxDecoration(
           color: colors.background,
@@ -479,86 +490,123 @@ class _NumberKeypadState extends State<NumberKeypad> {
         child: SafeArea(
           top: false,
           child: Padding(
-            // The close button's target takes the room over the keys.
-            padding: EdgeInsets.fromLTRB(12, rocker ? 0 : 12, 12, 14),
+            padding: const EdgeInsets.only(bottom: 14),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                if (rocker)
-                  // Only this keypad has a close button; a swipe down closes both.
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(child: captionText),
-                        FTappable(
-                          semanticsLabel: 'Close keypad',
-                          excludeSemantics: true,
-                          onPress: () => widget.onKey(KeypadKey.hide, ''),
-                          child: SizedBox(
-                            width: 44,
-                            height: 44,
-                            child: Icon(
-                              FLucideIcons.chevronDown,
-                              size: 18,
-                              color: colors.foreground,
+                SizedBox(
+                  height: rocker ? 44 : 21,
+                  child: Stack(
+                    children: <Widget>[
+                      const Positioned(
+                        top: 8,
+                        left: 0,
+                        right: 0,
+                        child: Center(child: _GrabHandle()),
+                      ),
+                      if (rocker)
+                        // Only this keypad has a close button: the ruler's
+                        // is dragged away.
+                        PositionedDirectional(
+                          top: 0,
+                          end: 0,
+                          child: FTappable(
+                            semanticsLabel: 'Close keypad',
+                            excludeSemantics: true,
+                            onPress: () => widget.onKey(KeypadKey.hide, ''),
+                            child: SizedBox(
+                              width: 68,
+                              height: 44,
+                              child: Icon(
+                                FLucideIcons.chevronDown,
+                                size: 18,
+                                color: colors.foreground,
+                              ),
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-                    child: captionText,
+                    ],
                   ),
+                ),
                 if (steps != null && steps.ruler) ...[
-                  _Ruler(steps: steps, live: widget.live),
-                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: _side),
+                    child: _Ruler(steps: steps, live: widget.live),
+                  ),
+                  const SizedBox(height: 8 - _gap / 2),
                 ],
                 // Painted once: what changes is around them.
                 _keys ??= RepaintBoundary(child: _buildKeys(context)),
-                const SizedBox(height: 10),
-                if (widget.live)
-                  Row(
-                    children: <Widget>[
-                      AnimatedReveal(
-                        axis: Axis.horizontal,
-                        child: widget.logLeading == null
-                            ? null
-                            : Padding(
-                                padding: const EdgeInsets.only(right: 12),
-                                child: widget.logLeading,
+                const SizedBox(height: 10 - _gap / 2),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: _side),
+                  child: widget.live
+                      ? Row(
+                          children: <Widget>[
+                            AnimatedReveal(
+                              axis: Axis.horizontal,
+                              child: widget.logLeading == null
+                                  ? null
+                                  : Padding(
+                                      padding: const EdgeInsets.only(right: 12),
+                                      child: widget.logLeading,
+                                    ),
+                            ),
+                            Expanded(
+                              child: AccentButton(
+                                large: true,
+                                prefix: widget.logLeading == null
+                                    ? FLucideIcons.check
+                                    : null,
+                                label: widget.logLabel,
+                                labelKey: widget.logKey,
+                                trailing: widget.logTrailing,
+                                onPress: widget.onLog,
                               ),
-                      ),
-                      Expanded(
-                        child: AccentButton(
-                          large: true,
-                          prefix: widget.logLeading == null
-                              ? FLucideIcons.check
-                              : null,
-                          label: widget.logLabel,
-                          labelKey: widget.logKey,
-                          trailing: widget.logTrailing,
+                            ),
+                          ],
+                        )
+                      : FButton(
+                          size: .lg,
                           onPress: widget.onLog,
+                          prefix: const Icon(FLucideIcons.check),
+                          child: Text(widget.logLabel),
                         ),
-                      ),
-                    ],
-                  )
-                else
-                  FButton(
-                    size: .lg,
-                    onPress: widget.onLog,
-                    prefix: const Icon(FLucideIcons.check),
-                    child: Text(widget.logLabel),
-                  ),
+                ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The bar a thumb drags the keypad down by, darker and wider while it does.
+class _GrabHandle extends StatelessWidget {
+  const _GrabHandle();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    Widget bar(bool dragged) => AnimatedContainer(
+      duration: Motion.of(context, Motion.press),
+      curve: Motion.enter,
+      width: dragged ? 44 : 36,
+      height: 4,
+      decoration: BoxDecoration(
+        color: dragged
+            ? colors.foreground
+            : colors.mutedForeground.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(2),
+      ),
+    );
+    final panel = context.findAncestorStateOfType<SlideUpPanelState>();
+    if (panel == null) return bar(false);
+    return ValueListenableBuilder<bool>(
+      valueListenable: panel.dragging,
+      builder: (context, dragged, _) => bar(dragged),
     );
   }
 }

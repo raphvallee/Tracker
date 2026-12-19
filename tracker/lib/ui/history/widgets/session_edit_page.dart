@@ -897,7 +897,11 @@ class _SessionEditPageState extends State<SessionEditPage> {
           : MediaQuery.viewInsetsOf(overlayContext).bottom,
       child: IgnorePointer(
         ignoring: _overlayClosing,
-        child: SlideUpPanel(key: _panelKey, child: panel),
+        child: SlideUpPanel(
+          key: _panelKey,
+          onDismiss: _entry.usesKeypad ? _unfocus : null,
+          child: panel,
+        ),
       ),
     );
   }
@@ -909,7 +913,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
     final who = label == 'W' ? 'Warm-up' : 'Set $label';
     if (_entry.usesKeypad) {
       return NumberKeypad(
-        caption: isWeight
+        semanticsLabel: isWeight
             ? '$who ${_openTimed ? 'added weight' : 'weight'}, in '
                   '${weightUnitOf(context).symbol}'
             : '$who${_openTimed ? ', time held' : ' reps'}',
@@ -1268,8 +1272,8 @@ class _SessionEditPageState extends State<SessionEditPage> {
                           keypadOpen ||
                               MediaQuery.viewInsetsOf(context).bottom > 0
                           ? Duration.zero
-                          : Motion.of(context, Motion.panelOut),
-                      curve: Motion.exit,
+                          : Motion.of(context, Motion.keypadOut),
+                      curve: Motion.leave,
                       padding: EdgeInsets.fromLTRB(16, 4, 16, bottomRoom),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
