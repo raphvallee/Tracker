@@ -1,15 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
+import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
-import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'block_previous.dart';
@@ -159,7 +161,8 @@ class WithExerciseAtGym extends StatefulWidget {
   State<WithExerciseAtGym> createState() => _WithExerciseAtGymState();
 }
 
-class _WithExerciseAtGymState extends State<WithExerciseAtGym> {
+class _WithExerciseAtGymState extends State<WithExerciseAtGym>
+    with DataRefresh {
   StreamSubscription<List<Gym>>? _subscription;
   List<Gym>? _gyms;
   PreviousPerformance? _logged;
@@ -205,20 +208,46 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym> {
     _subscription ??= repo.gyms.watchAll().listen((gyms) {
       if (mounted) setState(() => _gyms = gyms);
     });
-    final id = widget.exerciseId;
     _loaded = false;
-    (
+    unawaited(_read(repo, block, unit));
+  }
+
+  Future<void> _read(
+    TrackerRepository repo,
+    TrainingBlock? block,
+    WeightUnit unit,
+  ) async {
+    final id = widget.exerciseId;
+    final (logged, exercise) = await (
       blockPreviousPerformance(repo, id, block: block, unit: unit),
       repo.exercises.getById(id),
-    ).wait.then((loaded) {
-      if (!mounted || _loadedFor != id || _loadedForBlock != block) return;
-      final (logged, exercise) = loaded;
-      setState(() {
-        _logged = logged;
-        _exercise = exercise;
-        _loaded = true;
-      });
+    ).wait;
+    if (!mounted ||
+        _loadedFor != id ||
+        _loadedForBlock != block ||
+        _loadedForUnit != unit) {
+      return;
+    }
+    setState(() {
+      _logged = logged;
+      _exercise = exercise;
+      _loaded = true;
     });
+  }
+
+  // A past workout edited, or the exercise itself, while this is open.
+  @override
+  List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.exercises.watchChanges(),
+    repo.sessions.watchChanges(),
+  ];
+
+  @override
+  Future<void> refreshData() async {
+    final repo = RepositoryScope.maybeOf(context);
+    if (repo != null) {
+      await _read(repo, currentBlockIn(context), weightUnitOf(context));
+    }
   }
 
   @override

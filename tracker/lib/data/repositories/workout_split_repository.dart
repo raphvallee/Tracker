@@ -34,6 +34,9 @@ class WorkoutSplitRepository {
     return splits.length;
   }
 
+  /// A signal on every split change, without loading anything.
+  Stream<void> watchChanges() => _isar.workoutSplits.watchLazy();
+
   Stream<List<WorkoutSplit>> watchAll() =>
       _isar.workoutSplits.where().watch(fireImmediately: true);
 }

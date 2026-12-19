@@ -231,6 +231,22 @@ class PlanExercise {
     );
   }
 
+  /// The same row with its exercises named as in [names], by id.
+  PlanExercise renamed(Map<int, String> names) {
+    final from = swappedFrom;
+    return PlanExercise(
+      exerciseId: exerciseId,
+      name: names[exerciseId] ?? name,
+      order: order,
+      sets: sets,
+      restSeconds: restSeconds,
+      pattern: pattern,
+      swappedFrom: from == null
+          ? null
+          : (id: from.id, name: names[from.id] ?? from.name),
+    );
+  }
+
   /// The same movement done with another exercise.
   PlanExercise withExercise(int exerciseId, String name) => PlanExercise(
     exerciseId: exerciseId,
@@ -838,6 +854,21 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   /// the home gym.
   void setGym(Gym gym) {
     emit(state.copyWith(gymId: gym.id, gymName: gym.name));
+  }
+
+  /// Follows names changed since the workout started: [exercises] and
+  /// [gyms] by id. What is in neither (a movement, a deleted gym) keeps the
+  /// name it has.
+  void rename({
+    required Map<int, String> exercises,
+    required Map<int, String> gyms,
+  }) {
+    if (!state.isInProgress) return;
+    final renamed = state.copyWith(
+      gymName: gyms[state.gymId] ?? state.gymName,
+      plan: [for (final row in state.plan) row.renamed(exercises)],
+    );
+    if (renamed != state) emit(renamed);
   }
 
   /// Pick the gym the next workout starts at, without touching a running

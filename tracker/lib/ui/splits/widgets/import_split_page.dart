@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/data_transfer.dart';
 import 'package:tracker/domain/models/split_draft.dart';
@@ -9,6 +10,7 @@ import 'package:tracker/domain/services/split_share.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -53,7 +55,7 @@ class ImportSplitPage extends StatefulWidget {
   State<ImportSplitPage> createState() => _ImportSplitPageState();
 }
 
-class _ImportSplitPageState extends State<ImportSplitPage> {
+class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
   SplitImportPlan? _plan;
   bool _makeCurrent = false;
   bool _saving = false;
@@ -73,11 +75,23 @@ class _ImportSplitPageState extends State<ImportSplitPage> {
       );
       return;
     }
-    unawaited(
-      planImport(repo, widget.bundle).then((plan) {
-        if (mounted) setState(() => _plan = plan);
-      }),
-    );
+    unawaited(refreshData());
+  }
+
+  // What is new and what its name is taken by follow the library.
+  @override
+  List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.exercises.watchChanges(),
+    repo.splits.watchChanges(),
+  ];
+
+  @override
+  Future<void> refreshData() async {
+    final repo = RepositoryScope.maybeOf(context);
+    // Its own import changes both: the page is then on its way out.
+    if (repo == null || _saving) return;
+    final plan = await planImport(repo, widget.bundle);
+    if (mounted && !_saving) setState(() => _plan = plan);
   }
 
   Future<void> _import() async {

@@ -716,8 +716,3 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
   }
 }
-
-/// Whether rated sets count their reps in reserve
-/// ([SettingsState.effectiveReps]); off without settings.
-bool countsEffectiveReps(BuildContext context) =>
-    SettingsCubit.maybeOf(context)?.state.effectiveReps ?? false;

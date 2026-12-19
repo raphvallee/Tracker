@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/analytics.dart';
@@ -9,6 +10,7 @@ import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/analytics/widgets/graph_panel.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
+import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
@@ -22,7 +24,7 @@ class ProgressionPage extends StatefulWidget {
   State<ProgressionPage> createState() => _ProgressionPageState();
 }
 
-class _ProgressionPageState extends State<ProgressionPage> {
+class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
   List<WorkoutSession> _sessions = const [];
   bool _didLoad = false;
   bool _loading = false;
@@ -71,6 +73,16 @@ class _ProgressionPageState extends State<ProgressionPage> {
     unawaited(_blockSub?.cancel() ?? Future.value());
     super.dispose();
   }
+
+  @override
+  List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.sessions.watchChanges(),
+    repo.exercises.watchChanges(),
+    repo.gyms.watchChanges(),
+  ];
+
+  @override
+  Future<void> refreshData() => _load();
 
   Future<void> _load() async {
     if (mounted) {

@@ -22,6 +22,7 @@ import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
 import 'package:tracker/ui/core/ui/draft_tag.dart';
 import 'package:tracker/ui/core/ui/draft_undo.dart';
@@ -40,6 +41,7 @@ import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
+import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
@@ -84,7 +86,7 @@ class SessionEditPage extends StatefulWidget {
 
 enum _Field { weight, reps }
 
-class _SessionEditPageState extends State<SessionEditPage> {
+class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   late SessionDraft _draft = SessionDraft.of(widget.session);
 
   /// A stable id per draft set, in the same order: rows keep their state
@@ -110,6 +112,9 @@ class _SessionEditPageState extends State<SessionEditPage> {
 
   /// Saving or deleting: the page waits on the repository.
   bool _busy = false;
+
+  /// The unit the open row's weight is typed in.
+  WeightUnit? _unit;
 
   // The open row's values, as typed.
   final _weight = TextEditingController();
@@ -165,12 +170,49 @@ class _SessionEditPageState extends State<SessionEditPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _folded.clear();
+    _followUnit();
     if (_didLoad) return;
     _didLoad = true;
-    // A handful of names and gyms, read at once: the first frame shows them.
+    _readNames();
+  }
+
+  /// Settings switched units: the weight typed in the open row is the same
+  /// weight in the new one.
+  void _followUnit() {
+    final unit = weightUnitOf(context);
+    final from = _unit;
+    _unit = unit;
+    final index = _openIndex;
+    if (from == null || from == unit || index == null) return;
+    _weight.text = convertWeightText(
+      _weight.text,
+      from: from,
+      to: unit,
+      kilograms: _draft.sets[index].weight,
+    );
+  }
+
+  @override
+  List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.exercises.watchChanges(),
+    repo.gyms.watchChanges(),
+  ];
+
+  @override
+  void refreshData() => setState(() {
+    _folded.clear();
+    _readNames();
+  });
+
+  /// A handful of names and gyms, read at once: the first frame shows them.
+  void _readNames() {
     final repo = RepositoryScope.maybeOf(context);
-    final ids = widget.session.sets.map((set) => set.exerciseId);
-    _names = {...?repo?.exercises.getTitlesSync(ids)};
+    // Added and removed exercises included: Undo can bring either back.
+    final ids = {
+      ...widget.session.sets.map((set) => set.exerciseId),
+      ..._names.keys,
+    };
+    _names = {..._names, ...?repo?.exercises.getTitlesSync(ids)};
     _timed = {...?repo?.exercises.getTimedSync(ids)};
     try {
       _gyms = repo?.gyms.getAllSync() ?? const [];
@@ -196,8 +238,7 @@ class _SessionEditPageState extends State<SessionEditPage> {
   /// keypad, whose keys are made for a time.
   NumberEntry get _entry => _openTimed
       ? NumberEntry.keypadSteppers
-      : SettingsCubit.maybeOf(context)?.state.numberEntry ??
-            NumberEntry.keypadSteppers;
+      : settingsOf(context)?.numberEntry ?? NumberEntry.keypadSteppers;
 
   int get _changes => sessionChangeCount(widget.session, _draft);
 
