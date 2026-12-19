@@ -368,13 +368,12 @@ class _NumberKeypadState extends State<NumberKeypad> {
       semantics: 'Delete',
       zone: right,
     );
-    Widget sign({EdgeInsets? zone}) => key(
+    Widget sign() => key(
       '±',
       kind: KeypadKey.sign,
       action: true,
       enabled: widget.allowSign,
       semantics: 'Negative weight',
-      zone: zone ?? const EdgeInsets.all(_gap / 2),
     );
     Widget next() =>
         key('Next', kind: KeypadKey.next, primary: true, zone: right);
@@ -448,31 +447,14 @@ class _NumberKeypadState extends State<NumberKeypad> {
                     row([digit('.', zone: left), digit('0'), sign(), next()]),
                 ]
               : <Widget>[
-                  row([
-                    digit('1', zone: left),
-                    digit('2'),
-                    digit('3'),
+                  block(
+                    [digit('1', zone: left), digit('2'), digit('3')],
+                    [digit('4', zone: left), digit('5'), digit('6')],
                     backspace(),
-                  ]),
-                  row([
-                    digit('4', zone: left),
-                    digit('5'),
-                    digit('6'),
-                    sign(zone: right),
-                  ]),
+                  ),
                   block(
                     [digit('7', zone: left), digit('8'), digit('9')],
-                    [
-                      digit('.', zone: left),
-                      digit('0'),
-                      key(
-                        '',
-                        kind: KeypadKey.hide,
-                        icon: FLucideIcons.chevronDown,
-                        action: true,
-                        semantics: 'Close keypad',
-                      ),
-                    ],
+                    [digit('.', zone: left), digit('0'), sign()],
                     next(),
                   ),
                 ],
@@ -524,8 +506,8 @@ class _NumberKeypadState extends State<NumberKeypad> {
                         child: Center(child: _GrabHandle()),
                       ),
                       if (rocker)
-                        // The rocker takes the close key's place: it moves
-                        // up here.
+                        // Only this keypad has a close button: the ruler's
+                        // is dragged away.
                         PositionedDirectional(
                           top: 0,
                           end: 0,
