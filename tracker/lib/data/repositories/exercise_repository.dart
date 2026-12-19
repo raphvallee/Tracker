@@ -1,6 +1,7 @@
 import 'package:isar_community/isar.dart';
 
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/services/split_share.dart' show normalizedName;
 
 class ExerciseRepository {
   ExerciseRepository(this._isar);
@@ -58,6 +59,19 @@ class ExerciseRepository {
       _isar.writeTxn(() async {
         if (await _isar.exercises.count() != 0) return;
         await _isar.exercises.putAll(exercises);
+      });
+
+  /// Adds the [exercises] whose name the library does not have yet.
+  Future<void> putAllMissing(List<Exercise> exercises) =>
+      _isar.writeTxn(() async {
+        final titles = {
+          for (final exercise in await _isar.exercises.where().findAll())
+            normalizedName(exercise.title),
+        };
+        await _isar.exercises.putAll([
+          for (final exercise in exercises)
+            if (!titles.contains(normalizedName(exercise.title))) exercise,
+        ]);
       });
 
   Stream<List<Exercise>> watchAll() =>

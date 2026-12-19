@@ -15,7 +15,8 @@ enum Muscle {
   soleus(scientificName: 'soleus'),
   hamstrings(scientificName: 'hamstrings'),
   quadriceps(scientificName: 'quadriceps'),
-  adductors(scientificName: 'hip adductors');
+  adductors(scientificName: 'hip adductors'),
+  forearms(scientificName: 'forearm flexors and extensors');
 
   const Muscle({required this.scientificName});
 
@@ -26,6 +27,7 @@ enum Muscle {
     Muscle.obliques: MuscleGroup.abdominals,
     Muscle.biceps: MuscleGroup.arms,
     Muscle.triceps: MuscleGroup.arms,
+    Muscle.forearms: MuscleGroup.arms,
     Muscle.frontDelts: MuscleGroup.shoulders,
     Muscle.sideDelts: MuscleGroup.shoulders,
     Muscle.rearDelts: MuscleGroup.shoulders,

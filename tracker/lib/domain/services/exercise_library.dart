@@ -54,6 +54,7 @@ String muscleLabel(Muscle muscle) => switch (muscle) {
   Muscle.hamstrings => 'Hamstrings',
   Muscle.quadriceps => 'Quads',
   Muscle.adductors => 'Adductors',
+  Muscle.forearms => 'Forearms',
 };
 
 /// [exercises] under each muscle group their target muscles belong to: an
