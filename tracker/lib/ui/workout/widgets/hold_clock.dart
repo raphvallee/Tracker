@@ -11,6 +11,7 @@ import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/swipeable_text.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -363,10 +364,8 @@ class _FullScreenHoldState extends State<_FullScreenHold> {
               children: <Widget>[
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
+                  child: SwipeableText(
                     widget.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: label.copyWith(
                       fontSize: theme.typography.body.md.fontSize,
                     ),
