@@ -316,6 +316,7 @@ const _ExerciseprimaryMuscleEnumValueMap = {
   'hamstrings': 14,
   'quadriceps': 15,
   'adductors': 16,
+  'forearms': 17,
 };
 const _ExerciseprimaryMuscleValueEnumMap = {
   0: Muscle.abdominals,
@@ -335,6 +336,7 @@ const _ExerciseprimaryMuscleValueEnumMap = {
   14: Muscle.hamstrings,
   15: Muscle.quadriceps,
   16: Muscle.adductors,
+  17: Muscle.forearms,
 };
 const _ExercisesecondaryMuscleEnumValueMap = {
   'abdominals': 0,
@@ -354,6 +356,7 @@ const _ExercisesecondaryMuscleEnumValueMap = {
   'hamstrings': 14,
   'quadriceps': 15,
   'adductors': 16,
+  'forearms': 17,
 };
 const _ExercisesecondaryMuscleValueEnumMap = {
   0: Muscle.abdominals,
@@ -373,6 +376,7 @@ const _ExercisesecondaryMuscleValueEnumMap = {
   14: Muscle.hamstrings,
   15: Muscle.quadriceps,
   16: Muscle.adductors,
+  17: Muscle.forearms,
 };
 
 Id _exerciseGetId(Exercise object) {

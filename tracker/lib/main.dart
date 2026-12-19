@@ -89,16 +89,18 @@ Future<void> _bootstrap() async {
   );
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(_seedExercises(repository));
+    unawaited(_seedExercises(repository, storage));
   });
 }
 
 Future<void> _seedExercises(
-  TrackerRepository repository, {
+  TrackerRepository repository,
+  Storage storage, {
   int attempt = 0,
 }) async {
   try {
     await seedExercisesIfNeeded(repository);
+    await addNewSeedExercises(repository, storage);
   } catch (error, stackTrace) {
     FlutterError.reportError(
       FlutterErrorDetails(
@@ -112,7 +114,7 @@ Future<void> _seedExercises(
     );
     if (attempt == 0) {
       await Future<void>.delayed(const Duration(seconds: 1));
-      await _seedExercises(repository, attempt: 1);
+      await _seedExercises(repository, storage, attempt: 1);
     }
   }
 }

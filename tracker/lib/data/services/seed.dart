@@ -1,3 +1,4 @@
+import 'package:hydrated_bloc/hydrated_bloc.dart' show Storage;
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
@@ -10,6 +11,30 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 Future<void> seedExercisesIfNeeded(TrackerRepository repository) {
   return repository.exercises.putAllIfEmpty(seedExercises());
 }
+
+const _libraryVersionKey = 'exercise_library_version';
+
+/// Goes up with each new batch in [_exercisesSince].
+const _libraryVersion = 1;
+
+/// Gives a library seeded by an older version of the app the built-in
+/// exercises added since, once: one deleted or renamed afterwards does not
+/// come back. An exercise whose name is already there is left as it is.
+Future<void> addNewSeedExercises(
+  TrackerRepository repository,
+  Storage storage,
+) async {
+  final stored = storage.read(_libraryVersionKey);
+  final version = stored is int ? stored : 0;
+  if (version >= _libraryVersion) return;
+  await repository.exercises.putAllMissing(_exercisesSince(version));
+  await storage.write(_libraryVersionKey, _libraryVersion);
+}
+
+/// The exercises added to the library after [version].
+List<Exercise> _exercisesSince(int version) => [
+  if (version < 1) ..._version1(),
+];
 
 List<Exercise> seedExercises() => [
   Exercise(
@@ -354,12 +379,6 @@ List<Exercise> seedExercises() => [
     movementPatterns: [MovementPattern.bicepsCurl],
   ),
   Exercise(
-    title: 'Machine Preacher Curl',
-    primaryMuscle: [Muscle.biceps],
-    equipment: [Equipment.machine],
-    movementPatterns: [MovementPattern.bicepsCurl],
-  ),
-  Exercise(
     title: 'Overhead Cable Extension',
     primaryMuscle: [Muscle.triceps],
     equipment: [Equipment.cable],
@@ -398,5 +417,481 @@ List<Exercise> seedExercises() => [
     equipment: [Equipment.bodyweight],
     movementPatterns: [MovementPattern.coreStability],
     timed: true,
+  ),
+  Exercise(
+    title: 'Incline Dumbbell Bench Press',
+    primaryMuscle: [Muscle.chest],
+    secondaryMuscle: [Muscle.frontDelts, Muscle.triceps],
+    equipment: [Equipment.dumbbell],
+    movementPatterns: [MovementPattern.chestPress],
+  ),
+  Exercise(
+    title: 'Push Up',
+    primaryMuscle: [Muscle.chest],
+    secondaryMuscle: [Muscle.triceps, Muscle.frontDelts],
+    equipment: [Equipment.bodyweight],
+    movementPatterns: [MovementPattern.chestPress],
+  ),
+  Exercise(
+    title: 'Incline Machine Chest Press',
+    primaryMuscle: [Muscle.chest],
+    secondaryMuscle: [Muscle.frontDelts, Muscle.triceps],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.chestPress],
+  ),
+  Exercise(
+    title: 'Decline Bench Press',
+    primaryMuscle: [Muscle.chest],
+    secondaryMuscle: [Muscle.triceps],
+    equipment: [Equipment.barbell],
+    movementPatterns: [MovementPattern.chestPress],
+  ),
+  Exercise(
+    title: 'Assisted Dips',
+    primaryMuscle: [Muscle.chest, Muscle.triceps],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.chestPress],
+  ),
+  Exercise(
+    title: 'Low-to-High Cable Fly',
+    primaryMuscle: [Muscle.chest],
+    secondaryMuscle: [Muscle.frontDelts],
+    equipment: [Equipment.cable],
+    movementPatterns: [MovementPattern.chestFly],
+  ),
+  Exercise(
+    title: 'Chin Up',
+    primaryMuscle: [Muscle.lats],
+    secondaryMuscle: [Muscle.biceps],
+    equipment: [Equipment.bodyweight],
+    movementPatterns: [MovementPattern.verticalPull],
+  ),
+  Exercise(
+    title: 'Assisted Pull Up',
+    primaryMuscle: [Muscle.lats],
+    secondaryMuscle: [Muscle.biceps],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.verticalPull],
+  ),
+  Exercise(
+    title: 'Close-Grip Lat Pulldown',
+    primaryMuscle: [Muscle.lats],
+    secondaryMuscle: [Muscle.biceps],
+    equipment: [Equipment.cable],
+    movementPatterns: [MovementPattern.verticalPull],
+  ),
+  Exercise(
+    title: 'Machine Pulldown',
+    primaryMuscle: [Muscle.lats],
+    secondaryMuscle: [Muscle.biceps],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.verticalPull],
+  ),
+  Exercise(
+    title: 'T-Bar Row',
+    primaryMuscle: [Muscle.lats],
+    secondaryMuscle: [Muscle.biceps, Muscle.lowerBack],
+    equipment: [Equipment.barbell],
+    movementPatterns: [MovementPattern.row],
+  ),
+  Exercise(
+    title: 'Machine Row',
+    primaryMuscle: [Muscle.lats],
+    secondaryMuscle: [Muscle.biceps, Muscle.rearDelts],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.row],
+  ),
+  Exercise(
+    title: 'Single-Arm Cable Row',
+    primaryMuscle: [Muscle.lats],
+    secondaryMuscle: [Muscle.biceps],
+    equipment: [Equipment.cable],
+    movementPatterns: [MovementPattern.row],
+  ),
+  Exercise(
+    title: 'Inverted Row',
+    primaryMuscle: [Muscle.lats],
+    secondaryMuscle: [Muscle.biceps, Muscle.rearDelts],
+    equipment: [Equipment.bodyweight],
+    movementPatterns: [MovementPattern.row],
+  ),
+  Exercise(
+    title: 'Rack Pull',
+    primaryMuscle: [Muscle.lowerBack, Muscle.traps],
+    secondaryMuscle: [Muscle.glutes, Muscle.hamstrings],
+    equipment: [Equipment.barbell],
+    movementPatterns: [MovementPattern.hipHinge],
+  ),
+  Exercise(
+    title: 'Dumbbell Pullover',
+    primaryMuscle: [Muscle.lats],
+    secondaryMuscle: [Muscle.chest],
+    equipment: [Equipment.dumbbell],
+    movementPatterns: [MovementPattern.straightArmPulldown],
+  ),
+  Exercise(
+    title: 'Face Pull',
+    primaryMuscle: [Muscle.rearDelts],
+    secondaryMuscle: [Muscle.traps],
+    equipment: [Equipment.cable],
+    movementPatterns: [MovementPattern.rearDeltFly],
+  ),
+  Exercise(
+    title: 'Cable Rear Delt Fly',
+    primaryMuscle: [Muscle.rearDelts],
+    equipment: [Equipment.cable],
+    movementPatterns: [MovementPattern.rearDeltFly],
+  ),
+  Exercise(
+    title: 'Arnold Press',
+    primaryMuscle: [Muscle.frontDelts, Muscle.sideDelts],
+    secondaryMuscle: [Muscle.triceps],
+    equipment: [Equipment.dumbbell],
+    movementPatterns: [MovementPattern.shoulderPress],
+  ),
+  Exercise(
+    title: 'Machine Lateral Raise',
+    primaryMuscle: [Muscle.sideDelts],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.lateralRaise],
+  ),
+  Exercise(
+    title: 'Upright Row',
+    primaryMuscle: [Muscle.sideDelts, Muscle.traps],
+    secondaryMuscle: [Muscle.biceps],
+    equipment: [Equipment.barbell],
+    movementPatterns: [MovementPattern.lateralRaise],
+  ),
+  Exercise(
+    title: 'Front Raise',
+    primaryMuscle: [Muscle.frontDelts],
+    secondaryMuscle: [Muscle.sideDelts],
+    equipment: [Equipment.dumbbell],
+  ),
+  Exercise(
+    title: 'Hammer Curl',
+    primaryMuscle: [Muscle.biceps],
+    secondaryMuscle: [Muscle.forearms],
+    equipment: [Equipment.dumbbell],
+    movementPatterns: [MovementPattern.bicepsCurl],
+  ),
+  Exercise(
+    title: 'Barbell Curl',
+    primaryMuscle: [Muscle.biceps],
+    secondaryMuscle: [Muscle.forearms],
+    equipment: [Equipment.barbell],
+    movementPatterns: [MovementPattern.bicepsCurl],
+  ),
+  Exercise(
+    title: 'Incline Dumbbell Curl',
+    primaryMuscle: [Muscle.biceps],
+    equipment: [Equipment.dumbbell],
+    movementPatterns: [MovementPattern.bicepsCurl],
+  ),
+  Exercise(
+    title: 'EZ Bar Curl',
+    primaryMuscle: [Muscle.biceps],
+    secondaryMuscle: [Muscle.forearms],
+    equipment: [Equipment.barbell],
+    movementPatterns: [MovementPattern.bicepsCurl],
+  ),
+  Exercise(
+    title: 'Concentration Curl',
+    primaryMuscle: [Muscle.biceps],
+    equipment: [Equipment.dumbbell],
+    movementPatterns: [MovementPattern.bicepsCurl],
+  ),
+  Exercise(
+    title: 'Bayesian Cable Curl',
+    primaryMuscle: [Muscle.biceps],
+    equipment: [Equipment.cable],
+    movementPatterns: [MovementPattern.bicepsCurl],
+  ),
+  Exercise(
+    title: 'Reverse Curl',
+    primaryMuscle: [Muscle.forearms],
+    secondaryMuscle: [Muscle.biceps],
+    equipment: [Equipment.barbell],
+    movementPatterns: [MovementPattern.bicepsCurl],
+  ),
+  Exercise(
+    title: 'Wrist Curl',
+    primaryMuscle: [Muscle.forearms],
+    equipment: [Equipment.dumbbell],
+  ),
+  Exercise(
+    title: 'Close-Grip Bench Press',
+    primaryMuscle: [Muscle.triceps],
+    secondaryMuscle: [Muscle.chest, Muscle.frontDelts],
+    equipment: [Equipment.barbell],
+    movementPatterns: [MovementPattern.chestPress],
+  ),
+  Exercise(
+    title: 'Machine Dip',
+    primaryMuscle: [Muscle.triceps],
+    secondaryMuscle: [Muscle.chest],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.chestPress],
+  ),
+  Exercise(
+    title: 'Overhead Dumbbell Extension',
+    primaryMuscle: [Muscle.triceps],
+    equipment: [Equipment.dumbbell],
+    movementPatterns: [MovementPattern.tricepsExtension],
+  ),
+  Exercise(
+    title: 'Single-Arm Cable Pushdown',
+    primaryMuscle: [Muscle.triceps],
+    equipment: [Equipment.cable],
+    movementPatterns: [MovementPattern.tricepsExtension],
+  ),
+  Exercise(
+    title: 'Triceps Kickback',
+    primaryMuscle: [Muscle.triceps],
+    equipment: [Equipment.dumbbell],
+    movementPatterns: [MovementPattern.tricepsExtension],
+  ),
+  Exercise(
+    title: 'Machine Triceps Extension',
+    primaryMuscle: [Muscle.triceps],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.tricepsExtension],
+  ),
+  Exercise(
+    title: 'Sumo Deadlift',
+    primaryMuscle: [Muscle.glutes, Muscle.adductors],
+    secondaryMuscle: [Muscle.quadriceps, Muscle.hamstrings, Muscle.lowerBack],
+    equipment: [Equipment.barbell],
+    movementPatterns: [MovementPattern.hipHinge],
+  ),
+  Exercise(
+    title: 'Trap Bar Deadlift',
+    primaryMuscle: [Muscle.quadriceps, Muscle.glutes],
+    secondaryMuscle: [Muscle.hamstrings, Muscle.lowerBack, Muscle.traps],
+    equipment: [Equipment.barbell],
+    movementPatterns: [MovementPattern.hipHinge],
+  ),
+  Exercise(
+    title: 'Single-Leg Romanian Deadlift',
+    primaryMuscle: [Muscle.hamstrings],
+    secondaryMuscle: [Muscle.glutes],
+    equipment: [Equipment.dumbbell],
+    movementPatterns: [MovementPattern.hipHinge],
+  ),
+  Exercise(
+    title: 'Cable Pull-Through',
+    primaryMuscle: [Muscle.glutes],
+    secondaryMuscle: [Muscle.hamstrings],
+    equipment: [Equipment.cable],
+    movementPatterns: [MovementPattern.hipHinge],
+  ),
+  Exercise(
+    title: 'Step Up',
+    primaryMuscle: [Muscle.quadriceps, Muscle.glutes],
+    secondaryMuscle: [Muscle.hamstrings],
+    equipment: [Equipment.dumbbell],
+    movementPatterns: [MovementPattern.lunge],
+  ),
+  Exercise(
+    title: 'Reverse Lunge',
+    primaryMuscle: [Muscle.quadriceps, Muscle.glutes],
+    secondaryMuscle: [Muscle.hamstrings],
+    equipment: [Equipment.dumbbell],
+    movementPatterns: [MovementPattern.lunge],
+  ),
+  Exercise(
+    title: 'Pendulum Squat',
+    primaryMuscle: [Muscle.quadriceps],
+    secondaryMuscle: [Muscle.glutes],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.squat],
+  ),
+  Exercise(
+    title: 'Belt Squat',
+    primaryMuscle: [Muscle.quadriceps],
+    secondaryMuscle: [Muscle.glutes],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.squat],
+  ),
+  Exercise(
+    title: 'Single-Leg Leg Press',
+    primaryMuscle: [Muscle.quadriceps, Muscle.glutes],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.squat],
+  ),
+  Exercise(
+    title: 'Standing Leg Curl',
+    primaryMuscle: [Muscle.hamstrings],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.kneeFlexion],
+  ),
+  Exercise(
+    title: 'Glute Bridge',
+    primaryMuscle: [Muscle.glutes],
+    secondaryMuscle: [Muscle.hamstrings],
+    equipment: [Equipment.bodyweight],
+    movementPatterns: [MovementPattern.hipThrust],
+  ),
+  Exercise(
+    title: 'Cable Glute Kickback',
+    primaryMuscle: [Muscle.glutes],
+    secondaryMuscle: [Muscle.hamstrings],
+    equipment: [Equipment.cable],
+    movementPatterns: [MovementPattern.hipThrust],
+  ),
+  Exercise(
+    title: 'Dumbbell Calf Raise',
+    primaryMuscle: [Muscle.gastroc],
+    secondaryMuscle: [Muscle.soleus],
+    equipment: [Equipment.dumbbell],
+    movementPatterns: [MovementPattern.straightLegCalfRaise],
+  ),
+  Exercise(
+    title: 'Crunch',
+    primaryMuscle: [Muscle.abdominals],
+    equipment: [Equipment.bodyweight],
+    movementPatterns: [MovementPattern.coreFlexion],
+  ),
+  Exercise(
+    title: 'Machine Crunch',
+    primaryMuscle: [Muscle.abdominals],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.coreFlexion],
+  ),
+  Exercise(
+    title: 'Decline Sit Up',
+    primaryMuscle: [Muscle.abdominals],
+    equipment: [Equipment.bodyweight],
+    movementPatterns: [MovementPattern.coreFlexion],
+  ),
+  Exercise(
+    title: 'Russian Twist',
+    primaryMuscle: [Muscle.obliques],
+    secondaryMuscle: [Muscle.abdominals],
+    equipment: [Equipment.bodyweight],
+    movementPatterns: [MovementPattern.coreRotation],
+  ),
+  Exercise(
+    title: 'Ab Wheel Rollout',
+    primaryMuscle: [Muscle.abdominals],
+    secondaryMuscle: [Muscle.obliques],
+    equipment: [Equipment.bodyweight],
+    movementPatterns: [MovementPattern.coreStability],
+  ),
+  Exercise(
+    title: 'Pallof Press',
+    primaryMuscle: [Muscle.obliques],
+    secondaryMuscle: [Muscle.abdominals],
+    equipment: [Equipment.cable],
+    movementPatterns: [MovementPattern.coreStability],
+  ),
+  Exercise(
+    title: 'Dead Bug',
+    primaryMuscle: [Muscle.abdominals],
+    secondaryMuscle: [Muscle.obliques],
+    equipment: [Equipment.bodyweight],
+    movementPatterns: [MovementPattern.coreStability],
+  ),
+  Exercise(
+    title: 'Side Plank',
+    primaryMuscle: [Muscle.obliques],
+    secondaryMuscle: [Muscle.abdominals],
+    equipment: [Equipment.bodyweight],
+    movementPatterns: [MovementPattern.coreStability],
+    timed: true,
+  ),
+  Exercise(
+    title: 'Hollow Hold',
+    primaryMuscle: [Muscle.abdominals],
+    equipment: [Equipment.bodyweight],
+    movementPatterns: [MovementPattern.coreStability],
+    timed: true,
+  ),
+  Exercise(
+    title: "Farmer's Walk",
+    primaryMuscle: [Muscle.forearms, Muscle.traps],
+    secondaryMuscle: [Muscle.abdominals],
+    equipment: [Equipment.dumbbell],
+    timed: true,
+  ),
+  ..._exercisesSince(0),
+];
+
+/// A Smith machine counts as a machine: its bar weighs its own at each gym.
+List<Exercise> _version1() => [
+  Exercise(
+    title: 'Machine Preacher Curl',
+    primaryMuscle: [Muscle.biceps],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.bicepsCurl],
+  ),
+  Exercise(
+    title: 'Smith Bench Press',
+    primaryMuscle: [Muscle.chest],
+    secondaryMuscle: [Muscle.triceps, Muscle.frontDelts],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.chestPress],
+  ),
+  Exercise(
+    title: 'Smith Incline Bench Press',
+    primaryMuscle: [Muscle.chest],
+    secondaryMuscle: [Muscle.frontDelts, Muscle.triceps],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.chestPress],
+  ),
+  Exercise(
+    title: 'Smith Shoulder Press',
+    primaryMuscle: [Muscle.frontDelts, Muscle.sideDelts],
+    secondaryMuscle: [Muscle.triceps],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.shoulderPress],
+  ),
+  Exercise(
+    title: 'Smith Row',
+    primaryMuscle: [Muscle.lats],
+    secondaryMuscle: [Muscle.biceps, Muscle.lowerBack],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.row],
+  ),
+  Exercise(
+    title: 'Smith Shrug',
+    primaryMuscle: [Muscle.traps],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.shrug],
+  ),
+  Exercise(
+    title: 'Smith Squat',
+    primaryMuscle: [Muscle.quadriceps],
+    secondaryMuscle: [Muscle.glutes, Muscle.hamstrings],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.squat],
+  ),
+  Exercise(
+    title: 'Smith Split Squat',
+    primaryMuscle: [Muscle.quadriceps, Muscle.glutes],
+    secondaryMuscle: [Muscle.hamstrings],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.lunge],
+  ),
+  Exercise(
+    title: 'Smith Romanian Deadlift',
+    primaryMuscle: [Muscle.hamstrings],
+    secondaryMuscle: [Muscle.glutes, Muscle.lowerBack],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.hipHinge],
+  ),
+  Exercise(
+    title: 'Smith Hip Thrust',
+    primaryMuscle: [Muscle.glutes],
+    secondaryMuscle: [Muscle.hamstrings],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.hipThrust],
+  ),
+  Exercise(
+    title: 'Smith Calf Raise',
+    primaryMuscle: [Muscle.gastroc],
+    secondaryMuscle: [Muscle.soleus],
+    equipment: [Equipment.machine],
+    movementPatterns: [MovementPattern.straightLegCalfRaise],
   ),
 ];
