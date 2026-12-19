@@ -163,6 +163,7 @@ class KeypadSteps {
     step: holdStep,
     what: _time,
     label: (value) => '${formatDecimal(value)} s',
+    labelEvery: 6,
     onStep: onStep,
   );
 
@@ -174,7 +175,8 @@ class KeypadSteps {
   /// The steps of a time, which is typed on keys of its own.
   bool get isTime => what == _time;
 
-  /// A ruler on top of the keys; false puts a rocker in their last column.
+  /// A ruler on top of the keys; false puts a handle between + and - in their last
+  /// column.
   final bool ruler;
 
   /// The value a step starts from: what is typed, else the placeholder.
@@ -193,17 +195,18 @@ class KeypadSteps {
   /// several at once when a drag or a fling covers them in one frame.
   final ValueChanged<int> onStep;
 
-  /// The ruler labels a tick every this many steps: 4 for weights (10 kg,
-  /// 20 lb), 5 for reps.
+  /// The ruler labels a tick every this many steps, and the stepper's handle
+  /// ticks harder there: 4 for weights (10 kg, 20 lb), 5 for reps, 6 for
+  /// times (30 seconds).
   final int labelEvery;
 
-  /// Last time's value, marked on the ruler.
+  /// Last time's value, marked on the ruler and felt on the handle.
   final double? last;
 }
 
 /// The in-app number keypad of the Keypad number entries: big keys, a sign
 /// key for assisted machines, Next and a Log button that says what it saves.
-/// With [steps] it carries steppers too: a rocker in the key column, or a
+/// With [steps] it carries steppers too: a handle in the key column, or a
 /// ruler on top of the keys.
 class NumberKeypad extends StatefulWidget {
   const NumberKeypad({
@@ -286,8 +289,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
     if (widget.allowSign != oldWidget.allowSign ||
         steps?.ruler != old?.ruler ||
         steps?.what != old?.what ||
-        steps?.step != old?.step ||
-        steps?.label(steps.step) != old?.label(old.step)) {
+        widget.live != oldWidget.live) {
       _keys = null;
     }
   }
@@ -296,7 +298,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
     final theme = context.theme;
     final colors = theme.colors;
     final steps = widget.steps;
-    final rocker = steps != null && !steps.ruler;
+    final stepper = steps != null && !steps.ruler;
     Widget key(
       String label, {
       KeypadKey kind = KeypadKey.digit,
@@ -408,7 +410,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
 
         return Column(
           mainAxisSize: MainAxisSize.min,
-          children: rocker
+          children: stepper
               ? <Widget>[
                   row([
                     digit('1', zone: left),
@@ -421,10 +423,10 @@ class _NumberKeypadState extends State<NumberKeypad> {
                     [digit('7', zone: left), digit('8'), digit('9')],
                     Padding(
                       padding: right,
-                      child: _Rocker(
-                        what: steps.what,
-                        stepLabel: steps.label(steps.step),
-                        onStep: (count) => widget.steps?.onStep(count),
+                      // Its value reaches it through [_StepsScope], past the
+                      // kept keys, and it repaints without them.
+                      child: RepaintBoundary(
+                        child: _Stepper(live: widget.live),
                       ),
                     ),
                   ),
@@ -468,7 +470,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
     final theme = context.theme;
     final colors = theme.colors;
     final steps = widget.steps;
-    final rocker = steps != null && !steps.ruler;
+    final stepper = steps != null && !steps.ruler;
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -496,7 +498,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 SizedBox(
-                  height: rocker ? 44 : 21,
+                  height: stepper ? 44 : 21,
                   child: Stack(
                     children: <Widget>[
                       const Positioned(
@@ -505,7 +507,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
                         right: 0,
                         child: Center(child: _GrabHandle()),
                       ),
-                      if (rocker)
+                      if (stepper)
                         // Only this keypad has a close button: the ruler's
                         // is dragged away.
                         PositionedDirectional(
@@ -537,7 +539,10 @@ class _NumberKeypadState extends State<NumberKeypad> {
                   const SizedBox(height: 8 - _gap / 2),
                 ],
                 // Painted once: what changes is around them.
-                _keys ??= RepaintBoundary(child: _buildKeys(context)),
+                _StepsScope(
+                  steps: steps,
+                  child: _keys ??= RepaintBoundary(child: _buildKeys(context)),
+                ),
                 const SizedBox(height: 10 - _gap / 2),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: _side),
@@ -618,6 +623,8 @@ class _StepPress extends StatefulWidget {
     required this.onStep,
     required this.direction,
     required this.builder,
+    this.onHoldDrag,
+    this.onHoldDragEnd,
   });
 
   /// What it steps, for screen readers.
@@ -626,6 +633,11 @@ class _StepPress extends StatefulWidget {
   final int direction;
   final Widget Function(BuildContext context, bool pressed) builder;
 
+  /// A finger that held still first and then moved, with how far down it is
+  /// from where it held: the repeat stops and the move is a drag.
+  final ValueChanged<double>? onHoldDrag;
+  final VoidCallback? onHoldDragEnd;
+
   @override
   State<_StepPress> createState() => _StepPressState();
 }
@@ -633,6 +645,7 @@ class _StepPress extends StatefulWidget {
 class _StepPressState extends State<_StepPress> {
   Timer? _repeat;
   bool _pressed = false;
+  bool _holdDragging = false;
 
   // Read at each step: the keypad is rebuilt with the new value.
   void _step() => widget.onStep(widget.direction);
@@ -645,6 +658,23 @@ class _StepPressState extends State<_StepPress> {
     _repeat?.cancel();
     _repeat = null;
     _press(false);
+    if (_holdDragging) {
+      _holdDragging = false;
+      widget.onHoldDragEnd?.call();
+    }
+  }
+
+  void _holdMove(double dy) {
+    final onHoldDrag = widget.onHoldDrag;
+    if (onHoldDrag == null) return;
+    if (!_holdDragging) {
+      if (dy.abs() < 6) return;
+      _holdDragging = true;
+      _repeat?.cancel();
+      _repeat = null;
+      _press(false);
+    }
+    onHoldDrag(dy);
   }
 
   @override
@@ -675,6 +705,8 @@ class _StepPressState extends State<_StepPress> {
           (_) => _step(),
         );
       },
+      onLongPressMoveUpdate: (details) =>
+          _holdMove(details.localOffsetFromOrigin.dy),
       onLongPressEnd: (_) => _stop(),
       onLongPressCancel: _stop,
       child: widget.builder(context, _pressed),
@@ -682,101 +714,364 @@ class _StepPressState extends State<_StepPress> {
   );
 }
 
-/// The Keypad and steppers rocker, as tall as two keys: + on top, - below,
-/// the step between. A drag along it steps every 14 px, up adds.
-class _Rocker extends StatefulWidget {
-  const _Rocker({
-    required this.what,
-    required this.stepLabel,
-    required this.onStep,
-  });
+/// Hands the keypad's steps to the stepper among its kept keys: a new value
+/// rebuilds the stepper alone.
+class _StepsScope extends InheritedWidget {
+  const _StepsScope({required this.steps, required super.child});
 
-  final String what;
+  final KeypadSteps? steps;
 
-  /// How far one step goes: "2.5 kg".
-  final String stepLabel;
-  final ValueChanged<int> onStep;
+  static KeypadSteps of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_StepsScope>()!.steps!;
 
+  // The callbacks are new at every build, and read when a step is made.
   @override
-  State<_Rocker> createState() => _RockerState();
+  bool updateShouldNotify(_StepsScope oldWidget) => steps != oldWidget.steps;
 }
 
-class _RockerState extends State<_Rocker> {
-  double _scrubbed = 0;
+/// The Keypad and steppers stepper, one block as tall as two keys: a handle
+/// to drag between + and -, the step on it. A tap on the upper or lower half
+/// steps once, a hold repeats. A drag steps every [_Stepper.spacing] px, up
+/// adds, as fast and as far as the finger goes: the handle leans its way and
+/// the track runs past behind it, while the handle reads the change so far.
+class _Stepper extends StatefulWidget {
+  const _Stepper({required this.live});
 
-  void _scrub(double dy) {
-    _scrubbed += dy;
-    final moved = (_scrubbed / 14).truncate();
+  /// The handle in the live accent while it is touched; false keeps it ink.
+  final bool live;
+
+  static const double spacing = 14;
+
+  /// The handle's height, and the room + and - have over and under it.
+  static const double handleHeight = 44;
+
+  /// How far the handle leans at most: it stays inside the block.
+  static const double lean = 24;
+
+  @override
+  State<_Stepper> createState() => _StepperState();
+}
+
+class _StepperState extends State<_Stepper>
+    with SingleTickerProviderStateMixin {
+  /// 1 to 0: the handle going back to the middle from [_leanFrom].
+  late final AnimationController _return = AnimationController(
+    vsync: this,
+    duration: Motion.state,
+  )..addListener(_onReturn);
+  double _leanFrom = 0;
+
+  /// How far up the handle leans, in px.
+  final ValueNotifier<double> _lean = ValueNotifier(0);
+
+  /// How far up the finger went in this drag, in px: the track follows it.
+  final ValueNotifier<double> _travel = ValueNotifier(0);
+
+  /// The part of [_travel] that has not made a step yet.
+  double _carry = 0;
+
+  /// A finger is on the block.
+  bool _touched = false;
+  bool _dragging = false;
+
+  /// The value the drag started at.
+  double _start = 0;
+
+  /// The last value shown, and whether the next one comes from a step here.
+  double? _value;
+  bool _stepped = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final steps = _StepsScope.of(context);
+    final before = _value;
+    _value = steps.value;
+    // Felt once the value moved: a step past its limits gives no tick.
+    if (_stepped && before != null && before != steps.value) {
+      _tick(steps, before);
+    }
+    _stepped = false;
+  }
+
+  @override
+  void dispose() {
+    _return.dispose();
+    _lean.dispose();
+    _travel.dispose();
+    super.dispose();
+  }
+
+  /// A light tick per step, a firmer one on a round value (10 kg) and the
+  /// firmest at last time's.
+  void _tick(KeypadSteps steps, double before) {
+    const slack = 1e-6;
+    final value = steps.value;
+    final last = steps.last;
+    final low = before < value ? before + slack : value - slack;
+    final high = before < value ? value + slack : before - slack;
+    final round = steps.step * steps.labelEvery;
+    if (last != null && last >= low && last <= high) {
+      HapticFeedback.mediumImpact();
+    } else if ((high / round).floor() * round >= low) {
+      HapticFeedback.lightImpact();
+    } else {
+      HapticFeedback.selectionClick();
+    }
+  }
+
+  void _step(int count) {
+    _stepped = true;
+    _StepsScope.of(context).onStep(count);
+  }
+
+  void _press(int direction) {
+    _step(direction);
+    _settleFrom(direction * 6);
+  }
+
+  void _onReturn() =>
+      _lean.value = _leanFrom * (1 - Motion.enter.transform(_return.value));
+
+  /// Eases the handle from [lean] back to the middle.
+  void _settleFrom(double lean) {
+    if (Motion.reduced(context)) {
+      _return.stop();
+      _lean.value = 0;
+      return;
+    }
+    _leanFrom = lean;
+    _return.forward(from: 0);
+  }
+
+  void _touch(bool touched) {
+    if (_touched != touched) setState(() => _touched = touched);
+  }
+
+  void _dragStart() {
+    _return.stop();
+    _travel.value = 0;
+    _carry = 0;
+    setState(() {
+      _dragging = true;
+      _start = _value!;
+    });
+  }
+
+  /// Moves the drag to [travel] px up from where it started.
+  void _dragTo(double travel) {
+    _carry += travel - _travel.value;
+    _travel.value = travel;
+    _lean.value = _Stepper.lean * travel / (travel.abs() + 30);
+    final moved = (_carry / _Stepper.spacing).truncate();
     if (moved == 0) return;
-    _scrubbed -= moved * 14;
-    widget.onStep(-moved);
+    _carry -= moved * _Stepper.spacing;
+    _step(moved);
+  }
+
+  void _dragEnd() {
+    if (!_dragging) return;
+    setState(() => _dragging = false);
+    _settleFrom(_lean.value);
+  }
+
+  /// "2.5 kg" at rest, "+7.5 kg" while dragged.
+  String _readout(KeypadSteps steps) {
+    if (!_dragging) return steps.label(steps.step);
+    final change = steps.value - _start;
+    final sign = change > 0
+        ? '+'
+        : change < 0
+        ? '-'
+        : '';
+    return '$sign${steps.label(change.abs())}';
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final colors = theme.colors;
+    final accents = TrackerAccents.of(context);
+    final steps = _StepsScope.of(context);
+    final press = Motion.of(context, Motion.press);
+    final grabbed = widget.live && (_touched || _dragging);
+    final fill = grabbed ? accents.live : colors.primary;
+    final onFill = grabbed ? accents.liveForeground : colors.primaryForeground;
+
     Widget half(int direction) => Expanded(
       child: _StepPress(
-        what: widget.what,
-        onStep: widget.onStep,
+        what: steps.what,
+        onStep: _press,
         direction: direction,
-        builder: (context, pressed) => ColoredBox(
-          color: pressed ? colors.muted : colors.background,
-          child: Center(
-            child: Icon(
-              direction > 0 ? FLucideIcons.plus : FLucideIcons.minus,
-              size: 22,
-              color: colors.foreground,
+        onHoldDrag: (dy) {
+          if (!_dragging) _dragStart();
+          _dragTo(-dy);
+        },
+        onHoldDragEnd: _dragEnd,
+        builder: (context, pressed) => Align(
+          alignment: direction > 0
+              ? Alignment.topCenter
+              : Alignment.bottomCenter,
+          child: SizedBox(
+            height: 32,
+            child: AnimatedOpacity(
+              duration: press,
+              curve: Motion.enter,
+              opacity: _dragging ? 0 : 1,
+              child: Icon(
+                direction > 0 ? FLucideIcons.plus : FLucideIcons.minus,
+                size: 18,
+                color: pressed && widget.live
+                    ? accents.live
+                    : colors.foreground,
+              ),
             ),
           ),
         ),
       ),
     );
-    return GestureDetector(
-      onVerticalDragStart: (_) => _scrubbed = 0,
-      onVerticalDragUpdate: (details) => _scrub(details.delta.dy),
-      child: Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: colors.border),
-        ),
-        child: Stack(
-          alignment: Alignment.center,
+
+    final handle = AnimatedContainer(
+      duration: press,
+      curve: Motion.enter,
+      height: _Stepper.handleHeight,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x40000000),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      alignment: Alignment.center,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                half(1),
-                Container(height: 1, color: colors.border),
-                half(-1),
-              ],
-            ),
-            IgnorePointer(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            for (var i = 0; i < 3; i++)
+              Container(
+                width: 20,
+                height: 2,
+                margin: const EdgeInsets.only(bottom: 3),
                 decoration: BoxDecoration(
-                  color: colors.background,
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(color: colors.border),
+                  color: onFill,
+                  borderRadius: BorderRadius.circular(1),
                 ),
-                child: Text(
-                  widget.stepLabel,
-                  maxLines: 1,
-                  style: theme.typography.body.xs3.copyWith(
-                    color: colors.mutedForeground,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
+              ),
+            const SizedBox(height: 2),
+            Text(
+              _readout(steps),
+              maxLines: 1,
+              style: theme.typography.body.xs.copyWith(
+                color: onFill,
+                fontWeight: FontWeight.w700,
+                height: 1.1,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
         ),
       ),
     );
+
+    return Listener(
+      // Before any gesture is recognized: the handle answers the touch.
+      onPointerDown: (_) => _touch(true),
+      onPointerUp: (_) => _touch(false),
+      onPointerCancel: (_) => _touch(false),
+      child: GestureDetector(
+        onVerticalDragStart: (_) => _dragStart(),
+        onVerticalDragUpdate: (details) =>
+            _dragTo(_travel.value - details.delta.dy),
+        onVerticalDragEnd: (_) => _dragEnd(),
+        onVerticalDragCancel: _dragEnd,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.muted,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: colors.border),
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              Positioned.fill(
+                child: AnimatedOpacity(
+                  duration: press,
+                  curve: Motion.enter,
+                  opacity: _dragging ? 1 : 0,
+                  child: CustomPaint(
+                    painter: _TrackPainter(
+                      travel: _travel,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[half(1), half(-1)],
+                ),
+              ),
+              Positioned(
+                left: 5,
+                right: 5,
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _lean,
+                      builder: (context, lean, child) => Transform.translate(
+                        offset: Offset(0, -lean),
+                        child: child,
+                      ),
+                      child: handle,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
+}
+
+/// The stepper's track under its handle: a line per step, running with the
+/// finger and fading out towards the ends.
+class _TrackPainter extends CustomPainter {
+  _TrackPainter({required this.travel, required this.color})
+    : super(repaint: travel);
+
+  /// How far up the finger went, in px.
+  final ValueListenable<double> travel;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const spacing = _Stepper.spacing;
+    final inset = size.width * 0.2;
+    final paint = Paint()
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    // Dart's % is never negative here, so the lines run on either way.
+    var y = (size.height / 2 - travel.value) % spacing;
+    for (; y < size.height; y += spacing) {
+      final edge = y < size.height / 2 ? y : size.height - y;
+      if (edge < 3) continue;
+      paint.color = color.withValues(alpha: (edge / 22).clamp(0, 1));
+      canvas.drawLine(Offset(inset, y), Offset(size.width - inset, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TrackPainter oldDelegate) =>
+      oldDelegate.travel != travel || oldDelegate.color != color;
 }
 
 /// The Keypad and ruler ruler: a tick per step sliding under a fixed index,
@@ -921,7 +1216,10 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
       padding: const EdgeInsets.only(bottom: 18),
       child: _StepPress(
         what: steps.what,
-        onStep: steps.onStep,
+        onStep: (count) {
+          steps.onStep(count);
+          HapticFeedback.selectionClick();
+        },
         direction: direction,
         builder: (context, pressed) => Container(
           width: 36,

@@ -1,6 +1,6 @@
 /// What opens when a weight or reps value is tapped during a workout.
 enum NumberEntry {
-  /// The keypad with a - and + rocker in its key column.
+  /// The keypad with a handle to drag between + and - in its key column.
   keypadSteppers,
 
   /// The keypad with a ruler on top of its keys.

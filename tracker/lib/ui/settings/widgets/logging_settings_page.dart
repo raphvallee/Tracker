@@ -20,7 +20,7 @@ String _entryLabel(NumberEntry entry) => switch (entry) {
 /// like.
 String _entryNote(NumberEntry entry) => switch (entry) {
   NumberEntry.keypadSteppers =>
-    'Tap - and + beside the digits, hold one to repeat, or drag along them.',
+    'Drag the handle beside the digits up or down, or tap - and + around it.',
   NumberEntry.keypadRuler =>
     'Drag the ruler to slide the number, or tap - and + at its ends.',
   NumberEntry.phoneKeyboard =>
