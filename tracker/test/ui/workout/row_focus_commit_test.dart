@@ -27,6 +27,12 @@ Future<WorkoutCubit> pumpPlan(WidgetTester tester) async {
   return cubit;
 }
 
+/// Presses the dock's Log, which logs the open row.
+Future<void> log(WidgetTester tester) async {
+  await tester.tap(find.textContaining(RegExp(r'^Log \S+ kg')).first);
+  await tester.pumpAndSettle();
+}
+
 /// Taps the page title: a tap outside the fields is what leaves a row.
 Future<void> tapOutside(WidgetTester tester) async {
   await tester.tap(find.text('Bench Press').last);
@@ -43,18 +49,29 @@ List<String> texts(WidgetTester tester, int rows) => [
 void main() {
   setUp(() => HydratedBloc.storage = InMemoryStorage());
 
-  testWidgets('each row saves on tap outside (rows 1 to 3)', (tester) async {
+  testWidgets('only Log logs a set: leaving a row keeps what was typed', (
+    tester,
+  ) async {
     final cubit = await pumpPlan(tester);
-    for (var row = 0; row < 3; row++) {
-      await typeSet(tester, row, weight: '${60 + row}', reps: '${10 - row}');
-      await tapOutside(tester);
-      expect(cubit.state.sets, hasLength(row + 1), reason: 'row ${row + 1}');
-    }
-    expect(cubit.state.sets.map((s) => (s.weight, s.reps)), [
-      (60, 10),
-      (61, 9),
-      (62, 8),
-    ]);
+    await typeSet(tester, 0, weight: '60');
+    await tapOutside(tester);
+    expect(cubit.state.sets, isEmpty, reason: 'reps were never typed');
+
+    await typeSet(tester, 0, reps: '9');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(cubit.state.sets, isEmpty, reason: 'keyboard closed');
+
+    await typeSet(tester, 1, weight: '70');
+    await tester.pumpAndSettle();
+    expect(cubit.state.sets, isEmpty, reason: 'on to another row');
+    expect(texts(tester, 2), ['60', '9', '70', '']);
+
+    await typeSet(tester, 0, weight: '60');
+    await tester.pumpAndSettle();
+    await log(tester);
+    expect(cubit.state.sets.map((s) => (s.weight, s.reps)), [(60, 9)]);
+    expect(texts(tester, 2), ['60', '9', '70', '']);
   });
 
   testWidgets('a row filled out of order logs into the first open row', (
@@ -63,7 +80,8 @@ void main() {
     final cubit = await pumpPlan(tester);
 
     await typeSet(tester, 2, weight: '80', reps: '6');
-    await tapOutside(tester);
+    await tester.pumpAndSettle();
+    await log(tester);
 
     expect(cubit.state.sets, hasLength(1));
     expect(find.byType(TextField), findsNWidgets(6));
@@ -96,7 +114,8 @@ void main() {
   ) async {
     final cubit = await pumpPlan(tester);
     await typeSet(tester, 0, weight: '60', reps: '8');
-    await tapOutside(tester);
+    await tester.pumpAndSettle();
+    await log(tester);
     expect(cubit.state.sets.single.reps, 8);
 
     await typeSet(tester, 0, reps: '7');

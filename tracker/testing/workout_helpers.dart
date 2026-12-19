@@ -81,7 +81,7 @@ Future<void> typeSet(
   if (reps != null) await tester.enterText(repsField(row), reps);
 }
 
-/// Leaves the focused row, which is what saves it.
+/// Leaves the focused row: edits to a logged set save, a pending one waits.
 Future<void> leaveRow(WidgetTester tester) async {
   FocusManager.instance.primaryFocus?.unfocus();
   await tester.pumpAndSettle();

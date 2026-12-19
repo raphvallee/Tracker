@@ -552,6 +552,9 @@ Future<void> captureScreensAt(
         .at(2);
     await tester.enterText(field('set weight'), '20000');
     await tester.enterText(field('set reps'), '0.05');
+    await tester.pump();
+    await tester.tap(find.text('Log 20000 kg × 0.05').first);
+    await tester.pump();
     FocusManager.instance.primaryFocus?.unfocus();
     await settle();
     try {
