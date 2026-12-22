@@ -3,10 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart' show HitTestResult;
 import 'package:flutter/rendering.dart' show RenderMetaData;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
 /// Deletes a row in two swipes, so a stray flick never loses anything: the
@@ -242,7 +242,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     }
     final armed = _openAtDown && widget.canDelete && -next >= _deleteTravel;
     if (armed && !_armed) {
-      HapticFeedback.mediumImpact();
+      Haptics.grab();
       _shake.forward(from: 0);
     }
     setState(() {
@@ -274,7 +274,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
   }
 
   void _openUp() {
-    if (!_open) HapticFeedback.selectionClick();
+    if (!_open) Haptics.tick();
     _open = true;
     _armed = false;
     _animateTo(-_actionWidth);

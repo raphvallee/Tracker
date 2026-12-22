@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart' show FrictionSimulation, Tolerance;
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/number_entry.dart';
@@ -11,6 +10,7 @@ import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
@@ -730,6 +730,24 @@ class _StepsScope extends InheritedWidget {
   bool updateShouldNotify(_StepsScope oldWidget) => steps != oldWidget.steps;
 }
 
+/// A light tick per step, a firmer one on a round value (10 kg) and the
+/// firmest at last time's.
+void _tickStep(KeypadSteps steps, double before) {
+  const slack = 1e-6;
+  final value = steps.value;
+  final last = steps.last;
+  final low = before < value ? before + slack : value - slack;
+  final high = before < value ? value + slack : before - slack;
+  final round = steps.step * steps.labelEvery;
+  if (last != null && last >= low && last <= high) {
+    Haptics.grab();
+  } else if ((high / round).floor() * round >= low) {
+    Haptics.roundTick();
+  } else {
+    Haptics.tick();
+  }
+}
+
 /// The Keypad and steppers stepper, one block as tall as two keys: a handle
 /// to drag between + and -, the step on it. A tap on the upper or lower half
 /// steps once, a hold repeats. A drag steps every [_Stepper.spacing] px, up
@@ -790,7 +808,7 @@ class _StepperState extends State<_Stepper>
     _value = steps.value;
     // Felt once the value moved: a step past its limits gives no tick.
     if (_stepped && before != null && before != steps.value) {
-      _tick(steps, before);
+      _tickStep(steps, before);
     }
     _stepped = false;
   }
@@ -801,24 +819,6 @@ class _StepperState extends State<_Stepper>
     _lean.dispose();
     _travel.dispose();
     super.dispose();
-  }
-
-  /// A light tick per step, a firmer one on a round value (10 kg) and the
-  /// firmest at last time's.
-  void _tick(KeypadSteps steps, double before) {
-    const slack = 1e-6;
-    final value = steps.value;
-    final last = steps.last;
-    final low = before < value ? before + slack : value - slack;
-    final high = before < value ? value + slack : before - slack;
-    final round = steps.step * steps.labelEvery;
-    if (last != null && last >= low && last <= high) {
-      HapticFeedback.mediumImpact();
-    } else if ((high / round).floor() * round >= low) {
-      HapticFeedback.lightImpact();
-    } else {
-      HapticFeedback.selectionClick();
-    }
   }
 
   void _step(int count) {
@@ -1108,10 +1108,20 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
   /// carrying a fling.
   bool _settling = false;
 
+  /// The next value comes from a step here.
+  bool _stepped = false;
+
   @override
   void didUpdateWidget(covariant _Ruler oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.steps.what != widget.steps.what) {
+    final before = oldWidget.steps.value;
+    final sameValue = oldWidget.steps.what == widget.steps.what;
+    // Felt once the value moved: a step past its limits gives no tick.
+    if (_stepped && sameValue && before != widget.steps.value) {
+      _tickStep(widget.steps, before);
+    }
+    _stepped = false;
+    if (!sameValue) {
       // Another value: start it on its own tick.
       _motion.stop();
       _settling = false;
@@ -1129,6 +1139,11 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
 
   bool get _instant => MediaQuery.disableAnimationsOf(context);
 
+  void _step(int count) {
+    _stepped = true;
+    widget.steps.onStep(count);
+  }
+
   void _move(double steps) {
     var carry = _carry.value + steps;
     // All the steps a move covers at once: the page works them out once.
@@ -1140,8 +1155,7 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
     carry -= moved;
     _carry.value = carry;
     if (moved == 0) return;
-    widget.steps.onStep(moved);
-    HapticFeedback.selectionClick();
+    _step(moved);
   }
 
   void _onMotion() {
@@ -1217,10 +1231,7 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
       padding: const EdgeInsets.only(bottom: 18),
       child: _StepPress(
         what: steps.what,
-        onStep: (count) {
-          steps.onStep(count);
-          HapticFeedback.selectionClick();
-        },
+        onStep: _step,
         direction: direction,
         builder: (context, pressed) => Container(
           width: 36,

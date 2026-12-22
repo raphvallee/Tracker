@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/graph_series.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 
@@ -246,6 +247,14 @@ class _GraphChartState extends State<GraphChart>
     );
     if (widget.input == GraphInput.hover) return chart;
     void pin(Offset position) => _update(pinned: at(position), hover: null);
+    // A tick per point the finger comes to; the tap that starts it has none,
+    // as it may be the start of a scroll.
+    void scrub(Offset position) {
+      final before = _pinned;
+      pin(position);
+      if (_pinned != null && _pinned != before) Haptics.tick();
+    }
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (details) {
@@ -259,10 +268,10 @@ class _GraphChartState extends State<GraphChart>
           _update(pinned: null, hover: null);
         }
       },
-      onHorizontalDragStart: (details) => pin(details.localPosition),
-      onHorizontalDragUpdate: (details) => pin(details.localPosition),
-      onLongPressStart: (details) => pin(details.localPosition),
-      onLongPressMoveUpdate: (details) => pin(details.localPosition),
+      onHorizontalDragStart: (details) => scrub(details.localPosition),
+      onHorizontalDragUpdate: (details) => scrub(details.localPosition),
+      onLongPressStart: (details) => scrub(details.localPosition),
+      onLongPressMoveUpdate: (details) => scrub(details.localPosition),
       child: chart,
     );
   }

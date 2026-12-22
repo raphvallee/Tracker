@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -279,7 +279,7 @@ class _RestAlarmState extends State<RestAlarm> {
       final holding = workoutCubit.state.hold?.isRunning ?? false;
       if (!holding &&
           DateTime.now().difference(due) < const Duration(seconds: 3)) {
-        unawaited(HapticFeedback.vibrate());
+        Haptics.alarm();
       }
     });
   }

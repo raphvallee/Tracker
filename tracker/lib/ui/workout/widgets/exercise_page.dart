@@ -25,6 +25,7 @@ import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/effort_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_strip.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
@@ -1092,6 +1093,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final typed = parseDecimal(row.weight.text, allowNegative: true);
     _holdRow = row;
     _selected = row;
+    Haptics.grab();
     context.read<WorkoutCubit>().startHold(
       _exerciseId,
       target: _plannedAt(index)?.minReps,
@@ -1254,6 +1256,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         repsError != null ||
         weightDisplay == null ||
         reps == null) {
+      if (explicit) Haptics.error();
       setState(() {
         row.weightError = weightError;
         row.repsError = repsError;
@@ -1339,6 +1342,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         type: warmup ? SetType.warmup : SetType.working,
         rpe: row.rpe,
       );
+      Haptics.success();
       // Logging into a row past the base rows keeps the row count.
       if (_rowCountFor(sets.length + 1) > rowsBefore && _extraRows > 0) {
         _extraRows--;
@@ -1567,11 +1571,20 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     }
   }
 
+  /// A step from the buttons beside the value, felt when it moved. The
+  /// keypad's steppers tick themselves.
+  void _pressStep(_Row row, _Kind kind, int direction) {
+    final controller = row.controllerOf(kind);
+    final before = controller.text;
+    _step(row, kind, direction);
+    if (controller.text != before) Haptics.tick();
+  }
+
   void _startRepeat(_Row row, _Kind kind, int direction) {
     _repeat?.cancel();
     _repeat = Timer.periodic(
       const Duration(milliseconds: 120),
-      (_) => _step(row, kind, direction),
+      (_) => _pressStep(row, kind, direction),
     );
   }
 
@@ -2634,7 +2647,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               !open || holding,
               HoldStepButton(
                 direction: direction,
-                onStep: (steps) => _step(row, _Kind.reps, steps),
+                onStep: (steps) => _pressStep(row, _Kind.reps, steps),
               ),
             ),
           );
@@ -3062,7 +3075,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       label: direction > 0 ? 'Increase $what' : 'Decrease $what',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => _step(row, kind, direction),
+        onTap: () => _pressStep(row, kind, direction),
         onLongPressStart: (_) => _startRepeat(row, kind, direction),
         onLongPressEnd: (_) => _stopRepeat(),
         onLongPressCancel: _stopRepeat,

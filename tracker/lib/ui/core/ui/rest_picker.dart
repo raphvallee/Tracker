@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
 
 /// Picks a rest: 15 seconds a tap from 0:15 to 10:00 (hold to keep going),
@@ -26,8 +27,11 @@ class _RestPickerState extends State<RestPicker> {
     super.dispose();
   }
 
-  void _step(int direction) =>
-      widget.onChange(clampRest(widget.seconds + direction * restStepSeconds));
+  void _step(int direction) {
+    final next = clampRest(widget.seconds + direction * restStepSeconds);
+    if (next != widget.seconds) Haptics.tick();
+    widget.onChange(next);
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -12,6 +12,7 @@ import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/domain/models/hold_time.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/utils/duration_input.dart';
 
 /// What the set target sheet hands back: a new target (for this set, or
@@ -219,6 +220,15 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
       _range = range;
       _error = null;
     });
+  }
+
+  /// A step from the buttons beside the value, felt when it moved. The
+  /// keypad's steppers tick themselves.
+  void _pressStep(_Bound bound, int direction) {
+    final controller = _controllerOf(bound);
+    final before = controller.text;
+    _step(bound, direction);
+    if (controller.text != before) Haptics.tick();
   }
 
   void _step(_Bound bound, int direction) {
@@ -547,12 +557,12 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
     );
     Widget stepper(int direction) => GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => _step(bound, direction),
+      onTap: () => _pressStep(bound, direction),
       onLongPressStart: (_) {
         _repeat?.cancel();
         _repeat = Timer.periodic(
           const Duration(milliseconds: 120),
-          (_) => _step(bound, direction),
+          (_) => _pressStep(bound, direction),
         );
       },
       onLongPressEnd: (_) => _repeat?.cancel(),

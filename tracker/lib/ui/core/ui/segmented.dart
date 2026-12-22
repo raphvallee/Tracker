@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
 /// One choice of a [Segmented]: its value, what it is called and, when that
@@ -54,6 +55,13 @@ class _SegmentedState<T> extends State<Segmented<T>> {
   /// The segment under the finger while it slides.
   int? _sliding;
 
+  int get _picked => widget.segments.indexWhere((s) => s.value == widget.value);
+
+  void _press(T value) {
+    if (value != widget.value) Haptics.tick();
+    widget.onChange(value);
+  }
+
   void _slideTo(Offset position) {
     final count = widget.segments.length;
     final share = position.dx / context.size!.width;
@@ -61,7 +69,10 @@ class _SegmentedState<T> extends State<Segmented<T>> {
         ? 1 - share
         : share;
     final at = (along * count).floor().clamp(0, count - 1);
-    if (at != _sliding) setState(() => _sliding = at);
+    if (at == _sliding) return;
+    final from = _sliding ?? _picked;
+    setState(() => _sliding = at);
+    if (at != from) Haptics.tick();
   }
 
   void _endSlide() {
@@ -76,8 +87,7 @@ class _SegmentedState<T> extends State<Segmented<T>> {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final segments = widget.segments;
-    final picked =
-        _sliding ?? segments.indexWhere((s) => s.value == widget.value);
+    final picked = _sliding ?? _picked;
     if (picked >= 0) _at = picked;
     final duration = Motion.of(context, Motion.state);
     return GestureDetector(
@@ -148,7 +158,7 @@ class _SegmentedState<T> extends State<Segmented<T>> {
                         semanticsLabel: segment.semantics ?? segment.label,
                         excludeSemantics: true,
                         selected: i == picked,
-                        onPress: () => widget.onChange(segment.value),
+                        onPress: () => _press(segment.value),
                         child: Center(
                           child: AnimatedDefaultTextStyle(
                             duration: duration,
