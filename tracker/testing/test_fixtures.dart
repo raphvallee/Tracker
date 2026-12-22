@@ -122,6 +122,8 @@ Future<SweepFixtures> seedSweepFixtures(TrackerRepository repo) async {
           reps: 8,
           order: 1,
           rpe: 8,
+          note: 'Shoulder hurt, stopped at 8 to keep it from getting worse',
+          noteNextTime: true,
         ),
         WorkoutSet(exerciseId: incline.id, weight: 60, reps: 10, order: 2),
       ],

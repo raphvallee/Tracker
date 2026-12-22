@@ -140,6 +140,7 @@ String backupSetsCsv(Backup backup) {
       'rpe',
       'logged_at',
       'rest_before_seconds',
+      'note',
     ],
   ];
   final sessions = [...backup.sessions]
@@ -184,6 +185,7 @@ String backupSetsCsv(Backup backup) {
         set.rpe == null ? null : _number(set.rpe!),
         set.loggedAt == null ? null : _localTime(set.loggedAt!),
         set.restBeforeSeconds,
+        set.note,
       ]);
     }
   }
@@ -373,6 +375,8 @@ BackupMerge planBackupMerge(Backup incoming, Backup current) {
                 rpe: set.rpe,
                 loggedAt: set.loggedAt,
                 restBeforeSeconds: set.restBeforeSeconds,
+                note: set.note,
+                noteNextTime: set.noteNextTime,
               ),
         ],
       )..id = sessionId++,
@@ -659,6 +663,8 @@ Map<String, dynamic> _sessionJson(WorkoutSession s) => {
         'rpe': set.rpe,
         'loggedAt': set.loggedAt == null ? null : _time(set.loggedAt!),
         'restBeforeSeconds': set.restBeforeSeconds,
+        'note': set.note,
+        'noteNextTime': set.noteNextTime,
       },
   ],
 };
@@ -686,6 +692,8 @@ WorkoutSession _sessionFrom(Object? json) {
               ? null
               : _parseTime(set['loggedAt']),
           restBeforeSeconds: _intOrNull(set['restBeforeSeconds']),
+          note: _stringOrNull(set['note']),
+          noteNextTime: set['noteNextTime'] == true,
         ),
     ],
   )..id = _int(map['id']);
@@ -961,6 +969,16 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
                     'exercise, to logging this one, doing it included; for a '
                     'timed exercise, to the start of its hold. Null for the '
                     'first set.',
+              },
+              'note': {
+                'type': ['string', 'null'],
+                'description': 'What was written about the set.',
+              },
+              'noteNextTime': {
+                'type': 'boolean',
+                'description':
+                    'Whether the note shows on this set the next time the '
+                    'exercise is done.',
               },
             },
           },

@@ -220,6 +220,7 @@ Future<SampleData> seedSampleData(
     final sets = <WorkoutSet>[];
     for (final (name, warmups, count, min, max) in plan) {
       final l = _lifts[name]!;
+      final noted = name == plan.first.$1 && daysAgo % 3 != 0;
       final oneRm = lift(name, daysAgo);
       final reps = (min + random.nextInt((max ?? min) - min + 1)).toDouble();
       // At the away gym each machine and cable reads its own way for the
@@ -252,6 +253,9 @@ Future<SampleData> seedSampleData(
             reps: math.max(1, reps - tired - (s == count - 1 ? tired : 0)),
             order: sets.length,
             rpe: math.min(10, 7 + s * 0.5 + (random.nextBool() ? 0.5 : 0)),
+            // A note now and then, on the day's first exercise.
+            note: noted && s == 1 ? _notes[daysAgo % _notes.length] : null,
+            noteNextTime: noted && s == 1 && daysAgo.isEven,
           ),
         );
       }
@@ -321,6 +325,13 @@ Future<SampleData> seedSampleData(
     previousSplitUsedAt: lastUpperLower ?? today,
   );
 }
+
+const _notes = [
+  'Shoulder hurt, stopped early',
+  'Grip gave out',
+  'Felt easy, go heavier',
+  'Lower back tight',
+];
 
 /// Logs [sets] through a workout of [length], each after a somewhat
 /// different rest.

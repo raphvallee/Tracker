@@ -841,7 +841,7 @@ class _EntryTile extends StatelessWidget {
 /// What waits for Log in [exercise]'s rows: "Not logged yet: 80 kg × 8".
 String _typedLabel(BuildContext context, PlanExercise exercise) {
   final typed = exercise.typed;
-  final (:weight, :reps, place: _, rpe: _, warmup: _) = typed.first;
+  final (:weight, :reps, place: _, rpe: _, note: _, warmup: _) = typed.first;
   final timed = isTimedExercise(context, exercise.exerciseId);
   final what = typed.length > 1
       ? plural('set', typed.length)

@@ -240,11 +240,13 @@ void main() {
     logAfter(10, 3);
     cubit
       ..setRpe(1, 8)
+      ..setNote(1, (text: 'Shoulder hurt', nextTime: true))
       ..updateSet(1, reps: 7);
 
     final sets = cubit.state.sets;
     expect([for (final s in sets) s.restBeforeSeconds], [null, 120, 90, 60]);
     expect(sets.last.loggedAt, now);
+    expect(sets[1].note, (text: 'Shoulder hurt', nextTime: true));
     expect(WorkoutState.fromJson(cubit.state.toJson()), cubit.state);
   });
 
@@ -267,7 +269,7 @@ void main() {
         ],
       );
       final json = state.toJson();
-      expect(json['v'], 9);
+      expect(json['v'], 10);
       final restored = WorkoutState.fromJson(json);
       expect(restored, state);
       expect(restored.startTime, state.startTime);

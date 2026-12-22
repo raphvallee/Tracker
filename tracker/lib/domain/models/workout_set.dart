@@ -15,6 +15,8 @@ class WorkoutSet {
     this.rpe,
     this.loggedAt,
     this.restBeforeSeconds,
+    this.note,
+    this.noteNextTime = false,
   });
 
   int exerciseId;
@@ -40,6 +42,12 @@ class WorkoutSet {
   /// at its logging, so they include doing the set. Null for a workout's
   /// first set and wherever [loggedAt] is.
   int? restBeforeSeconds;
+
+  /// What was written about the set; null without a note.
+  String? note;
+
+  /// Whether [note] shows on this set the next time the exercise is done.
+  bool noteNextTime;
 
   bool get isWarmup => type == SetType.warmup;
 }

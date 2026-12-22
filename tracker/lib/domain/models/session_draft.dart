@@ -1,3 +1,4 @@
+import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 
@@ -10,6 +11,7 @@ class SetDraft {
     required this.reps,
     this.warmup = false,
     this.rpe,
+    this.note,
     this.order = 0,
     this.origin,
     this.loggedAt,
@@ -22,6 +24,7 @@ class SetDraft {
     reps: set.reps,
     warmup: set.isWarmup,
     rpe: set.rpe,
+    note: set.setNote,
     order: set.order,
     origin: origin,
     loggedAt: set.loggedAt,
@@ -39,6 +42,7 @@ class SetDraft {
 
   /// How hard the set was, as RPE; null when not rated.
   final double? rpe;
+  final SetNote? note;
   final int order;
 
   /// Position of the saved set this one was opened from; null for a set
@@ -57,12 +61,14 @@ class SetDraft {
     double? reps,
     bool? warmup,
     Object? rpe = _unset,
+    Object? note = _unset,
   }) => SetDraft(
     exerciseId: exerciseId,
     weight: weight ?? this.weight,
     reps: reps ?? this.reps,
     warmup: warmup ?? this.warmup,
     rpe: identical(rpe, _unset) ? this.rpe : (rpe as num?)?.toDouble(),
+    note: identical(note, _unset) ? this.note : note as SetNote?,
     order: order,
     origin: origin,
     loggedAt: loggedAt,
@@ -78,6 +84,8 @@ class SetDraft {
     type: warmup ? SetType.warmup : SetType.working,
     order: order,
     rpe: rpe,
+    note: note?.text,
+    noteNextTime: note?.nextTime ?? false,
     loggedAt: loggedAt,
     restBeforeSeconds: restBeforeSeconds,
   );
@@ -88,7 +96,8 @@ class SetDraft {
       !sameKilograms(weight, saved.weight) ||
       reps != saved.reps ||
       warmup != saved.isWarmup ||
-      rpe != saved.rpe;
+      rpe != saved.rpe ||
+      note != saved.setNote;
 }
 
 /// Two stored weights are the same set weight.

@@ -24,21 +24,27 @@ const WorkoutSetSchema = Schema(
       name: r'loggedAt',
       type: IsarType.dateTime,
     ),
-    r'order': PropertySchema(id: 3, name: r'order', type: IsarType.long),
-    r'reps': PropertySchema(id: 4, name: r'reps', type: IsarType.double),
+    r'note': PropertySchema(id: 3, name: r'note', type: IsarType.string),
+    r'noteNextTime': PropertySchema(
+      id: 4,
+      name: r'noteNextTime',
+      type: IsarType.bool,
+    ),
+    r'order': PropertySchema(id: 5, name: r'order', type: IsarType.long),
+    r'reps': PropertySchema(id: 6, name: r'reps', type: IsarType.double),
     r'restBeforeSeconds': PropertySchema(
-      id: 5,
+      id: 7,
       name: r'restBeforeSeconds',
       type: IsarType.long,
     ),
-    r'rpe': PropertySchema(id: 6, name: r'rpe', type: IsarType.double),
+    r'rpe': PropertySchema(id: 8, name: r'rpe', type: IsarType.double),
     r'type': PropertySchema(
-      id: 7,
+      id: 9,
       name: r'type',
       type: IsarType.byte,
       enumMap: _WorkoutSettypeEnumValueMap,
     ),
-    r'weight': PropertySchema(id: 8, name: r'weight', type: IsarType.double),
+    r'weight': PropertySchema(id: 10, name: r'weight', type: IsarType.double),
   },
 
   estimateSize: _workoutSetEstimateSize,
@@ -53,6 +59,12 @@ int _workoutSetEstimateSize(
   Map<Type, List<int>> allOffsets,
 ) {
   var bytesCount = offsets.last;
+  {
+    final value = object.note;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   return bytesCount;
 }
 
@@ -65,12 +77,14 @@ void _workoutSetSerialize(
   writer.writeLong(offsets[0], object.exerciseId);
   writer.writeBool(offsets[1], object.isWarmup);
   writer.writeDateTime(offsets[2], object.loggedAt);
-  writer.writeLong(offsets[3], object.order);
-  writer.writeDouble(offsets[4], object.reps);
-  writer.writeLong(offsets[5], object.restBeforeSeconds);
-  writer.writeDouble(offsets[6], object.rpe);
-  writer.writeByte(offsets[7], object.type.index);
-  writer.writeDouble(offsets[8], object.weight);
+  writer.writeString(offsets[3], object.note);
+  writer.writeBool(offsets[4], object.noteNextTime);
+  writer.writeLong(offsets[5], object.order);
+  writer.writeDouble(offsets[6], object.reps);
+  writer.writeLong(offsets[7], object.restBeforeSeconds);
+  writer.writeDouble(offsets[8], object.rpe);
+  writer.writeByte(offsets[9], object.type.index);
+  writer.writeDouble(offsets[10], object.weight);
 }
 
 WorkoutSet _workoutSetDeserialize(
@@ -82,14 +96,16 @@ WorkoutSet _workoutSetDeserialize(
   final object = WorkoutSet(
     exerciseId: reader.readLongOrNull(offsets[0]) ?? 0,
     loggedAt: reader.readDateTimeOrNull(offsets[2]),
-    order: reader.readLongOrNull(offsets[3]) ?? 0,
-    reps: reader.readDoubleOrNull(offsets[4]) ?? 0,
-    restBeforeSeconds: reader.readLongOrNull(offsets[5]),
-    rpe: reader.readDoubleOrNull(offsets[6]),
+    note: reader.readStringOrNull(offsets[3]),
+    noteNextTime: reader.readBoolOrNull(offsets[4]) ?? false,
+    order: reader.readLongOrNull(offsets[5]) ?? 0,
+    reps: reader.readDoubleOrNull(offsets[6]) ?? 0,
+    restBeforeSeconds: reader.readLongOrNull(offsets[7]),
+    rpe: reader.readDoubleOrNull(offsets[8]),
     type:
-        _WorkoutSettypeValueEnumMap[reader.readByteOrNull(offsets[7])] ??
+        _WorkoutSettypeValueEnumMap[reader.readByteOrNull(offsets[9])] ??
         SetType.working,
-    weight: reader.readDoubleOrNull(offsets[8]) ?? 0,
+    weight: reader.readDoubleOrNull(offsets[10]) ?? 0,
   );
   return object;
 }
@@ -108,18 +124,22 @@ P _workoutSetDeserializeProp<P>(
     case 2:
       return (reader.readDateTimeOrNull(offset)) as P;
     case 3:
-      return (reader.readLongOrNull(offset) ?? 0) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 4:
-      return (reader.readDoubleOrNull(offset) ?? 0) as P;
+      return (reader.readBoolOrNull(offset) ?? false) as P;
     case 5:
-      return (reader.readLongOrNull(offset)) as P;
+      return (reader.readLongOrNull(offset) ?? 0) as P;
     case 6:
-      return (reader.readDoubleOrNull(offset)) as P;
+      return (reader.readDoubleOrNull(offset) ?? 0) as P;
     case 7:
+      return (reader.readLongOrNull(offset)) as P;
+    case 8:
+      return (reader.readDoubleOrNull(offset)) as P;
+    case 9:
       return (_WorkoutSettypeValueEnumMap[reader.readByteOrNull(offset)] ??
               SetType.working)
           as P;
-    case 8:
+    case 10:
       return (reader.readDoubleOrNull(offset) ?? 0) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -266,6 +286,177 @@ extension WorkoutSetQueryFilter
           upper: upper,
           includeUpper: includeUpper,
         ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> noteIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'note'),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> noteIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'note'),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> noteEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'note',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> noteGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'note',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> noteLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'note',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> noteBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'note',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> noteStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'note',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> noteEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'note',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> noteContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'note',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> noteMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'note',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> noteIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'note', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition> noteIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'note', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSet, WorkoutSet, QAfterFilterCondition>
+  noteNextTimeEqualTo(bool value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'noteNextTime', value: value),
       );
     });
   }

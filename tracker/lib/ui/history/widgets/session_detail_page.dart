@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -21,6 +22,7 @@ import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
+import 'package:tracker/ui/core/ui/set_note.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
@@ -526,7 +528,7 @@ class _ExerciseBlock extends StatelessWidget {
 }
 
 /// One set in shared columns: badge, weight, unit, times sign, reps, and
-/// its rating at the end when it has one.
+/// its rating at the end when it has one, its note under them.
 class _SetLine extends StatelessWidget {
   const _SetLine({required this.set, required this.label, required this.timed});
 
@@ -551,7 +553,7 @@ class _SetLine extends StatelessWidget {
       fontFeatures: tabular,
     );
     final rpe = set.rpe;
-    return SizedBox(
+    final line = SizedBox(
       height: 30,
       child: Row(
         children: <Widget>[
@@ -616,6 +618,19 @@ class _SetLine extends StatelessWidget {
           ),
         ],
       ),
+    );
+    final note = set.setNote;
+    if (note == null) return line;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        line,
+        SetNoteLine(
+          note: note,
+          showsNextTime: false,
+          padding: const EdgeInsetsDirectional.only(start: 30, bottom: 8),
+        ),
+      ],
     );
   }
 }

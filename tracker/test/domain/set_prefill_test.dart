@@ -100,6 +100,24 @@ void main() {
     expect((ghost.weight, ghost.reps, ghost.warmup), (32.5, 6, false));
   });
 
+  test('only notes kept for next time come back, none lost with its row', () {
+    WorkoutSet noted(String note, {bool nextTime = true}) =>
+        WorkoutSet(note: note, noteNextTime: nextTime);
+    final last = [
+      noted('grip', nextTime: false),
+      noted('shoulder'),
+      WorkoutSet(),
+      noted('elbow'),
+    ];
+    expect(notesForRows(last, rows: 4), [null, 'shoulder', null, 'elbow']);
+    expect(notesForRows(last, rows: 2), [null, 'shoulder\nelbow']);
+    expect(notesForRows(last, rows: 3, order: [3, 0, 2]), [
+      'elbow',
+      null,
+      'shoulder',
+    ], reason: 'its row was deleted, so the last one shows it');
+  });
+
   test('a range target prefills its lower end', () {
     final ghost = ghostForRow(index: 1, planned: planned);
     expect(ghost.reps, 8);

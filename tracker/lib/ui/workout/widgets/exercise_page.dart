@@ -8,6 +8,7 @@ import 'package:tracker/domain/models/active_hold.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_limits.dart';
+import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -32,6 +33,7 @@ import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
+import 'package:tracker/ui/core/ui/set_note.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
@@ -191,6 +193,9 @@ class _Row {
   /// The rating (RPE) a pending row logs with.
   double? rpe;
 
+  /// The note a pending row logs with.
+  SetNote? note;
+
   /// The row's frame: a hold fills the screen out of it.
   final frameKey = GlobalKey(debugLabel: 'set row frame');
 
@@ -233,6 +238,7 @@ class _Row {
     lastReps = null;
     warmup = null;
     rpe = null;
+    note = null;
   }
 
   void dispose() {
@@ -594,6 +600,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     return weight == null &&
             reps == null &&
             row.rpe == null &&
+            row.note == null &&
             row.warmup == null
         ? null
         : (
@@ -601,6 +608,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             weight: weight == null ? null : _unit!.toKilograms(weight),
             reps: reps,
             rpe: row.rpe,
+            note: row.note,
             warmup: row.warmup,
           );
   }
@@ -626,6 +634,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       }
       if (typed.reps case final reps?) row.reps.text = _formatCount(reps);
       row.rpe = typed.rpe;
+      row.note = typed.note;
       row.warmup = typed.warmup;
       return true;
     });
@@ -722,6 +731,20 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   double? _rpeAt(int index, List<ActiveSet> sets) =>
       index < sets.length ? sets[index].rpe : _rows[index].rpe;
+
+  SetNote? _noteAt(int index, List<ActiveSet> sets) =>
+      index < sets.length ? sets[index].note : _rows[index].note;
+
+  /// Whether the set at [index] is the workout's latest: right after a set
+  /// is when there is something to say about it.
+  bool _justLogged(int index, List<ActiveSet> sets) =>
+      index < sets.length &&
+      context.read<WorkoutCubit>().state.sets.lastOrNull?.order ==
+          sets[index].order;
+
+  /// Last time's notes kept for this time, by row. They are read as logged:
+  /// a note holds at a gym whose weights do not carry over too.
+  List<String?> _lastNotes = const [];
 
   List<String> _badges(List<ActiveSet> sets, List<SetGhost> ghosts) {
     var working = 0;
@@ -1341,6 +1364,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         reps: reps,
         type: warmup ? SetType.warmup : SetType.working,
         rpe: row.rpe,
+        note: row.note,
       );
       Haptics.success();
       // Logging into a row past the base rows keeps the row count.
@@ -1349,6 +1373,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       }
       row.warmup = null;
       row.rpe = null;
+      row.note = null;
       if (identical(_selected, row)) _selected = null;
     }
     // Remember the committed values so the next reconcile keeps the typed
@@ -1432,6 +1457,41 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       setState(() => row.rpe = rpe);
       _keepTyped();
       _overlay?.markNeedsBuild();
+    }
+  }
+
+  /// Writes the note of [row]'s set.
+  Future<void> _editNote(_Row row) async {
+    final index = _rows.indexOf(row);
+    if (index < 0) return;
+    if (_focused?.row case final typing?) _putKeypadAway(typing);
+    final sets = _liveSets;
+    final badge = _badges(sets, _ghosts(sets))[index];
+    final name = widget.entry.exercise.name;
+    final set = index < sets.length ? sets[index] : null;
+    final edit = await showSetNoteSheet(
+      context,
+      title: badge == 'W' ? 'Note for the warm-up' : 'Note for set $badge',
+      description: set == null
+          ? name
+          : '$name, ${setLabel(context, set.weight, set.reps, timed: _timed)}',
+      note: _noteAt(index, sets),
+      recent: distinctNotes([
+        for (final set in context.read<WorkoutCubit>().state.sets.reversed)
+          ?set.note?.text,
+        ...?RepositoryScope.maybeOf(context)?.sessions.getRecentNotesSync(),
+      ]),
+    );
+    if (edit == null || !mounted) return;
+    // It may have been logged or removed since the sheet opened.
+    final at = _rows.indexOf(row);
+    if (at < 0) return;
+    final live = _liveSets;
+    if (at < live.length) {
+      context.read<WorkoutCubit>().setNote(live[at].order, edit.note);
+    } else {
+      setState(() => row.note = edit.note);
+      _keepTyped();
     }
   }
 
@@ -1688,6 +1748,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final ghosts = _ghosts(sets);
     final badges = _badges(sets, ghosts);
     final current = _currentIndex(sets);
+    _lastNotes = notesForRows(
+      widget.atGym?.logged?.sets ?? const [],
+      rows: _rows.length,
+      order: widget.entry.exercise.lastOrder,
+    );
     final keypadOpen = _entryMode.usesKeypad && _focused != null;
     final reveal = _pendingReveal;
     if (keypadOpen && reveal != null) {
@@ -2112,6 +2177,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final look = (
       (index, isCurrent, index < sets.length, badges[index], warmup),
       _rpeAt(index, sets),
+      (_noteAt(index, sets), _justLogged(index, sets), _lastNotes[index]),
       comparison != null,
       (
         _lastValue(index, _Kind.weight, ghost: ghost),
@@ -2206,6 +2272,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final badge = badges[index];
     final warmup = _isWarmup(index, sets, ghosts);
     final rpe = _rpeAt(index, sets);
+    final note = _noteAt(index, sets);
+    final who = warmup ? 'warm-up' : 'set $badge';
     final t = motion.open;
     // The open row's own parts are there while it is open or on its way.
     final shown = open || t > 0;
@@ -2341,13 +2409,56 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 ),
               ),
           ],
+          // The note is under the rating while open, under the numbers when
+          // folded, where the set just logged offers to add one.
+          if (shown)
+            _opening(
+              t,
+              gone: !open,
+              AnimatedReveal(
+                child: identical(row, _holding)
+                    ? null
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          if (_lastNotes[index] case final last?)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: LastNote(last),
+                            ),
+                          SetNoteLine(
+                            note: note,
+                            who: who,
+                            onTap: () => _editNote(row),
+                            padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          if (t < 1)
+            _opening(
+              1 - t,
+              gone: open,
+              AnimatedReveal(
+                child: note == null && !_justLogged(index, sets)
+                    ? null
+                    : SetNoteLine(
+                        note: note,
+                        who: who,
+                        onTap: () => _editNote(row),
+                        accent: accents.live,
+                        padding: const EdgeInsets.fromLTRB(36, 5, 6, 7),
+                      ),
+              ),
+            ),
         ],
       ),
     );
 
     final planned = _plannedAt(index);
     final target = planned == null ? null : SetTarget.fromPlanned(planned);
-    final note = logged
+    final aim = logged
         ? 'Logged'
         : target != null
         ? 'Aim for ${_timed ? target.timeLabel : '${target.label} ${target.unit}'}'
@@ -2395,7 +2506,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 ),
               ),
             ),
-          if (shown && note != null)
+          if (shown && aim != null)
             Positioned(
               top: top,
               right: 12,
@@ -2403,7 +2514,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 !open,
                 legend(
                   Text(
-                    note,
+                    aim,
                     maxLines: 1,
                     style: theme.typography.body.xs.copyWith(
                       color: colors.mutedForeground,

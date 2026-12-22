@@ -11,6 +11,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_limits.dart';
 import 'package:tracker/domain/models/session_draft.dart';
+import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -42,6 +43,7 @@ import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
+import 'package:tracker/ui/core/ui/set_note.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
@@ -483,6 +485,39 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (choice == null || !mounted) return;
     _rate(rowId, choice.rpe);
   }
+
+  Future<void> _editNote(int rowId, String label) async {
+    // What is typed in the open row counts first; a wrong value shows.
+    if (!await _commitOpen() || !mounted) return;
+    final index = _rowIds.indexOf(rowId);
+    if (index < 0) return;
+    _unfocus();
+    final set = _draft.sets[index];
+    final edit = await showSetNoteSheet(
+      context,
+      title: label == 'W' ? 'Note for the warm-up' : 'Note for set $label',
+      description:
+          '${_nameOf(set.exerciseId)}, '
+          '${_setLabel(set.weight, set.reps, timed: _isTimed(set.exerciseId))}',
+      note: set.note,
+      recent:
+          RepositoryScope.maybeOf(context)?.sessions.getRecentNotesSync() ??
+          const [],
+    );
+    if (edit == null || !mounted) return;
+    final at = _rowIds.indexOf(rowId);
+    if (at < 0 || _draft.sets[at].note == edit.note) return;
+    _changeSet(rowId, at, (set) => set.copyWith(note: edit.note));
+  }
+
+  /// [note] in the words of a change, against [other] on its other side.
+  static String _noteWords(SetNote? note, SetNote? other) => note == null
+      ? 'no note'
+      : note.text != other?.text
+      ? 'note: ${note.text}'
+      : note.nextTime
+      ? 'note shows next time'
+      : 'note not shown next time';
 
   void _removeSet(int rowId) {
     final index = _rowIds.indexOf(rowId);
@@ -1145,25 +1180,47 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         // The rating and the type are only named when they are the change.
         final rated = edited && draft.rpe != was.rpe;
         final retyped = edited && draft.warmup != was.isWarmup;
-        String label(double kilograms, double reps, double? rpe, bool warmup) =>
-            [
-              _setLabel(kilograms, reps, timed: _isTimed(exerciseId)),
-              if (rated)
-                rpe == null
-                    ? 'not rated'
-                    : effortLabel(effortScaleOf(context), rpe),
-              if (retyped) warmup ? 'warm-up' : 'working set',
-            ].join(', ');
+        final noted = edited && draft.note != was.setNote;
+        String label(
+          double kilograms,
+          double reps,
+          double? rpe,
+          bool warmup,
+          SetNote? note,
+          SetNote? other,
+        ) => [
+          _setLabel(kilograms, reps, timed: _isTimed(exerciseId)),
+          if (rated)
+            rpe == null
+                ? 'not rated'
+                : effortLabel(effortScaleOf(context), rpe),
+          if (retyped) warmup ? 'warm-up' : 'working set',
+          if (noted) _noteWords(note, other),
+        ].join(', ');
         return ConfirmRow(
           // The number never wraps away from its "set".
           '${_nameOf(exerciseId)}, '
           '${number == null ? 'warm-up' : 'set\u00A0$number'}',
           before: draft == null
               ? 'Deleted'
-              : label(draft.weight, draft.reps, draft.rpe, draft.warmup),
+              : label(
+                  draft.weight,
+                  draft.reps,
+                  draft.rpe,
+                  draft.warmup,
+                  draft.note,
+                  was?.setNote,
+                ),
           after: was == null
               ? 'Removed'
-              : label(was.weight, was.reps, was.rpe, was.isWarmup),
+              : label(
+                  was.weight,
+                  was.reps,
+                  was.rpe,
+                  was.isWarmup,
+                  was.setNote,
+                  draft?.note,
+                ),
         );
     }
   }
@@ -1616,6 +1673,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           if (rpe != null)
             TextSpan(text: ', ${effortLabel(effortScaleOf(context), rpe)}'),
           TextSpan(text: type),
+          if (saved.setNote != set.note)
+            TextSpan(text: ', ${_noteWords(saved.setNote, set.note)}'),
         ],
       ),
       maxLines: 1,
@@ -1852,6 +1911,12 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                           onMore: () => _pickEffort(rowId, label),
                         ),
                       ),
+                      SetNoteLine(
+                        note: set.note,
+                        who: label == 'W' ? 'warm-up' : 'set $label',
+                        onTap: () => _editNote(rowId, label),
+                        padding: const EdgeInsets.fromLTRB(4, 12, 4, 2),
+                      ),
                     ],
                   ),
                 ),
@@ -1885,6 +1950,26 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         children: <Widget>[
           header,
           ?controls,
+          if (set.note != null && t < 1)
+            _leaving(
+              open,
+              ClipRect(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  heightFactor: 1 - t,
+                  child: Opacity(
+                    opacity: motion.foldedParts,
+                    child: SetNoteLine(
+                      note: set.note,
+                      padding: const EdgeInsetsDirectional.only(
+                        start: 38,
+                        bottom: 4,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (was != null)
             // Under the values when folded, under the rating when open.
             Padding(
