@@ -1,5 +1,6 @@
 import 'package:isar_community/isar.dart';
 
+import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
@@ -209,6 +210,21 @@ class WorkoutSessionRepository {
   /// The sessions with [ids], in that order; null where one is gone.
   List<WorkoutSession?> getByIdsSync(List<int> ids) =>
       _isar.workoutSessions.getAllSync(ids);
+
+  /// The notes last written about sets, newest first, each once. Never
+  /// scoped: they are only offered to be written again.
+  List<String> getRecentNotesSync() {
+    final sessions = _isar.workoutSessions
+        .filter()
+        .setsElement((set) => set.noteIsNotNull())
+        .sortByStartTimeDesc()
+        .limit(20)
+        .findAllSync();
+    return distinctNotes([
+      for (final session in sessions)
+        for (final set in session.sets.reversed) ?set.setNote?.text,
+    ]);
+  }
 
   /// (Visible) sessions starting on [day]'s local calendar date, newest
   /// first.

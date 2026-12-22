@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/analytics.dart';
@@ -83,6 +84,26 @@ class PreviousPerformance {
             ),
         ],
       );
+}
+
+/// The notes of [last]'s sets kept for this time, by the row they show on.
+/// [order] says which of last time's sets each of the [rows] stands beside
+/// (null: as they were done). A set without a row this time shows its note
+/// on the last one, so none is missed.
+List<String?> notesForRows(
+  List<WorkoutSet> last, {
+  required int rows,
+  List<int>? order,
+}) {
+  final notes = List<List<String>>.generate(rows, (_) => []);
+  if (rows == 0) return const [];
+  for (final (place, set) in last.indexed) {
+    final note = set.setNote;
+    if (note == null || !note.nextTime) continue;
+    final row = order == null ? place : order.indexOf(place);
+    notes[row < 0 || row >= rows ? rows - 1 : row].add(note.text);
+  }
+  return [for (final row in notes) row.isEmpty ? null : row.join('\n')];
 }
 
 /// How far today's sets landed from the weights last time's suggested: the

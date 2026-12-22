@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -67,6 +68,8 @@ WorkoutSession _session(
       rpe: 8,
       loggedAt: start.add(const Duration(minutes: 5)),
       restBeforeSeconds: 150,
+      note: 'Shoulder hurt, stopped at 5',
+      noteNextTime: true,
     ),
   ],
 )..id = id;
@@ -117,6 +120,10 @@ void main() {
     expect(read.exercises.last.timed, isTrue);
     expect(read.sessions.first.sets.last.rpe, 8);
     expect(read.sessions.first.sets.last.restBeforeSeconds, 150);
+    expect(read.sessions.first.sets.last.setNote, (
+      text: 'Shoulder hurt, stopped at 5',
+      nextTime: true,
+    ));
     expect(
       read.sessions.first.sets.last.loggedAt,
       DateTime.utc(2026, 11, 2, 17, 5).toLocal(),
@@ -168,7 +175,7 @@ void main() {
       contains(',Hotel,Push day,Push,Chest press,1,warmup,20,10,'),
     );
     expect(lines[2], contains(',Chest press,2,working,82.5,8,,8,'));
-    expect(lines[2], endsWith(':05:00,150'));
+    expect(lines[2], endsWith(':05:00,150,"Shoulder hurt, stopped at 5"'));
     expect(lines[3], contains(',Home gym,,,Pec deck,1,'));
     // A timed exercise's sets hold seconds, in their own column.
     expect(lines[4], contains(',Pec deck,2,working,82.5,,8,8,'));

@@ -28,6 +28,8 @@ PreviousPerformance carriedOver(
           type: set.type,
           order: set.order,
           rpe: set.rpe,
+          note: set.note,
+          noteNextTime: set.noteNextTime,
         ),
     ],
   );

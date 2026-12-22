@@ -53,6 +53,7 @@ void main() {
       type: SetType.warmup,
     );
     cubit.logSet(exerciseId: 1, exerciseName: 'Squat', weight: 100, reps: 5);
+    cubit.setNote(2, (text: 'Knee hurt', nextTime: true));
     expect(cubit.state.sets, hasLength(3));
     expect(cubit.state.sets[1].isWarmup, isTrue);
 
@@ -70,6 +71,9 @@ void main() {
     expect(session.sets[1].type, SetType.warmup);
     expect([for (final s in session.sets) s.restBeforeSeconds], [null, 0, 0]);
     expect(session.sets.last.loggedAt, isNotNull);
+    expect([for (final s in session.sets) s.note], [null, null, 'Knee hurt']);
+    expect(session.sets.last.noteNextTime, isTrue);
+    expect(repo.sessions.getRecentNotesSync(), ['Knee hurt']);
     expect(session.endTime, isNotNull);
     expect(
       session.endTime!.difference(session.startTime),

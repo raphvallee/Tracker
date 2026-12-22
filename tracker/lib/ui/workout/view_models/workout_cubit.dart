@@ -8,6 +8,7 @@ import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/active_hold.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
+import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -25,6 +26,7 @@ class ActiveSet {
     this.rpe,
     this.loggedAt,
     this.restBeforeSeconds,
+    this.note,
   });
 
   factory ActiveSet.fromJson(Map<String, dynamic> json) => ActiveSet(
@@ -43,6 +45,7 @@ class ActiveSet {
     restBeforeSeconds: json['restBeforeSeconds'] is int
         ? json['restBeforeSeconds'] as int
         : null,
+    note: _noteFrom(json),
   );
 
   @override
@@ -56,7 +59,8 @@ class ActiveSet {
       order == other.order &&
       rpe == other.rpe &&
       loggedAt == other.loggedAt &&
-      restBeforeSeconds == other.restBeforeSeconds;
+      restBeforeSeconds == other.restBeforeSeconds &&
+      note == other.note;
 
   @override
   int get hashCode => Object.hash(
@@ -69,6 +73,7 @@ class ActiveSet {
     rpe,
     loggedAt,
     restBeforeSeconds,
+    note,
   );
   final int exerciseId;
   final String exerciseName;
@@ -84,6 +89,7 @@ class ActiveSet {
   /// [WorkoutSet.restBeforeSeconds].
   final DateTime? loggedAt;
   final int? restBeforeSeconds;
+  final SetNote? note;
 
   bool get isWarmup => type == SetType.warmup;
 
@@ -93,6 +99,7 @@ class ActiveSet {
     SetType? type,
     int? order,
     Object? rpe = _unset,
+    Object? note = _unset,
   }) => ActiveSet(
     exerciseId: exerciseId,
     exerciseName: exerciseName,
@@ -103,6 +110,7 @@ class ActiveSet {
     rpe: identical(rpe, _unset) ? this.rpe : rpe as double?,
     loggedAt: loggedAt,
     restBeforeSeconds: restBeforeSeconds,
+    note: identical(note, _unset) ? this.note : note as SetNote?,
   );
 
   static const _unset = Object();
@@ -117,6 +125,7 @@ class ActiveSet {
     'rpe': rpe,
     'loggedAt': loggedAt?.toIso8601String(),
     'restBeforeSeconds': restBeforeSeconds,
+    ..._noteJson(note),
   };
 
   static int _intValue(Object? value) =>
@@ -126,14 +135,26 @@ class ActiveSet {
       value is num ? value.toDouble() : double.tryParse('$value') ?? 0;
 }
 
+Map<String, dynamic> _noteJson(SetNote? note) => {
+  if (note != null) ...{'note': note.text, 'noteNextTime': note.nextTime},
+};
+
+SetNote? _noteFrom(Map<dynamic, dynamic> json) {
+  final text = json['note'];
+  return text is String
+      ? setNoteOf(text, nextTime: json['noteNextTime'] == true)
+      : null;
+}
+
 /// What was typed in a set row and not logged yet, [place] being the row's
 /// among the exercise's: the weight in kilograms, the reps (seconds held when
-/// timed), the rating, and the kind it was switched to where no plan says it.
+/// timed), the rating, the note, and the kind it was switched to where no plan says it.
 typedef TypedSet = ({
   int place,
   double? weight,
   double? reps,
   double? rpe,
+  SetNote? note,
   bool? warmup,
 });
 
@@ -200,6 +221,7 @@ class PlanExercise {
               weight: _doubleOrNull(set['weight']),
               reps: _doubleOrNull(set['reps']),
               rpe: _doubleOrNull(set['rpe']),
+              note: _noteFrom(set),
               warmup: set['warmup'] is bool ? set['warmup'] as bool : null,
             ),
         ],
@@ -408,6 +430,7 @@ class PlanExercise {
             'weight': set.weight,
             'reps': set.reps,
             'rpe': set.rpe,
+            ..._noteJson(set.note),
             'warmup': set.warmup,
           },
       ],
@@ -569,6 +592,7 @@ class WorkoutSnapshot {
           rpe: set.rpe,
           loggedAt: set.loggedAt,
           restBeforeSeconds: set.restBeforeSeconds,
+          note: set.setNote,
         ),
     ];
     final before = _groupSets(this.sets);
@@ -733,7 +757,8 @@ class WorkoutState {
     // set's exercise plans; v6 adds the plan's movements (`pattern`);
     // v7 adds what an exercise was swapped in for (`swappedFrom`); v8 adds
     // the hold of a timed set that runs or waits to be logged; v9 adds when
-    // each set was logged and the rest before it. v3's `lastGymId` (the last
+    // each set was logged and the rest before it; v10 adds each set's note.
+    // v3's `lastGymId` (the last
     // gym used, which the next workout started at) is dropped: workouts
     // start at the home gym.
     // Payloads written before versioning have no 'v' key and read as v1.
@@ -754,6 +779,7 @@ class WorkoutState {
         return _fromV5(json);
       case 8:
       case 9:
+      case 10:
         return _fromV8(json);
       default:
         return WorkoutState.initial();
@@ -1000,7 +1026,7 @@ class WorkoutState {
   static WorkoutState initial() => WorkoutState(isInProgress: false);
 
   Map<String, dynamic> toJson() => {
-    'v': 9,
+    'v': 10,
     'isInProgress': isInProgress,
     'startTime': startTime?.toIso8601String(),
     'gymId': gymId,
@@ -1317,6 +1343,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     required double reps,
     SetType type = SetType.working,
     double? rpe,
+    SetNote? note,
   }) {
     final now = _now();
     // From the last set still there, not the rest clock's start: a set
@@ -1340,6 +1367,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         restBeforeSeconds: previous == null
             ? null
             : math.max(0, restEnd.difference(previous).inSeconds),
+        note: note,
       ),
     ];
     PlanExercise? planned;
@@ -1465,6 +1493,16 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     ),
   );
 
+  /// Writes [note] about the set at [order], or removes its note (null).
+  void setNote(int order, SetNote? note) => emit(
+    state.copyWith(
+      sets: [
+        for (final set in state.sets)
+          if (set.order == order) set.copyWith(note: note) else set,
+      ],
+    ),
+  );
+
   /// Ends the workout without saving it. With sets logged it can be restored
   /// from History; with none, [undoEmptyEnd] brings it back, and an earlier
   /// discarded workout stays restorable.
@@ -1528,6 +1566,8 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
                 rpe: a.rpe,
                 loggedAt: a.loggedAt,
                 restBeforeSeconds: a.restBeforeSeconds,
+                note: a.note?.text,
+                noteNextTime: a.note?.nextTime ?? false,
               ),
             )
             .toList(),
