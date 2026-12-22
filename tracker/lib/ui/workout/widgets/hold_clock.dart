@@ -9,6 +9,7 @@ import 'package:tracker/domain/models/active_hold.dart';
 import 'package:tracker/domain/models/hold_time.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/swipeable_text.dart';
@@ -176,7 +177,7 @@ class _HoldAlarmState extends State<HoldAlarm> {
       _buzz = Timer(due.difference(now), () {
         // Never late, after the app slept.
         if (DateTime.now().difference(due) < const Duration(seconds: 3)) {
-          unawaited(HapticFeedback.vibrate());
+          Haptics.alarm();
         }
       });
     }
@@ -511,7 +512,10 @@ class HoldStopButton extends StatelessWidget {
       labelKey: counting,
       fill: fill ?? colors.foreground,
       ink: ink ?? colors.background,
-      onPress: context.read<WorkoutCubit>().stopHold,
+      onPress: () {
+        Haptics.grab();
+        context.read<WorkoutCubit>().stopHold();
+      },
     );
   }
 }

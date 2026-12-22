@@ -5,6 +5,7 @@ import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -61,6 +62,8 @@ Future<void> finishWorkout(
   switch (choice) {
     case _Save():
       await cubit.endWorkout(effectiveReps: countsEffectiveReps(context));
+      // Still running: it could not be saved.
+      cubit.state.isInProgress ? Haptics.error() : Haptics.success();
     case _GoTo(:final exerciseId):
       openExercise(exerciseId);
     case null:

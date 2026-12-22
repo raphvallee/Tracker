@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
 /// The bottom bar's surface and the glow that slides over it: it grows out of
@@ -121,7 +121,7 @@ class _TabGlowState extends State<TabGlow> with SingleTickerProviderStateMixin {
     if (event.pointer != _pointer) return;
     final tab = _tabAt(event.localPosition);
     final touched = tab.round();
-    if (touched != _touched) HapticFeedback.selectionClick();
+    if (touched != _touched) Haptics.tick();
     _touched = touched;
     _motion.hold(tab);
     _run();

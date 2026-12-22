@@ -2,12 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 
@@ -175,7 +175,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
     // One set at a time: a second finger waits.
     if (_held != null) return;
     final index = _ids.indexOf(id);
-    HapticFeedback.mediumImpact();
+    Haptics.grab();
     setState(() {
       _held = id;
       _heldSet = widget.sets[index];
@@ -252,9 +252,9 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
     ).contains(at);
     final to = overBin ? _to : _placeUnder(at, from: _ids.indexOf(id));
     if (overBin && !_overBin) {
-      HapticFeedback.mediumImpact();
+      Haptics.grab();
     } else if (to != _to) {
-      HapticFeedback.selectionClick();
+      Haptics.tick();
     }
     if (overBin != _overBin) _run(_tip, forward: overBin);
     setState(() {
@@ -282,6 +282,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
   void _end(int id, {bool cancelled = false}) {
     if (_held != id || !_dragging) return;
     final from = _ids.indexOf(id);
+    if (!cancelled) Haptics.drop();
     final delete = _overBin && !cancelled;
     final to = cancelled ? from : _to;
     setState(() {

@@ -30,6 +30,7 @@ import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/effort_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_strip.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
@@ -821,11 +822,20 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     }
   }
 
+  /// A step from the buttons beside the value, felt when it moved. The
+  /// keypad's steppers tick themselves.
+  void _pressStep(_Field field, int direction) {
+    final controller = _controllerOf(field);
+    final before = controller.text;
+    unawaited(_step(field, direction));
+    if (controller.text != before) Haptics.tick();
+  }
+
   void _startRepeat(_Field field, int direction) {
     _repeat?.cancel();
     _repeat = Timer.periodic(
       const Duration(milliseconds: 120),
-      (_) => _step(field, direction),
+      (_) => _pressStep(field, direction),
     );
   }
 
@@ -1928,7 +1938,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           children: <Widget>[
             HoldStepButton(
               direction: -1,
-              onStep: (steps) => _step(_Field.reps, steps),
+              onStep: (steps) => _pressStep(_Field.reps, steps),
             ),
             Expanded(
               child: SizedBox(
@@ -1954,7 +1964,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
             ),
             HoldStepButton(
               direction: 1,
-              onStep: (steps) => _step(_Field.reps, steps),
+              onStep: (steps) => _pressStep(_Field.reps, steps),
             ),
           ],
         ),
@@ -2102,7 +2112,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       label: direction > 0 ? 'Increase $what' : 'Decrease $what',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => _step(field, direction),
+        onTap: () => _pressStep(field, direction),
         onLongPressStart: (_) => _startRepeat(field, direction),
         onLongPressEnd: (_) => _stopRepeat(),
         onLongPressCancel: _stopRepeat,

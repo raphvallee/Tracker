@@ -4,9 +4,9 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 
 import 'motion.dart';
 
@@ -252,6 +252,7 @@ class _ReorderListState extends State<ReorderList>
   }
 
   void _drop(DragEndDetails details) {
+    Haptics.drop();
     _stop();
     _refresh();
     final page = _page;
@@ -346,7 +347,7 @@ class _ReorderListState extends State<ReorderList>
     proxyDecorator: _proxy,
     onReorderStart: (index) {
       _from = _insertAt = index;
-      HapticFeedback.mediumImpact();
+      Haptics.grab();
     },
     onReorderEnd: (index) => _insertAt = index,
     onReorderItem: widget.onReorderItem,
