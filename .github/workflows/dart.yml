@@ -132,6 +132,9 @@ jobs:
       # and runs beside them in the other slot.
       run: |
         find test -name '*_test.dart' | sort | awk '
+          # CI runs one sweep only: the 375x667 (iPhone SE) overflow sweep.
+          # The other visual_screenshots_* files are manual captures.
+          /\/visual_screenshots\// && $0 !~ /\/visual_screenshots_375x667_test\.dart$/ { next }
           { w = 2.2 }
           /^test\/ui\// { w = 3.5 }
           /^test\/ui\/(history|splits)\// { w = 5.5 }

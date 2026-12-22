@@ -31,8 +31,11 @@ viewport choice and the GitHub release asset workflow.
 
 Deterministic, no window or device needed, runs anywhere Flutter runs.
 `pwsh run-visual-tests.ps1` renders every app page, dialog and sheet at
-320x568, 800x600 and 1280x720 with real fonts, writing ~66 PNGs plus a
-`manifest.json` (file -> page/size mapping) to `tracker/build/test_screenshots/`.
+375x667 (iPhone SE, 2nd generation logical size), 320x568, 800x600 and
+1280x720 with real fonts, writing ~88 PNGs plus a `manifest.json`
+(file -> page/size mapping) to `tracker/build/test_screenshots/`.
+CI runs only the 375x667 sweep; the other sizes are manual (run one with
+`flutter test test/ui/visual_screenshots/visual_screenshots_<size>_test.dart`).
 
 For a screenshot of one specific page:
 

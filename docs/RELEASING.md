@@ -138,7 +138,8 @@ caption.
 Use Tier 1 from `docs/CAPTURING_MEDIA.md`. It renders deterministically without
 a window. The default release viewport is 800x600. Add 320x568 and 1280x720
 when the PR changes responsive layout, text scaling, overflow, or a
-small-screen-only state.
+small-screen-only state (CI runs only the 375x667 iPhone SE sweep; the other
+sizes are manual captures).
 
 Set up a staging directory (it is gitignored under `tracker/build/`):
 
