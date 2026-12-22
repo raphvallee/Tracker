@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_list_page.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 
@@ -136,7 +137,8 @@ class _Segments extends StatelessWidget {
                 selected: view == selected,
                 onPress: () => onSelect(view),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
+                  duration: Motion.of(context, Motion.state),
+                  curve: Motion.enter,
                   padding: const EdgeInsets.symmetric(vertical: 7),
                   decoration: BoxDecoration(
                     color: view == selected ? colors.card : null,

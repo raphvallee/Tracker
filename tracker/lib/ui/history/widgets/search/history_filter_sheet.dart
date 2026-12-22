@@ -83,8 +83,8 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
         if (target == null || !mounted) return;
         Scrollable.ensureVisible(
           target,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOutCubic,
+          duration: Motion.of(context, Motion.panelIn),
+          curve: Motion.enter,
         );
       });
     }

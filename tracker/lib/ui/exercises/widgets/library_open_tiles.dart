@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_list_page.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 
@@ -223,6 +224,8 @@ class _GroupTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final total = group.exercises.length;
+    final duration = Motion.of(context, open ? Motion.roomIn : Motion.roomOut);
+    final curve = open ? Motion.enter : Motion.exit;
     return Semantics(
       expanded: open,
       child: PressFade(
@@ -234,8 +237,10 @@ class _GroupTile extends StatelessWidget {
           if (coverage) inSplitLabel(group.inSplit, total).toLowerCase(),
           if (splitDay) worksLabel(group).toLowerCase(),
         ].join(', '),
+        // On the same clock as the room its exercises open in.
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+          duration: duration,
+          curve: curve,
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
           decoration: tileDecoration(context, selected: open),
           child: ExcludeSemantics(
@@ -257,7 +262,8 @@ class _GroupTile extends StatelessWidget {
                     ),
                     AnimatedRotation(
                       turns: open ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 200),
+                      duration: duration,
+                      curve: curve,
                       child: Icon(
                         FLucideIcons.chevronDown,
                         size: 16,

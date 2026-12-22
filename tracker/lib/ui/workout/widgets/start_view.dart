@@ -849,10 +849,8 @@ class _DayRailState extends State<_DayRail> {
       _controller.position.ensureVisible(
         chip,
         alignment: 0.5,
-        duration: animate && !MediaQuery.disableAnimationsOf(context)
-            ? const Duration(milliseconds: 220)
-            : Duration.zero,
-        curve: Curves.easeOutCubic,
+        duration: animate ? Motion.of(context, Motion.state) : Duration.zero,
+        curve: Motion.enter,
       );
     });
   }
