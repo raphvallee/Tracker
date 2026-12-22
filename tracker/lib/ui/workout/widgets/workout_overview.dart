@@ -828,10 +828,10 @@ class _EntryTile extends StatelessWidget {
     ];
     final warmups = targets.length - working.length;
     final reps = timed
-        ? (working.every((target) => target == working.first)
+        ? (working.every((target) => target.sameReps(working.first))
               ? working.first.timeLabel
               : working.map((target) => target.timeLabel).join(', '))
-        : working.every((target) => target == working.first)
+        : working.every((target) => target.sameReps(working.first))
         ? '${working.first.label} ${working.first.unit}'
         : '${working.map((target) => target.label).join(', ')} reps';
     return warmups == 0 ? reps : '${plural('warm-up', warmups)}, then $reps';

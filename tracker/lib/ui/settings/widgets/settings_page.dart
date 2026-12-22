@@ -85,6 +85,7 @@ class _SettingsPageState extends State<SettingsPage> {
       sets: [defaultSetTarget(state)],
       index: 0,
       allowWarmup: false,
+      allowInstructions: false,
       saveOnClose: true,
     );
     if (result?.target case final target?) cubit.setDefaultSetTarget(target);

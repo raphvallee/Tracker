@@ -68,7 +68,12 @@ void main() {
             order: 0,
             sets: [
               PlannedSet(order: 0, minReps: 10, isWarmup: true),
-              PlannedSet(order: 1, minReps: 8, maxReps: 12),
+              PlannedSet(
+                order: 1,
+                minReps: 8,
+                maxReps: 12,
+                instructions: 'Elbows in',
+              ),
             ],
           ),
         ],
@@ -81,6 +86,7 @@ void main() {
       expect(restored.plan.single.sets[1].minReps, 8);
       expect(restored.plan.single.sets[1].maxReps, 12);
       expect(restored.plan.single.sets[1].isWarmup, isFalse);
+      expect(restored.plan.single.sets[1].instructions, 'Elbows in');
       expect(restored, state);
     });
   });
@@ -269,7 +275,7 @@ void main() {
         ],
       );
       final json = state.toJson();
-      expect(json['v'], 10);
+      expect(json['v'], 11);
       final restored = WorkoutState.fromJson(json);
       expect(restored, state);
       expect(restored.startTime, state.startTime);

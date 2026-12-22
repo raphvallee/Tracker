@@ -277,7 +277,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
       (item) {
         final target = result.target!;
         final edited = item.withSet(set, target);
-        return result.applyToAll ? edited.withRepsForType(target) : edited;
+        return result.applyToAll ? edited.withTargetForType(target) : edited;
       },
     );
   }

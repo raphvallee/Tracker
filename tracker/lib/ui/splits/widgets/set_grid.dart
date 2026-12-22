@@ -518,7 +518,8 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
   }
 }
 
-/// One planned set: its reps over "reps" or "warm-up".
+/// One planned set: its reps over "reps" or "warm-up", with a clipboard
+/// beside that when it has instructions.
 class _SetTile extends StatelessWidget {
   const _SetTile({
     required this.target,
@@ -541,6 +542,7 @@ class _SetTile extends StatelessWidget {
     final theme = context.theme;
     final accents = TrackerAccents.of(context);
     final warmup = target.warmup;
+    final quiet = changed ? accents.draftInk : theme.colors.mutedForeground;
     // A warm-up is a lighter chip with a dashed edge, in either theme; an
     // edited set's edge is amber, dashed or solid by type.
     final Widget chip = Container(
@@ -579,21 +581,30 @@ class _SetTile extends StatelessWidget {
           ),
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
-              warmup ? 'warm-up' : (timed ? 'hold' : target.unit),
-              style: theme.typography.body.xs3.copyWith(
-                height: 1.1,
-                color: changed
-                    ? accents.draftInk
-                    : theme.colors.mutedForeground,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  warmup ? 'warm-up' : (timed ? 'hold' : target.unit),
+                  style: theme.typography.body.xs3.copyWith(
+                    height: 1.1,
+                    color: quiet,
+                  ),
+                ),
+                if (target.instructions.isNotEmpty) ...[
+                  const SizedBox(width: 3),
+                  Icon(FLucideIcons.clipboardList, size: 11, color: quiet),
+                ],
+              ],
             ),
           ),
         ],
       ),
     );
     return FTappable(
-      semanticsLabel: 'Set $setNumber, ${target.describe(timed: timed)}',
+      semanticsLabel:
+          'Set $setNumber, ${target.describe(timed: timed)}'
+          '${target.instructions.isEmpty ? '' : ', has instructions'}',
       onPress: onPress,
       child: warmup
           ? CustomPaint(

@@ -11,7 +11,8 @@ import 'package:tracker/domain/models/workout_split.dart';
 /// chat. All three carry the same JSON; the QR code and the text compress
 /// it into a code that starts with [splitCodePrefix].
 ///
-/// Only the plan travels: names, days, exercises and set targets. Weights,
+/// Only the plan travels: names, days, exercises, set targets and
+/// instructions. Weights,
 /// workouts and gyms never leave the phone this way.
 const splitFormat = 'tracker.splits';
 const splitFormatVersion = 2;
@@ -124,18 +125,26 @@ class SharedExercise {
   }
 }
 
-/// One planned set: a rep target (or range) and whether it is a warm-up.
+/// One planned set: a rep target (or range), whether it is a warm-up and
+/// how to do it.
 class SharedSet {
-  const SharedSet({required this.reps, this.maxReps, this.warmup = false});
+  const SharedSet({
+    required this.reps,
+    this.maxReps,
+    this.warmup = false,
+    this.instructions = '',
+  });
 
   final int reps;
   final int? maxReps;
   final bool warmup;
+  final String instructions;
 
   Map<String, dynamic> toJson() => {
     'reps': reps,
     if (maxReps != null) 'maxReps': maxReps,
     if (warmup) 'warmup': true,
+    if (instructions.isNotEmpty) 'instructions': instructions,
   };
 
   static SharedSet fromJson(Object? json) {
@@ -146,7 +155,12 @@ class SharedSet {
         : _int(map['maxReps'], min: reps, max: _maxReps);
     final warmup = map['warmup'];
     if (warmup != null && warmup is! bool) throw _malformed;
-    return SharedSet(reps: reps, maxReps: maxReps, warmup: warmup == true);
+    return SharedSet(
+      reps: reps,
+      maxReps: maxReps,
+      warmup: warmup == true,
+      instructions: _text(map['instructions'], max: maxInstructionsLength),
+    );
   }
 }
 
@@ -382,7 +396,12 @@ class SplitBundle {
 
 List<SharedSet> _sharedSets(ExerciseItem item) => [
   for (final set in [...item.sets]..sort((a, b) => a.order.compareTo(b.order)))
-    SharedSet(reps: set.minReps, maxReps: set.maxReps, warmup: set.isWarmup),
+    SharedSet(
+      reps: set.minReps,
+      maxReps: set.maxReps,
+      warmup: set.isWarmup,
+      instructions: set.instructions ?? '',
+    ),
 ];
 
 String _days(int count) => count == 1 ? '1-day' : '$count-day';
@@ -526,6 +545,9 @@ class SplitImportPlan {
                       minReps: set.reps,
                       maxReps: set.maxReps,
                       isWarmup: set.warmup,
+                      instructions: set.instructions.isEmpty
+                          ? null
+                          : set.instructions,
                     ),
                 ],
               ),

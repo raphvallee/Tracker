@@ -27,7 +27,9 @@ WorkoutSplit _split(int id, String title, int exerciseId) => WorkoutSplit(
       exercises: [
         ExerciseItem(
           exerciseId: exerciseId,
-          sets: [PlannedSet(minReps: 8, maxReps: 10)],
+          sets: [
+            PlannedSet(minReps: 8, maxReps: 10, instructions: 'Elbows in'),
+          ],
         ),
         ExerciseItem(
           pattern: MovementPattern.chestFly,
@@ -133,6 +135,19 @@ void main() {
     expect(
       read.splits.single.splitDays.single.exercises.first.sets.single.maxReps,
       10,
+    );
+    expect(
+      read
+          .splits
+          .single
+          .splitDays
+          .single
+          .exercises
+          .first
+          .sets
+          .single
+          .instructions,
+      'Elbows in',
     );
     expect(read.settings, {'v': 5, 'unit': 'kilograms'});
     expect(read.toJson()['exportedAt'], '2026-11-14T21:10:00.000Z');

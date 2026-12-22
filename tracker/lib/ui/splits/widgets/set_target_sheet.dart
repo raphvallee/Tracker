@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
@@ -32,8 +33,9 @@ class SetTargetResult {
 }
 
 /// Edits the planned set at [index] of an exercise's [sets]: fixed reps or
-/// a range, nudged with steppers or typed with the chosen number entry, and
-/// whether it is a warm-up ([allowWarmup] false hides that choice).
+/// a range, nudged with steppers or typed with the chosen number entry, how
+/// to do it and whether it is a warm-up ([allowInstructions] and
+/// [allowWarmup] false hide those).
 /// [saveOnClose] keeps the edit when the sheet is swiped away or tapped
 /// outside, as long as it is a valid target; otherwise only Done keeps it.
 Future<SetTargetResult?> showSetTargetSheet(
@@ -43,6 +45,7 @@ Future<SetTargetResult?> showSetTargetSheet(
   required List<SetTarget> sets,
   required int index,
   bool allowWarmup = true,
+  bool allowInstructions = true,
   bool saveOnClose = false,
   bool timed = false,
 }) async {
@@ -60,6 +63,7 @@ Future<SetTargetResult?> showSetTargetSheet(
         sets: sets,
         index: index,
         allowWarmup: allowWarmup,
+        allowInstructions: allowInstructions,
         timed: timed,
         entry: settings.numberEntry,
         defaultRangeMax: settings.defaultRepRangeMax,
@@ -79,6 +83,7 @@ class _SetTargetSheet extends StatefulWidget {
     required this.sets,
     required this.index,
     required this.allowWarmup,
+    required this.allowInstructions,
     required this.timed,
     required this.entry,
     required this.defaultRangeMax,
@@ -90,6 +95,7 @@ class _SetTargetSheet extends StatefulWidget {
   final List<SetTarget> sets;
   final int index;
   final bool allowWarmup;
+  final bool allowInstructions;
 
   /// The exercise is held for a time: the target is seconds, typed and
   /// shown as "0:45".
@@ -111,6 +117,10 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
   late final _min = TextEditingController(text: _textOf(widget.target.minReps));
   late final _max = TextEditingController(
     text: _textOf(widget.target.maxReps ?? _rangeMaxFor(widget.target.minReps)),
+  );
+
+  late final _instructions = TextEditingController(
+    text: widget.target.instructions,
   );
 
   /// A value as its field shows it: reps, or a time held.
@@ -153,6 +163,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
     _repeat?.cancel();
     _min.dispose();
     _max.dispose();
+    _instructions.dispose();
     _minFocus.dispose();
     _maxFocus.dispose();
     super.dispose();
@@ -306,11 +317,16 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
     final max = _range ? _valueOf(_Bound.max) : null;
     if (min == null || min < 1 || min > _most) return null;
     if (_range && (max == null || max <= min || max > _most)) return null;
-    return SetTargetResult(
-      SetTarget(min, max).withWarmup(_warmup),
-      applyToAll: _applyToAll && _sameType > 1,
-    );
+    return _resultOf(min, max);
   }
+
+  SetTargetResult _resultOf(int min, int? max) => SetTargetResult(
+    SetTarget(
+      min,
+      max,
+    ).withWarmup(_warmup).withInstructions(_instructions.text),
+    applyToAll: _applyToAll && _sameType > 1,
+  );
 
   void _done() {
     final min = _valueOf(_Bound.min);
@@ -334,12 +350,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
       setState(() => _error = 'A hold is at most ${holdLabel(_most)}.');
       return;
     }
-    Navigator.of(context).pop(
-      SetTargetResult(
-        SetTarget(min, max).withWarmup(_warmup),
-        applyToAll: _applyToAll && _sameType > 1,
-      ),
-    );
+    Navigator.of(context).pop(_resultOf(min, max));
   }
 
   @override
@@ -409,6 +420,29 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
                 ),
               ),
             ),
+          if (widget.allowInstructions)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: FTextField(
+                control: FTextFieldControl.managed(controller: _instructions),
+                label: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(FLucideIcons.clipboardList, size: 16),
+                    SizedBox(width: 7),
+                    Flexible(child: Text('Instructions (optional)')),
+                  ],
+                ),
+                hint: 'Tempo, form, how hard to push',
+                minLines: 1,
+                maxLines: 4,
+                keyboardType: TextInputType.multiline,
+                textCapitalization: TextCapitalization.sentences,
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(maxInstructionsLength),
+                ],
+              ),
+            ),
           if (widget.allowWarmup)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -454,9 +488,22 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
                   child: Row(
                     children: <Widget>[
                       Expanded(
-                        child: Text(
-                          _applyToAllLabel,
-                          style: theme.typography.body.sm,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              _applyToAllLabel,
+                              style: theme.typography.body.sm,
+                            ),
+                            Text(
+                              widget.timed
+                                  ? 'Time and instructions'
+                                  : 'Reps and instructions',
+                              style: theme.typography.body.xs.copyWith(
+                                color: theme.colors.mutedForeground,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       FSwitch(

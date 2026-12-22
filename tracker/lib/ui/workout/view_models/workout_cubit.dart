@@ -245,6 +245,9 @@ class PlanExercise {
         minReps: _intValue(json['minReps']),
         maxReps: _intValueOrNull(json['maxReps']),
         isWarmup: json['warmup'] == true,
+        instructions: json['instructions'] is String
+            ? json['instructions'] as String
+            : null,
       );
 
   static int _intValue(Object? value) =>
@@ -415,6 +418,7 @@ class PlanExercise {
           'minReps': set.minReps,
           'maxReps': set.maxReps,
           'warmup': set.isWarmup,
+          'instructions': set.instructions,
         },
     ],
     'restSeconds': restSeconds,
@@ -442,7 +446,8 @@ bool _listEquals(List<PlannedSet> a, List<PlannedSet> b) {
   for (var i = 0; i < a.length; i++) {
     if (a[i].minReps != b[i].minReps ||
         a[i].maxReps != b[i].maxReps ||
-        a[i].isWarmup != b[i].isWarmup) {
+        a[i].isWarmup != b[i].isWarmup ||
+        a[i].instructions != b[i].instructions) {
       return false;
     }
   }
@@ -658,6 +663,10 @@ class WorkoutSnapshot {
           minReps: like.minReps,
           maxReps: like.maxReps,
           isWarmup: warmup,
+          // A set beyond the planned ones takes the last one's reps only.
+          instructions: i < done.length || i >= now.length
+              ? like.instructions
+              : null,
         ),
     ], row.lastOrder ?? List.generate(rows.length, (i) => i));
   }
@@ -757,8 +766,8 @@ class WorkoutState {
     // set's exercise plans; v6 adds the plan's movements (`pattern`);
     // v7 adds what an exercise was swapped in for (`swappedFrom`); v8 adds
     // the hold of a timed set that runs or waits to be logged; v9 adds when
-    // each set was logged and the rest before it; v10 adds each set's note.
-    // v3's `lastGymId` (the last
+    // each set was logged and the rest before it; v10 adds each set's note;
+    // v11 adds a planned set's `instructions`. v3's `lastGymId` (the last
     // gym used, which the next workout started at) is dropped: workouts
     // start at the home gym.
     // Payloads written before versioning have no 'v' key and read as v1.
@@ -780,6 +789,7 @@ class WorkoutState {
       case 8:
       case 9:
       case 10:
+      case 11:
         return _fromV8(json);
       default:
         return WorkoutState.initial();
@@ -1026,7 +1036,7 @@ class WorkoutState {
   static WorkoutState initial() => WorkoutState(isInProgress: false);
 
   Map<String, dynamic> toJson() => {
-    'v': 10,
+    'v': 11,
     'isInProgress': isInProgress,
     'startTime': startTime?.toIso8601String(),
     'gymId': gymId,

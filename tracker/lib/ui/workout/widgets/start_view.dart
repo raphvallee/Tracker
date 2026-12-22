@@ -734,7 +734,7 @@ String _compactSets(PlanExercise exercise, {required bool timed}) {
       if (!set.isWarmup) SetTarget.fromPlanned(set),
   ];
   if (working.isEmpty) return '';
-  return working.every((target) => target == working.first)
+  return working.every((target) => target.sameReps(working.first))
       ? '${working.length} × '
             '${timed ? working.first.timeLabel : working.first.label}'
       : plural('set', working.length);
