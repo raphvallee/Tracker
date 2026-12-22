@@ -17,7 +17,6 @@ import 'package:tracker/ui/analytics/widgets/progression_page.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
-import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -360,13 +359,6 @@ class _FeedEmpty extends StatelessWidget {
                 inBlock == null
                     ? 'No workouts logged yet.'
                     : 'No workouts in this block yet.',
-              ),
-              const SizedBox(height: 4),
-              Text(
-                inBlock == null
-                    ? 'Complete a workout to see activity here.'
-                    : 'This block started ${shortDateLabel(inBlock)}. '
-                          'Complete a workout to see activity here.',
               ),
             ],
           ),
