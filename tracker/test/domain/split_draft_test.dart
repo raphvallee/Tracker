@@ -112,6 +112,13 @@ void main() {
       expect(planned.isWarmup, isTrue);
       expect(SetTarget.fromPlanned(planned), warmup);
       expect(SetTarget.fromJson(warmup.toJson()), warmup);
+      for (final set in [warmup, const SetTarget(8, 12)]) {
+        final told = set.withInstructions(' Pause on your chest ');
+        expect(told.instructions, 'Pause on your chest');
+        expect(told == set, isFalse);
+        expect(SetTarget.fromPlanned(told.toPlanned(0)), told);
+        expect(SetTarget.fromJson(told.toJson()), told);
+      }
       expect(
         SetTarget.fromJson([8, 12]),
         const SetTarget(8, 12),

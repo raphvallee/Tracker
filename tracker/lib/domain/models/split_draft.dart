@@ -3,27 +3,39 @@ import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/models/hold_time.dart';
 
 /// A planned set's rep target: fixed reps ([maxReps] null) or a range, for
-/// a working set or a [warmup].
+/// a working set or a [warmup], and how to do it ([instructions]).
 class SetTarget {
-  const SetTarget(this.minReps, [this.maxReps]) : warmup = false;
+  const SetTarget(this.minReps, [this.maxReps])
+    : warmup = false,
+      instructions = '';
 
-  const SetTarget.warmup(this.minReps, [this.maxReps]) : warmup = true;
+  const SetTarget.warmup(this.minReps, [this.maxReps])
+    : warmup = true,
+      instructions = '';
+
+  const SetTarget._(
+    this.minReps,
+    this.maxReps, {
+    required this.warmup,
+    required this.instructions,
+  });
 
   /// Ranges whose max does not exceed the min read as fixed reps.
   factory SetTarget.fromPlanned(PlannedSet set) => SetTarget(
     set.minReps,
     set.maxReps != null && set.maxReps! > set.minReps ? set.maxReps : null,
-  ).withWarmup(set.isWarmup);
+  ).withWarmup(set.isWarmup).withInstructions(set.instructions ?? '');
 
   static SetTarget? fromJson(Object? json) {
     if (json is! List || json.isEmpty || json.first is! int) return null;
     final min = json.first as int;
     final max = json.length > 1 && json[1] is int ? json[1] as int : null;
     if (min < 1) return null;
-    return SetTarget(
-      min,
-      max != null && max > min ? max : null,
-    ).withWarmup(json.length > 2 && json[2] == true);
+    return SetTarget(min, max != null && max > min ? max : null)
+        .withWarmup(json.length > 2 && json[2] == true)
+        .withInstructions(
+          json.length > 3 && json[3] is String ? json[3] as String : '',
+        );
   }
 
   final int minReps;
@@ -31,6 +43,9 @@ class SetTarget {
 
   /// Not one of the exercise's working sets.
   final bool warmup;
+
+  /// How to do the set, in the words of who planned it; empty without any.
+  final String instructions;
 
   bool get isRange => maxReps != null;
 
@@ -56,26 +71,45 @@ class SetTarget {
       : timeLabel;
 
   SetTarget withWarmup(bool warmup) =>
-      warmup ? SetTarget.warmup(minReps, maxReps) : SetTarget(minReps, maxReps);
+      SetTarget._(minReps, maxReps, warmup: warmup, instructions: instructions);
+
+  SetTarget withInstructions(String instructions) => SetTarget._(
+    minReps,
+    maxReps,
+    warmup: warmup,
+    instructions: instructions.trim(),
+  );
+
+  /// Whether [other] asks for the same reps and kind of set, whatever its
+  /// [instructions].
+  bool sameReps(SetTarget other) =>
+      minReps == other.minReps &&
+      maxReps == other.maxReps &&
+      warmup == other.warmup;
 
   PlannedSet toPlanned(int order) => PlannedSet(
     order: order,
     minReps: minReps,
     maxReps: maxReps,
     isWarmup: warmup,
+    instructions: instructions.isEmpty ? null : instructions,
   );
 
-  List<Object?> toJson() => [minReps, maxReps, if (warmup) true];
+  List<Object?> toJson() => [
+    minReps,
+    maxReps,
+    if (warmup || instructions.isNotEmpty) warmup,
+    if (instructions.isNotEmpty) instructions,
+  ];
 
   @override
   bool operator ==(Object other) =>
       other is SetTarget &&
-      minReps == other.minReps &&
-      maxReps == other.maxReps &&
-      warmup == other.warmup;
+      sameReps(other) &&
+      instructions == other.instructions;
 
   @override
-  int get hashCode => Object.hash(minReps, maxReps, warmup);
+  int get hashCode => Object.hash(minReps, maxReps, warmup, instructions);
 }
 
 /// "3 sets of 8-12 reps", or every target in order when they differ; warm-ups
@@ -100,7 +134,7 @@ String setsSummary(List<SetTarget> sets) {
 
 String _summary(List<SetTarget> sets, String noun) {
   final count = sets.length == 1 ? '1 $noun' : '${sets.length} ${noun}s';
-  if (sets.every((set) => set == sets.first)) {
+  if (sets.every((set) => set.sameReps(sets.first))) {
     return '$count of ${sets.first.label} ${sets.first.unit}';
   }
   return '$count: ${sets.map((set) => set.label).join(', ')} reps';
@@ -218,9 +252,14 @@ class ExerciseDraft {
   }
 
   /// Adds a working set copying the last one's reps ([fallback] when there
-  /// is none).
+  /// is none), without its instructions.
   ExerciseDraft addSet(SetTarget fallback) => copyWith(
-    sets: [...sets, (sets.isEmpty ? fallback : sets.last).withWarmup(false)],
+    sets: [
+      ...sets,
+      (sets.isEmpty ? fallback : sets.last)
+          .withWarmup(false)
+          .withInstructions(''),
+    ],
   );
 
   ExerciseDraft removeSet(int index) {
@@ -236,8 +275,9 @@ class ExerciseDraft {
     return copyWith(sets: list..insert(to.clamp(0, list.length), moved));
   }
 
-  /// Every set of [target]'s type (warm-up or working) takes its reps.
-  ExerciseDraft withRepsForType(SetTarget target) => copyWith(
+  /// Every set of [target]'s type (warm-up or working) takes its reps
+  /// and instructions.
+  ExerciseDraft withTargetForType(SetTarget target) => copyWith(
     sets: [
       for (final set in sets)
         if (set.warmup == target.warmup) target else set,

@@ -297,7 +297,7 @@ void _diffDay(
           title: '$name, removed set ${s + 1}',
           detail: 'It was ${saved[s].description}',
         );
-      } else if (saved[s] != sets[s]) {
+      } else if (!saved[s].sameReps(sets[s])) {
         change = SplitChange(
           kind: SplitChangeKind.changed,
           group: group,
@@ -313,6 +313,24 @@ void _diffDay(
       if (s < sets.length) {
         ((diff.changedSets[dayIndex] ??= {})[k] ??= {}).add(s);
       }
+    }
+    for (
+      var s = 0;
+      s < math.min(compared, math.min(saved.length, sets.length));
+      s++
+    ) {
+      if (saved[s].instructions == sets[s].instructions) continue;
+      changes.add(
+        SplitChange(
+          kind: SplitChangeKind.changed,
+          group: group,
+          title: '$name, set ${s + 1} instructions',
+          before: _orNone(saved[s].instructions),
+          after: _orNone(sets[s].instructions),
+        ),
+      );
+      (diff.changedExercises[dayIndex] ??= {}).add(k);
+      ((diff.changedSets[dayIndex] ??= {})[k] ??= {}).add(s);
     }
     final savedRest = ownRest(baseDay.exercises[origin].restSeconds);
     final rest = ownRest(exercise.restSeconds);
@@ -348,6 +366,8 @@ List<int>? _removedSets(List<SetTarget> saved, List<SetTarget> sets) {
   }
   return kept == sets.length ? gone : null;
 }
+
+String _orNone(String text) => text.isEmpty ? 'None' : text;
 
 /// A planned rest for the review: its time, or the default.
 String _rest(int? seconds) => seconds == null ? 'Default' : restLabel(seconds);

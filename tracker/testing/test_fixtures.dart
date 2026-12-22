@@ -67,7 +67,14 @@ Future<SweepFixtures> seedSweepFixtures(TrackerRepository repo) async {
             order: 0,
             sets: [
               for (var i = 0; i < 4; i++)
-                PlannedSet(order: i, minReps: 8, maxReps: 12),
+                PlannedSet(
+                  order: i,
+                  minReps: 8,
+                  maxReps: 12,
+                  instructions: i == 0
+                      ? null
+                      : 'Lower for 3 seconds, pause on your chest, then press.',
+                ),
             ],
           ),
           ExerciseItem(

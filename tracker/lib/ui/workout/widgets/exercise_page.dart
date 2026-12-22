@@ -445,6 +445,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         minReps: set.minReps,
         maxReps: set.maxReps,
         isWarmup: isWarmup ?? set.isWarmup,
+        instructions: set.instructions,
       );
 
   /// Moves the row at [from] to [to] in the plan, with last time's set
@@ -1503,7 +1504,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           (set) => !set.isWarmup,
           orElse: () => sets.last,
         );
-        sets.add(_plannedSet(like, isWarmup: false));
+        // Its instructions were for that one set.
+        sets.add(_plannedSet(like, isWarmup: false)..instructions = null);
       });
       return;
     }
@@ -2185,7 +2187,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       ),
       (row.weightError, row.repsError),
       (row.weightFocus.hasFocus, row.repsFocus.hasFocus),
-      _canDelete(index),
+      (_canDelete(index), _plannedAt(index)?.instructions),
       !_timed
           ? null
           : (
@@ -2278,6 +2280,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     // The open row's own parts are there while it is open or on its way.
     final shown = open || t > 0;
     final compare = motion.compare;
+    final planned = _plannedAt(index);
+    final instructions = planned?.instructions ?? '';
 
     Widget cell(_Kind kind) => _withError(
       context,
@@ -2348,7 +2352,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                   child: _loggedMark(context, badge),
                                 ),
                               )
-                            : null,
+                            : instructions.isEmpty
+                            ? null
+                            : _instructionsMark(context),
                       ),
                     ],
                   ),
@@ -2385,6 +2391,17 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          if (shown)
+            _opening(
+              t,
+              gone: !open,
+              // A hold running takes the row for its clock.
+              AnimatedReveal(
+                child: instructions.isEmpty || identical(row, _holding)
+                    ? null
+                    : _instructions(context, instructions),
+              ),
+            ),
           if (line == null)
             _holdSet(
               context,
@@ -2396,6 +2413,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               rpe: rpe,
               open: open,
               motion: motion,
+              hasInstructions: instructions.isNotEmpty,
             )
           else ...[
             line,
@@ -2456,7 +2474,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       ),
     );
 
-    final planned = _plannedAt(index);
     final target = planned == null ? null : SetTarget.fromPlanned(planned);
     final aim = logged
         ? 'Logged'
@@ -2616,6 +2633,52 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   /// The set's rating in its own column: a tap opens the picker.
+  /// How to do the open set, over its numbers.
+  Widget _instructions(BuildContext context, String text) {
+    final theme = context.theme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 2, 6, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(
+            FLucideIcons.clipboardList,
+            size: 18,
+            color: TrackerAccents.of(context).live,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Instructions',
+                  style: theme.typography.body.xs.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.colors.mutedForeground,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  text,
+                  style: theme.typography.body.sm.copyWith(height: 1.4),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// On a waiting set's folded row: it has instructions.
+  Widget _instructionsMark(BuildContext context) => Icon(
+    FLucideIcons.clipboardList,
+    size: 18,
+    color: context.theme.colors.mutedForeground,
+    semanticLabel: 'Has instructions',
+  );
+
   Widget _effortCell(
     BuildContext context,
     _Row row, {
@@ -2688,6 +2751,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     required double? rpe,
     required bool open,
     required _RowMotionValues motion,
+    required bool hasInstructions,
   }) {
     final row = _rows[index];
     final theme = context.theme;
@@ -2841,6 +2905,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                     child: _loggedMark(context, badge),
                                   ),
                                 ),
+                              )
+                            else if (hasInstructions)
+                              SizedBox(
+                                width: 40,
+                                height: 40,
+                                child: _instructionsMark(context),
                               ),
                           ],
                         ),

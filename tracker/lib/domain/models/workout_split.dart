@@ -68,6 +68,7 @@ class PlannedSet {
     this.minReps = 0,
     this.maxReps,
     this.isWarmup = false,
+    this.instructions,
   });
 
   int order;
@@ -79,7 +80,14 @@ class PlannedSet {
   /// A warm-up, not counted among the exercise's working sets. Sets saved
   /// before warm-ups could be planned read as working sets.
   bool isWarmup;
+
+  /// How to do the set ("Pause on your chest"), shown while it is done; null
+  /// without any.
+  String? instructions;
 }
+
+/// The longest [PlannedSet.instructions].
+const maxInstructionsLength = 300;
 
 extension PlannedSetX on PlannedSet {
   bool get isRange => maxReps != null;
@@ -97,7 +105,9 @@ bool exercisePlanEquals(List<ExerciseItem> a, List<ExerciseItem> b) {
     if (a[i].sets.length != b[i].sets.length) return false;
     for (var j = 0; j < a[i].sets.length; j++) {
       if (a[i].sets[j].minReps != b[i].sets[j].minReps ||
-          a[i].sets[j].maxReps != b[i].sets[j].maxReps) {
+          a[i].sets[j].maxReps != b[i].sets[j].maxReps ||
+          (a[i].sets[j].instructions ?? '') !=
+              (b[i].sets[j].instructions ?? '')) {
         return false;
       }
     }

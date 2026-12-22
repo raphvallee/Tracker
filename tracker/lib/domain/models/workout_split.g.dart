@@ -2010,10 +2010,15 @@ const PlannedSetSchema = Schema(
   name: r'PlannedSet',
   id: 274001502372112171,
   properties: {
-    r'isWarmup': PropertySchema(id: 0, name: r'isWarmup', type: IsarType.bool),
-    r'maxReps': PropertySchema(id: 1, name: r'maxReps', type: IsarType.long),
-    r'minReps': PropertySchema(id: 2, name: r'minReps', type: IsarType.long),
-    r'order': PropertySchema(id: 3, name: r'order', type: IsarType.long),
+    r'instructions': PropertySchema(
+      id: 0,
+      name: r'instructions',
+      type: IsarType.string,
+    ),
+    r'isWarmup': PropertySchema(id: 1, name: r'isWarmup', type: IsarType.bool),
+    r'maxReps': PropertySchema(id: 2, name: r'maxReps', type: IsarType.long),
+    r'minReps': PropertySchema(id: 3, name: r'minReps', type: IsarType.long),
+    r'order': PropertySchema(id: 4, name: r'order', type: IsarType.long),
   },
 
   estimateSize: _plannedSetEstimateSize,
@@ -2028,6 +2033,12 @@ int _plannedSetEstimateSize(
   Map<Type, List<int>> allOffsets,
 ) {
   var bytesCount = offsets.last;
+  {
+    final value = object.instructions;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   return bytesCount;
 }
 
@@ -2037,10 +2048,11 @@ void _plannedSetSerialize(
   List<int> offsets,
   Map<Type, List<int>> allOffsets,
 ) {
-  writer.writeBool(offsets[0], object.isWarmup);
-  writer.writeLong(offsets[1], object.maxReps);
-  writer.writeLong(offsets[2], object.minReps);
-  writer.writeLong(offsets[3], object.order);
+  writer.writeString(offsets[0], object.instructions);
+  writer.writeBool(offsets[1], object.isWarmup);
+  writer.writeLong(offsets[2], object.maxReps);
+  writer.writeLong(offsets[3], object.minReps);
+  writer.writeLong(offsets[4], object.order);
 }
 
 PlannedSet _plannedSetDeserialize(
@@ -2050,10 +2062,11 @@ PlannedSet _plannedSetDeserialize(
   Map<Type, List<int>> allOffsets,
 ) {
   final object = PlannedSet(
-    isWarmup: reader.readBoolOrNull(offsets[0]) ?? false,
-    maxReps: reader.readLongOrNull(offsets[1]),
-    minReps: reader.readLongOrNull(offsets[2]) ?? 0,
-    order: reader.readLongOrNull(offsets[3]) ?? 0,
+    instructions: reader.readStringOrNull(offsets[0]),
+    isWarmup: reader.readBoolOrNull(offsets[1]) ?? false,
+    maxReps: reader.readLongOrNull(offsets[2]),
+    minReps: reader.readLongOrNull(offsets[3]) ?? 0,
+    order: reader.readLongOrNull(offsets[4]) ?? 0,
   );
   return object;
 }
@@ -2066,12 +2079,14 @@ P _plannedSetDeserializeProp<P>(
 ) {
   switch (propertyId) {
     case 0:
-      return (reader.readBoolOrNull(offset) ?? false) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 1:
-      return (reader.readLongOrNull(offset)) as P;
+      return (reader.readBoolOrNull(offset) ?? false) as P;
     case 2:
-      return (reader.readLongOrNull(offset) ?? 0) as P;
+      return (reader.readLongOrNull(offset)) as P;
     case 3:
+      return (reader.readLongOrNull(offset) ?? 0) as P;
+    case 4:
       return (reader.readLongOrNull(offset) ?? 0) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -2080,6 +2095,165 @@ P _plannedSetDeserializeProp<P>(
 
 extension PlannedSetQueryFilter
     on QueryBuilder<PlannedSet, PlannedSet, QFilterCondition> {
+  QueryBuilder<PlannedSet, PlannedSet, QAfterFilterCondition>
+  instructionsIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'instructions'),
+      );
+    });
+  }
+
+  QueryBuilder<PlannedSet, PlannedSet, QAfterFilterCondition>
+  instructionsIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'instructions'),
+      );
+    });
+  }
+
+  QueryBuilder<PlannedSet, PlannedSet, QAfterFilterCondition>
+  instructionsEqualTo(String? value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'instructions',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlannedSet, PlannedSet, QAfterFilterCondition>
+  instructionsGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'instructions',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlannedSet, PlannedSet, QAfterFilterCondition>
+  instructionsLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'instructions',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlannedSet, PlannedSet, QAfterFilterCondition>
+  instructionsBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'instructions',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlannedSet, PlannedSet, QAfterFilterCondition>
+  instructionsStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'instructions',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlannedSet, PlannedSet, QAfterFilterCondition>
+  instructionsEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'instructions',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlannedSet, PlannedSet, QAfterFilterCondition>
+  instructionsContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'instructions',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlannedSet, PlannedSet, QAfterFilterCondition>
+  instructionsMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'instructions',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlannedSet, PlannedSet, QAfterFilterCondition>
+  instructionsIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'instructions', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<PlannedSet, PlannedSet, QAfterFilterCondition>
+  instructionsIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'instructions', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<PlannedSet, PlannedSet, QAfterFilterCondition> isWarmupEqualTo(
     bool value,
   ) {

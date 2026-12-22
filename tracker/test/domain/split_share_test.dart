@@ -55,7 +55,12 @@ WorkoutSplit _split() => WorkoutSplit(
           exerciseId: 2,
           order: 0,
           sets: [
-            PlannedSet(order: 1, minReps: 6, maxReps: 8),
+            PlannedSet(
+              order: 1,
+              minReps: 6,
+              maxReps: 8,
+              instructions: 'Pause on your chest',
+            ),
             PlannedSet(order: 0, minReps: 10, isWarmup: true),
           ],
         ),
@@ -124,6 +129,8 @@ void main() {
     test('keeps the exercise details a new library needs', () {
       final read = parseSharedSplits(bundle.toCode());
       final exercise = read.exercises.first.toExercise();
+      final sets = read.splits.single.days.first.items.first.sets;
+      expect(sets.last.instructions, 'Pause on your chest');
       expect(exercise.primaryMuscle, [Muscle.chest]);
       expect(exercise.secondaryMuscle, [Muscle.triceps]);
       expect(exercise.movementPatterns, [MovementPattern.chestPress]);

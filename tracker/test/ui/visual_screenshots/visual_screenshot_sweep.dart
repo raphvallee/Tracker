@@ -738,6 +738,7 @@ Future<void> captureScreensAt(
       sets: const [SetTarget(8, 12)],
       index: 0,
       allowWarmup: false,
+      allowInstructions: false,
     ),
     root: true,
   );
@@ -769,11 +770,13 @@ Future<void> captureScreensAt(
       pageContext,
       title: 'Bench Press, set 2',
       subtitle: 'Push Day. Saved as 8-12 reps.',
-      sets: const [
-        SetTarget.warmup(12),
-        SetTarget(8, 12),
-        SetTarget(8, 12),
-        SetTarget(8, 12),
+      sets: [
+        const SetTarget.warmup(12),
+        const SetTarget(8, 12).withInstructions(
+          'Lower for 3 seconds, pause on your chest, then press.',
+        ),
+        const SetTarget(8, 12),
+        const SetTarget(8, 12),
       ],
       index: 1,
     ),

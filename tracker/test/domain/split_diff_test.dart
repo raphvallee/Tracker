@@ -110,6 +110,28 @@ void main() {
     expect(diff.isChangedExercise(0, 0), isTrue);
   });
 
+  test('changed instructions alone are one change of that set', () {
+    final draft = _base.updateDay(
+      0,
+      (day) => day.updateExercise(
+        0,
+        (e) => e.withSet(1, e.sets[1].withInstructions('Elbows in')),
+      ),
+    );
+    final diff = diffSplit(_base, draft, nameOf: _nameOf);
+    expect(_rows(diff), [
+      (
+        SplitChangeKind.changed,
+        'Push',
+        'Bench Press, set 2 instructions',
+        'None',
+        'Elbows in',
+        null,
+      ),
+    ]);
+    expect(diff.isChangedSet(0, 0, 1), isTrue);
+  });
+
   test('every kind of change, worded with old and new values', () {
     final draft = _base
         .copyWith(title: 'Push Pull Legs')
