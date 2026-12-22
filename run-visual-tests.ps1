@@ -2,11 +2,12 @@
 #
 #Usage:  pwsh ./run-visual-tests.ps1 [-NoClean]
 #
-#Renders every app page/dialog at 320x568, 800x600 and 1280x720 with real
-#Inter text and Lucide/Material icon fonts, writing PNGs plus manifest.json
-#to tracker/build/test_screenshots/ (gitignored). Exit code = flutter test
-#exit code. Files suffixed _FAIL are auto-captures of a screen that threw a
-#render exception.
+#Renders every app page/dialog at 375x667 (iPhone SE, 2nd gen), 320x568,
+#800x600 and 1280x720 with real Inter text and Lucide/Material icon fonts,
+#writing PNGs plus manifest.json to tracker/build/test_screenshots/
+#(gitignored). CI runs only the 375x667 sweep; the other sizes are manual.
+#Exit code = flutter test exit code. Files suffixed _FAIL are auto-captures
+#of a screen that threw a render exception.
 #Requires -Version 7
 [CmdletBinding()]
 param(
