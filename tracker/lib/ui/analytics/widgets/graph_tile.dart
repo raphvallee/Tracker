@@ -207,16 +207,6 @@ class _AddGraphTile extends StatelessWidget {
                   fontWeight: FontWeight.w500,
                 ),
               ),
-              if (wide) ...[
-                const SizedBox(height: 2),
-                Text(
-                  "Follow one exercise's 1RM, PRs, heaviest weight or volume",
-                  textAlign: TextAlign.center,
-                  style: theme.typography.body.xs.copyWith(
-                    color: theme.colors.mutedForeground,
-                  ),
-                ),
-              ],
             ],
           ),
         ),

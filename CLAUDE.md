@@ -118,7 +118,7 @@ Tests live under `tracker/test/`, mirroring `lib/`: `test/domain/` (analytics, p
 - `ExerciseDetailPage` shows best-1RM chart and summary stats; deeper performance-log detail is optional polish.
 - Malformed hydration defaults, Isar watcher updates, and settings persistence are covered across `test/`.
 - Platform release builds require local signing/toolchains; CI does not claim store-ready artifacts.
-- Hardware directories (`ios/`, `android/`, `macos/`, `windows/`, `linux/`) are stock Flutter platform runners; `tracker/ios/Podfile.lock` and `build/` are committed and may be stale.
+- Hardware directories (`ios/`, `android/`, `macos/`, `windows/`, `linux/`) are stock Flutter platform runners; `ios/` uses Flutter's Swift Package Manager integration (no CocoaPods); `build/` is committed and may be stale.
 
 ## README (planning notes)
 
