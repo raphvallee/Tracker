@@ -170,6 +170,8 @@ class _ShareSheet extends StatelessWidget {
                 title: Text(canShareFiles ? 'Send' : 'Save as a file'),
                 subtitle: wrappingText(
                   canShareFiles
+                      // Quick Share is a product name.
+                      // ignore: tracker_lints/sentence_case
                       ? 'AirDrop, Quick Share, Messages, WhatsApp...'
                       : 'A .$splitFileExtension file to send any way you '
                             'like',

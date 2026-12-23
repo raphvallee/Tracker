@@ -47,3 +47,9 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+
+# The app's own rules, which keep new UI on the shared widgets. To silence one
+# where it does not fit: `// ignore: tracker_lints/<rule>`, with the reason.
+plugins:
+  tracker_lints:
+    path: ../tools/tracker_lints

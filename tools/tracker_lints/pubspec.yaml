@@ -1,0 +1,19 @@
+name: tracker_lints
+description: "Lint rules that keep the Tracker UI on its shared widgets."
+publish_to: 'none'
+version: 0.0.1
+
+environment:
+  sdk: ^3.14.0
+
+# Pinned: the analysis server resolves this package on its own, without its
+# pubspec.lock. The four move together, and with the Dart SDK.
+dependencies:
+  analysis_server_plugin: 0.3.27
+  analyzer: 14.8.0
+
+dev_dependencies:
+  analyzer_testing: 0.4.6
+  lints: ^6.0.0
+  test: ^1.25.0
+  test_reflective_loader: any

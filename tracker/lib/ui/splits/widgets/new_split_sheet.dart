@@ -117,6 +117,8 @@ Future<void> showNewSplitSheet(BuildContext context) async {
                   FItem(
                     prefix: const Icon(FLucideIcons.scanLine),
                     title: const Text('Scan a QR code'),
+                    // Share is the menu row to tap.
+                    // ignore: tracker_lints/sentence_case
                     subtitle: const Text('Their phone shows it under Share'),
                     onPress: () =>
                         Navigator.of(sheetContext).pop(_FromFriend.scan),

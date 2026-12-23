@@ -1150,6 +1150,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
             ? 'Discard change'
             : 'Discard changes',
         cancelLabel: 'Keep editing',
+        tone: ConfirmTone.destructive,
         child: ConfirmRows([for (final change in changes) _changeRow(change)]),
       );
     } finally {

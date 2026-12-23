@@ -5,6 +5,7 @@ on:
     branches: [ "main" ]
     paths:
       - 'tracker/**'
+      - 'tools/tracker_lints/**'
       # Nothing in this workflow reads these (only the release workflows
       # build the platform runners). Exclusions must come after the include.
       - '!tracker/docs/**'
@@ -22,6 +23,7 @@ on:
     branches: [ "main" ]
     paths:
       - 'tracker/**'
+      - 'tools/tracker_lints/**'
       # Keep in step with the push list above.
       - '!tracker/docs/**'
       - '!tracker/**/*.md'
@@ -64,7 +66,34 @@ jobs:
     - name: Install Dependencies
       run: flutter pub get
     - name: Analyze
+      # Runs the app's own rules too (tools/tracker_lints), as a plugin.
       run: flutter analyze
+    - name: Check that the app's own rules ran
+      # A plugin that does not load reports nothing, and the step above would
+      # pass without it. So break a rule on purpose and expect to hear of it.
+      run: |
+        echo "const canary = 'Retry';" > lib/ui/lint_canary.dart
+        flutter analyze lib/ui/lint_canary.dart | tee "$RUNNER_TEMP/canary" || true
+        grep -q raw_retry "$RUNNER_TEMP/canary"
+
+  # The rules themselves, against code that breaks them.
+  lints:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/tracker_lints
+
+    steps:
+    - name: Clone repository
+      uses: actions/checkout@v7
+    - name: Set up Flutter
+      uses: ./.github/actions/setup-flutter
+    - name: Install Dependencies
+      run: dart pub get
+    - name: Analyze
+      run: dart analyze
+    - name: Run Tests
+      run: dart test
 
   codegen:
     runs-on: ubuntu-latest

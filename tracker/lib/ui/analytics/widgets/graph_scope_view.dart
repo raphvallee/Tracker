@@ -51,6 +51,8 @@ class GraphScopeMenu extends StatelessWidget {
   }
 
   @override
+  // A selector with its choice ticked, not a menu of actions.
+  // ignore: tracker_lints/raw_popover_menu
   Widget build(BuildContext context) => FPopoverMenu.tiles(
     menuAnchor: .topRight,
     childAnchor: .bottomRight,

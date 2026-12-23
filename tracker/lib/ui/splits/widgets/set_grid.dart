@@ -640,6 +640,9 @@ class _EndTile extends StatelessWidget {
         : bin
         ? 0.12
         : 0.0;
+    // The tile a held set is dropped on to delete it.
+    // ignore: tracker_lints/raw_destructive_style
+    final binColor = colors.destructive;
     return FTappable(
       semanticsLabel: 'Add set',
       onPress: bin ? null : onPress,
@@ -648,9 +651,9 @@ class _EndTile extends StatelessWidget {
         curve: Motion.enter,
         height: SetGrid.tileHeight,
         decoration: BoxDecoration(
-          color: colors.destructive.withValues(alpha: red),
+          color: binColor.withValues(alpha: red),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: bin ? colors.destructive : colors.border),
+          border: Border.all(color: bin ? binColor : colors.border),
         ),
         child: AnimatedSwitcher(
           duration: Motion.of(context, Motion.label),
@@ -661,7 +664,7 @@ class _EndTile extends StatelessWidget {
             color: over
                 ? colors.destructiveForeground
                 : bin
-                ? colors.destructive
+                ? binColor
                 : colors.mutedForeground,
           ),
         ),
