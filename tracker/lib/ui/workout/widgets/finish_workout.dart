@@ -1,7 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
@@ -181,35 +180,35 @@ class _FinishSheet extends StatelessWidget {
   List<WorkoutEntry> entries,
   List<WorkoutEntry> open,
 ) {
-  final working = state.sets.where((set) => !set.isWarmup).toList();
-  final logged = setCountsLabel(
-    working.length,
-    // Warm-ups count only when there is nothing else to show for it.
-    working.isEmpty ? state.sets.length : 0,
-  );
   // A timed exercise's reps are seconds: it lifts nothing to count.
   final timed =
       RepositoryScope.maybeOf(context)?.exercises
-          .getTimedSync(working.map((set) => set.exerciseId)) ??
+          .getTimedSync(state.sets.map((set) => set.exerciseId)) ??
       const <int>{};
-  final volume = working
-      .where((set) => !timed.contains(set.exerciseId))
-      .fold<double>(0, (sum, set) => sum + set.weight * set.reps);
-  final length = DateTime.now().difference(state.startTime ?? DateTime.now());
+  final now = DateTime.now();
+  final facts = SessionFacts(
+    sets: state.sets.map((set) => set.toWorkoutSet()),
+    timed: timed,
+    start: state.startTime ?? now,
+    end: now,
+  );
+  final logged = setCountsLabel(
+    facts.workingSets,
+    // Warm-ups count only when there is nothing else to show for it.
+    facts.workingSets == 0 ? state.sets.length : 0,
+  );
   final plan = plannedProgress(entries);
   final left = plan.total - plan.done;
   return (
     headline: left > 0
         ? '${plural('set', left)} left'
         : plan.total > 0 && open.isEmpty
-        ? 'All ${plural('set', working.length)} done'
+        ? 'All ${plural('set', facts.workingSets)} done'
         : '$logged logged',
     facts: [
       if (left > 0) '$logged done',
-      lengthLabel(length),
-      if (volume > 0)
-        '${groupedNumber(displayWeightOf(context, volume))} '
-            '${weightUnitOf(context).symbol} lifted',
+      if (facts.length case final length?) lengthLabel(length),
+      ?liftedLabel(context, facts.volume),
     ].join(', '),
   );
 }

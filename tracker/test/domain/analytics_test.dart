@@ -109,7 +109,7 @@ void main() {
       );
       expect(snapshot.peakWeight, hasLength(2));
       expect(snapshot.volume.map((p) => p.value), [1600, 500]);
-      expect(snapshot.summary.peakVolume, 1600);
+      expect(snapshot.summary.peakVolume.kilograms, 1600);
     });
   });
 

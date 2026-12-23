@@ -2,6 +2,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 
@@ -113,7 +114,7 @@ class ExerciseSummary {
   });
 
   final double best1rm;
-  final double peakVolume;
+  final Volume peakVolume;
   final int sessionCount;
 }
 
@@ -213,7 +214,7 @@ class AnalyticsService {
       volume: volume,
       summary: ExerciseSummary(
         best1rm: best,
-        peakVolume: peakVolume,
+        peakVolume: Volume(peakVolume),
         sessionCount: sessionCount,
       ),
       exerciseId: exerciseId,
@@ -462,5 +463,9 @@ ExerciseSummary exerciseSummary(
     }
     if (volume > peak) peak = volume;
   }
-  return ExerciseSummary(best1rm: best, peakVolume: peak, sessionCount: count);
+  return ExerciseSummary(
+    best1rm: best,
+    peakVolume: Volume(peak),
+    sessionCount: count,
+  );
 }

@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/graph_config.dart';
+import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/graph_series.dart';
@@ -11,6 +12,7 @@ import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/analytics/widgets/graph_panel.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
@@ -34,7 +36,11 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
     best1rm: const [],
     peakWeight: const [],
     volume: const [],
-    summary: const ExerciseSummary(best1rm: 0, peakVolume: 0, sessionCount: 0),
+    summary: const ExerciseSummary(
+      best1rm: 0,
+      peakVolume: Volume.zero,
+      sessionCount: 0,
+    ),
     exerciseId: null,
     revision: null,
   );
@@ -150,20 +156,9 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
       );
     }
     if (_loadError != null && _sessions.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(FLucideIcons.circleAlert),
-            const SizedBox(height: 8),
-            const Text('Could not load progression data.'),
-            FButton(
-              variant: .outline,
-              onPress: _load,
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
+      return LoadError(
+        message: 'Could not load progression data.',
+        onRetry: _load,
       );
     }
 
@@ -202,7 +197,7 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
               const SizedBox(width: 8),
               _Stat(
                 label: 'Peak volume',
-                value: formatWeight(context, summary.peakVolume),
+                value: formatVolume(context, summary.peakVolume),
               ),
             ],
           ),
@@ -212,7 +207,7 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
           children: [
             _Stat(
               label: 'Total volume',
-              value: formatVolume(context, totalVolume),
+              value: formatVolume(context, Volume(totalVolume)),
             ),
           ],
         ),

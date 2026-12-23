@@ -12,10 +12,11 @@ import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
+import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
-import 'package:tracker/ui/core/ui/icon_button.dart';
+import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
@@ -31,7 +32,6 @@ import 'choose_exercise_page.dart';
 import 'elapsed_clock.dart';
 import 'exercise_at_gym.dart';
 import 'exercise_page.dart';
-import 'exercise_picker_page.dart';
 import 'finish_workout.dart';
 import 'hold_clock.dart';
 import 'gym_picker.dart';
@@ -364,43 +364,20 @@ class _Header extends StatelessWidget {
     );
   }
 
-  Widget _menu(BuildContext context) {
-    final destructive = context.theme.colors.destructive;
-    return FPopoverMenu.tiles(
-      menuAnchor: .topRight,
-      childAnchor: .bottomRight,
-      menuBuilder: (menuContext, controller, _) => [
-        .group(
-          children: [
-            .tile(
-              prefix: const Icon(FLucideIcons.mapPin),
-              title: const Text('Change gym'),
-              onPress: () {
-                controller.hide();
-                _changeGym(context);
-              },
-            ),
-            .tile(
-              prefix: Icon(FLucideIcons.trash2, color: destructive),
-              title: Text(
-                'Discard workout',
-                style: TextStyle(color: destructive),
-              ),
-              onPress: () {
-                controller.hide();
-                _discard(context);
-              },
-            ),
-          ],
-        ),
-      ],
-      builder: (_, controller, _) => AppIconButton(
-        icon: FLucideIcons.ellipsis,
-        tooltip: 'Workout options',
-        onPress: controller.toggle,
+  Widget _menu(BuildContext context) => AppMenu(
+    tooltip: 'Workout options',
+    actions: [
+      MenuAction(
+        icon: FLucideIcons.mapPin,
+        label: 'Change gym',
+        onPress: () => _changeGym(context),
       ),
-    );
-  }
+      MenuAction.destructive(
+        label: 'Discard workout',
+        onPress: () => _discard(context),
+      ),
+    ],
+  );
 
   Future<void> _changeGym(BuildContext context) async {
     final cubit = context.read<WorkoutCubit>();

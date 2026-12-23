@@ -20,17 +20,20 @@ import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
+import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/draft_tag.dart';
 import 'package:tracker/ui/core/ui/draft_undo.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/effort_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_strip.dart';
+import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
@@ -51,7 +54,6 @@ import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/widgets/block_previous.dart';
-import 'package:tracker/ui/workout/widgets/exercise_picker_page.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 import 'package:tracker/utils/decimal_input.dart';
 import 'package:tracker/utils/duration_input.dart';
@@ -1364,11 +1366,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           children: <Widget>[
             CustomScrollView(
               slivers: <Widget>[
-                CustomAppBar(
-                  context,
-                  title: 'Edit workout',
-                  trailing: _menu(context),
-                ),
+                CustomAppBar(context, title: 'Edit workout', trailing: _menu()),
                 SliverToBoxAdapter(
                   child: MaxWidth(
                     child: AnimatedPadding(
@@ -1437,35 +1435,12 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     );
   }
 
-  Widget _menu(BuildContext context) {
-    final destructive = context.theme.colors.destructive;
-    return FPopoverMenu.tiles(
-      menuAnchor: .topRight,
-      childAnchor: .bottomRight,
-      menuBuilder: (menuContext, controller, _) => [
-        .group(
-          children: [
-            .tile(
-              prefix: Icon(FLucideIcons.trash2, color: destructive),
-              title: Text(
-                'Delete workout',
-                style: TextStyle(color: destructive),
-              ),
-              onPress: () {
-                controller.hide();
-                _delete();
-              },
-            ),
-          ],
-        ),
-      ],
-      builder: (_, controller, _) => AppIconButton(
-        icon: FLucideIcons.ellipsis,
-        tooltip: 'Workout options',
-        onPress: controller.toggle,
-      ),
-    );
-  }
+  Widget _menu() => AppMenu(
+    tooltip: 'Workout options',
+    actions: [
+      MenuAction.destructive(label: 'Delete workout', onPress: _delete),
+    ],
+  );
 
   Widget _fieldsCard(BuildContext context) {
     final saved = widget.session;
@@ -2344,12 +2319,11 @@ class _SaveBar extends StatelessWidget {
                         child: const Text('Undo'),
                       ),
               ),
-              FButton(
-                variant: .ghost,
+              DestructiveButton.quiet(
+                label: 'Discard',
                 size: .sm,
                 mainAxisSize: .min,
                 onPress: busy ? null : onDiscard,
-                child: const Text('Discard'),
               ),
               const SizedBox(width: 6),
               FButton(

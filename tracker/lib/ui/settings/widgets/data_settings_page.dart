@@ -10,6 +10,7 @@ import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/backup.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
+import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/file_export.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -211,7 +212,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
             const SizedBox(height: 12),
             ItemCard(
               divider: .full,
-              children: <FItem>[
+              children: <FItemMixin>[
                 FItem(
                   prefix: const Icon(FLucideIcons.listPlus),
                   title: const Text('Add to what is here'),
@@ -223,19 +224,12 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
                   onPress: () =>
                       Navigator.of(sheetContext).pop(_RestoreMode.add),
                 ),
-                FItem(
-                  prefix: Icon(
-                    FLucideIcons.replace,
-                    color: theme.colors.destructive,
-                  ),
-                  title: Text(
-                    'Replace everything',
-                    style: TextStyle(color: theme.colors.destructive),
-                  ),
-                  subtitle: wrappingText(
-                    'This device becomes exactly the backup, settings '
-                    'included. What is here now is deleted.',
-                  ),
+                DestructiveItem(
+                  icon: FLucideIcons.replace,
+                  title: 'Replace everything',
+                  subtitle:
+                      'This device becomes exactly the backup, settings '
+                      'included. What is here now is deleted.',
                   onPress: () =>
                       Navigator.of(sheetContext).pop(_RestoreMode.replace),
                 ),

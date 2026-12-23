@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/graph_config.dart';
+import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
@@ -235,7 +236,7 @@ GraphHeadline _graphHeadline(
       value: number(latest),
       note: short || average == null
           ? label
-          : '$label · average ${formatVolume(context, average)}',
+          : '$label · average ${formatVolume(context, Volume(average))}',
     );
   }
   final change = series.change;

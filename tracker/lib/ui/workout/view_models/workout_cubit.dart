@@ -48,6 +48,20 @@ class ActiveSet {
     note: _noteFrom(json),
   );
 
+  /// The set as a saved workout keeps it.
+  WorkoutSet toWorkoutSet() => WorkoutSet(
+    exerciseId: exerciseId,
+    weight: weight,
+    reps: reps,
+    type: type,
+    order: order,
+    rpe: rpe,
+    loggedAt: loggedAt,
+    restBeforeSeconds: restBeforeSeconds,
+    note: note?.text,
+    noteNextTime: note?.nextTime ?? false,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is ActiveSet &&
@@ -491,7 +505,6 @@ List<ActiveSet> _parseSets(Object? raw) => raw is List
     : const [];
 
 final _setsByExerciseCache = Expando<Map<int, List<ActiveSet>>>();
-final _workingVolumeCache = Expando<double>();
 
 class WorkoutSnapshot {
   const WorkoutSnapshot({
@@ -1029,10 +1042,6 @@ class WorkoutState {
     return bare(this) == bare(other);
   }
 
-  double get workingVolume => _workingVolumeCache[this] ??= sets
-      .where((set) => !set.isWarmup)
-      .fold<double>(0, (total, set) => total + set.weight * set.reps);
-
   static WorkoutState initial() => WorkoutState(isInProgress: false);
 
   Map<String, dynamic> toJson() => {
@@ -1565,22 +1574,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         gymId: s.gymId,
         splitId: s.splitId,
         splitDayIndex: s.splitDayIndex,
-        sets: s.sets
-            .map(
-              (a) => WorkoutSet(
-                exerciseId: a.exerciseId,
-                weight: a.weight,
-                reps: a.reps,
-                type: a.type,
-                order: a.order,
-                rpe: a.rpe,
-                loggedAt: a.loggedAt,
-                restBeforeSeconds: a.restBeforeSeconds,
-                note: a.note?.text,
-                noteNextTime: a.note?.nextTime ?? false,
-              ),
-            )
-            .toList(),
+        sets: [for (final set in s.sets) set.toWorkoutSet()],
       );
 
       // Error-surfacing contract for writes (PRODUCTION_READINESS.md Phase 1):

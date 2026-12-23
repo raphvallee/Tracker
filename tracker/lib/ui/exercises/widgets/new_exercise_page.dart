@@ -7,6 +7,7 @@ import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
+import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
@@ -231,7 +232,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
       slivers: <Widget>[
         CustomAppBar(
           context,
-          title: widget.exercise == null ? 'New Exercise' : 'Edit Exercise',
+          title: widget.exercise == null ? 'New exercise' : 'Edit exercise',
           actionButton: _saving ? null : (title: 'Save', onPressed: _save),
         ),
         SliverToBoxAdapter(
@@ -349,10 +350,9 @@ class _NewExercisePageState extends State<NewExercisePage> {
                     ),
                     const SizedBox(height: 24),
                     if (widget.exercise != null) ...[
-                      FButton(
-                        variant: .outline,
+                      DestructiveButton(
+                        label: 'Delete exercise',
                         onPress: _saving ? null : _delete,
-                        child: const Text('Delete exercise'),
                       ),
                       const SizedBox(height: 24),
                     ],

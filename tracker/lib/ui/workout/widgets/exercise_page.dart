@@ -19,6 +19,7 @@ import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
+import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -1789,7 +1790,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     if (_canSwap) _swapButton(context),
-                    _menu(context),
+                    _menu(),
                   ],
                 ),
               ),
@@ -1884,68 +1885,29 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (gym == null || _missing) {
       return AppIconButton(icon: swapIcon, tooltip: once, onPress: _swap);
     }
-    return FPopoverMenu.tiles(
-      menuAnchor: .topRight,
-      childAnchor: .bottomRight,
-      menuBuilder: (menuContext, controller, _) => [
-        .group(
-          children: [
-            .tile(
-              prefix: const Icon(swapIcon),
-              title: Text(once),
-              onPress: () {
-                controller.hide();
-                _swap();
-              },
-            ),
-            .tile(
-              prefix: const Icon(missingIcon),
-              title: Text('Not at ${gym.name}'),
-              onPress: () {
-                controller.hide();
-                _markMissing(gym.id);
-              },
-            ),
-          ],
+    return AppMenu(
+      icon: swapIcon,
+      tooltip: 'Swap exercise',
+      actions: [
+        MenuAction(icon: swapIcon, label: once, onPress: _swap),
+        MenuAction(
+          icon: missingIcon,
+          label: 'Not at ${gym.name}',
+          onPress: () => _markMissing(gym.id),
         ),
       ],
-      builder: (_, controller, _) => AppIconButton(
-        icon: swapIcon,
-        tooltip: 'Swap exercise',
-        onPress: controller.toggle,
-      ),
     );
   }
 
-  Widget _menu(BuildContext context) {
-    final destructive = context.theme.colors.destructive;
-    return FPopoverMenu.tiles(
-      menuAnchor: .topRight,
-      childAnchor: .bottomRight,
-      menuBuilder: (menuContext, controller, _) => [
-        .group(
-          children: [
-            .tile(
-              prefix: Icon(FLucideIcons.trash2, color: destructive),
-              title: Text(
-                'Remove from workout',
-                style: TextStyle(color: destructive),
-              ),
-              onPress: () {
-                controller.hide();
-                _removeExercise();
-              },
-            ),
-          ],
-        ),
-      ],
-      builder: (_, controller, _) => AppIconButton(
-        icon: FLucideIcons.ellipsis,
-        tooltip: 'Exercise options',
-        onPress: controller.toggle,
+  Widget _menu() => AppMenu(
+    tooltip: 'Exercise options',
+    actions: [
+      MenuAction.destructive(
+        label: 'Remove from workout',
+        onPress: _removeExercise,
       ),
-    );
-  }
+    ],
+  );
 
   /// The exercise planned here that this one replaces, or that the gym does
   /// not have this one.

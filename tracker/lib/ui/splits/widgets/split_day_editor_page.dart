@@ -11,11 +11,12 @@ import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/draft_undo.dart';
-import 'package:tracker/ui/core/ui/icon_button.dart';
+import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
@@ -26,7 +27,6 @@ import 'package:tracker/ui/core/ui/rest_sheet.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
-import 'package:tracker/ui/workout/widgets/exercise_picker_page.dart';
 import 'package:tracker/ui/workout/widgets/rest_time.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
 
@@ -438,7 +438,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                 CustomAppBar(
                   context,
                   title: day.title.isEmpty ? 'Untitled day' : day.title,
-                  trailing: _menu(context, day),
+                  trailing: _menu(day),
                 ),
                 SliverToBoxAdapter(
                   child: MaxWidth(
@@ -496,32 +496,15 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     );
   }
 
-  Widget _menu(BuildContext context, DayDraft day) {
-    final destructive = context.theme.colors.destructive;
-    return FPopoverMenu.tiles(
-      menuAnchor: .topRight,
-      childAnchor: .bottomRight,
-      menuBuilder: (menuContext, controller, _) => [
-        .group(
-          children: [
-            .tile(
-              prefix: Icon(FLucideIcons.trash2, color: destructive),
-              title: Text('Delete day', style: TextStyle(color: destructive)),
-              onPress: () {
-                controller.hide();
-                _deleteDay(day);
-              },
-            ),
-          ],
-        ),
-      ],
-      builder: (_, controller, _) => AppIconButton(
-        icon: FLucideIcons.ellipsis,
-        tooltip: 'Day options',
-        onPress: controller.toggle,
+  Widget _menu(DayDraft day) => AppMenu(
+    tooltip: 'Day options',
+    actions: [
+      MenuAction.destructive(
+        label: 'Delete day',
+        onPress: () => _deleteDay(day),
       ),
-    );
-  }
+    ],
+  );
 
   Widget _content(
     BuildContext context,
@@ -809,36 +792,16 @@ class _ExerciseBlock extends StatelessWidget {
                   },
                 ),
               ),
-              FPopoverMenu.tiles(
-                menuAnchor: .topRight,
-                childAnchor: .bottomRight,
-                menuBuilder: (menuContext, controller, _) => [
-                  .group(
-                    children: [
-                      .tile(
-                        prefix: Icon(
-                          FLucideIcons.trash2,
-                          color: theme.colors.destructive,
-                        ),
-                        title: Text(
-                          exercise.pattern == null
-                              ? 'Remove exercise'
-                              : 'Remove movement',
-                          style: TextStyle(color: theme.colors.destructive),
-                        ),
-                        onPress: () {
-                          controller.hide();
-                          onRemove();
-                        },
-                      ),
-                    ],
+              AppMenu(
+                tooltip: 'Exercise options',
+                actions: [
+                  MenuAction.destructive(
+                    label: exercise.pattern == null
+                        ? 'Remove exercise'
+                        : 'Remove movement',
+                    onPress: onRemove,
                   ),
                 ],
-                builder: (_, controller, _) => AppIconButton(
-                  icon: FLucideIcons.ellipsis,
-                  tooltip: 'Exercise options',
-                  onPress: controller.toggle,
-                ),
               ),
             ],
           ),
