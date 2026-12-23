@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/analytics/view_models/analytics_data.dart';
 import 'package:tracker/ui/analytics/widgets/graph_editor.dart';
@@ -17,6 +18,8 @@ import 'package:tracker/ui/analytics/widgets/progression_page.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
+import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -140,14 +143,9 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
               _ => null,
             }),
             if (_analyticsError != null)
-              _FeedMessage(
-                icon: FLucideIcons.circleAlert,
+              LoadError(
                 message: 'Could not load analytics.',
-                action: FButton(
-                  variant: .ghost,
-                  onPress: _loadAnalyticsData,
-                  child: const Text('Retry'),
-                ),
+                onRetry: _loadAnalyticsData,
               )
             else if (data != null) ...[
               if (state.graphs.isNotEmpty) ...[
@@ -257,13 +255,11 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
       case FeedStatus.error:
         slivers.add(
           SliverToBoxAdapter(
-            child: _FeedMessage(
-              icon: FLucideIcons.circleAlert,
-              message: 'Could not load recent activity.',
-              action: FButton(
-                variant: .ghost,
-                onPress: () => _cubit?.retry(),
-                child: const Text('Retry'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: LoadError(
+                message: 'Could not load recent activity.',
+                onRetry: () => _cubit?.retry(),
               ),
             ),
           ),
@@ -309,7 +305,7 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
                 onPress: () =>
                     HomePageSingleton().changeTab(TabName.currentWorkout),
                 prefix: const Icon(FLucideIcons.dumbbell),
-                child: const Text('Go to Current Workout'),
+                child: const Text('Go to current workout'),
               ),
             ),
           );
@@ -368,29 +364,6 @@ class _FeedEmpty extends StatelessWidget {
   }
 }
 
-class _FeedMessage extends StatelessWidget {
-  const _FeedMessage({required this.icon, required this.message, this.action});
-
-  final IconData icon;
-  final String message;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) => FCard(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Icon(icon),
-          const SizedBox(width: 12),
-          Expanded(child: Text(message)),
-          ?action,
-        ],
-      ),
-    ),
-  );
-}
-
 class _ActivityCard extends StatelessWidget {
   const _ActivityCard({required this.session, this.gymName});
 
@@ -399,14 +372,20 @@ class _ActivityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final working = session.sets.where((set) => !set.isWarmup);
-    final volume = working.fold<double>(
-      0,
-      (sum, set) => sum + set.weight * set.reps,
+    final facts = SessionFacts(
+      sets: session.sets,
+      timed:
+          RepositoryScope.maybeOf(context)?.exercises
+              .getTimedSync(session.sets.map((set) => set.exerciseId)) ??
+          const {},
+      start: session.startTime,
+      end: session.endTime,
     );
-    final duration = session.endTime == null
-        ? Duration.zero
-        : session.endTime!.difference(session.startTime);
+    final details = [
+      plural('set', facts.workingSets),
+      if (facts.length case final length?) lengthLabel(length),
+      ?liftedLabel(context, facts.volume),
+    ].join(' · ');
     return FItem.raw(
       onPress: () => pushTo(
         context,
@@ -420,8 +399,10 @@ class _ActivityCard extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                '${session.title}\n${_date(session.startTime)}${gymName == null ? '' : ' · $gymName'}\n'
-                '${plural('set', session.sets.length)} · ${_duration(duration)} · ${formatWeight(context, volume)}',
+                '${session.title}\n'
+                '${shortDateLabel(session.startTime)}'
+                '${gymName == null ? '' : ' · $gymName'}\n'
+                '$details',
               ),
             ),
             const Icon(FLucideIcons.chevronRight),
@@ -430,15 +411,4 @@ class _ActivityCard extends StatelessWidget {
       ),
     );
   }
-
-  String _date(DateTime value) {
-    final date = value.toLocal();
-    return '${date.year}-${_pad(date.month)}-${_pad(date.day)}';
-  }
-
-  String _duration(Duration value) => value.inHours > 0
-      ? '${value.inHours}h ${value.inMinutes % 60}m'
-      : '${value.inMinutes}m';
-
-  String _pad(int value) => value.toString().padLeft(2, '0');
 }

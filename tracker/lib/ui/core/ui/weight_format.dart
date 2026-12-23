@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:tracker/domain/models/hold_time.dart';
+import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
@@ -78,9 +79,14 @@ String addedWeightLabel(BuildContext context, double kilograms) =>
     '${kilograms < 0 ? '' : '+'}${formatWeight(context, kilograms)}';
 
 /// A total lifted, rounded and grouped by thousands: "5,540 kg".
-String formatVolume(BuildContext context, double kilograms) =>
-    '${groupedNumber(displayWeightOf(context, kilograms))} '
+String formatVolume(BuildContext context, Volume volume) =>
+    '${groupedNumber(displayWeightOf(context, volume.kilograms))} '
     '${weightUnitOf(context).symbol}';
+
+/// What a workout lifted: "5,540 kg lifted"; null for nothing but holds or
+/// no sets at all, which lift nothing.
+String? liftedLabel(BuildContext context, Volume volume) =>
+    volume.kilograms <= 0 ? null : '${formatVolume(context, volume)} lifted';
 
 /// [value] rounded and grouped by thousands: "5,540".
 String groupedNumber(double value) {

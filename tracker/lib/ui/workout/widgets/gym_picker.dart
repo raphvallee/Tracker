@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -334,10 +335,8 @@ class _EditGymSheetState extends State<EditGymSheet> {
   }
 
   Widget _actions(BuildContext context) {
-    final destructive = context.theme.colors.destructive;
-    final keepReason = widget.keepReason;
     return ItemCard(
-      children: <FItem>[
+      children: <FItemMixin>[
         if (widget.actions.contains(GymAction.makeHome))
           FItem(
             prefix: const Icon(FLucideIcons.house),
@@ -352,20 +351,14 @@ class _EditGymSheetState extends State<EditGymSheet> {
             onPress: () => _save(GymAction.estimate),
           ),
         if (widget.actions.contains(GymAction.delete))
-          FItem(
-            prefix: Icon(
-              FLucideIcons.trash2,
-              color: keepReason == null ? destructive : null,
-            ),
-            title: Text(
-              'Delete gym',
-              style: keepReason == null ? TextStyle(color: destructive) : null,
-            ),
-            subtitle: keepReason == null ? null : wrappingText(keepReason),
-            enabled: keepReason == null,
-            onPress: () =>
-                Navigator.of(context)
-                    .pop(GymEdit(widget.initial, GymAction.delete)),
+          DestructiveItem(
+            title: 'Delete gym',
+            subtitle: widget.keepReason,
+            onPress: widget.keepReason != null
+                ? null
+                : () =>
+                      Navigator.of(context)
+                          .pop(GymEdit(widget.initial, GymAction.delete)),
           ),
       ],
     );

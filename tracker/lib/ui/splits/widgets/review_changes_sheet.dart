@@ -7,6 +7,7 @@ import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
+import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -169,13 +170,9 @@ class _ReviewChangesState extends State<_ReviewChanges> {
                 child: Text('Save ${plural('change', diff.count)}'),
               ),
               const SizedBox(height: 8),
-              FButton(
-                variant: .outline,
+              DestructiveButton(
+                label: 'Discard changes',
                 onPress: _saving ? null : () => _discard(drafts, diff.count),
-                child: Text(
-                  'Discard changes',
-                  style: TextStyle(color: theme.colors.destructive),
-                ),
               ),
             ],
           ),

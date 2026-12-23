@@ -8,13 +8,13 @@ import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
+import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'exercise_page.dart';
-import 'exercise_picker_page.dart';
 import 'swap_exercise.dart';
 import 'swap_parts.dart';
 import 'workout_dock.dart';
@@ -177,7 +177,7 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
             Expanded(
               child: CustomScrollView(
                 slivers: <Widget>[
-                  CustomAppBar(context, title: 'Choose an exercise'),
+                  CustomAppBar(context, title: ExercisePickerPage.title),
                   SliverToBoxAdapter(
                     child: MaxWidth(
                       child: Padding(

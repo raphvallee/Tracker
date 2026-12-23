@@ -36,8 +36,9 @@ void main() {
       _set(1, 100, 5),
       _set(2, 20, 10),
     ];
-    expect(workingVolumeOf(sets), 700);
+    expect(workingVolumeOf(sets, timed: const {}).kilograms, 700);
+    // A hold's reps are seconds: a weighted plank lifts nothing.
+    expect(workingVolumeOf(sets, timed: const {2}).kilograms, 500);
     expect(workingSetCount(sets), 2);
-    expect(workingVolumeOf(const []), 0);
   });
 }

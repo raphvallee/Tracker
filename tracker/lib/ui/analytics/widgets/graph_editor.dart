@@ -2,10 +2,10 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/graph_config.dart';
-import 'package:tracker/ui/analytics/widgets/graph_exercise_picker_page.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
+import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 
 /// The sheet that adds or edits a graph: which exercise, and what to
@@ -51,10 +51,7 @@ class _GraphSheetState extends State<_GraphSheet> {
     try {
       final picked = await pushTo<Exercise>(
         context,
-        GraphExercisePickerPage(
-          exercises: widget.exercises,
-          selectedId: _exercise?.id,
-        ),
+        ExercisePickerPage(selectedId: _exercise?.id),
       );
       if (!mounted || picked == null) return;
       setState(() {

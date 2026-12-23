@@ -7,6 +7,7 @@ import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
@@ -539,19 +540,12 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
                 FButton(onPress: _done, child: const Text('Done')),
                 if (widget.sets.length > 1) ...[
                   const SizedBox(height: 6),
-                  FButton(
-                    variant: .ghost,
+                  DestructiveButton.quiet(
+                    icon: FLucideIcons.trash2,
+                    label: 'Delete set',
                     onPress: () =>
                         Navigator.of(context)
                             .pop(const SetTargetResult.delete()),
-                    prefix: Icon(
-                      FLucideIcons.trash2,
-                      color: theme.colors.destructive,
-                    ),
-                    child: Text(
-                      'Delete set',
-                      style: TextStyle(color: theme.colors.destructive),
-                    ),
                   ),
                 ],
               ],

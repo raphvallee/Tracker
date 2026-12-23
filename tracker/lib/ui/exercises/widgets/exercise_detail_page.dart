@@ -8,6 +8,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/graph_series.dart';
@@ -43,7 +44,11 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
     best1rm: const [],
     peakWeight: const [],
     volume: const [],
-    summary: const ExerciseSummary(best1rm: 0, peakVolume: 0, sessionCount: 0),
+    summary: const ExerciseSummary(
+      best1rm: 0,
+      peakVolume: Volume.zero,
+      sessionCount: 0,
+    ),
     exerciseId: null,
     revision: null,
   );
@@ -252,7 +257,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                           const SizedBox(width: 8),
                           _Stat(
                             label: 'Peak volume',
-                            value: formatWeight(context, summary.peakVolume),
+                            value: formatVolume(context, summary.peakVolume),
                           ),
                         ],
                         const SizedBox(width: 8),

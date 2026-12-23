@@ -11,6 +11,7 @@ import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -460,71 +461,41 @@ class _SplitSection extends StatelessWidget {
   }
 
   Widget _menu(BuildContext context, SplitDraft draft, VoidCallback rename) {
-    final destructive = context.theme.colors.destructive;
-    return FPopoverMenu.tiles(
-      control: .managed(
-        onChange: (shown) =>
-            shown ? onMenuShown(context, menuEnd) : onMenuHidden(),
-      ),
-      menuAnchor: .topRight,
-      childAnchor: .bottomRight,
-      menuBuilder: (menuContext, controller, _) => [
-        .group(
-          children: [
-            .tile(
-              prefix: const Icon(FLucideIcons.pencil),
-              title: const Text('Rename'),
-              // Once the menu is gone, so the name keeps the focus.
-              onPress: () async {
-                await controller.hide();
-                rename();
-              },
-            ),
-            if (!isCurrent)
-              .tile(
-                prefix: const Icon(FLucideIcons.pin),
-                title: const Text('Make current'),
-                onPress: () {
-                  controller.hide();
-                  _onAction(context, _SplitAction.makeCurrent, draft);
-                },
-              ),
-            .tile(
-              prefix: const Icon(FLucideIcons.copy),
-              title: const Text('Duplicate'),
-              onPress: () {
-                controller.hide();
-                _onAction(context, _SplitAction.duplicate, draft);
-              },
-            ),
-            .tile(
-              prefix: const Icon(FLucideIcons.share),
-              title: const Text('Share'),
-              onPress: () {
-                controller.hide();
-                _onAction(context, _SplitAction.share, draft);
-              },
-            ),
-            .tile(
-              prefix: Icon(FLucideIcons.trash2, color: destructive),
-              title: Text(
-                'Delete',
-                key: menuEnd,
-                style: TextStyle(color: destructive),
-              ),
-              onPress: () {
-                controller.hide();
-                _onAction(context, _SplitAction.delete, draft);
-              },
-            ),
-          ],
+    void act(_SplitAction action) => _onAction(context, action, draft);
+    return AppMenu(
+      tooltip: 'Split options',
+      onChange: (shown) =>
+          shown ? onMenuShown(context, menuEnd) : onMenuHidden(),
+      actions: [
+        // Once the menu is gone, so the name keeps the focus.
+        MenuAction(
+          icon: FLucideIcons.pencil,
+          label: 'Rename',
+          afterClose: true,
+          onPress: rename,
+        ),
+        if (!isCurrent)
+          MenuAction(
+            icon: FLucideIcons.pin,
+            label: 'Make current',
+            onPress: () => act(_SplitAction.makeCurrent),
+          ),
+        MenuAction(
+          icon: FLucideIcons.copy,
+          label: 'Duplicate',
+          onPress: () => act(_SplitAction.duplicate),
+        ),
+        MenuAction(
+          icon: FLucideIcons.share,
+          label: 'Share',
+          onPress: () => act(_SplitAction.share),
+        ),
+        MenuAction.destructive(
+          label: 'Delete',
+          labelKey: menuEnd,
+          onPress: () => act(_SplitAction.delete),
         ),
       ],
-      builder: (_, controller, _) => AppIconButton(
-        icon: FLucideIcons.ellipsis,
-        tooltip: 'Split options',
-        onPress: controller.toggle,
-      ),
     );
   }
 

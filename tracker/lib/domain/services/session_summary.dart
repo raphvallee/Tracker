@@ -1,3 +1,4 @@
+import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 
 /// One exercise of a past workout: its sets in the order they were logged.
@@ -54,12 +55,33 @@ int workingSetCount(Iterable<WorkoutSet> sets) =>
 
 /// Kilograms lifted in working sets: weight times reps, warm-ups and the
 /// sets of [timed] exercises (their reps are seconds) left out.
-double workingVolumeOf(
-  Iterable<WorkoutSet> sets, {
-  Set<int> timed = const {},
-}) => sets
-    .where((set) => !set.isWarmup && !timed.contains(set.exerciseId))
-    .fold<double>(0, (sum, set) => sum + set.weight * set.reps);
+Volume workingVolumeOf(Iterable<WorkoutSet> sets, {required Set<int> timed}) =>
+    Volume(
+      sets
+          .where((set) => !set.isWarmup && !timed.contains(set.exerciseId))
+          .fold<double>(0, (sum, set) => sum + set.weight * set.reps),
+    );
+
+/// What a workout comes down to, wherever it is summed up: the Feed, the past
+/// workout and the sheet that finishes one.
+class SessionFacts {
+  /// [timed] holds which of the exercises are held for a time.
+  SessionFacts({
+    required Iterable<WorkoutSet> sets,
+    required Set<int> timed,
+    required DateTime start,
+    required DateTime? end,
+  }) : workingSets = workingSetCount(sets),
+       volume = workingVolumeOf(sets, timed: timed),
+       length = end?.difference(start);
+
+  /// Warm-ups left out.
+  final int workingSets;
+  final Volume volume;
+
+  /// Null while the workout has no end.
+  final Duration? length;
+}
 
 /// The exercises of a workout in one line: "Bench press, Overhead press and
 /// 3 more"; two or fewer are just listed.

@@ -11,11 +11,11 @@ import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
-import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/plan_bar.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -249,28 +249,16 @@ class _SessionDetailPageState extends State<SessionDetailPage>
       builder: (context, state) {
         if (!_canRestore(state)) return const SizedBox.shrink();
         final live = TrackerAccents.of(context).live;
-        return FPopoverMenu.tiles(
-          menuAnchor: .topRight,
-          childAnchor: .bottomRight,
-          menuBuilder: (menuContext, controller, _) => [
-            .group(
-              children: [
-                .tile(
-                  prefix: Icon(FLucideIcons.rotateCcw, color: live),
-                  title: const Text('Restore workout'),
-                  onPress: () {
-                    controller.hide();
-                    _restore();
-                  },
-                ),
-              ],
+        return AppMenu(
+          tooltip: 'Workout options',
+          actions: [
+            MenuAction(
+              icon: FLucideIcons.rotateCcw,
+              iconColor: live,
+              label: 'Restore workout',
+              onPress: _restore,
             ),
           ],
-          builder: (_, controller, _) => AppIconButton(
-            icon: FLucideIcons.ellipsis,
-            tooltip: 'Workout options',
-            onPress: controller.toggle,
-          ),
         );
       },
     );
@@ -294,15 +282,19 @@ class _Facts extends StatelessWidget {
     final theme = context.theme;
     final start = session.startTime;
     final end = session.endTime;
+    final facts = SessionFacts(
+      sets: session.sets,
+      timed: timed,
+      start: start,
+      end: end,
+    );
     final where = [
-      if (end != null) lengthLabel(end.difference(start)),
+      if (facts.length case final length?) lengthLabel(length),
       if (gymName != null) 'at $gymName',
     ].join(' ');
-    final volume = workingVolumeOf(session.sets, timed: timed);
     final details = [
       if (where.isNotEmpty) '${where[0].toUpperCase()}${where.substring(1)}',
-      // Nothing but holds lifts nothing.
-      if (volume != 0) '${formatVolume(context, volume)} lifted',
+      ?liftedLabel(context, facts.volume),
     ].join(', ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

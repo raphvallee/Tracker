@@ -7,18 +7,19 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/training_block.dart';
+import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/ui/analytics/view_models/analytics_data.dart';
 import 'package:tracker/ui/analytics/widgets/graph_editor.dart';
 import 'package:tracker/ui/analytics/widgets/graph_range_control.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/analytics/widgets/graph_scope_view.dart';
+import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
-import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -333,7 +334,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
         children: <Widget>[
           Text(
             volume
-                ? formatVolume(context, point.value)
+                ? formatVolume(context, Volume(point.value))
                 : graphValueLabel(context, metric, point.value),
             style: theme.typography.body.sm.copyWith(
               fontWeight: FontWeight.w600,
@@ -359,35 +360,18 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
     );
   }
 
-  Widget _menu(GraphConfig config) => FPopoverMenu.tiles(
-    menuAnchor: .topRight,
-    childAnchor: .bottomRight,
-    menuBuilder: (menuContext, controller, _) => [
-      .group(
-        children: [
-          .tile(
-            prefix: const Icon(FLucideIcons.pencil),
-            title: const Text('Edit graph'),
-            onPress: () {
-              controller.hide();
-              _edit(config);
-            },
-          ),
-          .tile(
-            prefix: const Icon(FLucideIcons.trash2),
-            title: const Text('Delete graph'),
-            onPress: () {
-              controller.hide();
-              _delete(config);
-            },
-          ),
-        ],
+  Widget _menu(GraphConfig config) => AppMenu(
+    tooltip: 'Graph options',
+    actions: [
+      MenuAction(
+        icon: FLucideIcons.pencil,
+        label: 'Edit graph',
+        onPress: () => _edit(config),
+      ),
+      MenuAction.destructive(
+        label: 'Delete graph',
+        onPress: () => _delete(config),
       ),
     ],
-    builder: (_, controller, _) => AppIconButton(
-      icon: FLucideIcons.ellipsis,
-      tooltip: 'Graph options',
-      onPress: controller.toggle,
-    ),
   );
 }
