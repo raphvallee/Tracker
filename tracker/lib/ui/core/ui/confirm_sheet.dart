@@ -9,10 +9,10 @@ import 'package:tracker/ui/core/ui/sheet_surface.dart';
 
 /// How the action of a [ConfirmSheet] is drawn.
 enum ConfirmTone {
-  /// Ink: nothing saved is lost.
+  /// Ink: nothing is lost.
   plain,
 
-  /// Red: saved data or logged sets are gone afterwards.
+  /// Red: saved data, logged sets or unsaved edits are gone afterwards.
   destructive,
 
   /// Blue: it logs into the running workout.

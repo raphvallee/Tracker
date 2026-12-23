@@ -187,6 +187,9 @@ FItem _changeItem(BuildContext context, SplitChange change) {
   final theme = context.theme;
   final accents = TrackerAccents.of(context);
   final colors = theme.colors;
+  // Marks what a change took out; nothing here is pressed.
+  // ignore: tracker_lints/raw_destructive_style
+  final removed = colors.destructive;
   final (icon, background, foreground) = switch (change.kind) {
     SplitChangeKind.added => (
       FLucideIcons.plus,
@@ -195,8 +198,8 @@ FItem _changeItem(BuildContext context, SplitChange change) {
     ),
     SplitChangeKind.removed => (
       FLucideIcons.minus,
-      colors.destructive.withValues(alpha: 0.12),
-      colors.destructive,
+      removed.withValues(alpha: 0.12),
+      removed,
     ),
     SplitChangeKind.changed => (
       FLucideIcons.pencil,

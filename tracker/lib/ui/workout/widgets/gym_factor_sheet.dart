@@ -175,7 +175,7 @@ class _GymFactorSheetState extends State<GymFactorSheet> {
             Text(
               error,
               style: theme.typography.body.xs.copyWith(
-                color: theme.colors.destructive,
+                color: theme.colors.error,
               ),
             ),
           ],
