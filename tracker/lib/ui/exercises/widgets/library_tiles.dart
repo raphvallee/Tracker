@@ -1,31 +1,31 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
+import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
-import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/movement_figure.dart';
+import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_list_page.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 
-/// What the tiles layout sorts the library by.
-enum _View {
-  muscle('Muscle', ExerciseGrouping.muscle),
-  split('Split', ExerciseGrouping.splitDay),
-  equipment('Equipment', ExerciseGrouping.equipment),
-  recent('Recent', null);
+/// What the tab sorts the library by.
+enum _View { muscle, movement, equipment, recent }
 
-  const _View(this.label, this.grouping);
+const _segments = <Segment<_View>>[
+  Segment(_View.muscle, 'Muscle'),
+  Segment(_View.movement, 'Movement'),
+  Segment(_View.equipment, 'Equipment'),
+  Segment(_View.recent, 'Recent'),
+];
 
-  final String label;
-  final ExerciseGrouping? grouping;
-}
-
-/// The library as tiles: a switch between muscle, the current split's days,
-/// equipment and recent, then a tile per group broken down by muscle (by
-/// muscle group for split days and equipment). Muscle and equipment tiles
-/// give each line a square per exercise, filled when it is in the current
-/// split; a split day's tiles count them instead. A tile opens its group on
-/// a page of its own; Recent lists the exercises trained, latest first.
+/// The library as tiles: a switch between muscle, movement, equipment and
+/// recent, then a tile per group. Muscle and equipment tiles are broken down
+/// by muscle (by muscle group for equipment), each line with how many
+/// exercises it has; a movement's tile is its
+/// figure, under its muscle group. A tile opens its group on a page of its
+/// own; Recent lists the exercises trained, latest first.
 class LibraryTiles extends StatefulWidget {
   const LibraryTiles({super.key, required this.source});
 
@@ -41,59 +41,125 @@ class _LibraryTilesState extends State<LibraryTiles> {
   @override
   Widget build(BuildContext context) {
     final library = widget.source.value;
-    final hasDays = library.groupsBy(ExerciseGrouping.splitDay).isNotEmpty;
-    // Without a split (or one with no exercises) there is no Split view.
-    final view = _view == _View.split && !hasDays ? _View.muscle : _view;
-    final grouping = view.grouping;
-    final squares =
-        library.split != null && grouping != ExerciseGrouping.splitDay;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        const SizedBox(height: 12),
-        _Segments(
-          views: [
-            for (final view in _View.values)
-              if (view != _View.split || hasDays) view,
-          ],
-          selected: view,
-          onSelect: (view) => setState(() => _view = view),
+        const SizedBox(height: 8),
+        Segmented<_View>(
+          segments: _segments,
+          value: _view,
+          height: 36,
+          onChange: (view) => setState(() => _view = view),
         ),
-        const SizedBox(height: 12),
-        if (grouping != null)
-          TileGrid(
-            cells: [
-              for (final group in library.groupsBy(grouping))
-                _GroupTile(
-                  key: ValueKey<String>('exercise-group-${group.key}'),
-                  group: group,
-                  squares: squares,
-                  onPress: () =>
-                      openGroup(context, widget.source, grouping, group),
-                ),
-              const NewExerciseTile(minHeight: 118),
-            ],
-          )
-        else
-          _recent(context, library),
+        const SizedBox(height: 8),
+        AnimatedSwap(
+          child: KeyedSubtree(
+            key: ValueKey<_View>(_view),
+            child: switch (_view) {
+              _View.muscle => _groups(library, ExerciseGrouping.muscle),
+              _View.movement => _movements(context, library),
+              _View.equipment => _groups(library, ExerciseGrouping.equipment),
+              _View.recent => _recent(context, library),
+            },
+          ),
+        ),
       ],
     );
   }
 
-  Widget _recent(BuildContext context, ExerciseLibrary library) {
+  Widget _groups(ExerciseLibrary library, ExerciseGrouping grouping) =>
+      TileGrid(
+        cells: [
+          for (final group in library.groupsBy(grouping))
+            _GroupTile(
+              key: ValueKey<String>('exercise-group-${group.key}'),
+              group: group,
+              onPress: () => openGroup(context, widget.source, grouping, group),
+            ),
+          const NewExerciseTile(minHeight: 118),
+        ],
+      );
+
+  /// A tile per movement the library has exercises for, by muscle group.
+  Widget _movements(BuildContext context, ExerciseLibrary library) {
     final theme = context.theme;
+    final movements = library.groupsBy(ExerciseGrouping.movement);
+    if (movements.isEmpty) {
+      return _nothingYet(
+        context,
+        'No exercise has a movement yet. Edit one to pick the movements it '
+        'fits.',
+      );
+    }
+    final byMuscle = [
+      for (final muscle in muscleGroupOrder)
+        (
+          muscle,
+          [
+            for (final group in movements)
+              if (group.movement?.group == muscle) group,
+          ],
+        ),
+    ].where((part) => part.$2.isNotEmpty);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (final (i, (muscle, groups)) in byMuscle.indexed) ...[
+          SizedBox(height: i == 0 ? 4 : 18),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Text(
+              muscleGroupLabel(muscle),
+              style: theme.typography.body.sm.copyWith(
+                fontWeight: FontWeight.w600,
+                color: theme.colors.mutedForeground,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TileGrid(
+            minCellWidth: 100,
+            cells: [
+              for (final group in groups)
+                _MovementTile(
+                  key: ValueKey<String>('exercise-group-${group.key}'),
+                  group: group,
+                  movement: group.movement!,
+                  onPress: () => openGroup(
+                    context,
+                    widget.source,
+                    ExerciseGrouping.movement,
+                    group,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _nothingYet(BuildContext context, String text) {
+    final theme = context.theme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: theme.typography.body.sm.copyWith(
+          color: theme.colors.mutedForeground,
+        ),
+      ),
+    );
+  }
+
+  Widget _recent(BuildContext context, ExerciseLibrary library) {
     final recent = library.recentlyTrained;
     if (recent.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
-        child: Text(
-          'Nothing trained yet. The exercises you log show up here, the '
-          'latest first.',
-          textAlign: TextAlign.center,
-          style: theme.typography.body.sm.copyWith(
-            color: theme.colors.mutedForeground,
-          ),
-        ),
+      return _nothingYet(
+        context,
+        'Nothing trained yet. The exercises you log show up here, the '
+        'latest first.',
       );
     }
     return ItemCard(
@@ -105,84 +171,10 @@ class _LibraryTilesState extends State<LibraryTiles> {
   }
 }
 
-/// A switch between the views, one segment each, the selected one raised.
-class _Segments extends StatelessWidget {
-  const _Segments({
-    required this.views,
-    required this.selected,
-    required this.onSelect,
-  });
-
-  final List<_View> views;
-  final _View selected;
-  final ValueChanged<_View> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final colors = theme.colors;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: colors.secondary,
-        border: Border.all(color: colors.border),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: <Widget>[
-          for (final view in views)
-            Expanded(
-              child: PressFade(
-                key: ValueKey<String>('library-view-${view.name}'),
-                selected: view == selected,
-                onPress: () => onSelect(view),
-                child: AnimatedContainer(
-                  duration: Motion.of(context, Motion.state),
-                  curve: Motion.enter,
-                  padding: const EdgeInsets.symmetric(vertical: 7),
-                  decoration: BoxDecoration(
-                    color: view == selected ? colors.card : null,
-                    borderRadius: BorderRadius.circular(7),
-                    border: Border.all(
-                      color: view == selected
-                          ? colors.border
-                          : const Color(0x00000000),
-                    ),
-                  ),
-                  child: Text(
-                    view.label,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.body.xs.copyWith(
-                      fontWeight: FontWeight.w500,
-                      color: view == selected
-                          ? colors.foreground
-                          : colors.mutedForeground,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _GroupTile extends StatelessWidget {
-  const _GroupTile({
-    super.key,
-    required this.group,
-    required this.squares,
-    required this.onPress,
-  });
+  const _GroupTile({super.key, required this.group, required this.onPress});
 
   final LibraryGroup group;
-
-  /// Each line shows a square per exercise, filled when it is in the
-  /// current split; otherwise how many exercises it has.
-  final bool squares;
   final VoidCallback onPress;
 
   @override
@@ -194,10 +186,7 @@ class _GroupTile extends StatelessWidget {
     final total = group.exercises.length;
     return PressFade(
       onPress: onPress,
-      semanticsLabel: squares
-          ? '${group.title}, ${exerciseCount(total)}, '
-                '${inSplitLabel(group.inSplit, total).toLowerCase()}'
-          : '${group.title}, ${exerciseCount(total)}',
+      semanticsLabel: '${group.title}, ${exerciseCount(total)}',
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
         decoration: tileDecoration(context),
@@ -230,13 +219,75 @@ class _GroupTile extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      if (squares)
-                        SquareCount(filled: part.inSplit, total: part.total)
-                      else
-                        Text('${part.total}', style: muted),
+                      Text(
+                        '${part.total}',
+                        style: muted.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                     ],
                   ),
                 ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A movement: its figure, its name and how many exercises do it.
+class _MovementTile extends StatelessWidget {
+  const _MovementTile({
+    super.key,
+    required this.group,
+    required this.movement,
+    required this.onPress,
+  });
+
+  final LibraryGroup group;
+  final MovementPattern movement;
+  final VoidCallback onPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final count = exerciseCount(group.exercises.length);
+    return PressFade(
+      onPress: onPress,
+      semanticsLabel: '${group.title}, $count',
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 112),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 5),
+        decoration: tileDecoration(context),
+        child: ExcludeSemantics(
+          child: Column(
+            children: <Widget>[
+              MovementFigure(movement, size: 48),
+              const SizedBox(height: 5),
+              // Names of one and two lines sit centered over the counts,
+              // which line up along the row.
+              Expanded(
+                child: Center(
+                  child: Text(
+                    group.title,
+                    textAlign: TextAlign.center,
+                    style: theme.typography.body.xs.copyWith(
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                count,
+                textAlign: TextAlign.center,
+                style: theme.typography.body.xs.copyWith(
+                  fontSize: 11,
+                  color: theme.colors.mutedForeground,
+                ),
+              ),
             ],
           ),
         ),

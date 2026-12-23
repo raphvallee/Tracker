@@ -15,7 +15,6 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/seed.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/exercise.dart';
-import 'package:tracker/domain/models/exercises_layout.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/number_entry.dart';
@@ -46,7 +45,6 @@ import 'package:tracker/ui/history/widgets/calendar/history_calendar.dart';
 import 'package:tracker/ui/history/widgets/session_detail_page.dart';
 import 'package:tracker/ui/history/widgets/session_edit_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
-import 'package:tracker/ui/settings/widgets/exercises_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/gyms_page.dart';
 import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
 import 'package:tracker/ui/settings/widgets/training_block_page.dart';
@@ -306,8 +304,16 @@ Future<void> captureScreensAt(
   });
   await guarded('Exercises tab', () async {
     switchTab(4);
-    await settleForData(() => tester.any(find.text('Bench Press')));
+    await settleForData(() => tester.any(find.text('Chest')));
     await recorder.capture('Exercises tab');
+    await tester.tap(find.text('Movement'));
+    await settle();
+    await recorder.capture('Exercises tab (movement)');
+    await tester.tap(find.text('Chest press'));
+    await settle();
+    await recorder.capture('Movement page');
+    await tester.tap(find.byIcon(FLucideIcons.chevronLeft).last);
+    await settle();
   });
   await guarded('Back to Feed tab', () async {
     switchTab(0);
@@ -340,18 +346,6 @@ Future<void> captureScreensAt(
   SettingsCubit.maybeOf(navigator.context)?.setRestClock(RestClock.timer);
   await visit('Rest settings page (timer)', const RestSettingsPage());
   SettingsCubit.maybeOf(navigator.context)?.setRestClock(RestClock.stopwatch);
-  for (final (layout, label) in const [
-    (ExercisesLayout.tiles, 'Exercises settings page (tiles)'),
-    (ExercisesLayout.openTiles, 'Exercises settings page (open tiles)'),
-    (ExercisesLayout.rows, 'Exercises settings page'),
-  ]) {
-    SettingsCubit.maybeOf(navigator.context)?.setExercisesLayout(layout);
-    await visit(
-      label,
-      const ExercisesSettingsPage(),
-      dataReady: () => tester.any(find.text('Chest')),
-    );
-  }
   await visit(
     'Gyms page',
     const GymsPage(),

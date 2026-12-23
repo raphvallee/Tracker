@@ -178,7 +178,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
   ) {
     if (widget.exercise != null) return null;
     final filled = [
-      for (final m in Muscle.values)
+      for (final m in Muscle.muscleToGroup.keys)
         if (worked.contains(m) && selected.contains(m) && !own.contains(m))
           m.scientificName,
     ];
@@ -415,7 +415,7 @@ class _MuscleSelectGroup extends StatelessWidget {
       ),
       validator: validator,
       children: [
-        for (final m in Muscle.values)
+        for (final m in Muscle.muscleToGroup.keys)
           FSelectGroupItemMixin.checkbox(
             value: m,
             label: Text(m.scientificName),
