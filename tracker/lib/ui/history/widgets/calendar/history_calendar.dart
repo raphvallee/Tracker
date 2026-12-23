@@ -2,6 +2,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/services/workout_dates.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -150,15 +151,15 @@ class _HistoryCalendarState extends State<HistoryCalendar> {
   void _goToday() {
     final distance = _page - _todayPage;
     if (distance == 0) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (Motion.reduced(context)) {
       _pages.jumpToPage(_todayPage);
       return;
     }
     if (distance.abs() > 1) _pages.jumpToPage(_todayPage + distance.sign);
     _pages.animateToPage(
       _todayPage,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutCubic,
+      duration: Motion.panelIn,
+      curve: Motion.enter,
     );
   }
 

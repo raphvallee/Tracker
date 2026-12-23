@@ -822,14 +822,18 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final overlap = rowBottom - keypadTop;
     if (overlap <= 0) return;
     final position = scrollable.position;
-    position.animateTo(
-      (position.pixels + overlap).clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
-      ),
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
+    final target = (position.pixels + overlap).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
     );
+    // In step with the keypad sliding in.
+    Motion.reduced(context)
+        ? position.jumpTo(target)
+        : position.animateTo(
+            target,
+            duration: Motion.panelIn,
+            curve: Motion.enter,
+          );
   }
 
   /// The title bar's height, with a little room under it.
@@ -3667,7 +3671,7 @@ class _RowMotion extends StatefulWidget {
 class _RowMotionState extends State<_RowMotion> with TickerProviderStateMixin {
   late final AnimationController _open = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 220),
+    duration: Motion.state,
     value: widget.open ? 1 : 0,
   );
   // Each runs backwards on the way back: easing in, backwards, eases out,
@@ -3675,8 +3679,8 @@ class _RowMotionState extends State<_RowMotion> with TickerProviderStateMixin {
   // exactly as fast as an opening one gains it.
   late final CurvedAnimation _openness = CurvedAnimation(
     parent: _open,
-    curve: Curves.easeOutCubic,
-    reverseCurve: Curves.easeInCubic,
+    curve: Motion.enter,
+    reverseCurve: Motion.exit,
   );
   late final CurvedAnimation _labels = CurvedAnimation(
     parent: _open,
@@ -3685,23 +3689,23 @@ class _RowMotionState extends State<_RowMotion> with TickerProviderStateMixin {
   );
   late final AnimationController _logged = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 220),
+    duration: Motion.state,
     value: widget.logged ? 1 : 0,
   );
   late final CurvedAnimation _loggedness = CurvedAnimation(
     parent: _logged,
-    curve: Curves.easeOutCubic,
-    reverseCurve: Curves.easeInCubic,
+    curve: Motion.enter,
+    reverseCurve: Motion.exit,
   );
   late final AnimationController _compare = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 220),
+    duration: Motion.state,
     value: widget.comparing ? 1 : 0,
   );
   late final CurvedAnimation _compared = CurvedAnimation(
     parent: _compare,
-    curve: Curves.easeOutCubic,
-    reverseCurve: Curves.easeInCubic,
+    curve: Motion.enter,
+    reverseCurve: Motion.exit,
   );
   late final Listenable _all = Listenable.merge([_open, _logged, _compare]);
 
@@ -3743,7 +3747,7 @@ class _RowMotionState extends State<_RowMotion> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(_RowMotion oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final instant = MediaQuery.disableAnimationsOf(context);
+    final instant = Motion.reduced(context);
     if (widget.open != oldWidget.open) _drive(_open, widget.open, instant);
     if (widget.logged != oldWidget.logged) {
       _drive(_logged, widget.logged, instant);

@@ -2,6 +2,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/rest_picker.dart';
 
 /// What the rest sheet hands back: a rest in seconds, or null for the
@@ -115,7 +116,8 @@ class _RestSheetState extends State<_RestSheet> {
           // Dimmed while the default holds; a step or a pick leaves it.
           AnimatedOpacity(
             opacity: _useDefault ? 0.45 : 1,
-            duration: const Duration(milliseconds: 150),
+            duration: Motion.of(context, Motion.state),
+            curve: Motion.enter,
             child: RestPicker(seconds: _shown, onChange: _set),
           ),
         ],

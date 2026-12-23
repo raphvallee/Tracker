@@ -159,12 +159,18 @@ class _SplitsPageState extends State<SplitsPage>
       final position = scrollable.position;
       final target = position.pixels + overflow;
       void scroll() {
-        if (!position.hasPixels) return;
-        position.animateTo(
-          target.clamp(position.minScrollExtent, position.maxScrollExtent),
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
+        if (!mounted || !position.hasPixels) return;
+        final to = target.clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
         );
+        Motion.reduced(context)
+            ? position.jumpTo(to)
+            : position.animateTo(
+                to,
+                duration: Motion.state,
+                curve: Motion.enter,
+              );
       }
 
       if (target <= position.maxScrollExtent) return scroll();
@@ -183,11 +189,9 @@ class _SplitsPageState extends State<SplitsPage>
   /// The menu closed: let the room it made shrink away.
   void _releaseRoom() {
     if (_room.value <= 0) return;
-    _room.animateTo(
-      0,
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOutCubic,
-    );
+    Motion.reduced(context)
+        ? _room.value = 0
+        : _room.animateTo(0, duration: Motion.roomOut, curve: Motion.enter);
   }
 
   /// Below the menu's last row: its group's padding and some air.
@@ -742,12 +746,12 @@ class _SplitHeaderState extends State<_SplitHeader>
   final _focus = FocusNode(debugLabel: 'split name');
   late final AnimationController _field = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 240),
-    reverseDuration: const Duration(milliseconds: 200),
+    duration: Motion.state,
   );
   late final CurvedAnimation _grow = CurvedAnimation(
     parent: _field,
-    curve: Curves.easeOutCubic,
+    curve: Motion.enter,
+    reverseCurve: Motion.exit,
   );
   bool _editing = false;
 

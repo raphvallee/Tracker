@@ -105,7 +105,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
   late final AnimationController _slider = AnimationController(vsync: this);
   double _animateFrom = 0;
   double _animateTarget = 0;
-  Curve _animateCurve = Curves.easeOutCubic;
+  Curve _animateCurve = Motion.enter;
   VoidCallback? _animateDone;
 
   late final AnimationController _shake = AnimationController(
@@ -243,7 +243,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     final armed = _openAtDown && widget.canDelete && -next >= _deleteTravel;
     if (armed && !_armed) {
       Haptics.grab();
-      _shake.forward(from: 0);
+      if (!Motion.reduced(context)) _shake.forward(from: 0);
     }
     setState(() {
       _offset = next;
@@ -286,12 +286,13 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     _animateTo(0);
   }
 
-  /// Takes the row all the way off its place, the way the swipe was heading.
+  /// Takes the row all the way off its place, the way the swipe was heading,
+  /// on the clock its room closes on.
   void _slideOut({VoidCallback? done}) {
     _animateTo(
       -math.max(_rowWidth, -_offset),
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeInCubic,
+      duration: Motion.roomOut,
+      curve: Motion.exit,
       done: done,
     );
   }
@@ -345,8 +346,8 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
 
   void _animateTo(
     double target, {
-    Duration duration = const Duration(milliseconds: 240),
-    Curve curve = Curves.easeOutCubic,
+    Duration duration = Motion.panelIn,
+    Curve curve = Motion.enter,
     VoidCallback? done,
   }) {
     _animateFrom = _offset;
@@ -370,7 +371,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
         final revealed = -_offset;
         // Slid out: the row folds up and fades as it goes, so the gap closes
         // with the exit instead of snapping shut on the parent's rebuild.
-        final folding = _exiting ? _slider.value : 0.0;
+        final folding = _exiting ? Motion.exit.transform(_slider.value) : 0.0;
         final resting = _open && _start == null && !_deleting;
         return TapRegion(
           onTapOutside: (_) {

@@ -8,6 +8,7 @@ import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
@@ -100,7 +101,8 @@ class PressFade extends StatelessWidget {
     semanticsLabel: semanticsLabel,
     selected: selected,
     builder: (context, states, child) => AnimatedOpacity(
-      duration: const Duration(milliseconds: 100),
+      duration: Motion.of(context, Motion.press),
+      curve: Motion.enter,
       opacity: states.contains(FTappableVariant.pressed) ? 0.7 : 1,
       child: child,
     ),
