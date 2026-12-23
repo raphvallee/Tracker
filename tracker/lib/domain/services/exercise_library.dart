@@ -47,7 +47,8 @@ String muscleLabel(Muscle muscle) => switch (muscle) {
   Muscle.lowerBack => 'Lower back',
   Muscle.lats => 'Lats',
   Muscle.traps => 'Traps',
-  Muscle.chest => 'Chest',
+  Muscle.upperChest => 'Upper chest',
+  Muscle.chest => 'Mid chest',
   Muscle.glutes => 'Glutes',
   Muscle.gastroc => 'Calves',
   Muscle.soleus => 'Soleus',
@@ -120,62 +121,47 @@ List<SplitDayVisit> splitVisitsOf(Iterable<WorkoutSession> sessions) => [
       ),
 ];
 
-/// A split day's name, or "Day 2" when it has none.
-String splitDayTitle(WorkoutSplitDay day, int index) =>
-    day.title.trim().isEmpty ? 'Day ${index + 1}' : day.title.trim();
-
-/// What the library is sorted into: muscle groups, the days of the current
-/// split, or equipment.
-enum ExerciseGrouping { muscle, splitDay, equipment }
+/// What the library is sorted into: muscle groups, movements, or equipment.
+enum ExerciseGrouping { muscle, movement, equipment }
 
 /// One line of a group's breakdown: how many of its exercises work a muscle
-/// (for split days and equipment, a muscle group), and how many of those
-/// are in the current split.
+/// (for movements and equipment, a muscle group).
 class LibraryPart {
-  const LibraryPart({
-    required this.label,
-    required this.total,
-    required this.inSplit,
-  });
+  const LibraryPart({required this.label, required this.total});
 
   final String label;
   final int total;
-  final int inSplit;
 
   @override
   bool operator ==(Object other) =>
-      other is LibraryPart &&
-      label == other.label &&
-      total == other.total &&
-      inSplit == other.inSplit;
+      other is LibraryPart && label == other.label && total == other.total;
 
   @override
-  int get hashCode => Object.hash(label, total, inSplit);
+  int get hashCode => Object.hash(label, total);
 
   @override
-  String toString() => 'LibraryPart($label, $inSplit of $total)';
+  String toString() => 'LibraryPart($label, $total)';
 }
 
-/// A muscle group, split day or piece of equipment and its exercises: A to
-/// Z, or a split day's in the day's order.
+/// A muscle group, movement or piece of equipment and its exercises, A to Z.
 class LibraryGroup {
   const LibraryGroup({
     required this.key,
     required this.title,
     required this.exercises,
-    required this.inSplit,
     required this.parts,
+    this.movement,
   });
 
   /// Stays the same for the same group across reloads: "muscle-back",
-  /// "day-0".
+  /// "movement-squat".
   final String key;
   final String title;
   final List<Exercise> exercises;
-
-  /// How many of [exercises] are in the current split.
-  final int inSplit;
   final List<LibraryPart> parts;
+
+  /// The movement this group is for; null for a muscle group or equipment.
+  final MovementPattern? movement;
 }
 
 /// The exercise library with when each exercise was last trained and which
@@ -249,13 +235,20 @@ class ExerciseLibrary {
     ),
   );
 
-  /// The library sorted by [grouping], empty groups left out. Split days
-  /// are none without a split.
+  /// The library sorted by [grouping], empty groups left out.
   List<LibraryGroup> groupsBy(ExerciseGrouping grouping) =>
       _groups[grouping] ??= List.unmodifiable(
         switch (grouping) {
           ExerciseGrouping.muscle => _byMuscle(),
-          ExerciseGrouping.splitDay => _bySplitDay(),
+          ExerciseGrouping.movement => [
+            for (final movement in MovementPattern.values)
+              _group(
+                'movement-${movement.name}',
+                movement.label,
+                exercises.where((e) => e.movementPatterns.contains(movement)),
+                movement: movement,
+              ),
+          ],
           ExerciseGrouping.equipment => [
             for (final equipment in _equipmentOrder)
               _group(
@@ -274,8 +267,9 @@ class ExerciseLibrary {
         muscleGroupLabel(group),
         exercises.where((e) => _groupsOf(e).contains(group)),
         parts: (members) => [
-          for (final muscle in Muscle.values)
-            if (Muscle.muscleToGroup[muscle] == group)
+          for (final MapEntry(key: muscle, value: of)
+              in Muscle.muscleToGroup.entries)
+            if (of == group)
               _part(
                 muscleLabel(muscle),
                 members.where((e) => e.primaryMuscle.contains(muscle)),
@@ -284,18 +278,6 @@ class ExerciseLibrary {
       ),
   ];
 
-  List<LibraryGroup?> _bySplitDay() {
-    final byId = {for (final exercise in exercises) exercise.id: exercise};
-    return [
-      for (final (i, day) in (split?.splitDays ?? const []).indexed)
-        _group('day-$i', splitDayTitle(day, i), {
-          // Each exercise once, in the day's order; one since deleted from
-          // the library is left out.
-          for (final item in day.exercises) ?byId[item.exerciseId],
-        }),
-    ];
-  }
-
   /// A group of [members], broken down by [parts] (by muscle group unless
   /// given); null when it has no exercises.
   LibraryGroup? _group(
@@ -303,6 +285,7 @@ class ExerciseLibrary {
     String title,
     Iterable<Exercise> members, {
     List<LibraryPart?> Function(List<Exercise> members)? parts,
+    MovementPattern? movement,
   }) {
     final list = List<Exercise>.unmodifiable(members);
     if (list.isEmpty) return null;
@@ -319,19 +302,14 @@ class ExerciseLibrary {
       key: key,
       title: title,
       exercises: list,
-      inSplit: list.where(inSplit).length,
       parts: List.unmodifiable(breakdown.whereType<LibraryPart>()),
+      movement: movement,
     );
   }
 
   LibraryPart? _part(String label, Iterable<Exercise> members) {
-    final list = members.toList();
-    if (list.isEmpty) return null;
-    return LibraryPart(
-      label: label,
-      total: list.length,
-      inSplit: list.where(inSplit).length,
-    );
+    final total = members.length;
+    return total == 0 ? null : LibraryPart(label: label, total: total);
   }
 
   /// The exercises [text] finds: each typed word must find a word of the

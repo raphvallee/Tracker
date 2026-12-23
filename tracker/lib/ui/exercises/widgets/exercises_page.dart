@@ -1,10 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
-import 'package:tracker/domain/models/exercises_layout.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
@@ -12,18 +10,13 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
-import 'package:tracker/ui/exercises/widgets/library_open_tiles.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
-import 'package:tracker/ui/exercises/widgets/library_rows.dart';
 import 'package:tracker/ui/exercises/widgets/library_tiles.dart';
 import 'package:tracker/ui/exercises/widgets/read_library.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 
-/// The Exercises tab: a search field over the library, then the library in
-/// the layout picked in Settings (a list of groups, tiles by muscle, or
-/// tiles that open in place). Every layout shows when each exercise was
-/// last trained, how many of each group's exercises the current split
-/// plans, and the split's days.
+/// The Exercises tab: a search field over the library, then the library as
+/// tiles by muscle, movement or equipment, or the exercises trained last.
 class ExercisesPage extends StatefulWidget {
   const ExercisesPage({super.key, this.initialLibrary});
 
@@ -186,7 +179,7 @@ class _ExercisesPageState extends State<ExercisesPage> {
                             onClear: () => setState(_query.clear),
                           )
                         else
-                          _layout(context),
+                          LibraryTiles(source: _library),
                       ],
                     ),
             ),
@@ -194,19 +187,6 @@ class _ExercisesPageState extends State<ExercisesPage> {
         ),
       ],
     );
-  }
-
-  Widget _layout(BuildContext context) {
-    final layout = SettingsCubit.maybeOf(context) == null
-        ? SettingsState().exercisesLayout
-        : context.select<SettingsCubit, ExercisesLayout>(
-            (cubit) => cubit.state.exercisesLayout,
-          );
-    return switch (layout) {
-      ExercisesLayout.rows => LibraryRows(source: _library),
-      ExercisesLayout.tiles => LibraryTiles(source: _library),
-      ExercisesLayout.openTiles => LibraryOpenTiles(source: _library),
-    };
   }
 }
 

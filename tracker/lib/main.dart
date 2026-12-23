@@ -153,7 +153,7 @@ class MyApp extends StatelessWidget {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          // resizeToAvoidBottomInset: false — do not shrink the whole app for the
+          // resizeToAvoidBottomInset: false, do not shrink the whole app for the
           // on-screen keyboard (Forui FScaffold defaults to true, which pushed the
           // entire shell, bottom nav included, up onto the keyboard). Pages pad
           // their scrollable content by the keyboard inset instead; see

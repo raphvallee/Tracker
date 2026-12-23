@@ -9,9 +9,14 @@ enum MovementPattern {
     'Chest press',
     MuscleGroup.chest,
     primary: [Muscle.chest],
-    secondary: [Muscle.triceps, Muscle.frontDelts],
+    secondary: [Muscle.upperChest, Muscle.triceps, Muscle.frontDelts],
   ),
-  chestFly('Chest fly', MuscleGroup.chest, primary: [Muscle.chest]),
+  chestFly(
+    'Chest fly',
+    MuscleGroup.chest,
+    primary: [Muscle.chest],
+    secondary: [Muscle.upperChest],
+  ),
   row(
     'Back row',
     MuscleGroup.back,

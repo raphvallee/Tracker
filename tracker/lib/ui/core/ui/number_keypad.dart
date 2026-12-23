@@ -759,7 +759,7 @@ class _Stepper extends StatefulWidget {
   /// The handle in the live accent while it is touched; false keeps it ink.
   final bool live;
 
-  static const double spacing = 14;
+  static const double spacing = 20;
 
   /// The handle's height, and the room + and - have over and under it.
   static const double handleHeight = 44;
