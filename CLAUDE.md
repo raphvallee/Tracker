@@ -188,6 +188,17 @@ interactive states and all videos: write an integration test that drives the
 app and run `pwsh ./capture-app-media.ps1 -Mode video -Test ...` (Tier 2).
 A working Tier 2 template lives at `tracker/integration_test/capture_smoke_test.dart`.
 
+## Measuring frame times (fixed procedure)
+
+**Never research how to profile frames** - run
+`pwsh ./compare-frame-times.ps1 -Areas <areas>` with the Android emulator open and
+follow `docs/FRAME_AUDIT.md`, which also holds the last table of every page and
+animation. It measures this checkout against `origin/main` with the same test
+(`tracker/benchmark/frame_audit_device_test.dart`), and `-Trace <name>` says what
+takes the time in one action. The target is 4 ms for the worst UI frame. Never
+compare numbers of two different sessions, only what one run of the script
+measured side by side.
+
 ## Installing the app on an iPhone (fixed procedure)
 
 **Never research how to build or sign for iOS from this Windows PC** - run
