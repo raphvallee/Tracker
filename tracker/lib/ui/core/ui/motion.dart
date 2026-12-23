@@ -29,6 +29,10 @@ abstract final class Motion {
   /// Room closing behind something that leaves.
   static const roomOut = Duration(milliseconds: 240);
 
+  /// A PR filling its row. It starts once the row has mostly folded
+  /// ([state]) and runs on after it, the one motion made to be watched.
+  static const record = Duration(milliseconds: 480);
+
   /// What arrives eases into place.
   static const Curve enter = Curves.easeOutCubic;
 

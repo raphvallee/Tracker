@@ -47,9 +47,13 @@ mixin DataRefresh<T extends StatefulWidget> on State<T> {
     super.dispose();
   }
 
-  void _onChange() {
+  void _onChange() => markStale();
+
+  /// What was read is out of date for a reason of the page's own.
+  @protected
+  void markStale() {
     _stale = true;
-    _catchUp();
+    unawaited(_catchUp());
   }
 
   Future<void> _catchUp() async {

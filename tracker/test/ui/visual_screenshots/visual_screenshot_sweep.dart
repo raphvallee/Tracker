@@ -846,6 +846,8 @@ Future<void> captureScreensAt(
     await tester.pump(const Duration(milliseconds: 350));
     await settle();
     await tester.tap(find.text('Finish'));
+    // The sheet opens once the PRs to show in it are read.
+    await settleForData(() => tester.any(find.text('Keep going')));
     // Two pumps: one frame starts the transition, the second advances
     // the fake clock past it (a bare pump doesn't move the clock).
     await tester.pump();

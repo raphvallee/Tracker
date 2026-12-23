@@ -13,11 +13,14 @@ import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
+import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/ui/analytics/widgets/graph_panel.dart';
+import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
@@ -162,6 +165,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
     final exercise = _exercise;
     final best1rm = _best1rm;
     final summary = _snapshot.summary;
+    final records = personalRecordsOf(context).ofExercise(exercise.id);
 
     return CustomScrollView(
       slivers: <Widget>[
@@ -269,6 +273,10 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                     ),
                   ),
                   const SizedBox(height: 16),
+                  if (records.isNotEmpty) ...[
+                    _Records(records: records),
+                    const SizedBox(height: 24),
+                  ],
                   Text(
                     exercise.timed
                         ? 'Longest hold over time'
@@ -294,6 +302,160 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
       ],
     );
   }
+}
+
+/// Every PR of the exercise, newest first, the older ones behind Show more:
+/// the set, its day and how much it beat the best before it by. Only the one
+/// that still stands has the mark.
+class _Records extends StatefulWidget {
+  const _Records({required this.records});
+
+  final List<PersonalRecord> records;
+
+  /// How many show before "Show N more".
+  static const int shownAtFirst = 5;
+
+  @override
+  State<_Records> createState() => _RecordsState();
+}
+
+class _RecordsState extends State<_Records> {
+  bool _showAll = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final records = widget.records;
+    final quiet = theme.typography.body.xs.copyWith(
+      color: theme.colors.mutedForeground,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final divider = ColoredBox(
+      color: theme.colors.border,
+      child: const SizedBox(height: 1, width: double.infinity),
+    );
+    final rows = [
+      for (final (i, record) in records.indexed) ...[
+        if (i > 0) divider,
+        _row(context, record, quiet, stands: i == 0),
+      ],
+    ];
+    // Each row after the first comes with the divider over it.
+    const first = _Records.shownAtFirst * 2 - 1;
+    final hidden = records.length - _Records.shownAtFirst;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                'PRs',
+                style: theme.typography.body.md.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              records.first.beaten.timed ? 'Longest hold' : 'Heaviest weight',
+              style: quiet,
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: theme.colors.border),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            children: <Widget>[
+              ...rows.take(first),
+              AnimatedReveal(
+                child: _showAll && hidden > 0
+                    ? Column(children: rows.skip(first).toList())
+                    : null,
+              ),
+              AnimatedReveal(
+                child: _showAll || hidden <= 0
+                    ? null
+                    : Column(
+                        children: <Widget>[
+                          divider,
+                          Semantics(
+                            button: true,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => setState(() => _showAll = true),
+                              child: SizedBox(
+                                height: 44,
+                                child: Center(
+                                  child: Text(
+                                    'Show $hidden more',
+                                    style: theme.typography.body.sm.copyWith(
+                                      color: theme.colors.mutedForeground,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(
+    BuildContext context,
+    PersonalRecord record,
+    TextStyle quiet, {
+    required bool stands,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    child: Row(
+      children: <Widget>[
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Flexible(
+                    child: Text(
+                      setLabel(
+                        context,
+                        record.set.weight,
+                        record.set.reps,
+                        timed: record.beaten.timed,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.theme.typography.body.sm.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (stands) ...const [
+                    SizedBox(width: 8),
+                    RecordMark(size: 20),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(shortDateLabel(record.date), style: quiet),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(recordGainLabel(context, record), style: quiet),
+      ],
+    ),
+  );
 }
 
 class _Stat extends StatelessWidget {

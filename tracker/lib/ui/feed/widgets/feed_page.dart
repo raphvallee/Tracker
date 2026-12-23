@@ -19,6 +19,7 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
+import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
@@ -398,11 +399,19 @@ class _ActivityCard extends StatelessWidget {
             const Icon(FLucideIcons.circleCheck),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                '${session.title}\n'
-                '${shortDateLabel(session.startTime)}'
-                '${gymName == null ? '' : ' · $gymName'}\n'
-                '$details',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  NameWithRecords(name: session.title, sessionId: session.id),
+                  const SizedBox(height: 2),
+                  // Each on its own: cut short, one line keeps the next.
+                  Text(
+                    '${shortDateLabel(session.startTime)}'
+                    '${gymName == null ? '' : ' · $gymName'}',
+                  ),
+                  const SizedBox(height: 2),
+                  Text(details),
+                ],
               ),
             ),
             const Icon(FLucideIcons.chevronRight),

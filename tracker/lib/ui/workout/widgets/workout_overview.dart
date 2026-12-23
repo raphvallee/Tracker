@@ -35,6 +35,7 @@ import 'exercise_page.dart';
 import 'finish_workout.dart';
 import 'hold_clock.dart';
 import 'gym_picker.dart';
+import 'personal_best.dart';
 import 'plan_bar.dart';
 import 'swap_exercise.dart';
 import 'swap_parts.dart';
@@ -700,7 +701,7 @@ class _EntryTile extends StatelessWidget {
         SizedBox(
           width: figures ? 40 : 24,
           child: entry.isDone
-              ? const Center(child: _DoneMark())
+              ? Center(child: _DoneMark(entry))
               : entry.exercise.isOpen
               ? MovementFigure(
                   entry.exercise.pattern!,
@@ -843,19 +844,26 @@ ActiveSet? _bestSet(List<ActiveSet> sets) {
   return best;
 }
 
+/// A finished exercise's tick, or PR when one of its sets is one.
 class _DoneMark extends StatelessWidget {
-  const _DoneMark();
+  const _DoneMark(this.entry);
+
+  final WorkoutEntry entry;
 
   @override
-  Widget build(BuildContext context) {
-    final accents = TrackerAccents.of(context);
-    return Container(
-      width: 24,
-      height: 24,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: accents.live),
-      child: Icon(FLucideIcons.check, size: 14, color: accents.liveForeground),
-    );
-  }
+  Widget build(BuildContext context) => WithPersonalBest(
+    exerciseId: entry.exercise.exerciseId,
+    builder: (context, best) {
+      final record = best?.recordIn([
+        for (final set in entry.sets) set.toWorkoutSet(),
+      ]);
+      return Semantics(
+        label: record == null ? null : 'PR',
+        excludeSemantics: true,
+        child: LoggedMark(size: 24, record: record == null ? 0 : 1),
+      );
+    },
+  );
 }
 
 /// The row the exercise page opens [entry] on, named as its badge names it:
