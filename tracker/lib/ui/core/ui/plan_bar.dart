@@ -11,6 +11,7 @@ class PlanSegment {
     required this.sets,
     this.progress = 0,
     this.isCurrent = false,
+    this.joinsPrevious = false,
   });
 
   /// Its working sets: how wide the segment is next to the others.
@@ -21,6 +22,10 @@ class PlanSegment {
 
   /// The exercise being done: its track stands out from the ones waiting.
   final bool isCurrent;
+
+  /// In one superset with the exercise before it: the two sit closer, their
+  /// ends between them square.
+  final bool joinsPrevious;
 }
 
 /// The workout as one bar: a segment per exercise, as wide as its sets,
@@ -56,15 +61,22 @@ class PlanBar extends StatelessWidget {
       colors.muted,
     );
     final changes = Motion.of(context, Motion.state);
+    final round = Radius.circular(height / 2);
+    BorderRadius cornersOf(int i) => BorderRadius.horizontal(
+      left: segments[i].joinsPrevious ? Radius.zero : round,
+      right: i + 1 < segments.length && segments[i + 1].joinsPrevious
+          ? Radius.zero
+          : round,
+    );
     return ExcludeSemantics(
       child: Row(
         children: <Widget>[
           for (final (i, segment) in segments.indexed) ...[
-            if (i > 0) const SizedBox(width: 4),
+            if (i > 0) SizedBox(width: segment.joinsPrevious ? 1.5 : 4),
             Expanded(
               flex: math.max(segment.sets, 1),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(height / 2),
+                borderRadius: cornersOf(i),
                 child: SizedBox(
                   height: height,
                   // A live bar fills as a set is logged, on the same clock
@@ -90,7 +102,9 @@ class PlanBar extends StatelessWidget {
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           color: fill,
-                          borderRadius: BorderRadius.circular(height / 2),
+                          borderRadius: segment.progress < 1
+                              ? BorderRadius.circular(height / 2)
+                              : cornersOf(i),
                         ),
                       ),
                     ),

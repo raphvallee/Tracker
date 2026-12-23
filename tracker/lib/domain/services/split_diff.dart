@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 
 enum SplitChangeKind { added, removed, changed, moved }
@@ -236,6 +237,10 @@ void _diffDay(
     for (final exercise in day.exercises)
       (origin: exercise.origin, dragged: exercise.reordered),
   ]);
+  final supersets = _diffSupersets(baseDay, day, group, nameOf);
+  for (final k in supersets.changed) {
+    (diff.changedExercises[dayIndex] ??= {}).add(k);
+  }
   for (var k = 0; k < day.exercises.length; k++) {
     final exercise = day.exercises[k];
     final name = exercise.nameWith(nameOf);
@@ -252,7 +257,9 @@ void _diffDay(
       );
       continue;
     }
-    if (moved.contains(k)) {
+    // Dropped into a superset: the superset says where it is now.
+    final dropped = exercise.reordered && supersets.joined.contains(k);
+    if (moved.contains(k) && !dropped) {
       (diff.changedExercises[dayIndex] ??= {}).add(k);
       changes.add(
         _move(
@@ -348,7 +355,84 @@ void _diffDay(
       (diff.changedRests[dayIndex] ??= {}).add(k);
     }
   }
+  changes.addAll(supersets.changes);
 }
+
+/// The supersets made, changed or taken apart between [baseDay] and [day],
+/// the draft rows they touch ([changed]) and the ones that joined one
+/// ([joined]). A superset that only lost a removed exercise reads as that
+/// removal.
+({List<SplitChange> changes, Set<int> changed, Set<int> joined}) _diffSupersets(
+  DayDraft baseDay,
+  DayDraft day,
+  String group,
+  String Function(int exerciseId) nameOf,
+) {
+  final changes = <SplitChange>[];
+  final changed = <int>{};
+  final joined = <int>{};
+  final placeOf = {
+    for (final (k, exercise) in day.exercises.indexed) ?exercise.origin: k,
+  };
+  final saved = [
+    for (final run in baseDay.exercises.runs)
+      if (run.isSuperset)
+        [for (var j = run.start; j < run.end; j++) ?placeOf[j]],
+  ]..removeWhere((rows) => rows.length < 2);
+  String names(Iterable<int> rows) =>
+      _names([for (final k in rows) day.exercises[k].nameWith(nameOf)]);
+
+  for (final run in day.exercises.runs) {
+    if (!run.isSuperset) continue;
+    final rows = [for (var k = run.start; k < run.end; k++) k];
+    int shared(List<int> other) => other.where(run.contains).length;
+    List<int>? before;
+    for (final other in saved) {
+      if (shared(other) > (before == null ? 0 : shared(before))) before = other;
+    }
+    saved.remove(before);
+    if (before != null &&
+        before.length == rows.length &&
+        shared(before) == rows.length) {
+      continue;
+    }
+    changed.addAll([...rows, ...?before]);
+    joined.addAll(rows.where((k) => !(before?.contains(k) ?? false)));
+    changes.add(
+      before == null
+          ? SplitChange(
+              kind: SplitChangeKind.added,
+              group: group,
+              title: 'Made a superset',
+              detail: names(rows),
+            )
+          : SplitChange(
+              kind: SplitChangeKind.changed,
+              group: group,
+              title: 'Superset',
+              before: names(before),
+              after: names(rows),
+            ),
+    );
+  }
+  for (final rows in saved) {
+    changed.addAll(rows);
+    changes.add(
+      SplitChange(
+        kind: SplitChangeKind.removed,
+        group: group,
+        title: 'Took a superset apart',
+        detail: names(rows),
+      ),
+    );
+  }
+  return (changes: changes, changed: changed, joined: joined);
+}
+
+/// "A and B", "A, B and C".
+String _names(List<String> names) => names.length < 2
+    ? names.join()
+    : '${names.take(names.length - 1).join(', ')} and ${names.last}';
 
 /// The saved sets that are gone when [sets] is [saved] with some taken out
 /// and nothing else changed; null otherwise (the sets are then compared place

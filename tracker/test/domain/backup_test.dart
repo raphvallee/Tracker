@@ -27,6 +27,7 @@ WorkoutSplit _split(int id, String title, int exerciseId) => WorkoutSplit(
       exercises: [
         ExerciseItem(
           exerciseId: exerciseId,
+          supersetWithNext: true,
           sets: [
             PlannedSet(minReps: 8, maxReps: 10, instructions: 'Elbows in'),
           ],
@@ -148,6 +149,12 @@ void main() {
           .single
           .instructions,
       'Elbows in',
+    );
+    expect(
+      read.splits.single.splitDays.single.exercises.map(
+        (e) => e.supersetWithNext,
+      ),
+      [true, false],
     );
     expect(read.settings, {'v': 5, 'unit': 'kilograms'});
     expect(read.toJson()['exportedAt'], '2026-11-14T21:10:00.000Z');

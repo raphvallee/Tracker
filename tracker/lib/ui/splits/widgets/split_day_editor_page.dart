@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/split_diff.dart';
@@ -19,11 +20,14 @@ import 'package:tracker/ui/core/ui/draft_undo.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/rest_sheet.dart';
+import 'package:tracker/ui/core/ui/slide_scope.dart';
+import 'package:tracker/ui/core/ui/superset_frame.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
@@ -77,6 +81,11 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   /// exercise's) grow in instead of being there.
   bool _shown = false;
 
+  /// An exercise is in the hand that could be dropped on another one.
+  final _canDropOnOne = ValueNotifier<bool>(false);
+
+  final _slides = GlobalKey<SlideScopeState>();
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -122,6 +131,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     }
     _title.dispose();
     _description.dispose();
+    _canDropOnOne.dispose();
     super.dispose();
   }
 
@@ -298,13 +308,19 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   }
 
   /// Gives [exercise] its own rest, or puts it back on the default
-  /// ([defaultRest], the rest from Settings).
-  Future<void> _editRest(DayDraft day, int exercise, int defaultRest) async {
+  /// ([defaultRest], the rest from Settings). A superset rests as its first
+  /// exercise does, so one that joins it never changes its rest.
+  Future<void> _editRest(
+    DayDraft day,
+    int exercise,
+    int defaultRest, {
+    bool superset = false,
+  }) async {
     final item = day.exercises[exercise];
     final saved = _savedRest(day, exercise);
     final choice = await showRestSheet(
       context,
-      title: '${item.nameWith(_nameOf)}, rest',
+      title: superset ? 'Superset, rest' : '${item.nameWith(_nameOf)}, rest',
       description: switch (saved) {
         null => '${day.title}. A new ${_kind(item).toLowerCase()}.',
         (seconds: final int seconds) =>
@@ -580,13 +596,14 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         ),
         const SizedBox(height: 8),
         if (_holdHint(day) case final hint?)
-          Text(
-            hint,
-            style: theme.typography.body.xs.copyWith(
-              color: theme.colors.mutedForeground,
+          ValueListenableBuilder<bool>(
+            valueListenable: _canDropOnOne,
+            builder: (context, canDrop, _) => _Hint(
+              hint: hint,
+              drop: 'Drop it on another exercise for a superset',
+              canDrop: canDrop,
             ),
           ),
-        const SizedBox(height: 8),
         if (day.exercises.isEmpty && removed.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -598,67 +615,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
               ),
             ),
           ),
-        ReorderList(
-          // The save bar, docked over the page.
-          bottomCover: diff.isEmpty ? 0 : _saveBarRoom,
-          onReorderItem: (oldIndex, newIndex) => _editDay(
-            '${_kind(day.exercises[oldIndex])} moved',
-            day.exercises[oldIndex].nameWith(_nameOf),
-            (day) => day.reorderExercise(oldIndex, newIndex),
-          ),
-          children: <Widget>[
-            for (final (k, exercise) in day.exercises.indexed)
-              // Two swipes left remove the exercise: the first only opens
-              // it on Delete. A finger on a set stays the set's.
-              SwipeToDelete(
-                key: ValueKey(
-                  'day-exercise-${exercise.origin ?? 'new'}-'
-                  '${exercise.exerciseId ?? exercise.pattern?.name}-$k',
-                ),
-                canDelete: true,
-                onDelete: () => _removeExercise(exercise, k),
-                surface: theme.colors.background,
-                // Over the grip, a drag reorders instead.
-                ignoreFromStart: DragGrip.size,
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _ExerciseBlock(
-                  index: k,
-                  name: exercise.nameWith(_nameOf),
-                  exercise: exercise,
-                  timed: _timed.contains(exercise.exerciseId),
-                  isNew: diff.isNewExercise(widget.dayIndex, k),
-                  isEdited: diff.isChangedExercise(widget.dayIndex, k),
-                  changedSet: (set) =>
-                      diff.isChangedSet(widget.dayIndex, k, set),
-                  defaultRest: defaultRest,
-                  restEdited: diff.isChangedRest(widget.dayIndex, k),
-                  onRest: defaultRest == null
-                      ? null
-                      : () => _editRest(day, k, defaultRest),
-                  onSet: (set) => _editSet(day, k, set),
-                  onAddSet: () => _editExercise(
-                    'Set added',
-                    exercise,
-                    k,
-                    (item) => item.addSet(defaultSetTargetOf(context)),
-                  ),
-                  onRemove: () => _removeExercise(exercise, k),
-                  onRemoveSet: (set) => _editExercise(
-                    'Set removed',
-                    exercise,
-                    k,
-                    (item) => item.removeSet(set),
-                  ),
-                  onMoveSet: (from, to) => _editExercise(
-                    'Set moved',
-                    exercise,
-                    k,
-                    (item) => item.moveSet(from, to),
-                  ),
-                ),
-              ),
-          ],
-        ),
+        _exercises(context, day, diff, defaultRest),
         if (baseDay != null)
           for (final origin in removed)
             // Grows in as its exercise goes, instead of popping in below.
@@ -681,6 +638,222 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
       ],
     );
   }
+
+  /// The day's exercises and supersets, each a card that moves as one. An
+  /// exercise dropped on another card joins it in a superset.
+  Widget _exercises(
+    BuildContext context,
+    DayDraft day,
+    SplitDiff diff,
+    int? defaultRest,
+  ) {
+    final runs = day.exercises.runs;
+    final ids = _identities(day.exercises);
+    String nameOf(int k) => day.exercises[k].nameWith(_nameOf);
+    return SlideScope(
+      key: _slides,
+      arrangement: [
+        for (final run in runs) ids.sublist(run.start, run.end).join('+'),
+      ].join('|'),
+      child: ReorderList(
+        // The save bar, docked over the page.
+        bottomCover: diff.isEmpty ? 0 : _saveBarRoom,
+        topRoom: SupersetFrame.labelRoom,
+        onReorderItem: (oldIndex, newIndex) {
+          final run = runs[oldIndex];
+          _editDay(
+            run.isSuperset
+                ? 'Superset moved'
+                : '${_kind(day.exercises[run.start])} moved',
+            run.isSuperset ? '' : nameOf(run.start),
+            (day) => day.reorderRun(oldIndex, newIndex),
+          );
+        },
+        canJoin: (from, onto) => !runs[from].isSuperset,
+        onJoin: (from, onto, at) {
+          final index = runs[from].start;
+          _slides.currentState?.drop(ids[index], at.dy);
+          _editDay(
+            runs[onto].isSuperset ? 'Added to the superset' : 'Superset made',
+            nameOf(index),
+            (day) => day.joinSuperset(index, runs[onto].start),
+          );
+        },
+        joinMark: (index) => _JoinMark(onSuperset: runs[index].isSuperset),
+        onLift: (index) => _canDropOnOne.value =
+            index != null && runs.length > 1 && !runs[index].isSuperset,
+        children: <Widget>[
+          for (final (index, run) in runs.indexed)
+            if (run.isSuperset)
+              _SupersetBlock(
+                key: ValueKey('superset-${ids[run.start]}'),
+                index: index,
+                isEdited: [
+                  for (var k = run.start; k < run.end; k++)
+                    diff.isNewExercise(widget.dayIndex, k) ||
+                        diff.isChangedExercise(widget.dayIndex, k),
+                ].contains(true),
+                appear: _shown,
+                rest: defaultRest == null
+                    ? null
+                    : _EdgeRest(
+                        seconds:
+                            ownRest(day.exercises[run.start].restSeconds) ??
+                            defaultRest,
+                        own:
+                            ownRest(day.exercises[run.start].restSeconds) !=
+                            null,
+                        edited: diff.isChangedRest(widget.dayIndex, run.start),
+                        onPress: () => _editRest(
+                          day,
+                          run.start,
+                          defaultRest,
+                          superset: true,
+                        ),
+                      ),
+                children: <Widget>[
+                  for (var k = run.start; k < run.end; k++)
+                    SlidePart(
+                      key: ValueKey(ids[k]),
+                      id: ids[k],
+                      child: _swipeable(
+                        context,
+                        day,
+                        k,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 4, bottom: 10),
+                          child: _plan(day, k, diff, runs, null),
+                        ),
+                      ),
+                    ),
+                ],
+              )
+            else
+              SlidePart(
+                key: ValueKey('exercise-${ids[run.start]}'),
+                id: ids[run.start],
+                child: _swipeable(
+                  context,
+                  day,
+                  run.start,
+                  // Over the grip, a drag reorders instead.
+                  ignoreFromStart: DragGrip.size,
+                  padding: const EdgeInsets.only(bottom: _cardGap),
+                  child: _ExerciseBlock(
+                    index: index,
+                    isEdited:
+                        diff.isNewExercise(widget.dayIndex, run.start) ||
+                        diff.isChangedExercise(widget.dayIndex, run.start),
+                    child: _plan(day, run.start, diff, runs, defaultRest),
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  /// Two swipes left remove the exercise at [k]: the first only opens it on
+  /// Delete. A finger on a set stays the set's.
+  Widget _swipeable(
+    BuildContext context,
+    DayDraft day,
+    int k, {
+    double ignoreFromStart = 0,
+    EdgeInsets padding = EdgeInsets.zero,
+    required Widget child,
+  }) => SwipeToDelete(
+    canDelete: true,
+    onDelete: () => _removeExercise(day.exercises[k], k),
+    surface: context.theme.colors.background,
+    ignoreFromStart: ignoreFromStart,
+    padding: padding,
+    child: child,
+  );
+
+  /// The exercise at [k] in its card: its name, rest ([defaultRest], null to
+  /// leave it out), menu and planned sets.
+  Widget _plan(
+    DayDraft day,
+    int k,
+    SplitDiff diff,
+    List<RowRun> runs,
+    int? defaultRest,
+  ) {
+    final exercise = day.exercises[k];
+    return _ExercisePlan(
+      index: k,
+      name: exercise.nameWith(_nameOf),
+      exercise: exercise,
+      timed: _timed.contains(exercise.exerciseId),
+      isNew: diff.isNewExercise(widget.dayIndex, k),
+      isEdited: diff.isChangedExercise(widget.dayIndex, k),
+      changedSet: (set) => diff.isChangedSet(widget.dayIndex, k, set),
+      defaultRest: defaultRest,
+      restEdited: diff.isChangedRest(widget.dayIndex, k),
+      onRest: defaultRest == null ? null : () => _editRest(day, k, defaultRest),
+      superset: _supersetAction(day, k, runs),
+      onSet: (set) => _editSet(day, k, set),
+      onAddSet: () => _editExercise(
+        'Set added',
+        exercise,
+        k,
+        (item) => item.addSet(defaultSetTargetOf(context)),
+      ),
+      onRemove: () => _removeExercise(exercise, k),
+      onRemoveSet: (set) => _editExercise(
+        'Set removed',
+        exercise,
+        k,
+        (item) => item.removeSet(set),
+      ),
+      onMoveSet: (from, to) => _editExercise(
+        'Set moved',
+        exercise,
+        k,
+        (item) => item.moveSet(from, to),
+      ),
+    );
+  }
+
+  /// What the menu of the exercise at [k] offers: a superset with the
+  /// exercise after it, or before it for the last one, and out of the one it
+  /// is in. Null for the only exercise of the day.
+  MenuAction? _supersetAction(DayDraft day, int k, List<RowRun> runs) {
+    final at = runs.indexWhere((run) => run.contains(k));
+    final name = day.exercises[k].nameWith(_nameOf);
+    if (runs[at].isSuperset) {
+      return MenuAction(
+        icon: FLucideIcons.unlink2,
+        label: 'Take out of superset',
+        onPress: () => _editDay(
+          'Out of the superset',
+          name,
+          (day) => day.leaveSuperset(k),
+        ),
+      );
+    }
+    if (runs.length < 2) return null;
+    final first = at + 1 < runs.length ? k : k - 1;
+    final other = first == k ? k + 1 : k - 1;
+    return MenuAction(
+      icon: FLucideIcons.link2,
+      label: 'Superset with ${day.exercises[other].nameWith(_nameOf)}',
+      onPress: () =>
+          _editDay('Superset made', name, (day) => day.supersetWithNext(first)),
+    );
+  }
+}
+
+/// A name for each of [exercises] that stays with it wherever it goes.
+List<Object> _identities(List<ExerciseDraft> exercises) {
+  final seen = <Object, int>{};
+  return [
+    for (final exercise in exercises)
+      if ((exercise.origin, exercise.exerciseId, exercise.pattern)
+          case final own)
+        (own, seen[own] = (seen[own] ?? 0) + 1),
+  ];
 }
 
 /// What a hold does on the page, or null while there is nothing to move.
@@ -695,8 +868,198 @@ String? _holdHint(DayDraft day) {
   };
 }
 
+/// What a hold does on the page ([hint]), or with an exercise in the hand
+/// what else can be done with it ([drop]). Both keep the room of the taller
+/// one, so the list under the finger stays where it is.
+class _Hint extends StatelessWidget {
+  const _Hint({required this.hint, required this.drop, required this.canDrop});
+
+  final String hint;
+  final String drop;
+  final bool canDrop;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.theme.typography.body.xs.copyWith(
+      color: context.theme.colors.mutedForeground,
+    );
+    Widget line(String text, {required bool shown}) => AnimatedOpacity(
+      opacity: shown ? 1 : 0,
+      duration: Motion.of(context, Motion.label),
+      curve: Motion.enter,
+      child: ExcludeSemantics(
+        excluding: !shown,
+        child: Text(text, style: style),
+      ),
+    );
+    return Stack(
+      children: <Widget>[
+        line(hint, shown: !canDrop),
+        line(drop, shown: canDrop),
+      ],
+    );
+  }
+}
+
+/// The room under each card.
+const _cardGap = 8.0;
+
+/// A card's outline: amber while it holds something unsaved.
+Color _outline(BuildContext context, {required bool isEdited}) => isEdited
+    ? TrackerAccents.of(context).draftLine
+    : context.theme.colors.border;
+
+/// The day's exercise in a card of its own, which its grip or a hold lifts.
 class _ExerciseBlock extends StatelessWidget {
   const _ExerciseBlock({
+    required this.index,
+    required this.isEdited,
+    required this.child,
+  });
+
+  /// The card's place in the list.
+  final int index;
+  final bool isEdited;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _Liftable(
+    index: index,
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(DragGrip.size, 4, 4, 10),
+      decoration: BoxDecoration(
+        color: context.theme.colors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _outline(context, isEdited: isEdited)),
+      ),
+      child: child,
+    ),
+  );
+}
+
+/// A superset: its exercises in one card, one under the other, lifted as
+/// one.
+class _SupersetBlock extends StatelessWidget {
+  const _SupersetBlock({
+    super.key,
+    required this.index,
+    required this.isEdited,
+    required this.appear,
+    required this.rest,
+    required this.children,
+  });
+
+  /// The card's place in the list.
+  final int index;
+  final bool isEdited;
+  final bool appear;
+  final Widget? rest;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: _cardGap),
+    child: _Liftable(
+      index: index,
+      top: SupersetFrame.labelRoom,
+      child: SupersetFrame(
+        outline: _outline(context, isEdited: isEdited),
+        labelInset: _labelInset,
+        end: rest,
+        appear: appear,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(DragGrip.size, 0, 4, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (final (i, child) in children.indexed) ...[
+                if (i > 0)
+                  Container(
+                    height: 1,
+                    margin: const EdgeInsets.only(right: 8),
+                    color: context.theme.colors.border,
+                  ),
+                child,
+              ],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Where "Superset" starts on a card's edge: over the exercises' numbers.
+const _labelInset = DragGrip.size - 6;
+
+/// The outline of the card that the one in the hand would join.
+class _JoinMark extends StatelessWidget {
+  const _JoinMark({required this.onSuperset});
+
+  final bool onSuperset;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.theme.colors.foreground;
+    return Padding(
+      padding: EdgeInsets.only(
+        top: onSuperset ? SupersetFrame.labelRoom : 0,
+        bottom: _cardGap,
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(SupersetFrame.radius),
+                border: Border.all(color: ink, width: 2),
+              ),
+            ),
+          ),
+          Positioned(
+            left: _labelInset,
+            top: -SupersetFrame.labelRoom,
+            height: SupersetFrame.labelRoom * 2,
+            child: SupersetLabel(color: ink, weight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A card that a hold lifts, or its grip as soon as the finger moves.
+class _Liftable extends StatelessWidget {
+  const _Liftable({required this.index, this.top = 0, required this.child});
+
+  final int index;
+
+  /// Where the card itself starts in [child].
+  final double top;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: <Widget>[
+      // Held anywhere, the card lifts. A hold on one of several sets lifts
+      // that set instead: it is the shorter hold of the two.
+      HoldToReorder(index: index, child: child),
+      // As tall as the card and beside the hold, not in it: the grip lifts
+      // the card as soon as the finger moves.
+      Positioned(
+        left: 0,
+        top: top,
+        bottom: 0,
+        child: DragGrip(index: index),
+      ),
+    ],
+  );
+}
+
+/// An exercise in its card: its name, rest and menu over its planned sets.
+class _ExercisePlan extends StatelessWidget {
+  const _ExercisePlan({
     required this.index,
     required this.name,
     required this.exercise,
@@ -707,6 +1070,7 @@ class _ExerciseBlock extends StatelessWidget {
     required this.defaultRest,
     required this.restEdited,
     required this.onRest,
+    required this.superset,
     required this.onSet,
     required this.onAddSet,
     required this.onRemove,
@@ -714,6 +1078,7 @@ class _ExerciseBlock extends StatelessWidget {
     required this.onMoveSet,
   });
 
+  /// The exercise's place in the day.
   final int index;
   final String name;
   final ExerciseDraft exercise;
@@ -731,6 +1096,9 @@ class _ExerciseBlock extends StatelessWidget {
   /// The rest differs from the saved one.
   final bool restEdited;
   final VoidCallback? onRest;
+
+  /// Makes a superset of it, or takes it out of one.
+  final MenuAction? superset;
   final void Function(int set) onSet;
   final VoidCallback onAddSet;
   final VoidCallback onRemove;
@@ -742,93 +1110,75 @@ class _ExerciseBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final accents = TrackerAccents.of(context);
-    final block = Container(
-      padding: const EdgeInsets.fromLTRB(DragGrip.size, 4, 4, 10),
-      decoration: BoxDecoration(
-        color: theme.colors.background,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isNew || isEdited ? accents.draftLine : theme.colors.border,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              if (exercise.pattern case final pattern?)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: MovementFigure(pattern, size: 40),
-                )
-              else
-                SizedBox(
-                  width: 20,
-                  child: Text(
-                    '${index + 1}',
-                    style: theme.typography.body.xs.copyWith(
-                      color: theme.colors.mutedForeground,
-                    ),
-                  ),
-                ),
-              Expanded(
-                child: _NameAndRest(
-                  name: name,
-                  tag: isNew
-                      ? 'New'
-                      : isEdited
-                      ? 'Edited'
-                      : null,
-                  rest: switch ((defaultRest, onRest)) {
-                    (final int fallback, final VoidCallback onPress) =>
-                      _RestBadge(
-                        seconds: ownRest(exercise.restSeconds) ?? fallback,
-                        own: ownRest(exercise.restSeconds) != null,
-                        edited: restEdited,
-                        onPress: onPress,
-                      ),
-                    _ => null,
-                  },
-                ),
-              ),
-              AppMenu(
-                tooltip: 'Exercise options',
-                actions: [
-                  MenuAction.destructive(
-                    label: exercise.pattern == null
-                        ? 'Remove exercise'
-                        : 'Remove movement',
-                    onPress: onRemove,
-                  ),
-                ],
-              ),
-            ],
-          ),
-          Padding(
-            // Right: the chips end where the menu's icon does.
-            padding: const EdgeInsets.only(top: 4, right: SetGrid.endInset),
-            child: SetGrid(
-              sets: exercise.sets,
-              timed: timed,
-              changed: changedSet,
-              onSet: onSet,
-              onAdd: onAddSet,
-              onRemove: onRemoveSet,
-              onMove: onMoveSet,
-            ),
-          ),
-        ],
-      ),
-    );
-    return Stack(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        // Held anywhere, the block lifts. A hold on one of several sets lifts
-        // that set instead: it is the shorter hold of the two.
-        HoldToReorder(index: index, child: block),
-        // As tall as the block and beside the hold, not in it: the grip lifts
-        // the block as soon as the finger moves.
-        Positioned(left: 0, top: 0, bottom: 0, child: DragGrip(index: index)),
+        Row(
+          children: <Widget>[
+            if (exercise.pattern case final pattern?)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: MovementFigure(pattern, size: 40),
+              )
+            else
+              SizedBox(
+                width: 20,
+                child: Text(
+                  '${index + 1}',
+                  style: theme.typography.body.xs.copyWith(
+                    color: theme.colors.mutedForeground,
+                  ),
+                ),
+              ),
+            Expanded(
+              child: _NameAndRest(
+                name: name,
+                tag: isNew
+                    ? 'New'
+                    : isEdited
+                    ? 'Edited'
+                    : null,
+                rest: switch ((defaultRest, onRest)) {
+                  (final int fallback, final VoidCallback onPress) =>
+                    _RestBadge(
+                      seconds: ownRest(exercise.restSeconds) ?? fallback,
+                      own: ownRest(exercise.restSeconds) != null,
+                      edited: restEdited,
+                      onPress: onPress,
+                    ),
+                  _ => null,
+                },
+              ),
+            ),
+            AppMenu(
+              tooltip: 'Exercise options',
+              // "Superset with Triceps Pushdown" on one line.
+              maxWidth: 300,
+              actions: [
+                ?superset,
+                MenuAction.destructive(
+                  label: exercise.pattern == null
+                      ? 'Remove exercise'
+                      : 'Remove movement',
+                  onPress: onRemove,
+                ),
+              ],
+            ),
+          ],
+        ),
+        Padding(
+          // Right: the chips end where the menu's icon does.
+          padding: const EdgeInsets.only(top: 4, right: SetGrid.endInset),
+          child: SetGrid(
+            sets: exercise.sets,
+            timed: timed,
+            changed: changedSet,
+            onSet: onSet,
+            onAdd: onAddSet,
+            onRemove: onRemoveSet,
+            onMove: onMoveSet,
+          ),
+        ),
       ],
     );
   }
@@ -992,6 +1342,70 @@ class _RestBadge extends StatelessWidget {
                         ),
                       )
                     : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A superset's rest, on the edge of its card: colored as [_RestBadge], cutting
+/// through the outline. A tap edits it.
+class _EdgeRest extends StatelessWidget {
+  const _EdgeRest({
+    required this.seconds,
+    required this.own,
+    required this.edited,
+    required this.onPress,
+  });
+
+  final int seconds;
+  final bool own;
+  final bool edited;
+  final VoidCallback onPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final accents = TrackerAccents.of(context);
+    final color = edited
+        ? accents.draftInk
+        : own
+        ? theme.colors.foreground
+        : theme.colors.mutedForeground;
+    final label = restLabel(seconds);
+    return FTappable(
+      semanticsLabel: own
+          ? 'Superset rest $label'
+          : 'Superset rest $label, the default',
+      onPress: onPress,
+      // Hangs into the card for a finger, up to where the menu's icon is.
+      child: Container(
+        height: 30,
+        padding: const EdgeInsets.only(left: 24, right: 14),
+        alignment: Alignment.topRight,
+        child: Container(
+          height: SupersetFrame.labelRoom * 2,
+          color: theme.colors.background,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                FLucideIcons.timer,
+                size: 13,
+                color: edited ? accents.draft : theme.colors.mutedForeground,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                maxLines: 1,
+                style: _RestBadge._style(context).copyWith(
+                  color: color,
+                  fontWeight: own || edited ? FontWeight.w600 : FontWeight.w500,
+                ),
               ),
             ],
           ),

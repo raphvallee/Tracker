@@ -9,10 +9,12 @@ import 'package:tracker/domain/models/active_hold.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/set_note.dart';
+import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
+import 'package:tracker/domain/services/superset_order.dart';
 import 'package:tracker/utils/duration_input.dart';
 
 class ActiveSet {
@@ -176,13 +178,14 @@ typedef TypedSet = ({
 /// movement ([pattern]). Until a movement's exercise is chosen the row
 /// [isOpen]: [exerciseId] is then a stand-in below zero, unique in the plan,
 /// and [name] the movement's.
-class PlanExercise {
+class PlanExercise implements SupersetRow<PlanExercise> {
   const PlanExercise({
     required this.exerciseId,
     required this.name,
     this.order = 0,
     this.sets = const [],
     this.restSeconds,
+    this.supersetWithNext = false,
     this.pattern,
     this.swappedFrom,
     this.lastOrder,
@@ -195,6 +198,7 @@ class PlanExercise {
     required this.order,
     this.sets = const [],
     this.restSeconds,
+    this.supersetWithNext = false,
   }) : exerciseId = -(order + 1),
        name = pattern.label,
        swappedFrom = null,
@@ -219,6 +223,7 @@ class PlanExercise {
                 .toList(growable: false)
           : const [],
       restSeconds: _intValueOrNull(json['restSeconds']),
+      supersetWithNext: json['supersetWithNext'] == true,
       pattern: MovementPattern.values.asNameMap()[json['pattern']],
       swappedFrom: _swappedFrom(json['swappedFrom']),
       lastOrder: switch (json['lastOrder']) {
@@ -280,6 +285,7 @@ class PlanExercise {
       name == other.name &&
       order == other.order &&
       restSeconds == other.restSeconds &&
+      supersetWithNext == other.supersetWithNext &&
       pattern == other.pattern &&
       swappedFrom == other.swappedFrom &&
       (lastOrder == null) == (other.lastOrder == null) &&
@@ -296,6 +302,7 @@ class PlanExercise {
     name,
     order,
     restSeconds,
+    supersetWithNext,
     pattern,
     swappedFrom,
     Object.hashAll(lastOrder ?? const <int>[]),
@@ -309,6 +316,9 @@ class PlanExercise {
 
   /// The rest its split day plans after each set; null for the default.
   final int? restSeconds;
+
+  @override
+  final bool supersetWithNext;
 
   /// The movement the split day plans here; null for a fixed exercise.
   final MovementPattern? pattern;
@@ -346,11 +356,28 @@ class PlanExercise {
     order: order,
     sets: sets,
     restSeconds: restSeconds,
+    supersetWithNext: supersetWithNext,
     pattern: pattern,
     swappedFrom: swappedFrom,
     lastOrder: lastOrder,
     typed: typed,
   );
+
+  @override
+  PlanExercise withSuperset(bool withNext) => withNext == supersetWithNext
+      ? this
+      : PlanExercise(
+          exerciseId: exerciseId,
+          name: name,
+          order: order,
+          sets: sets,
+          restSeconds: restSeconds,
+          supersetWithNext: withNext,
+          pattern: pattern,
+          swappedFrom: swappedFrom,
+          lastOrder: lastOrder,
+          typed: typed,
+        );
 
   /// The same plan done with another exercise, remembering the one it was
   /// made for; that one again undoes the swap.
@@ -362,6 +389,7 @@ class PlanExercise {
       order: order,
       sets: sets,
       restSeconds: restSeconds,
+      supersetWithNext: supersetWithNext,
       swappedFrom: from.id == exerciseId ? null : from,
     );
   }
@@ -374,6 +402,7 @@ class PlanExercise {
         order: order,
         sets: sets,
         restSeconds: restSeconds,
+        supersetWithNext: supersetWithNext,
         pattern: pattern,
         swappedFrom: swappedFrom,
         lastOrder: lastOrder,
@@ -387,6 +416,7 @@ class PlanExercise {
     order: order,
     sets: sets,
     restSeconds: restSeconds,
+    supersetWithNext: supersetWithNext,
     pattern: pattern,
     swappedFrom: swappedFrom,
     lastOrder: lastOrder,
@@ -402,6 +432,7 @@ class PlanExercise {
       order: order,
       sets: sets,
       restSeconds: restSeconds,
+      supersetWithNext: supersetWithNext,
       pattern: pattern,
       swappedFrom: from == null
           ? null
@@ -418,6 +449,7 @@ class PlanExercise {
     order: order,
     sets: sets,
     restSeconds: restSeconds,
+    supersetWithNext: supersetWithNext,
     pattern: pattern,
   );
 
@@ -436,6 +468,7 @@ class PlanExercise {
         },
     ],
     'restSeconds': restSeconds,
+    if (supersetWithNext) 'supersetWithNext': true,
     'pattern': pattern?.name,
     if (swappedFrom case final from?)
       'swappedFrom': {'id': from.id, 'name': from.name},
@@ -780,7 +813,8 @@ class WorkoutState {
     // v7 adds what an exercise was swapped in for (`swappedFrom`); v8 adds
     // the hold of a timed set that runs or waits to be logged; v9 adds when
     // each set was logged and the rest before it; v10 adds each set's note;
-    // v11 adds a planned set's `instructions`. v3's `lastGymId` (the last
+    // v11 adds a planned set's `instructions`; v12 adds supersets
+    // (`supersetWithNext`). v3's `lastGymId` (the last
     // gym used, which the next workout started at) is dropped: workouts
     // start at the home gym.
     // Payloads written before versioning have no 'v' key and read as v1.
@@ -803,6 +837,7 @@ class WorkoutState {
       case 9:
       case 10:
       case 11:
+      case 12:
         return _fromV8(json);
       default:
         return WorkoutState.initial();
@@ -1045,7 +1080,7 @@ class WorkoutState {
   static WorkoutState initial() => WorkoutState(isInProgress: false);
 
   Map<String, dynamic> toJson() => {
-    'v': 11,
+    'v': 12,
     'isInProgress': isInProgress,
     'startTime': startTime?.toIso8601String(),
     'gymId': gymId,
@@ -1244,19 +1279,29 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     emit(state.copyWith(nextGymId: gym.id));
   }
 
-  /// Move an exercise card from [oldIndex] to [newIndex] (the index after
-  /// removing it, as `ReorderableListView.onReorderItem` reports it).
+  /// Move an exercise card, or a superset's, from [oldIndex] to [newIndex]:
+  /// places among the plan's [SupersetRows.runs], the new one after removing
+  /// it, as `ReorderList.onReorder` reports it.
   void reorderExercise(int oldIndex, int newIndex) {
-    final plan = [...state.plan];
-    if (oldIndex < 0 || oldIndex >= plan.length) return;
-    final moved = plan.removeAt(oldIndex);
-    plan.insert(newIndex.clamp(0, plan.length), moved);
+    if (oldIndex < 0 || oldIndex >= state.plan.runs.length) return;
     emit(
       state.copyWith(
-        plan: [for (var i = 0; i < plan.length; i++) plan[i].withOrder(i)],
+        plan: _numbered(state.plan.withRunMoved(oldIndex, newIndex)),
       ),
     );
   }
+
+  /// Does the superset [exerciseId] is in one exercise after the other, for
+  /// this workout only.
+  void doSeparately(int exerciseId) {
+    final index = state.plan.indexWhere((e) => e.exerciseId == exerciseId);
+    if (index < 0) return;
+    emit(state.copyWith(plan: state.plan.withRunApart(index)));
+  }
+
+  static List<PlanExercise> _numbered(List<PlanExercise> plan) => [
+    for (final (i, exercise) in plan.indexed) exercise.withOrder(i),
+  ];
 
   /// Add an exercise card to the session. Free workouts build their plan
   /// this way, one picked exercise at a time, so the cards survive restarts
@@ -1332,10 +1377,8 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
 
   /// Remove an exercise card and every set logged for it.
   void removeExercise(int exerciseId) {
-    final plan = [
-      for (final e in state.plan)
-        if (e.exerciseId != exerciseId) e,
-    ];
+    final index = state.plan.indexWhere((e) => e.exerciseId == exerciseId);
+    final plan = index < 0 ? state.plan : state.plan.withoutRow(index);
     final sets = [
       for (final s in state.sets)
         if (s.exerciseId != exerciseId) s,
@@ -1344,7 +1387,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     final endsRest = state.sets.lastOrNull?.exerciseId == exerciseId;
     emit(
       state.copyWith(
-        plan: [for (var i = 0; i < plan.length; i++) plan[i].withOrder(i)],
+        plan: _numbered(plan),
         sets: [
           for (var i = 0; i < sets.length; i++) sets[i].copyWith(order: i),
         ],
@@ -1389,17 +1432,48 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         note: note,
       ),
     ];
-    PlanExercise? planned;
-    for (final exercise in state.plan) {
-      if (exercise.exerciseId == exerciseId) planned = exercise;
-    }
+    final rest = _restAfter(exerciseId, sets, type);
     emit(
       state.copyWith(
         sets: sets,
-        lastSetAt: now,
-        restSeconds: planned?.restSeconds,
+        lastSetAt: rest.rests ? now : null,
+        restSeconds: rest.seconds,
         hold: _holdWithout(exerciseId),
       ),
+    );
+  }
+
+  /// Whether a set of [exerciseId], the last of [sets], is rested after, and
+  /// for how long: a superset rests once its round is done, for as long as
+  /// its first exercise plans.
+  ({bool rests, int? seconds}) _restAfter(
+    int exerciseId,
+    List<ActiveSet> sets,
+    SetType type,
+  ) {
+    final plan = state.plan;
+    final index = plan.indexWhere((e) => e.exerciseId == exerciseId);
+    if (index < 0) return (rests: true, seconds: null);
+    final run = plan.runOf(index);
+    final seconds = plan[run.start].restSeconds;
+    if (!run.isSuperset || type == SetType.warmup) {
+      return (rests: true, seconds: seconds);
+    }
+    int logged(int id) =>
+        sets.where((s) => s.exerciseId == id && !s.isWarmup).length;
+    return (
+      rests: endsRound(
+        logged(exerciseId),
+        others: [
+          for (var i = run.start; i < run.end; i++)
+            if (i != index)
+              (
+                logged: logged(plan[i].exerciseId),
+                planned: plan[i].sets.where((s) => !s.isWarmup).length,
+              ),
+        ],
+      ),
+      seconds: seconds,
     );
   }
 

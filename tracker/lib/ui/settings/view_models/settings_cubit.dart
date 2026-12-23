@@ -8,6 +8,7 @@ import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/superset_layout.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
@@ -27,7 +28,7 @@ class SettingsState {
     // with the training block or with every workout. v10 added how an
     // exercise is swapped, a setting since removed: its key is ignored.
     // v11 adds the theme (system, light or dark). v12 adds whether a hold
-    // fills the screen.
+    // fills the screen. v13 adds how a superset is laid out in a workout.
     // Unknown future
     // versions fall back to defaults instead of crashing.
     switch (json['v'] as int? ?? 1) {
@@ -55,6 +56,8 @@ class SettingsState {
         return _fromV11(json);
       case 12:
         return _fromV12(json);
+      case 13:
+        return _fromV13(json);
       default:
         return SettingsState();
     }
@@ -86,6 +89,7 @@ class SettingsState {
     this.oneTapExercise = false,
     this.theme = AppTheme.system,
     this.holdFullScreen = false,
+    this.supersetLayout = SupersetLayout.list,
   }) : splitsUsedAt = Map.unmodifiable(splitsUsedAt),
        graphs = List.unmodifiable(graphs),
        trainingBlocks = List.unmodifiable(_sortedBlocks(trainingBlocks));
@@ -220,6 +224,13 @@ class SettingsState {
   static SettingsState _fromV12(Map<String, dynamic> json) =>
       _fromV11(json).copyWith(holdFullScreen: json['holdFullScreen'] == true);
 
+  static SettingsState _fromV13(Map<String, dynamic> json) => _fromV12(json)
+      .copyWith(
+        supersetLayout:
+            SupersetLayout.values.asNameMap()[json['supersetLayout']] ??
+            SupersetLayout.list,
+      );
+
   static List<TrainingBlock> _trainingBlocks(Object? json) {
     if (json is! List) return const [];
     return [for (final entry in json) ?TrainingBlock.tryFromJson(entry)];
@@ -308,6 +319,9 @@ class SettingsState {
   /// it was left by the last one, with no setting of its own.
   final bool holdFullScreen;
 
+  /// How a superset is laid out while it is done.
+  final SupersetLayout supersetLayout;
+
   /// The block in force at [now]: the latest whose start is not after it.
   TrainingBlock? currentBlockAt(DateTime now) =>
       currentBlockOf(trainingBlocks, now);
@@ -344,6 +358,7 @@ class SettingsState {
     bool? oneTapExercise,
     AppTheme? theme,
     bool? holdFullScreen,
+    SupersetLayout? supersetLayout,
   }) {
     return SettingsState(
       unit: unit ?? this.unit,
@@ -376,6 +391,7 @@ class SettingsState {
       oneTapExercise: oneTapExercise ?? this.oneTapExercise,
       theme: theme ?? this.theme,
       holdFullScreen: holdFullScreen ?? this.holdFullScreen,
+      supersetLayout: supersetLayout ?? this.supersetLayout,
     );
   }
 
@@ -406,7 +422,8 @@ class SettingsState {
       blockPromptDismissedAt == other.blockPromptDismissedAt &&
       oneTapExercise == other.oneTapExercise &&
       theme == other.theme &&
-      holdFullScreen == other.holdFullScreen;
+      holdFullScreen == other.holdFullScreen &&
+      supersetLayout == other.supersetLayout;
 
   @override
   int get hashCode => Object.hash(
@@ -439,6 +456,7 @@ class SettingsState {
       graphScope,
       theme,
       holdFullScreen,
+      supersetLayout,
     ),
   );
 
@@ -461,7 +479,7 @@ class SettingsState {
   }
 
   Map<String, dynamic> toJson() => {
-    'v': 12,
+    'v': 13,
     'unit': unit.name,
     'notificationsEnabled': notificationsEnabled,
     'analyticsEnabled': analyticsEnabled,
@@ -490,6 +508,7 @@ class SettingsState {
     'oneTapExercise': oneTapExercise,
     'theme': theme.name,
     'holdFullScreen': holdFullScreen,
+    'supersetLayout': supersetLayout.name,
   };
 }
 
@@ -592,6 +611,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   void setHoldFullScreen(bool value) =>
       emit(state.copyWith(holdFullScreen: value));
+
+  void setSupersetLayout(SupersetLayout layout) =>
+      emit(state.copyWith(supersetLayout: layout));
 
   void setTheme(AppTheme theme) => emit(state.copyWith(theme: theme));
 

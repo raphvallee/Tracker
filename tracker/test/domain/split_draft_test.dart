@@ -101,6 +101,30 @@ void main() {
     ]);
   });
 
+  test('a superset is saved, kept through JSON and restored', () {
+    final draft = SplitDraft.fromSplit(_saved())
+        .updateDay(0, (day) => day.joinSuperset(2, 0));
+    final kept = SplitDraft.fromJson(draft.toJson());
+    expect(kept, draft);
+
+    final saved = _saved();
+    kept.writeTo(saved);
+    expect(
+      saved.splitDays.first.exercises.map(
+        (e) => (e.exerciseId, e.supersetWithNext),
+      ),
+      [(1, true), (3, false), (null, false)],
+    );
+
+    // Taken out of the plan and put back, it is in its superset again.
+    final base = SplitDraft.fromSplit(saved);
+    for (final removed in [0, 1]) {
+      final day = base.days.first.removeExercise(removed);
+      expect(day.exercises.map((e) => e.supersetWithNext), [false, false]);
+      expect(day.restoreExercise(base.days.first, removed), base.days.first);
+    }
+  });
+
   group('warm-ups', () {
     test('a warm-up keeps its type through plans and JSON', () {
       const warmup = SetTarget.warmup(12);

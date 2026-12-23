@@ -1416,6 +1416,11 @@ const ExerciseItemSchema = Schema(
 
       target: r'PlannedSet',
     ),
+    r'supersetWithNext': PropertySchema(
+      id: 5,
+      name: r'supersetWithNext',
+      type: IsarType.bool,
+    ),
   },
 
   estimateSize: _exerciseItemEstimateSize,
@@ -1463,6 +1468,7 @@ void _exerciseItemSerialize(
     PlannedSetSchema.serialize,
     object.sets,
   );
+  writer.writeBool(offsets[5], object.supersetWithNext);
 }
 
 ExerciseItem _exerciseItemDeserialize(
@@ -1485,6 +1491,7 @@ ExerciseItem _exerciseItemDeserialize(
           PlannedSet(),
         ) ??
         const [],
+    supersetWithNext: reader.readBoolOrNull(offsets[5]) ?? false,
   );
   return object;
 }
@@ -1514,6 +1521,8 @@ P _exerciseItemDeserializeProp<P>(
               ) ??
               const [])
           as P;
+    case 5:
+      return (reader.readBoolOrNull(offset) ?? false) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -1987,6 +1996,15 @@ extension ExerciseItemQueryFilter
         includeLower,
         upper,
         includeUpper,
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseItem, ExerciseItem, QAfterFilterCondition>
+  supersetWithNextEqualTo(bool value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'supersetWithNext', value: value),
       );
     });
   }

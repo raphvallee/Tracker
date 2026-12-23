@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/number_entry.dart';
+import 'package:tracker/domain/models/superset_layout.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -39,6 +40,11 @@ final _entrySegments = <Segment<NumberEntry>>[
 const _effortSegments = <Segment<EffortScale>>[
   Segment(EffortScale.rpe, 'RPE', semantics: 'RPE, perceived exertion'),
   Segment(EffortScale.rir, 'RIR', semantics: 'RIR, reps in reserve'),
+];
+
+const _supersetSegments = <Segment<SupersetLayout>>[
+  Segment(SupersetLayout.list, 'List', semantics: 'List, in the order done'),
+  Segment(SupersetLayout.tabs, 'Tabs', semantics: 'Tabs, one per exercise'),
 ];
 
 /// One line on the Settings page saying how sets are logged.
@@ -104,6 +110,15 @@ class LoggingSettingsPage extends StatelessWidget {
                     'starts it',
                 value: state.oneTapExercise,
                 onChanged: cubit.setOneTapExercise,
+              ),
+              SettingsSegmentItem<SupersetLayout>(
+                title: 'Supersets',
+                description: state.supersetLayout == SupersetLayout.list
+                    ? 'Both, in the order you do them'
+                    : 'One exercise at a time',
+                segments: _supersetSegments,
+                value: state.supersetLayout,
+                onChanged: cubit.setSupersetLayout,
               ),
             ],
           ),

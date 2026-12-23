@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -25,6 +26,7 @@ import 'package:tracker/ui/core/ui/notice_strip.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/superset_frame.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/widgets/new_split_sheet.dart';
@@ -443,7 +445,11 @@ class _StartViewState extends State<StartView> {
               Expanded(
                 child: PlanBar(
                   segments: [
-                    for (final count in working) PlanSegment(sets: count),
+                    for (final (i, count) in working.indexed)
+                      PlanSegment(
+                        sets: count,
+                        joinsPrevious: i > 0 && plan[i - 1].supersetWithNext,
+                      ),
                   ],
                 ),
               ),
@@ -460,30 +466,52 @@ class _StartViewState extends State<StartView> {
               final conversions = [
                 for (final exercise in plan) _conversionOf(exercise, gym),
               ];
+              // What the gym does not have says so until the workout gets to
+              // it.
+              Widget row(int i, {required bool line}) =>
+                  gym != null &&
+                      gym.unavailableExercises.contains(plan[i].exerciseId)
+                  ? MissingExerciseRow(
+                      name: plan[i].name,
+                      reason: 'Not at ${gym.name}',
+                      leadingWidth: figures ? 40 : 24,
+                    )
+                  : _exerciseRow(
+                      context,
+                      i,
+                      plan[i],
+                      conversion: conversions[i],
+                      line: line,
+                      figures: figures,
+                    );
+              final runs = plan.runs;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   if (gym != null &&
                       conversions.any((c) => c?.isKnown ?? false))
                     _ConvertedNote(gym: gym.name),
-                  for (final (i, exercise) in plan.indexed)
-                    // What the gym does not have says so until the
-                    // workout gets to it.
-                    if (gym != null &&
-                        gym.unavailableExercises.contains(exercise.exerciseId))
-                      MissingExerciseRow(
-                        name: exercise.name,
-                        reason: 'Not at ${gym.name}',
-                        leadingWidth: figures ? 40 : 24,
+                  for (final (n, run) in runs.indexed)
+                    if (run.isSuperset)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: SupersetFrame(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(9, 5, 9, 1),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                for (var i = run.start; i < run.end; i++)
+                                  row(i, line: i < run.last),
+                              ],
+                            ),
+                          ),
+                        ),
                       )
                     else
-                      _exerciseRow(
-                        context,
-                        i,
-                        exercise,
-                        conversion: conversions[i],
-                        isLast: i == plan.length - 1,
-                        figures: figures,
+                      row(
+                        run.start,
+                        line: n < runs.length - 1 && !runs[n + 1].isSuperset,
                       ),
                 ],
               );
@@ -511,7 +539,7 @@ class _StartViewState extends State<StartView> {
     int index,
     PlanExercise exercise, {
     required GymConversion? conversion,
-    required bool isLast,
+    required bool line,
     required bool figures,
   }) {
     final theme = context.theme;
@@ -528,11 +556,11 @@ class _StartViewState extends State<StartView> {
     return Container(
       constraints: const BoxConstraints(minHeight: 46),
       padding: const EdgeInsets.symmetric(vertical: 6),
-      decoration: isLast
-          ? null
-          : BoxDecoration(
+      decoration: line
+          ? BoxDecoration(
               border: Border(bottom: BorderSide(color: theme.colors.border)),
-            ),
+            )
+          : null,
       child: Row(
         children: <Widget>[
           SizedBox(

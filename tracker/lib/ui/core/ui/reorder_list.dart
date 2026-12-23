@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -18,6 +19,10 @@ import 'motion.dart';
 /// Flutter's own edge scroll only moves the list it belongs to, never the
 /// page around it, and starts as soon as the row pokes past the edge, which a
 /// tall row does long before the finger is there.
+///
+/// With [canJoin], a row can also be dropped on another one: held for a
+/// moment over its middle, it marks it ([joinMark]) and [onJoin] hears about
+/// the drop. Dropped anywhere else, or without the pause, it only moves.
 class ReorderList extends StatefulWidget {
   const ReorderList({
     super.key,
@@ -25,6 +30,11 @@ class ReorderList extends StatefulWidget {
     required this.children,
     this.footer,
     this.bottomCover = 0,
+    this.topRoom = 0,
+    this.canJoin,
+    this.onJoin,
+    this.joinMark,
+    this.onLift,
   });
 
   /// As [ReorderableListView.onReorderItem].
@@ -36,6 +46,23 @@ class ReorderList extends StatefulWidget {
 
   /// How much of the page's bottom a bar docked over it hides.
   final double bottomCover;
+
+  /// Room over the first row, inside what the list clips.
+  final double topRoom;
+
+  /// Whether the row at [from] can be dropped on the one at [onto].
+  final bool Function(int from, int onto)? canJoin;
+
+  /// The row at [from] was dropped on the one at [onto], its corner [at]
+  /// that point of the screen. The list lets go of it at once: the new rows
+  /// take it from there.
+  final void Function(int from, int onto, Offset at)? onJoin;
+
+  /// Drawn over the row at [index] while another one would be dropped on it.
+  final Widget Function(int index)? joinMark;
+
+  /// The row lifted; null once it is let go.
+  final ValueChanged<int?>? onLift;
 
   @override
   State<ReorderList> createState() => _ReorderListState();
@@ -82,6 +109,31 @@ class _ReorderListState extends State<ReorderList>
   /// Where the page was scrolled to when the row was let go, while it lands.
   double? _landingFrom;
 
+  /// How far from another row's middle, as a share of its height, the middle
+  /// of the row in the hand joins it.
+  static const _joinShare = 0.3;
+
+  /// How long it stays there first, so a row on its way past joins nothing.
+  static const _joinDelay = Duration(milliseconds: 150);
+
+  /// The row in the hand can join another one. Flutter's list moves a row
+  /// aside as soon as the one in the hand reaches its middle, where it would
+  /// be dropped on it, so this list then decides where the row goes and only
+  /// tells Flutter's (see [_steer]).
+  bool _steers = false;
+
+  /// The top of the row in the hand on the screen: when it was lifted, and
+  /// where Flutter's list believes it is.
+  double _topAtLift = 0;
+  double _toldTop = 0;
+
+  /// The row the one in the hand is over, and the one it would join.
+  int? _over;
+  Timer? _joinTimer;
+  final _joining = ValueNotifier<int?>(null);
+
+  double get _top => _topAtLift + _finger.dy - _liftedAt.dy;
+
   ScrollPosition? get _page =>
       Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
 
@@ -93,6 +145,8 @@ class _ReorderListState extends State<ReorderList>
 
   @override
   void dispose() {
+    _joinTimer?.cancel();
+    _joining.dispose();
     _ticker.dispose();
     super.dispose();
   }
@@ -144,6 +198,91 @@ class _ReorderListState extends State<ReorderList>
         visible != null &&
         finger.dy >= visible.top + _zone &&
         finger.dy <= visible.bottom - _zone;
+    final canJoin = widget.canJoin;
+    _steers =
+        canJoin != null &&
+        [
+          for (var i = 0; i < widget.children.length; i++)
+            i != _from && canJoin(_from, i),
+        ].contains(true);
+    _topAtLift = _toldTop = _rowAt(_from)?.localToGlobal(Offset.zero).dy ?? 0;
+  }
+
+  void _update(DragUpdateDetails details) {
+    if (_steers) {
+      _move(details.globalPosition);
+      _steer();
+    } else {
+      _drag?.update(details);
+      _move(details.globalPosition);
+    }
+  }
+
+  /// Works out what the row in the hand is over and where it goes, by its
+  /// middle, and has Flutter's list make room there.
+  void _steer({bool dropping = false}) {
+    final rows = [
+      for (var i = 0; i < widget.children.length; i++)
+        if (_rowAt(i) case final row?)
+          (top: row.localToGlobal(Offset.zero).dy, height: row.size.height),
+    ];
+    if (rows.length != widget.children.length) return;
+    final middle = _top + rows[_from].height / 2;
+    var to = _from;
+    int? over;
+    for (final (i, row) in rows.indexed) {
+      if (i == _from) continue;
+      final zone = !dropping && widget.canJoin!(_from, i)
+          ? row.height * _joinShare
+          : 0.0;
+      final past = middle - (row.top + row.height / 2);
+      if (past.abs() < zone) over = i;
+      if (i > _from && past > zone) to = i + 1;
+      if (i < _from && past < -zone) to = math.min(to, i);
+    }
+    if (!dropping) _hover(over);
+    if (to != _insertAt) {
+      _tell(rows, to);
+      _insertAt = to;
+    }
+    _tell(rows, to);
+  }
+
+  /// Puts the row in the hand, for Flutter's list, right at the start of the
+  /// one that follows place [to]: that is where it makes room, whatever the
+  /// rows' heights, and where it leaves it.
+  void _tell(List<({double top, double height})> rows, int to) {
+    double top(int i) =>
+        rows[i].top +
+        (i >= _insertAt && i < _from
+            ? rows[_from].height
+            : i > _from && i < _insertAt
+            ? -rows[_from].height
+            : 0);
+    final next = to == _from ? _from + 1 : to;
+    final last = _from == rows.length - 1 ? _from - 1 : rows.length - 1;
+    final told =
+        0.1 + (next < rows.length ? top(next) : top(last) + rows[last].height);
+    _drag?.update(
+      DragUpdateDetails(
+        globalPosition: _finger,
+        delta: Offset(0, told - _toldTop),
+      ),
+    );
+    _toldTop = told;
+  }
+
+  void _hover(int? over) {
+    if (over == _over) return;
+    _over = over;
+    _joinTimer?.cancel();
+    _joinTimer = null;
+    _joining.value = null;
+    if (over == null) return;
+    _joinTimer = Timer(_joinDelay, () {
+      Haptics.tick();
+      _joining.value = over;
+    });
   }
 
   void _move(Offset finger) {
@@ -248,6 +387,7 @@ class _ReorderListState extends State<ReorderList>
   void _refresh() {
     if (!_stale) return;
     _stale = false;
+    if (_steers) return _steer();
     _drag?.update(DragUpdateDetails(globalPosition: _finger));
   }
 
@@ -255,6 +395,10 @@ class _ReorderListState extends State<ReorderList>
     Haptics.drop();
     _stop();
     _refresh();
+    if (_steers) {
+      if (_joining.value case final onto?) return _join(onto);
+      _steer(dropping: true);
+    }
     final page = _page;
     _landingFrom = page?.pixels;
     _drag?.end(details);
@@ -279,8 +423,18 @@ class _ReorderListState extends State<ReorderList>
     }
   }
 
-  /// The place the row lands in, on the screen.
-  ({double top, double bottom})? _slot() {
+  /// Drops the row in the hand on the one at [onto].
+  void _join(int onto) {
+    final from = _from;
+    final left = _rowAt(from)?.localToGlobal(Offset.zero).dx ?? 0;
+    final at = Offset(left, _top);
+    _drag?.cancel();
+    widget.onJoin?.call(from, onto, at);
+  }
+
+  /// The row at [index], where it is without the room made for the one in
+  /// the hand.
+  RenderBox? _rowAt(int index) {
     RenderSliverMultiBoxAdaptor? rows;
     void find(RenderObject node) {
       if (rows != null) return;
@@ -290,16 +444,17 @@ class _ReorderListState extends State<ReorderList>
     }
 
     context.findRenderObject()?.visitChildren(find);
-    RenderBox? at(int index) {
-      var child = rows?.firstChild;
-      while (child != null && rows!.indexOf(child) != index) {
-        child = rows!.childAfter(child);
-      }
-      return child;
+    var child = rows?.firstChild;
+    while (child != null && rows!.indexOf(child) != index) {
+      child = rows!.childAfter(child);
     }
+    return child;
+  }
 
-    final row = at(_from);
-    final over = at(_insertAt > _from ? _insertAt - 1 : _insertAt);
+  /// The place the row lands in, on the screen.
+  ({double top, double bottom})? _slot() {
+    final row = _rowAt(_from);
+    final over = _rowAt(_insertAt > _from ? _insertAt - 1 : _insertAt);
     if (row == null || over == null) return null;
     final height = row.size.height;
     final top = over.localToGlobal(Offset.zero).dy;
@@ -314,6 +469,24 @@ class _ReorderListState extends State<ReorderList>
     _drag = null;
     _stale = false;
     _landingFrom = null;
+    _steers = false;
+    _joinTimer?.cancel();
+    _joinTimer = null;
+    _over = null;
+    if (!mounted) return;
+    void tell() {
+      if (!mounted || _drag != null) return;
+      _joining.value = null;
+      widget.onLift?.call(null);
+    }
+
+    // Called off by its rows changing, this is the middle of a build.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => tell());
+    } else {
+      tell();
+    }
   }
 
   /// The row in the hand. Flutter lands it on the place its slot had when it
@@ -326,9 +499,14 @@ class _ReorderListState extends State<ReorderList>
           final scrolled = from == null || !mounted
               ? 0.0
               : (_page?.pixels ?? from) - from;
-          final landed = 1 - Curves.easeOut.transform(animation.value);
+          final held = Curves.easeOut.transform(animation.value);
+          // Under the finger, wherever Flutter's list was told it is.
+          final steered = _steers ? _top - _toldTop : 0.0;
           return Transform.translate(
-            offset: Offset(0, -scrolled * landed),
+            offset: Offset(
+              0,
+              -scrolled * (1 - held) + steered * (from == null ? 1 : held),
+            ),
             child: Material(
               elevation: 6 * Curves.easeInOut.transform(animation.value),
               child: child,
@@ -342,17 +520,45 @@ class _ReorderListState extends State<ReorderList>
   Widget build(BuildContext context) => ReorderableListView(
     shrinkWrap: true,
     physics: const NeverScrollableScrollPhysics(),
-    padding: EdgeInsets.zero,
+    padding: EdgeInsets.only(top: widget.topRoom),
     buildDefaultDragHandles: false,
     proxyDecorator: _proxy,
     onReorderStart: (index) {
       _from = _insertAt = index;
       Haptics.grab();
+      widget.onLift?.call(index);
     },
     onReorderEnd: (index) => _insertAt = index,
     onReorderItem: widget.onReorderItem,
     footer: widget.footer,
-    children: widget.children,
+    children: widget.joinMark == null
+        ? widget.children
+        : <Widget>[
+            for (final (i, child) in widget.children.indexed)
+              _withJoinMark(i, child, widget.joinMark!(i)),
+          ],
+  );
+
+  Widget _withJoinMark(int index, Widget child, Widget mark) => Stack(
+    key: ValueKey(child.key),
+    clipBehavior: Clip.none,
+    children: <Widget>[
+      child,
+      Positioned.fill(
+        child: IgnorePointer(
+          child: ValueListenableBuilder<int?>(
+            valueListenable: _joining,
+            builder: (context, joining, mark) => AnimatedOpacity(
+              opacity: joining == index ? 1 : 0,
+              duration: Motion.of(context, Motion.press),
+              curve: Motion.enter,
+              child: mark,
+            ),
+            child: ExcludeSemantics(child: mark),
+          ),
+        ),
+      ),
+    ],
   );
 }
 
@@ -370,9 +576,7 @@ class _RowDrag implements Drag {
 
   @override
   void update(DragUpdateDetails details) {
-    if (!_held) return;
-    _drag.update(details);
-    _list._move(details.globalPosition);
+    if (_held) _list._update(details);
   }
 
   @override

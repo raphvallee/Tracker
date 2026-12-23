@@ -47,6 +47,7 @@ class AppMenu extends StatelessWidget {
     required this.tooltip,
     required this.actions,
     this.icon = FLucideIcons.ellipsis,
+    this.maxWidth,
     this.onChange,
   });
 
@@ -54,14 +55,22 @@ class AppMenu extends StatelessWidget {
   final List<MenuAction> actions;
   final IconData icon;
 
+  /// How wide the menu may get, for rows that name an exercise; null for the
+  /// theme's.
+  final double? maxWidth;
+
   /// Called when the menu opens (true) or closes.
   final ValueChanged<bool>? onChange;
 
   @override
   Widget build(BuildContext context) => FPopoverMenu.tiles(
     control: .managed(onChange: onChange),
+    style: maxWidth == null ? const .context() : .delta(maxWidth: maxWidth),
     menuAnchor: .topRight,
     childAnchor: .bottomRight,
+    // Over the tab bar: the menu finds its room on the whole screen, so in the
+    // tab's own overlay one opened low on a page would run under the bar.
+    overlayLocation: .rootOverlay,
     menuBuilder: (_, controller, _) => [
       .group(
         children: [

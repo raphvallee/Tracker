@@ -413,6 +413,7 @@ List<WorkoutSplitDay> _remapDays(
               pattern: item.pattern,
               order: item.order,
               restSeconds: item.restSeconds,
+              supersetWithNext: item.supersetWithNext,
               sets: [
                 for (final set in item.sets)
                   PlannedSet(
@@ -591,6 +592,7 @@ Map<String, dynamic> _splitJson(WorkoutSplit s) => {
               'movement': item.pattern?.name,
               'order': item.order,
               'restSeconds': item.restSeconds,
+              'supersetWithNext': item.supersetWithNext,
               'sets': [
                 for (final set in item.sets)
                   {
@@ -630,6 +632,7 @@ WorkoutSplit _splitFrom(Object? json) {
                     : MovementPattern.values.byName(_string(item['movement'])),
                 order: _intOrNull(item['order']) ?? 0,
                 restSeconds: _intOrNull(item['restSeconds']),
+                supersetWithNext: item['supersetWithNext'] == true,
                 sets: [
                   for (final set in _list(item['sets']).map(_map))
                     PlannedSet(
@@ -912,6 +915,12 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
                     'order': {'type': 'integer'},
                     'restSeconds': {
                       'type': ['integer', 'null'],
+                    },
+                    'supersetWithNext': {
+                      'description':
+                          'Done as a superset with the next row, without '
+                          'rest in between.',
+                      'type': 'boolean',
                     },
                     'sets': {
                       'type': 'array',

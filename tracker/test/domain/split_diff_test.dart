@@ -81,6 +81,45 @@ void main() {
     expect(back, _base, reason: 'the draft is the saved split again');
   });
 
+  test('a superset made, grown and taken apart', () {
+    final made = _base.updateDay(0, (day) => day.joinSuperset(2, 0));
+    expect(_rows(diffSplit(_base, made, nameOf: _nameOf)), [
+      (
+        SplitChangeKind.added,
+        'Push',
+        'Made a superset',
+        null,
+        null,
+        'Bench Press and Cable Fly',
+      ),
+    ]);
+
+    final saved = _base.updateDay(0, (day) => day.supersetWithNext(0));
+    final grown = saved.updateDay(0, (day) => day.supersetWithNext(1));
+    expect(_rows(diffSplit(saved, grown, nameOf: _nameOf)), [
+      (
+        SplitChangeKind.changed,
+        'Push',
+        'Superset',
+        'Bench Press and Incline Press',
+        'Bench Press, Incline Press and Cable Fly',
+        null,
+      ),
+    ]);
+
+    final apart = saved.updateDay(0, (day) => day.leaveSuperset(0));
+    expect(_rows(diffSplit(saved, apart, nameOf: _nameOf)), [
+      (
+        SplitChangeKind.removed,
+        'Push',
+        'Took a superset apart',
+        null,
+        null,
+        'Bench Press and Incline Press',
+      ),
+    ]);
+  });
+
   test('a set taken out is the one named, the sets after it unchanged', () {
     final base = _base.updateDay(
       0,
