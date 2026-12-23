@@ -8,6 +8,7 @@ import 'package:tracker/domain/models/active_hold.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
@@ -22,6 +23,7 @@ import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
+import 'package:tracker/ui/core/ui/superset_frame.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -74,20 +76,43 @@ class _Overview {
 
   ({int done, int total}) get progress => plannedProgress(entries);
 
-  /// The plan exercise to do next: the first one with planned sets left.
-  int? get current {
+  late final List<RowRun> runs = entryRuns(entries);
+
+  /// The plan exercise to do next: the first one with planned sets left, or
+  /// in a superset the one whose turn it is.
+  late final int? current = _current();
+
+  int? _current() {
     if (!isPlan) return null;
-    for (var i = 0; i < entries.length; i++) {
-      if (entries[i].planned > 0 && !entries[i].isDone) return i;
+    for (final run in runs) {
+      for (var i = run.start; i < run.end; i++) {
+        if (entries[i].planned > 0 && !entries[i].isDone) {
+          return dueIn(entries, run);
+        }
+      }
     }
     return null;
+  }
+
+  /// Whether the exercise to do next is in a superset.
+  bool get inSuperset {
+    final at = current;
+    return at != null && runs.any((run) => run.isSuperset && run.contains(at));
   }
 
   /// The exercise the dock's Continue opens: the plan's current one; in a
   /// free workout the exercise just added, until its first set is logged.
   WorkoutEntry? get upNext {
     final at = current;
-    if (at != null) return entries[at];
+    if (at != null) {
+      // Every movement of a superset gets its exercise before its first set.
+      final run = runs.firstWhere((run) => run.contains(at));
+      return entries
+              .sublist(run.start, run.end)
+              .where((entry) => entry.exercise.isOpen)
+              .firstOrNull ??
+          entries[at];
+    }
     if (isPlan || entries.isEmpty) return null;
     return entries.last.sets.isEmpty ? entries.last : null;
   }
@@ -195,11 +220,14 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
           large: true,
           label: upNext.exercise.isOpen
               ? 'Choose ${upNext.exercise.pattern!.inSentence}'
+              : overview.inSuperset
+              ? 'Continue superset'
               : 'Continue ${upNext.exercise.name}',
-          labelKey: ('continue', upNext.exercise.exerciseId),
+          labelKey: overview.inSuperset
+              ? 'superset'
+              : ('continue', upNext.exercise.exerciseId),
           trailing: _nextSetName(upNext, prefill ? atGym?.previous : null),
-          onPress: () =>
-              pushTo<void>(context, workoutRowPage(upNext.exercise.exerciseId)),
+          onPress: () => _openRow(context, upNext.exercise.exerciseId),
         ),
       );
     }
@@ -244,6 +272,12 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
   }
 }
 
+/// Opens the page of the workout row [id].
+Future<void> _openRow(BuildContext context, int id) => pushTo<void>(
+  context,
+  workoutRowPage(context.read<WorkoutCubit>().state, id),
+);
+
 /// Opens the choice of what to do in [entry]'s place.
 Future<void> _replace(BuildContext context, WorkoutEntry entry) => pushTo<void>(
   context,
@@ -252,10 +286,8 @@ Future<void> _replace(BuildContext context, WorkoutEntry entry) => pushTo<void>(
 
 /// Finish from the overview: an open exercise picked in the sheet opens
 /// over it.
-Future<void> _finish(BuildContext context) => finishWorkout(
-  context,
-  openExercise: (id) => pushTo<void>(context, workoutRowPage(id)),
-);
+Future<void> _finish(BuildContext context) =>
+    finishWorkout(context, openExercise: (id) => _openRow(context, id));
 
 class _Header extends StatelessWidget {
   const _Header({required this.overview});
@@ -463,11 +495,10 @@ class _ExerciseList extends StatelessWidget {
     final cubit = context.read<WorkoutCubit>();
     final current = overview.current;
     final entries = overview.entries;
-    final reorderable = entries.where((entry) => entry.listed).length;
+    final runs = overview.runs;
+    // Sets logged without a card of their own come last and stay there.
+    final reorderable = runs.where((run) => entries[run.start].listed).length;
     final figures = entries.any((entry) => entry.exercise.pattern != null);
-    // Straight on the page: the red never shows at rest, and the row's own
-    // background slides over it.
-    final surface = context.theme.colors.background;
     final keys = _rowKeys(entries);
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -482,41 +513,101 @@ class _ExerciseList extends StatelessWidget {
             ? _AddExerciseRow(onPress: onAdd)
             : null,
         children: <Widget>[
-          for (final (index, entry) in entries.indexed)
-            // Removed the way a set is: the first swipe opens the row on a red
-            // Delete, the second slides it out, and it resists past each of
-            // them. The difference is that an exercise asks first, because its
-            // logged sets go with it.
-            SwipeToDelete(
-              key: keys[index],
-              canDelete: true,
-              confirm: () => _confirmRemove(context, entry),
-              onDelete: () => cubit.removeExercise(entry.exercise.exerciseId),
-              surface: surface,
-              child: HoldToReorder(
-                index: index,
-                enabled: entry.listed,
-                child: _row(
-                  context,
-                  entry,
-                  figures: figures,
-                  tile: _EntryTile(
-                    index: index,
-                    entry: entry,
-                    isCurrent: index == current,
-                    figures: figures,
-                    onOpen: () => pushTo<void>(
-                      context,
-                      workoutRowPage(entry.exercise.exerciseId),
+          for (final (index, run) in runs.indexed)
+            if (run.isSuperset)
+              // One card, moved as one; its exercises still go one by one.
+              Padding(
+                key: ValueKey('superset-${keys[run.start]}'),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: HoldToReorder(
+                  index: index,
+                  child: SupersetFrame(
+                    accent: TrackerAccents.of(context).live,
+                    current: current != null && run.contains(current),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(SupersetFrame.radius),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          for (var i = run.start; i < run.end; i++)
+                            _swipeable(
+                              context,
+                              entries[i],
+                              key: keys[i],
+                              child: _row(
+                                context,
+                                entries[i],
+                                figures: figures,
+                                tile: _tile(
+                                  context,
+                                  i,
+                                  figures: figures,
+                                  superset: run,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
+              )
+            else
+              _swipeable(
+                context,
+                entries[run.start],
+                key: keys[run.start],
+                child: HoldToReorder(
+                  index: index,
+                  enabled: entries[run.start].listed,
+                  child: _row(
+                    context,
+                    entries[run.start],
+                    figures: figures,
+                    tile: _tile(context, run.start, figures: figures),
+                  ),
+                ),
               ),
-            ),
         ],
       ),
     );
   }
+
+  /// Removed the way a set is: the first swipe opens the row on a red
+  /// Delete, the second slides it out, and it resists past each of them. The
+  /// difference is that an exercise asks first, because its logged sets go
+  /// with it.
+  Widget _swipeable(
+    BuildContext context,
+    WorkoutEntry entry, {
+    required Key key,
+    required Widget child,
+  }) => SwipeToDelete(
+    key: key,
+    canDelete: true,
+    confirm: () => _confirmRemove(context, entry),
+    onDelete: () =>
+        context.read<WorkoutCubit>().removeExercise(entry.exercise.exerciseId),
+    // Straight on the page: the red never shows at rest, and the row's own
+    // background slides over it.
+    surface: context.theme.colors.background,
+    child: child,
+  );
+
+  Widget _tile(
+    BuildContext context,
+    int index, {
+    required bool figures,
+    RowRun? superset,
+  }) => _EntryTile(
+    index: index,
+    entry: overview.entries[index],
+    isCurrent: index == overview.current,
+    figures: figures,
+    superset: superset,
+    onOpen: () =>
+        _openRow(context, overview.entries[index].exercise.exerciseId),
+  );
 
   /// A swapped exercise keeps the key of the one it replaces, so its row
   /// changes in place; never one key twice.
@@ -583,6 +674,7 @@ class _EntryTile extends StatelessWidget {
     required this.isCurrent,
     required this.figures,
     required this.onOpen,
+    this.superset,
   });
 
   final int index;
@@ -592,6 +684,9 @@ class _EntryTile extends StatelessWidget {
   /// The workout plans movements: every row leaves their figures' room.
   final bool figures;
   final VoidCallback onOpen;
+
+  /// The superset the exercise is in, whose card then draws the outline.
+  final RowRun? superset;
 
   @override
   Widget build(BuildContext context) {
@@ -738,6 +833,37 @@ class _EntryTile extends StatelessWidget {
         trailing,
       ],
     );
+    if (superset case final superset?) {
+      return FTappable(
+        onPress: onOpen,
+        child: ColoredBox(
+          color: theme.colors.background,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              // Between two exercises, from under their names.
+              if (index > superset.start)
+                Container(
+                  height: 1,
+                  margin: EdgeInsets.only(
+                    left: 13 + (figures ? 40 : 24) + 12,
+                    right: 13,
+                  ),
+                  color: theme.colors.border,
+                ),
+              Container(
+                constraints: const BoxConstraints(minHeight: 60),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 10,
+                ),
+                child: row,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     // Both shapes inset their content by 14, so the counts line up. When the
     // current exercise moves (a reorder, a removal), one row turns into the
     // other's shape and back on one clock instead of snapping.

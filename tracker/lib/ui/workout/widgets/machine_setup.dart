@@ -14,6 +14,7 @@ class MachineSetupLine extends StatelessWidget {
     required this.exerciseId,
     required this.exerciseName,
     this.note,
+    this.showsName = false,
   });
 
   final int gymId;
@@ -21,6 +22,9 @@ class MachineSetupLine extends StatelessWidget {
   final int exerciseId;
   final String exerciseName;
   final String? note;
+
+  /// Names the exercise before the note, on a page with more than one.
+  final bool showsName;
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +35,8 @@ class MachineSetupLine extends StatelessWidget {
       button: true,
       label: note == null
           ? 'Add how $exerciseName is set up at $gymName'
-          : 'Setup at $gymName: $note. Edit',
+          : '${showsName ? '$exerciseName, setup' : 'Setup'} at $gymName: '
+                '$note. Edit',
       excludeSemantics: true,
       child: FTappable(
         onPress: () => showMachineSetupSheet(
@@ -58,7 +63,11 @@ class MachineSetupLine extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  note ?? 'Add how it\'s set up at $gymName',
+                  note == null
+                      ? 'Add how it\'s set up at $gymName'
+                      : showsName
+                      ? '$exerciseName: $note'
+                      : note,
                   style: theme.typography.body.xs.copyWith(
                     color: note == null ? muted : theme.colors.foreground,
                   ),

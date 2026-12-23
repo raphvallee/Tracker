@@ -33,6 +33,7 @@ WorkoutSplit _split() => WorkoutSplit(
         ExerciseItem(
           exerciseId: 3,
           order: 0,
+          supersetWithNext: true,
           sets: [PlannedSet(order: 0, minReps: 8, maxReps: 12)],
         ),
         ExerciseItem(
@@ -263,10 +264,12 @@ void main() {
       final days = plan.daysOf(bundle.splits.single, {ohp: 77});
       expect(days.first.exercises.map((e) => e.exerciseId), [40, 77]);
       expect(days.first.exercises.first.sets.first.isWarmup, isTrue);
-      expect(days.last.exercises.map((e) => (e.exerciseId, e.pattern)), [
-        (41, null),
-        (null, MovementPattern.bicepsCurl),
-      ]);
+      expect(
+        days.last.exercises.map(
+          (e) => (e.exerciseId, e.pattern, e.supersetWithNext),
+        ),
+        [(41, null, true), (null, MovementPattern.bicepsCurl, false)],
+      );
     });
 
     test('numbers a split whose name is taken', () {

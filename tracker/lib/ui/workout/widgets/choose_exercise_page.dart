@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -18,11 +19,40 @@ import 'exercise_page.dart';
 import 'swap_exercise.dart';
 import 'swap_parts.dart';
 import 'workout_dock.dart';
+import 'workout_entries.dart';
 
-/// The page of the workout row [id] ([PlanExercise.exerciseId]): its sets,
-/// or the choice of an exercise while its movement has none.
-Widget workoutRowPage(int id) =>
-    id < 0 ? ChooseExercisePage(slotId: id) : ExercisePage(exerciseId: id);
+/// The page of the row [id] ([PlanExercise.exerciseId]) of the workout
+/// [state]: its sets, or the choice of an exercise while its movement has
+/// none. A superset is done in turns, so each of its movements gets its
+/// exercise first.
+Widget workoutRowPage(WorkoutState state, int id) {
+  final plan = state.plan;
+  final index = plan.indexWhere((e) => e.exerciseId == id);
+  if (index >= 0) {
+    final run = plan.runOf(index);
+    for (final row in [plan[index], ...plan.sublist(run.start, run.end)]) {
+      if (row.isOpen) return ChooseExercisePage(slotId: row.exerciseId);
+    }
+  }
+  return ExercisePage(exerciseId: id);
+}
+
+/// The page to go on with once [id] is chosen or swapped in: of a superset,
+/// the exercise whose turn it is.
+Widget _pageAfterChoosing(WorkoutState state, int id) {
+  final entries = workoutEntries(state);
+  final index = entries.indexWhere((e) => e.exercise.exerciseId == id);
+  final due = index < 0
+      ? null
+      : dueIn(
+          entries,
+          entryRuns(entries).firstWhere((run) => run.contains(index)),
+        );
+  return workoutRowPage(
+    state,
+    due == null ? id : entries[due].exercise.exerciseId,
+  );
+}
 
 /// Chooses the exercise for a row of the running workout: a movement's, or
 /// what to do in the place of a planned exercise. The ones that fit come
@@ -116,7 +146,10 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
       _leaving = false;
       return;
     }
-    replaceWith<void>(context, ExercisePage(exerciseId: exercise.id));
+    replaceWith<void>(
+      context,
+      _pageAfterChoosing(context.read<WorkoutCubit>().state, exercise.id),
+    );
   }
 
   Future<void> _browse() async {
@@ -138,7 +171,10 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
       available: true,
     );
     if (!mounted) return;
-    replaceWith<void>(context, ExercisePage(exerciseId: widget.slotId));
+    replaceWith<void>(
+      context,
+      _pageAfterChoosing(context.read<WorkoutCubit>().state, widget.slotId),
+    );
   }
 
   /// The row left the workout, or the workout ended.

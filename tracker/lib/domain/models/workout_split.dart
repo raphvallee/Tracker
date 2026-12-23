@@ -48,6 +48,7 @@ class ExerciseItem {
     this.pattern,
     this.order = 0,
     this.restSeconds,
+    this.supersetWithNext = false,
     this.sets = const [],
   });
 
@@ -58,6 +59,10 @@ class ExerciseItem {
 
   /// Its own rest in seconds; null (or 0, in old splits) for the default.
   int? restSeconds;
+
+  /// Done as a superset with the next row: straight into it, without rest.
+  /// The rest of a superset is its last row's.
+  bool supersetWithNext;
   List<PlannedSet> sets;
 }
 
@@ -102,6 +107,7 @@ bool exercisePlanEquals(List<ExerciseItem> a, List<ExerciseItem> b) {
   for (var i = 0; i < a.length; i++) {
     if (a[i].exerciseId != b[i].exerciseId) return false;
     if (a[i].pattern != b[i].pattern) return false;
+    if (a[i].supersetWithNext != b[i].supersetWithNext) return false;
     if (a[i].sets.length != b[i].sets.length) return false;
     for (var j = 0; j < a[i].sets.length; j++) {
       if (a[i].sets[j].minReps != b[i].sets[j].minReps ||

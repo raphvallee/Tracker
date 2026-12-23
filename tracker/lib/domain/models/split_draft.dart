@@ -1,6 +1,7 @@
-import 'package:tracker/domain/models/movement_pattern.dart';
-import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/models/hold_time.dart';
+import 'package:tracker/domain/models/movement_pattern.dart';
+import 'package:tracker/domain/models/superset.dart';
+import 'package:tracker/domain/models/workout_split.dart';
 
 /// A planned set's rep target: fixed reps ([maxReps] null) or a range, for
 /// a working set or a [warmup], and how to do it ([instructions]).
@@ -142,13 +143,14 @@ String _summary(List<SetTarget> sets, String noun) {
 
 /// One row of a [DayDraft]: a fixed exercise, or a movement whose exercise
 /// is chosen at each workout.
-class ExerciseDraft {
+class ExerciseDraft implements SupersetRow<ExerciseDraft> {
   const ExerciseDraft({
     required int this.exerciseId,
     this.origin,
     this.reordered = false,
     this.sets = const [],
     this.restSeconds,
+    this.supersetWithNext = false,
   }) : pattern = null;
 
   const ExerciseDraft.movement(
@@ -157,7 +159,8 @@ class ExerciseDraft {
   }) : exerciseId = null,
        origin = null,
        reordered = false,
-       restSeconds = null;
+       restSeconds = null,
+       supersetWithNext = false;
 
   const ExerciseDraft._({
     required this.exerciseId,
@@ -166,6 +169,7 @@ class ExerciseDraft {
     this.reordered = false,
     this.sets = const [],
     this.restSeconds,
+    this.supersetWithNext = false,
   });
 
   factory ExerciseDraft.fromItem(
@@ -180,6 +184,7 @@ class ExerciseDraft {
         ? [fallback]
         : [for (final set in item.sets) SetTarget.fromPlanned(set)],
     restSeconds: item.restSeconds,
+    supersetWithNext: item.supersetWithNext,
   );
 
   factory ExerciseDraft.fromJson(Map<String, dynamic> json) => ExerciseDraft._(
@@ -194,6 +199,7 @@ class ExerciseDraft {
               .toList(growable: false)
         : const [],
     restSeconds: json['restSeconds'] is int ? json['restSeconds'] as int : null,
+    supersetWithNext: json['supersetWithNext'] == true,
   );
 
   /// The fixed exercise; null for a movement.
@@ -221,6 +227,9 @@ class ExerciseDraft {
   /// follows the default rest.
   final int? restSeconds;
 
+  @override
+  final bool supersetWithNext;
+
   ExerciseDraft copyWith({List<SetTarget>? sets, bool? reordered}) =>
       ExerciseDraft._(
         exerciseId: exerciseId,
@@ -229,7 +238,21 @@ class ExerciseDraft {
         reordered: reordered ?? this.reordered,
         sets: sets ?? this.sets,
         restSeconds: restSeconds,
+        supersetWithNext: supersetWithNext,
       );
+
+  @override
+  ExerciseDraft withSuperset(bool withNext) => withNext == supersetWithNext
+      ? this
+      : ExerciseDraft._(
+          exerciseId: exerciseId,
+          pattern: pattern,
+          origin: origin,
+          reordered: reordered,
+          sets: sets,
+          restSeconds: restSeconds,
+          supersetWithNext: withNext,
+        );
 
   /// The exercise resting [seconds] after each set; null follows the
   /// default rest. Old splits hold 0 for the default: it stays as it is.
@@ -243,6 +266,7 @@ class ExerciseDraft {
       reordered: reordered,
       sets: sets,
       restSeconds: own(seconds),
+      supersetWithNext: supersetWithNext,
     );
   }
 
@@ -291,6 +315,7 @@ class ExerciseDraft {
     'reordered': reordered,
     'sets': [for (final set in sets) set.toJson()],
     'restSeconds': restSeconds,
+    if (supersetWithNext) 'supersetWithNext': true,
   };
 
   @override
@@ -300,6 +325,7 @@ class ExerciseDraft {
       pattern == other.pattern &&
       origin == other.origin &&
       restSeconds == other.restSeconds &&
+      supersetWithNext == other.supersetWithNext &&
       _listEquals(sets, other.sets);
 
   @override
@@ -308,6 +334,7 @@ class ExerciseDraft {
     pattern,
     origin,
     restSeconds,
+    supersetWithNext,
     Object.hashAll(sets),
   );
 }
@@ -385,34 +412,80 @@ class DayDraft {
 
   DayDraft removeExercise(int index) {
     if (index < 0 || index >= exercises.length) return this;
-    return copyWith(exercises: [...exercises]..removeAt(index));
+    return copyWith(exercises: exercises.withoutRow(index));
   }
 
   /// Puts back the exercise [baseDay] holds at [origin], among the kept
-  /// exercises that came before it in the saved day.
+  /// exercises that came before it in the saved day, and back in its
+  /// superset when what it was in a superset with is still beside it.
   DayDraft restoreExercise(DayDraft baseDay, int origin) {
     if (origin < 0 || origin >= baseDay.exercises.length) return this;
     if (exercises.any((exercise) => exercise.origin == origin)) return this;
     final at = exercises
         .where((e) => e.origin != null && e.origin! < origin)
         .length;
-    final index = _insertionIndex(exercises.map((e) => e.origin), at);
+    var index = _insertionIndex(exercises.map((e) => e.origin), at);
+    final saved = baseDay.exercises;
+    final withPrevious =
+        origin > 0 &&
+        saved[origin - 1].supersetWithNext &&
+        index > 0 &&
+        exercises[index - 1].origin == origin - 1;
+    // Never into the middle of a superset it was not in.
+    if (!withPrevious) {
+      while (index > 0 &&
+          index < exercises.length &&
+          exercises[index - 1].supersetWithNext) {
+        index++;
+      }
+    }
+    final withNext =
+        index < exercises.length &&
+        (withPrevious && exercises[index - 1].supersetWithNext ||
+            saved[origin].supersetWithNext &&
+                exercises[index].origin == origin + 1);
+    final list = [...exercises];
+    if (withPrevious) list[index - 1] = list[index - 1].withSuperset(true);
     return copyWith(
-      exercises: [...exercises]..insert(index, baseDay.exercises[origin]),
+      exercises: list..insert(index, saved[origin].withSuperset(withNext)),
     );
   }
 
-  /// [newIndex] is the index after removing the moved exercise, which is
-  /// marked [ExerciseDraft.reordered].
-  DayDraft reorderExercise(int oldIndex, int newIndex) {
-    if (oldIndex < 0 || oldIndex >= exercises.length) return this;
-    final list = [...exercises];
-    final moved = list.removeAt(oldIndex);
-    final at = newIndex.clamp(0, list.length);
-    if (at == oldIndex) return this;
-    list.insert(at, moved.copyWith(reordered: true));
-    return copyWith(exercises: list);
+  /// Moves the exercise or superset at [from] to [to], both places among
+  /// the day's [SupersetRows.runs]. What moved is marked
+  /// [ExerciseDraft.reordered].
+  DayDraft reorderRun(int from, int to) {
+    final runs = exercises.runs;
+    if (from < 0 || from >= runs.length) return this;
+    if (to.clamp(0, runs.length - 1) == from) return this;
+    return copyWith(exercises: _marked(runs[from]).withRunMoved(from, to));
   }
+
+  /// Drops the exercise at [index] on the one at [onto]: done right after
+  /// it, in one superset.
+  DayDraft joinSuperset(int index, int onto) {
+    if (index < 0 || index >= exercises.length) return this;
+    if (onto < 0 || onto >= exercises.length) return this;
+    return copyWith(
+      exercises: _marked(RowRun(index, 1)).withRowJoined(index, onto),
+    );
+  }
+
+  /// Makes the exercise at [index] and the row below it one superset.
+  DayDraft supersetWithNext(int index) {
+    if (index < 0 || index >= exercises.length - 1) return this;
+    return updateExercise(index, (e) => e.withSuperset(true));
+  }
+
+  DayDraft leaveSuperset(int index) {
+    if (index < 0 || index >= exercises.length) return this;
+    return copyWith(exercises: exercises.withRowTakenOut(index));
+  }
+
+  List<ExerciseDraft> _marked(RowRun run) => [
+    for (final (i, exercise) in exercises.indexed)
+      run.contains(i) ? exercise.copyWith(reordered: true) : exercise,
+  ];
 
   DayDraft updateExercise(
     int index,
@@ -565,6 +638,8 @@ class SplitDraft {
                   pattern: exercise.pattern,
                   order: j,
                   restSeconds: exercise.restSeconds,
+                  supersetWithNext:
+                      exercise.supersetWithNext && j < day.exercises.length - 1,
                   sets: [
                     for (final (k, set) in exercise.sets.indexed)
                       set.toPlanned(k),

@@ -60,6 +60,9 @@ const _lifts = <String, _Lift>{
 /// A planned exercise: its title, warm-ups, working sets and rep range.
 typedef _Planned = (String, int warmups, int sets, int min, int? max);
 
+/// The planned exercises done as a superset with the one after them.
+const _supersetWithNext = {'Lat Pulldown'};
+
 const _ppl = <(String, List<_Planned>)>[
   (
     'Push',
@@ -111,7 +114,7 @@ const _upperLower = <(String, List<_Planned>)>[
 
 /// Fills an empty database with fourteen months of training up to [now]:
 /// the exercise library, two gyms, two splits and the sessions trained from
-/// them, with warm-ups, ratings, a break, a few free workouts and steady
+/// them, with warm-ups, a superset, ratings, a break, a few free workouts and steady
 /// progress, and a third split that plans movements. The same [now] always gives the same data.
 Future<SampleData> seedSampleData(
   TrackerRepository repo, {
@@ -155,6 +158,7 @@ Future<SampleData> seedSampleData(
               ExerciseItem(
                 exerciseId: ids[name]!,
                 order: j,
+                supersetWithNext: _supersetWithNext.contains(name),
                 sets: [
                   for (var k = 0; k < warmups + sets; k++)
                     PlannedSet(

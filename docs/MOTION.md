@@ -178,6 +178,13 @@ speed follows how deep the finger is in the edge zone, eases in and out, and
 slows down ahead of the list's end. A row lifted there scrolls nothing until
 the finger moves toward the edge.
 
+Where a row can also be dropped on another one (a split day's exercises, to
+make a superset), it joins only after 150 ms over the other one's middle, which
+then shows it ("Superset" on its edge). On its way past, the row joins nothing.
+Dropped, the two cards become one: every exercise slides from where it was on
+the screen, the one in the hand from where it was let go (`slide_scope.dart`,
+320 ms), whichever card it ends up in.
+
 Without it: the page lags or leads the finger, jumps when it is let go, or a
 swipe meant for a row or a chart closes the page.
 

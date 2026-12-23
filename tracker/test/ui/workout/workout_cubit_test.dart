@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
+import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -275,7 +276,7 @@ void main() {
         ],
       );
       final json = state.toJson();
-      expect(json['v'], 11);
+      expect(json['v'], 12);
       final restored = WorkoutState.fromJson(json);
       expect(restored, state);
       expect(restored.startTime, state.startTime);
@@ -635,6 +636,78 @@ void main() {
       expect(cubit.state.plan.map((e) => e.name), ['A', 'B', 'C']);
       cubit.reorderExercise(7, 0);
       expect(cubit.state.plan.map((e) => e.name), ['A', 'B', 'C']);
+    });
+
+    group('a superset', () {
+      List<PlannedSet> sets(int count) => [
+        for (var i = 0; i < count; i++) PlannedSet(order: i, minReps: 10),
+      ];
+      String plan() => [
+        for (final run in cubit.state.plan.runs)
+          cubit.state.plan
+              .sublist(run.start, run.end)
+              .map((e) => e.name)
+              .join('+'),
+      ].join(' ');
+      bool rests() => cubit.state.lastSetAt != null;
+      void log(int id) => cubit.logSet(
+        exerciseId: id,
+        exerciseName: '$id',
+        weight: 10,
+        reps: 10,
+      );
+
+      setUp(() {
+        cubit.startPlanWorkout(
+          title: 'Arms',
+          exercises: [
+            PlanExercise(
+              exerciseId: 1,
+              name: 'A',
+              sets: sets(2),
+              restSeconds: 90,
+              supersetWithNext: true,
+            ),
+            PlanExercise(exerciseId: 2, name: 'B', order: 1, sets: sets(1)),
+            PlanExercise(exerciseId: 3, name: 'C', order: 2, sets: sets(1)),
+          ],
+        );
+      });
+
+      test('rests only once its round is done, as long as its first', () {
+        log(1);
+        expect(rests(), isFalse);
+        log(2);
+        expect(rests(), isTrue);
+        expect(cubit.state.restSeconds, 90);
+        log(1);
+        expect(rests(), isTrue, reason: 'nothing left of the other one');
+        log(3);
+        expect(cubit.state.restSeconds, isNull);
+        expect(
+          cubit.state.sets.last.restBeforeSeconds,
+          isNotNull,
+          reason: 'measured from the set before, rested or not',
+        );
+      });
+
+      test('moves as one, survives a restart and comes apart', () {
+        cubit.reorderExercise(0, 1);
+        expect(plan(), 'C A+B');
+        final restored = WorkoutState.fromJson(cubit.state.toJson());
+        expect(restored, cubit.state);
+        expect(restored.plan[1].supersetWithNext, isTrue);
+
+        cubit.doSeparately(2);
+        expect(plan(), 'C A B');
+      });
+
+      test('ends when one of its two exercises is removed', () {
+        cubit.removeExercise(2);
+        expect(plan(), 'A C');
+        log(1);
+        expect(rests(), isTrue);
+      });
     });
 
     test('ending an empty workout costs no discarded sets', () async {

@@ -168,19 +168,29 @@ class SharedSet {
 /// [SplitBundle.exercises]), or the [movement] whose exercise is chosen at
 /// each workout, and its planned sets.
 class SharedItem {
-  const SharedItem({required int this.exercise, required this.sets})
-    : movement = null;
+  const SharedItem({
+    required int this.exercise,
+    required this.sets,
+    this.supersetWithNext = false,
+  }) : movement = null;
 
-  const SharedItem.movement(MovementPattern this.movement, {required this.sets})
-    : exercise = null;
+  const SharedItem.movement(
+    MovementPattern this.movement, {
+    required this.sets,
+    this.supersetWithNext = false,
+  }) : exercise = null;
 
   final int? exercise;
   final MovementPattern? movement;
   final List<SharedSet> sets;
 
+  /// Done as a superset with the next row.
+  final bool supersetWithNext;
+
   Map<String, dynamic> toJson() => {
     'exercise': ?exercise,
     'movement': ?movement?.name,
+    if (supersetWithNext) 'supersetWithNext': true,
     'sets': [for (final set in sets) set.toJson()],
   };
 
@@ -188,14 +198,20 @@ class SharedItem {
     final map = _map(json);
     final sets = _list(map['sets'], _maxSets).map(SharedSet.fromJson).toList();
     final planned = sets.isEmpty ? const [SharedSet(reps: 8)] : sets;
+    final supersetWithNext = map['supersetWithNext'] == true;
     if (map['movement'] != null) {
       final movement = _enum(map['movement'], MovementPattern.values);
       if (movement == null) throw _malformed;
-      return SharedItem.movement(movement, sets: planned);
+      return SharedItem.movement(
+        movement,
+        sets: planned,
+        supersetWithNext: supersetWithNext,
+      );
     }
     return SharedItem(
       exercise: _int(map['exercise'], min: 0, max: exerciseCount - 1),
       sets: planned,
+      supersetWithNext: supersetWithNext,
     );
   }
 }
@@ -306,9 +322,17 @@ class SplitBundle {
                       ...day.exercises,
                     ]..sort((a, b) => a.order.compareTo(b.order)))
                       if (item.pattern case final pattern?)
-                        SharedItem.movement(pattern, sets: _sharedSets(item))
+                        SharedItem.movement(
+                          pattern,
+                          sets: _sharedSets(item),
+                          supersetWithNext: item.supersetWithNext,
+                        )
                       else if (place(item.exerciseId) case final index?)
-                        SharedItem(exercise: index, sets: _sharedSets(item)),
+                        SharedItem(
+                          exercise: index,
+                          sets: _sharedSets(item),
+                          supersetWithNext: item.supersetWithNext,
+                        ),
                   ],
                 ),
             ],
@@ -538,6 +562,8 @@ class SplitImportPlan {
                 exerciseId: id,
                 pattern: movement,
                 order: j,
+                supersetWithNext:
+                    item.supersetWithNext && j < day.items.length - 1,
                 sets: [
                   for (final (k, set) in item.sets.indexed)
                     PlannedSet(

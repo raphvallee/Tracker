@@ -252,10 +252,11 @@ class _FinishSheet extends StatelessWidget {
 /// The workout as the sheet's bar: an exercise without a plan is as wide as
 /// the sets it got, so a free workout shows how it was split up.
 List<PlanSegment> _segments(List<WorkoutEntry> entries) => [
-  for (final entry in entries)
+  for (final (i, entry) in entries.indexed)
     PlanSegment(
       sets: entry.planned > 0 ? entry.planned : entry.workingLogged,
       progress: entry.progress,
+      joinsPrevious: i > 0 && entries[i - 1].exercise.supersetWithNext,
     ),
 ];
 

@@ -10,11 +10,14 @@ import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_limits.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/superset.dart';
+import 'package:tracker/domain/models/superset_layout.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
+import 'package:tracker/domain/services/superset_order.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
@@ -36,6 +39,7 @@ import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
+import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/core/ui/set_note.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
@@ -60,6 +64,7 @@ import 'personal_best.dart';
 import 'plan_bar.dart';
 import 'rest_time.dart';
 import 'set_comparison.dart';
+import 'slide_track.dart';
 import 'swap_exercise.dart';
 import 'swap_parts.dart';
 import 'workout_dock.dart';
@@ -70,6 +75,10 @@ import 'workout_entries.dart';
 /// values small under each), the set being done opened up with steppers and
 /// its rating, and the next step docked in thumb reach: Log, then Next, then
 /// Finish.
+///
+/// An exercise of a superset opens the superset's page: the sets of all its
+/// exercises, done in turns, as one list or a tab per exercise
+/// ([SupersetLayout]).
 class ExercisePage extends StatefulWidget {
   const ExercisePage({super.key, required this.exerciseId});
 
@@ -82,8 +91,9 @@ class ExercisePage extends StatefulWidget {
 class _ExercisePageState extends State<ExercisePage> {
   bool _closing = false;
 
-  /// The exercise shown: [ExercisePage.exerciseId] until it is swapped for
-  /// another one, which the page then turns into.
+  /// The exercise shown, or one of the superset shown:
+  /// [ExercisePage.exerciseId] until it is swapped for another one, which the
+  /// page then turns into.
   late int _exerciseId = widget.exerciseId;
 
   /// The exercise left the workout, or the workout ended: leave its page.
@@ -111,38 +121,49 @@ class _ExercisePageState extends State<ExercisePage> {
           _close();
           return const SizedBox.shrink();
         }
+        final run = entryRuns(entries).firstWhere((run) => run.contains(index));
+        // A superset is opened once each of its movements has an exercise.
+        final members = [
+          for (var i = run.start; i < run.end; i++)
+            if (i == index || !entries[i].exercise.isOpen) entries[i],
+        ];
         // Last time's sets come as they read at this workout's gym.
-        Widget page(SettingsState settings) => WithExerciseAtGym(
-          key: ValueKey(_exerciseId),
-          exerciseId: _exerciseId,
-          gymId: state.gymId,
-          builder: (context, loaded) => WithPersonalBest(
-            exerciseId: _exerciseId,
-            builder: (context, best) {
-              final atGym = loaded?.beside(entries[index].exercise);
-              return _ExerciseBody(
-                entry: entries[index],
-                index: index,
-                entries: entries,
-                next: nextEntryAfter(entries, index),
-                title: state.name,
-                isPlan: state.planTitle != null,
-                startTime: state.startTime ?? DateTime.now(),
-                lastSetAt: state.lastSetAt,
-                hold: state.hold?.exerciseId == _exerciseId ? state.hold : null,
-                rest: restTimerLength(state, settings),
-                previous: atGym?.previous,
-                best: best,
-                atGym: atGym,
-                prefill: settings.prefillSets,
-                entryMode: settings.numberEntry,
-                effort: settings.effortScale,
-                onSwapped: (id) => setState(() => _exerciseId = id),
-              );
-            },
+        Widget page(SettingsState settings) => KeyedSubtree(
+          key: ValueKey(
+            [for (final entry in members) entry.exercise.exerciseId].join(','),
+          ),
+          child: _WithExercisesAtGym(
+            entries: members,
+            gymId: state.gymId,
+            builder: (context, loaded) => _ExerciseBody(
+              openedOn: _exerciseId,
+              lanes: [
+                for (final (i, entry) in members.indexed)
+                  (
+                    entry: entry,
+                    atGym: loaded[i].atGym?.beside(entry.exercise),
+                    best: loaded[i].best,
+                  ),
+              ],
+              run: run,
+              entries: entries,
+              next: nextEntryAfter(entries, index),
+              title: state.name,
+              isPlan: state.planTitle != null,
+              startTime: state.startTime ?? DateTime.now(),
+              lastSetAt: state.lastSetAt,
+              hold: state.hold,
+              rest: restTimerLength(state, settings),
+              prefill: settings.prefillSets,
+              entryMode: settings.numberEntry,
+              effort: settings.effortScale,
+              layout: settings.supersetLayout,
+              onTurnInto: (id) => setState(() => _exerciseId = id),
+            ),
           ),
         );
-        // A swap turns the page into the other exercise's.
+        // A swap turns the page into the other exercise's, a superset taken
+        // apart into the page of the one being done.
         Widget body(SettingsState settings) => AnimatedSwitcher(
           duration: Motion.of(context, Motion.state),
           switchInCurve: const Interval(0.4, 1, curve: Curves.easeOut),
@@ -165,6 +186,7 @@ class _ExercisePageState extends State<ExercisePage> {
               a.prefillSets != b.prefillSets ||
               a.numberEntry != b.numberEntry ||
               a.effortScale != b.effortScale ||
+              a.supersetLayout != b.supersetLayout ||
               a.unit != b.unit ||
               a.restClock != b.restClock ||
               a.currentBlock != b.currentBlock ||
@@ -176,9 +198,172 @@ class _ExercisePageState extends State<ExercisePage> {
   }
 }
 
+/// What an exercise brings to the workout's gym and has to beat for a PR:
+/// null until each has loaded.
+typedef _Loaded = ({ExerciseAtGym? atGym, PersonalBest? best});
+
+/// Builds with what each of [entries] brings to a workout at [gymId], in
+/// their order.
+class _WithExercisesAtGym extends StatelessWidget {
+  const _WithExercisesAtGym({
+    required this.entries,
+    required this.gymId,
+    required this.builder,
+  });
+
+  final List<WorkoutEntry> entries;
+  final int? gymId;
+  final Widget Function(BuildContext context, List<_Loaded> loaded) builder;
+
+  @override
+  Widget build(BuildContext context) => _from(context, const []);
+
+  Widget _from(BuildContext context, List<_Loaded> loaded) {
+    if (loaded.length == entries.length) return builder(context, loaded);
+    final id = entries[loaded.length].exercise.exerciseId;
+    return WithExerciseAtGym(
+      exerciseId: id,
+      gymId: gymId,
+      builder: (context, atGym) => WithPersonalBest(
+        exerciseId: id,
+        builder: (context, best) =>
+            _from(context, [...loaded, (atGym: atGym, best: best)]),
+      ),
+    );
+  }
+}
+
 enum _Kind { weight, reps }
 
+/// What an exercise's rows are drawn from: its logged sets, and for each row
+/// its placeholders and its badge.
+typedef _LaneView = ({
+  List<ActiveSet> sets,
+  List<SetGhost> ghosts,
+  List<String> badges,
+});
+
+/// An exercise on the page, and what it brings to this workout's gym.
+typedef _LaneData = ({
+  WorkoutEntry entry,
+  ExerciseAtGym? atGym,
+  PersonalBest? best,
+});
+
+/// One exercise's sets on the page. A superset's page has a lane for each of
+/// its exercises.
+class _Lane {
+  _Lane(_LaneData data, {required this.cubit})
+    : entry = data.entry,
+      atGym = data.atGym,
+      best = data.best,
+      toRestore = [...data.entry.exercise.typed];
+
+  final WorkoutCubit cubit;
+  WorkoutEntry entry;
+
+  /// The gym's side of things: how [previous] was converted, the machine's
+  /// setup there.
+  ExerciseAtGym? atGym;
+
+  /// The best ever before this workout, which a PR beats.
+  PersonalBest? best;
+
+  /// Whether the rows are prefilled with last time's sets (the setting).
+  bool prefill = true;
+
+  /// Its set being held, or stopped and not logged yet.
+  ActiveHold? hold;
+
+  final List<_Row> rows = [];
+
+  /// Rows added with Add set to an exercise without a plan (a planned one
+  /// gets the set in its plan).
+  int extraRows = 0;
+
+  /// What was typed here before and waits for its row: rows come as last
+  /// time's sets load.
+  final List<TypedSet> toRestore;
+
+  /// The row being held, or whose time waits to be logged, and the hold it
+  /// last followed.
+  _Row? holdRow;
+  ActiveHold? followedHold;
+
+  /// Last time's notes kept for this time, by row. They are read as logged:
+  /// a note holds at a gym whose weights do not carry over too.
+  List<String?> lastNotes = const [];
+
+  int get exerciseId => entry.exercise.exerciseId;
+
+  String get name => entry.exercise.name;
+
+  /// Last time's sets as they read at this workout's gym.
+  PreviousPerformance? get previous => atGym?.previous;
+
+  /// Held for a time (a plank): the second field is a time ("1:30"), and
+  /// the weight is optional.
+  bool get timed => atGym?.exercise?.timed ?? timedAtFirst;
+
+  /// [timed] until the exercise has loaded, so a plank never opens as a
+  /// weight and reps.
+  bool timedAtFirst = false;
+
+  /// The row whose hold runs.
+  _Row? get holding => hold?.isRunning ?? false ? holdRow : null;
+
+  /// The value a set is typed from: its weight, or the time held.
+  _Kind get firstField => timed ? _Kind.reps : _Kind.weight;
+
+  /// The count typed in a row's second field: reps, or seconds held.
+  double? parseCount(String text) =>
+      timed ? parseDuration(text) : parseDecimal(text);
+
+  /// A count as its field shows it: "8", or "1:30" held.
+  String formatCount(double count) =>
+      timed ? formatDuration(count) : formatDecimal(count);
+
+  /// The exercise's sets as the cubit holds them right now. Handlers read
+  /// these rather than the entry's: the blur a tap causes can log a set
+  /// before the page is rebuilt with it.
+  List<ActiveSet> get liveSets =>
+      cubit.state.setsByExercise[exerciseId] ?? const [];
+
+  List<PlannedSet> get plan => entry.exercise.sets;
+
+  /// Rows ahead of the first planned one (see [leadingWarmupRows]).
+  int get lead => entry.exercise.leadOver(prefill ? previous : null);
+
+  PlannedSet? plannedAt(int index) => plannedForRow(index, plan, lead: lead);
+
+  /// Rows the page starts with: one per planned set, warm-ups included (plus
+  /// last session's opening warm-ups when prefilling a plan without any); a
+  /// free exercise gets last session's row count, or one blank row.
+  int get baseRows {
+    if (plan.isNotEmpty) return plan.length + lead;
+    final count = (prefill ? previous : null)?.sets.length ?? 0;
+    return count > 0 ? count : 1;
+  }
+
+  int rowCountFor(int logged) => math.max(baseRows, logged) + extraRows;
+
+  /// Until a set is logged the exercise can be swapped for another one.
+  bool get canSwap => entry.listed && entry.sets.isEmpty;
+
+  /// The workout's gym does not have this exercise.
+  bool get missing =>
+      atGym?.gym?.unavailableExercises.contains(exerciseId) ?? false;
+}
+
 class _Row {
+  _Row(this.lane);
+
+  /// The exercise it is a set of.
+  final _Lane lane;
+
+  /// Its place among them; -1 once it is gone.
+  int get index => lane.rows.indexOf(this);
+
   final weight = TextEditingController();
   final reps = TextEditingController();
   final weightFocus = FocusNode(debugLabel: 'set weight');
@@ -259,8 +444,9 @@ class _Row {
 
 class _ExerciseBody extends StatefulWidget {
   const _ExerciseBody({
-    required this.entry,
-    required this.index,
+    required this.openedOn,
+    required this.lanes,
+    required this.run,
     required this.entries,
     required this.next,
     required this.title,
@@ -269,22 +455,26 @@ class _ExerciseBody extends StatefulWidget {
     required this.lastSetAt,
     required this.hold,
     required this.rest,
-    required this.previous,
-    required this.best,
-    required this.atGym,
     required this.prefill,
     required this.entryMode,
     required this.effort,
-    required this.onSwapped,
+    required this.layout,
+    required this.onTurnInto,
   });
 
-  final WorkoutEntry entry;
+  /// The exercise the page was opened on, one of [lanes].
+  final int openedOn;
 
-  /// [entry]'s place in [entries], the running workout's exercises.
-  final int index;
+  /// The exercise, or the ones of the superset: always the same ones, in the
+  /// same order.
+  final List<_LaneData> lanes;
+
+  /// Where [lanes] sit in [entries], the running workout's exercises.
+  final RowRun run;
   final List<WorkoutEntry> entries;
 
-  /// The exercise to move on to: the next one with sets left.
+  /// The exercise to move on to: the next one with sets left, past the whole
+  /// superset.
   final WorkoutEntry? next;
 
   /// The day's name ("Free workout" without a plan).
@@ -295,49 +485,50 @@ class _ExerciseBody extends StatefulWidget {
   /// When the workout's last set was logged: the rest clock counts from it.
   final DateTime? lastSetAt;
 
-  /// This exercise's set being held, or stopped and not logged yet.
+  /// The workout's set being held, or stopped and not logged yet.
   final ActiveHold? hold;
 
   /// The rest the timer counts down from [lastSetAt]; null while the rest
   /// clock is a stopwatch.
   final Duration? rest;
 
-  /// Last time's sets as they read at this workout's gym.
-  final PreviousPerformance? previous;
-
-  /// The best ever before this workout, which a PR beats.
-  final PersonalBest? best;
-
-  /// The gym's side of things: how [previous] was converted, the machine's
-  /// setup there.
-  final ExerciseAtGym? atGym;
   final bool prefill;
   final NumberEntry entryMode;
   final EffortScale effort;
 
-  /// This exercise was swapped for the one with the id given.
-  final ValueChanged<int> onSwapped;
+  /// How a superset's sets are laid out.
+  final SupersetLayout layout;
+
+  /// The page goes on with the exercise of the id given: the one swapped in,
+  /// or one left of a superset.
+  final ValueChanged<int> onTurnInto;
 
   @override
   State<_ExerciseBody> createState() => _ExerciseBodyState();
 }
 
 class _ExerciseBodyState extends State<_ExerciseBody> {
-  final List<_Row> _rows = [];
+  /// One per exercise of [_ExerciseBody.lanes].
+  late final List<_Lane> _lanes;
+
+  Iterable<_Row> get _allRows => _lanes.expand((lane) => lane.rows);
+
+  bool get _isSuperset => _lanes.length > 1;
+
+  /// A superset with a tab per exercise.
+  bool get _tabbed => _isSuperset && widget.layout == SupersetLayout.tabs;
+
+  /// A superset in one list, in the order its sets are done.
+  bool get _inOrder => _isSuperset && !_tabbed;
+
+  /// The place in [_lanes] of the exercise being done: the tab that shows.
+  int _at = 0;
 
   /// The unit the rows' weights are typed in.
   WeightUnit? _unit;
 
-  /// Rows added with Add set to an exercise without a plan (a planned one
-  /// gets the set in its plan).
-  int _extraRows = 0;
-
   /// Kept for the writes that outlive the page's context.
-  late WorkoutCubit _cubit;
-
-  /// What was typed here before and waits for its row: rows come as last
-  /// time's sets load.
-  late final List<TypedSet> _toRestore = [...widget.entry.exercise.typed];
+  late final WorkoutCubit _cubit;
 
   /// Runs from the last value typed until it is kept ([_keepTyped]).
   Timer? _typing;
@@ -353,6 +544,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// The panel last shown, kept on screen while it slides away.
   Widget? _lastPanel;
+
+  /// The panel is the app's own keypad, not the bar over the phone's.
+  bool _panelIsKeypad = false;
   Timer? _repeat;
 
   /// The field to lift above the keypad once the page has made room.
@@ -361,81 +555,40 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// The dock: an opening row keeps clear of it.
   final _dockKey = GlobalKey(debugLabel: 'exercise dock');
 
-  int get _exerciseId => widget.entry.exercise.exerciseId;
-
-  /// Held for a time (a plank): the second field is a time ("1:30"), and
-  /// the weight is optional.
-  bool get _timed => widget.atGym?.exercise?.timed ?? _timedAtFirst;
-
-  /// [_timed] until the exercise has loaded, so a plank never opens as a
-  /// weight and reps.
-  bool _timedAtFirst = false;
-
   /// How the values are typed: a timed set always on the keypad, whose keys
   /// are made for a time.
-  NumberEntry get _entryMode =>
-      _timed ? NumberEntry.keypadSteppers : widget.entryMode;
-
-  /// The row being held, or whose time waits to be logged, and the hold it
-  /// last followed.
-  _Row? _holdRow;
-  ActiveHold? _followedHold;
+  NumberEntry _entryModeOf(_Lane lane) =>
+      lane.timed ? NumberEntry.keypadSteppers : widget.entryMode;
 
   /// The row whose hold runs.
-  _Row? get _holding => widget.hold?.isRunning ?? false ? _holdRow : null;
-
-  /// The count typed in a row's second field: reps, or seconds held.
-  double? _parseCount(String text) =>
-      _timed ? parseDuration(text) : parseDecimal(text);
-
-  /// A count as its field shows it: "8", or "1:30" held.
-  String _formatCount(double count) =>
-      _timed ? formatDuration(count) : formatDecimal(count);
-
-  /// A weight as its field shows it; a timed set without one shows none.
-  String _formatWeightField(double kilograms) => _timed && kilograms == 0
-      ? ''
-      : formatDecimal(displayWeightOf(context, kilograms));
-
-  /// The exercise's sets as the cubit holds them right now. Handlers read
-  /// these rather than the widget's: the blur a tap causes can log a set
-  /// before this page is rebuilt with it.
-  List<ActiveSet> get _liveSets =>
-      context.read<WorkoutCubit>().state.setsByExercise[_exerciseId] ??
-      const [];
-
-  List<PlannedSet> get _plan => widget.entry.exercise.sets;
-
-  /// Rows ahead of the first planned one (see [leadingWarmupRows]).
-  int get _lead =>
-      widget.entry.exercise.leadOver(widget.prefill ? widget.previous : null);
-
-  PlannedSet? _plannedAt(int index) => plannedForRow(index, _plan, lead: _lead);
-
-  /// Rows the page starts with: one per planned set, warm-ups included (plus
-  /// last session's opening warm-ups when prefilling a plan without any); a
-  /// free exercise gets last session's row count, or one blank row.
-  int get _baseRows {
-    if (_plan.isNotEmpty) return _plan.length + _lead;
-    final previous = widget.prefill ? widget.previous : null;
-    final count = previous?.sets.length ?? 0;
-    return count > 0 ? count : 1;
+  _Row? get _holding {
+    for (final lane in _lanes) {
+      if (lane.holding case final row?) return row;
+    }
+    return null;
   }
 
-  int _rowCountFor(int logged) => math.max(_baseRows, logged) + _extraRows;
+  /// A weight as its field shows it; a timed set without one shows none.
+  String _formatWeightField(_Lane lane, double kilograms) =>
+      lane.timed && kilograms == 0
+      ? ''
+      : formatDecimal(displayWeightOf(context, kilograms));
 
   /// Changes the workout's plan along with the rows: [edit] gets the planned
   /// set of every row (none without a plan) and the places of last time's
   /// sets beside them.
-  void _editPlan(void Function(List<PlannedSet> sets, List<int> last) edit) {
-    final cubit = context.read<WorkoutCubit>();
+  void _editPlan(
+    _Lane lane,
+    void Function(List<PlannedSet> sets, List<int> last) edit,
+  ) {
+    final cubit = _cubit;
     // Read live: an edit may follow another before the page is rebuilt.
     final exercise = cubit.state.plan
-        .where((e) => e.exerciseId == _exerciseId)
+        .where((e) => e.exerciseId == lane.exerciseId)
         .firstOrNull;
     if (exercise == null) return;
-    final previous = widget.previous?.sets ?? const <WorkoutSet>[];
-    final lead = exercise.leadOver(widget.prefill ? widget.previous : null);
+    final previous = lane.previous?.sets ?? const <WorkoutSet>[];
+    final lead = exercise.leadOver(widget.prefill ? lane.previous : null);
     final sets = [
       // Last time's opening warm-ups become planned ones.
       for (final set in previous.take(lead))
@@ -446,7 +599,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       ...exercise.lastOrder ?? Iterable<int>.generate(previous.length),
     ];
     edit(sets, last);
-    cubit.setPlannedSets(_exerciseId, [
+    cubit.setPlannedSets(lane.exerciseId, [
       for (final (i, set) in sets.indexed) _plannedSet(set, order: i),
     ], last);
   }
@@ -462,9 +615,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// Moves the row at [from] to [to] in the plan, with last time's set
   /// beside it.
-  void _movePlanned(int from, int to) {
+  void _movePlanned(_Lane lane, int from, int to) {
     if (from == to) return;
-    _editPlan((sets, last) {
+    _editPlan(lane, (sets, last) {
       if (math.max(from, to) < sets.length) {
         sets.insert(to, sets.removeAt(from));
       }
@@ -479,43 +632,89 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// only build what it changes. New data, a new theme or a new screen size
   /// drop them ([_forget]), like the rows ([_Row.built]).
   Widget? _appBar;
-  Widget? _head;
+  Widget? _strip;
+
+  /// The [_at] both were built for.
+  int? _builtAt;
+
+  /// What stands over the rows, by lane; all of it on the first of a
+  /// superset in one list.
+  final Map<_Lane, Widget> _heads = {};
 
   void _forget() {
     _appBar = null;
-    _head = null;
-    for (final row in _rows) {
+    _strip = null;
+    _heads.clear();
+    for (final row in _allRows) {
       row.built = null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _cubit = context.read<WorkoutCubit>();
+    _lanes = [for (final data in widget.lanes) _Lane(data, cubit: _cubit)];
+  }
+
+  /// Hands the lanes what the widget now says.
+  void _update() {
+    for (final (i, lane) in _lanes.indexed) {
+      lane
+        ..entry = widget.lanes[i].entry
+        ..atGym = widget.lanes[i].atGym
+        ..best = widget.lanes[i].best
+        ..prefill = widget.prefill
+        ..hold = widget.hold?.exerciseId == lane.exerciseId
+            ? widget.hold
+            : null;
     }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _cubit = context.read<WorkoutCubit>();
-    _timedAtFirst = isTimedExercise(context, _exerciseId);
+    final first = _allRows.isEmpty;
+    _update();
+    for (final lane in _lanes) {
+      lane.timedAtFirst = isTimedExercise(context, lane.exerciseId);
+    }
     _followUnit();
     _forget();
-    if (_rows.isEmpty) {
-      _reconcile();
-      _followHold();
-      // Back on a hold already running: its clock may open under the dock.
-      if (_holding case final row?) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          final frame = row.frameKey.currentContext;
-          if (frame != null) _followOpening(frame, 1);
-        });
-      }
+    if (!first) return;
+    _lanes.forEach(_reconcile);
+    _openOn(widget.openedOn);
+    _lanes.forEach(_followHold);
+    // Back on a hold already running: its clock may open under the dock.
+    if (_holding case final row?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final frame = row.frameKey.currentContext;
+        if (frame != null) _followOpening(frame, 1);
+      });
+    }
+  }
+
+  /// Opens the page on an exercise of the superset: on its next set, when
+  /// another one's comes first.
+  void _openOn(int exerciseId) {
+    if (!_isSuperset) return;
+    final at = _lanes.indexWhere((lane) => lane.exerciseId == exerciseId);
+    if (at < 0) return;
+    _at = at;
+    final due = _nextDue();
+    if (due != null && !identical(due.lane, _lanes[at])) {
+      _selected = _pendingIn(_lanes[at]);
     }
   }
 
   @override
   void didUpdateWidget(covariant _ExerciseBody oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _update();
     _followUnit();
     _forget();
-    _reconcile();
-    _followHold();
+    _lanes.forEach(_reconcile);
+    _lanes.forEach(_followHold);
   }
 
   /// Settings switched units: the weights in the fields are the same weights
@@ -526,7 +725,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final from = _unit;
     _unit = unit;
     if (from == null || from == unit) return;
-    for (final row in _rows) {
+    for (final row in _allRows) {
       row.weight.text = convertWeightText(
         row.weight.text,
         from: from,
@@ -539,30 +738,30 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// Puts the workout's hold on its row: the first one not logged, when the
   /// page opens on a hold already running. Once stopped, its time is the
   /// row's.
-  void _followHold() {
-    final hold = widget.hold;
-    if (hold == _followedHold) return;
-    _followedHold = hold;
+  void _followHold(_Lane lane) {
+    final hold = lane.hold;
+    if (hold == lane.followedHold) return;
+    lane.followedHold = hold;
     if (hold == null) {
-      _holdRow = null;
+      lane.holdRow = null;
       return;
     }
-    final logged = widget.entry.sets.length;
-    var row = _holdRow;
-    if (row == null || _rows.indexOf(row) < logged) {
-      if (_rows.length <= logged) {
-        _extraRows++;
-        _rows.add(_newRow());
+    final logged = lane.entry.sets.length;
+    var row = lane.holdRow;
+    if (row == null || lane.rows.indexOf(row) < logged) {
+      if (lane.rows.length <= logged) {
+        lane.extraRows++;
+        lane.rows.add(_newRow(lane));
       }
-      row = _rows[logged];
+      row = lane.rows[logged];
     }
-    _holdRow = row;
-    _selected = row;
+    lane.holdRow = row;
+    _show(row);
     if (hold.weight != 0 && row.weight.text.isEmpty) {
-      row.weight.text = _formatWeightField(hold.weight);
+      row.weight.text = _formatWeightField(lane, hold.weight);
     }
     if (hold.held case final held?) {
-      row.reps.text = _formatCount(held.toDouble());
+      row.reps.text = lane.formatCount(held.toDouble());
       row.repsError = null;
     }
   }
@@ -572,14 +771,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     _repeat?.cancel();
     if (_typing?.isActive ?? false) _keepTyped();
     _removeOverlay();
-    for (final row in _rows) {
+    for (final row in _allRows) {
       row.dispose();
     }
     super.dispose();
   }
 
-  _Row _newRow() {
-    final row = _Row();
+  _Row _newRow(_Lane lane) {
+    final row = _Row(lane);
     row.weightFocus.addListener(_onFocusChange);
     row.repsFocus.addListener(_onFocusChange);
     row.weight.addListener(_keepTypedSoon);
@@ -599,17 +798,20 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   void _keepTyped() {
     _typing?.cancel();
     if (_cubit.isClosed || !_cubit.state.isInProgress) return;
-    final logged = _cubit.state.setsByExercise[_exerciseId]?.length ?? 0;
-    _cubit.setTyped(_exerciseId, [
-      for (var i = logged; i < _rows.length; i++) ?_typedIn(_rows[i], i),
-      for (final typed in _toRestore)
-        if (typed.place >= math.max(logged, _rows.length)) typed,
-    ]);
+    for (final lane in _lanes) {
+      final logged = lane.liveSets.length;
+      _cubit.setTyped(lane.exerciseId, [
+        for (var i = logged; i < lane.rows.length; i++)
+          ?_typedIn(lane.rows[i], i),
+        for (final typed in lane.toRestore)
+          if (typed.place >= math.max(logged, lane.rows.length)) typed,
+      ]);
+    }
   }
 
   TypedSet? _typedIn(_Row row, int place) {
     final weight = parseDecimal(row.weight.text, allowNegative: true);
-    final reps = _parseCount(row.reps.text);
+    final reps = row.lane.parseCount(row.reps.text);
     return weight == null &&
             reps == null &&
             row.rpe == null &&
@@ -627,25 +829,25 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   /// Puts what was typed here before back in its rows.
-  void _restoreTyped() {
-    if (_toRestore.isEmpty) return;
+  void _restoreTyped(_Lane lane) {
+    if (lane.toRestore.isEmpty) return;
     // Once last time's sets have loaded, a row still missing was added by
     // hand.
-    if (widget.atGym != null) {
-      while (_rows.length <= _toRestore.last.place) {
-        _extraRows++;
-        _rows.add(_newRow());
+    if (lane.atGym != null) {
+      while (lane.rows.length <= lane.toRestore.last.place) {
+        lane.extraRows++;
+        lane.rows.add(_newRow(lane));
       }
     }
-    final logged = widget.entry.sets.length;
-    _toRestore.removeWhere((typed) {
-      if (typed.place >= _rows.length) return false;
-      final row = _rows[typed.place];
+    final logged = lane.entry.sets.length;
+    lane.toRestore.removeWhere((typed) {
+      if (typed.place >= lane.rows.length) return false;
+      final row = lane.rows[typed.place];
       if (typed.place < logged || row.hasText) return true;
       if (typed.weight case final weight?) {
-        row.weight.text = _formatWeightField(weight);
+        row.weight.text = _formatWeightField(lane, weight);
       }
-      if (typed.reps case final reps?) row.reps.text = _formatCount(reps);
+      if (typed.reps case final reps?) row.reps.text = lane.formatCount(reps);
       row.rpe = typed.rpe;
       row.note = typed.note;
       row.warmup = typed.warmup;
@@ -658,19 +860,19 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     WidgetsBinding.instance.addPostFrameCallback((_) => row.dispose());
   }
 
-  void _reconcile() {
-    final sets = widget.entry.sets;
-    final count = _rowCountFor(sets.length);
-    while (_rows.length < count) {
-      _rows.add(_newRow());
+  void _reconcile(_Lane lane) {
+    final sets = lane.entry.sets;
+    final count = lane.rowCountFor(sets.length);
+    while (lane.rows.length < count) {
+      lane.rows.add(_newRow(lane));
     }
-    while (_rows.length > count) {
-      final removed = _rows.removeLast();
+    while (lane.rows.length > count) {
+      final removed = lane.rows.removeLast();
       if (identical(removed, _selected)) _selected = null;
       _disposeLater(removed);
     }
-    for (var i = 0; i < _rows.length && i < sets.length; i++) {
-      final row = _rows[i];
+    for (var i = 0; i < lane.rows.length && i < sets.length; i++) {
+      final row = lane.rows[i];
       final set = sets[i];
       final untouched =
           row.lastWeightKg == null ||
@@ -678,43 +880,43 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           !_sameKg(row.lastWeightKg!, set.weight) ||
           row.lastReps != set.reps;
       if (untouched) {
-        row.weight.text = _formatWeightField(set.weight);
-        row.reps.text = _formatCount(set.reps);
+        row.weight.text = _formatWeightField(lane, set.weight);
+        row.reps.text = lane.formatCount(set.reps);
         row.lastWeightKg = set.weight;
         row.lastReps = set.reps;
       }
     }
-    _restoreTyped();
+    _restoreTyped(lane);
   }
 
   // Placeholders --------------------------------------------------------
 
-  List<SetGhost> _ghosts(List<ActiveSet> sets) {
+  List<SetGhost> _ghosts(_Lane lane, List<ActiveSet> sets) {
     final ghosts = <SetGhost>[];
-    final lead = _lead;
+    final lead = lane.lead;
     double? previousWeight;
     double? previousReps;
-    for (var i = 0; i < _rows.length; i++) {
+    for (var i = 0; i < lane.rows.length; i++) {
       if (i < sets.length) {
         ghosts.add(SetGhost.none);
         previousWeight = sets[i].weight;
         previousReps = sets[i].reps;
         continue;
       }
-      final row = _rows[i];
+      final row = lane.rows[i];
       final ghost = widget.prefill
           ? correctedGhost(
               ghostForRow(
                 index: i,
-                previous: widget.previous,
-                planned: _plan,
+                previous: lane.previous,
+                planned: lane.plan,
                 lead: lead,
                 previousWeight: previousWeight,
                 previousReps: previousReps,
               ),
               index: i,
               logged: sets,
-              atGym: widget.atGym,
+              atGym: lane.atGym,
               unit: weightUnitOf(context),
             )
           : SetGhost.none;
@@ -723,46 +925,50 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       previousWeight = typedWeight == null
           ? ghost.weight ?? previousWeight
           : kilogramsFromDisplay(context, typedWeight);
-      previousReps = _parseCount(row.reps.text) ?? ghost.reps ?? previousReps;
+      previousReps =
+          lane.parseCount(row.reps.text) ?? ghost.reps ?? previousReps;
     }
     return ghosts;
   }
 
-  SetGhost _ghostAt(int index) {
-    final ghosts = _ghosts(_liveSets);
+  SetGhost _ghostAt(_Lane lane, int index) {
+    final ghosts = _ghosts(lane, lane.liveSets);
     return index >= 0 && index < ghosts.length ? ghosts[index] : SetGhost.none;
   }
 
   /// A logged set's type; a pending row's toggle, else its planned set's,
   /// else its placeholder's (prefill off: the plan still decides).
-  bool _isWarmup(int index, List<ActiveSet> sets, List<SetGhost> ghosts) =>
-      index < sets.length
+  bool _isWarmup(
+    _Lane lane,
+    int index,
+    List<ActiveSet> sets,
+    List<SetGhost> ghosts,
+  ) => index < sets.length
       ? sets[index].isWarmup
-      : (_rows[index].warmup ??
-            _plannedAt(index)?.isWarmup ??
+      : (lane.rows[index].warmup ??
+            lane.plannedAt(index)?.isWarmup ??
             ghosts[index].warmup);
 
-  double? _rpeAt(int index, List<ActiveSet> sets) =>
-      index < sets.length ? sets[index].rpe : _rows[index].rpe;
+  double? _rpeAt(_Lane lane, int index, List<ActiveSet> sets) =>
+      index < sets.length ? sets[index].rpe : lane.rows[index].rpe;
 
-  SetNote? _noteAt(int index, List<ActiveSet> sets) =>
-      index < sets.length ? sets[index].note : _rows[index].note;
+  SetNote? _noteAt(_Lane lane, int index, List<ActiveSet> sets) =>
+      index < sets.length ? sets[index].note : lane.rows[index].note;
 
   /// Whether the set at [index] is the workout's latest: right after a set
   /// is when there is something to say about it.
   bool _justLogged(int index, List<ActiveSet> sets) =>
       index < sets.length &&
-      context.read<WorkoutCubit>().state.sets.lastOrNull?.order ==
-          sets[index].order;
+      _cubit.state.sets.lastOrNull?.order == sets[index].order;
 
-  /// The row holding this workout's PR, or null.
-  int? _recordIndex(List<ActiveSet> sets) =>
-      widget.best?.recordIn([for (final set in sets) set.toWorkoutSet()]);
+  /// The row of [lane] holding this workout's PR, or null.
+  int? _recordIndex(_Lane lane, List<ActiveSet> sets) =>
+      lane.best?.recordIn([for (final set in sets) set.toWorkoutSet()]);
 
   /// What the set at [index] has to beat: the best ever, this workout's
   /// other sets included.
-  PersonalBest? _bestFor(int index, List<ActiveSet> sets) {
-    final best = widget.best;
+  PersonalBest? _bestFor(_Lane lane, int index, List<ActiveSet> sets) {
+    final best = lane.best;
     if (best == null) return null;
     final others = [
       for (final (i, set) in sets.indexed)
@@ -774,22 +980,99 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     return PersonalBest(best.timed ? set.reps : set.weight, timed: best.timed);
   }
 
-  /// Last time's notes kept for this time, by row. They are read as logged:
-  /// a note holds at a gym whose weights do not carry over too.
-  List<String?> _lastNotes = const [];
-
-  List<String> _badges(List<ActiveSet> sets, List<SetGhost> ghosts) {
+  List<String> _badges(
+    _Lane lane,
+    List<ActiveSet> sets,
+    List<SetGhost> ghosts,
+  ) {
     var working = 0;
     return [
-      for (var i = 0; i < _rows.length; i++)
-        _isWarmup(i, sets, ghosts) ? 'W' : '${++working}',
+      for (var i = 0; i < lane.rows.length; i++)
+        _isWarmup(lane, i, sets, ghosts) ? 'W' : '${++working}',
     ];
+  }
+
+  /// How [row]'s set is called: "set 2", "warm-up".
+  String _whoOf(_Row row) {
+    final lane = row.lane;
+    final sets = lane.liveSets;
+    final badge = _badges(lane, sets, _ghosts(lane, sets))[row.index];
+    return badge == 'W' ? 'warm-up' : 'set $badge';
+  }
+
+  // Order ----------------------------------------------------------------
+
+  /// The page's sets in the order they are done, a superset's exercises in
+  /// turns.
+  List<({_Row row, int round})> _order() => [
+    for (final set in supersetOrder([
+      for (final lane in _lanes)
+        if ((lane.liveSets, _ghosts(lane, lane.liveSets)) case (
+          final sets,
+          final ghosts,
+        ))
+          [
+            for (var i = 0; i < lane.rows.length; i++)
+              _isWarmup(lane, i, sets, ghosts),
+          ],
+    ]))
+      (row: _lanes[set.lane].rows[set.row], round: set.round),
+  ];
+
+  /// The first set of [lane] not logged yet.
+  _Row? _pendingIn(_Lane lane) {
+    final logged = lane.liveSets.length;
+    return logged < lane.rows.length ? lane.rows[logged] : null;
+  }
+
+  /// The set to do next: in a superset, the first one not logged in the
+  /// order they are done.
+  _Row? _nextDue() {
+    if (!_isSuperset) return _pendingIn(_lanes.single);
+    for (final (:row, round: _) in _order()) {
+      if (row.index >= row.lane.liveSets.length) return row;
+    }
+    return null;
+  }
+
+  /// The set that is open: the one held, typed in or tapped, else the next
+  /// one to do. Under tabs it is always one of the exercise that shows.
+  _Row? _currentRow() {
+    // A set being held stays open: its clock is on it.
+    if (_holding case final row?) return row;
+    for (final row in _allRows) {
+      if (row.hasFocus) return row;
+    }
+    if (_selected case final row? when row.index >= 0) return row;
+    return _tabbed ? _pendingIn(_lanes[_at]) : _nextDue();
+  }
+
+  /// Makes [row] the set being done, on its exercise's tab.
+  void _show(_Row row) {
+    _selected = row;
+    _at = _lanes.indexOf(row.lane);
+  }
+
+  /// Shows an exercise's tab, on its next set. While a field is typed in,
+  /// the keypad moves on to that set.
+  void _showLane(int at) {
+    if (_holding != null) return;
+    final row = _pendingIn(_lanes[at]);
+    if (row != null && _focused != null && !row.lane.timed) {
+      _show(row);
+      row.focusOf(row.lane.firstField).requestFocus();
+    } else {
+      if (_focused != null) _unfocus();
+      _selected = row;
+      _at = at;
+    }
+    setState(() {});
   }
 
   // Focus and number entry ---------------------------------------------
 
   ({_Row row, _Kind kind})? get _focused {
-    for (final row in _rows) {
+    for (final row in _allRows) {
       if (row.weightFocus.hasFocus) return (row: row, kind: _Kind.weight);
       if (row.repsFocus.hasFocus) return (row: row, kind: _Kind.reps);
     }
@@ -798,7 +1081,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   void _onFocusChange() {
     if (!mounted) return;
-    for (final row in _rows) {
+    for (final row in _allRows) {
       for (final kind in _Kind.values) {
         final focused = row.focusOf(kind).hasFocus;
         final had = kind == _Kind.weight
@@ -816,7 +1099,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               extentOffset: controller.text.length,
             );
           });
-          if (_entryMode.usesKeypad) _pendingReveal = field;
+          if (_entryModeOf(row.lane).usesKeypad) _pendingReveal = field;
         }
         if (kind == _Kind.weight) {
           row.hadWeightFocus = focused;
@@ -834,8 +1117,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// The keypad is an overlay the scroll view cannot see: scroll the field's
   /// row into the space above it. Runs after the frame that made the room.
   void _revealAboveKeypad(GlobalKey field) {
-    if (_timed) {
-      _revealHoldRow();
+    final lane = _focused?.row.lane;
+    if (lane == null) return;
+    if (lane.timed) {
+      _revealTimedRow();
       return;
     }
     final fieldContext = field.currentContext;
@@ -846,7 +1131,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final media = MediaQuery.of(fieldContext);
     final keypadTop =
         media.size.height -
-        NumberKeypad.heightOf(_entryMode) -
+        NumberKeypad.heightOf(_entryModeOf(lane)) -
         media.padding.bottom;
     // Leave the rest of the opened row (unit labels, its padding) in view.
     final rowBottom = box.localToGlobal(Offset(0, box.size.height)).dy + 40;
@@ -872,7 +1157,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// Scrolls a timed set's whole row clear of the keypad, once the rows have
   /// opened and folded: it is tall, and a row folding above it moves it up.
-  Future<void> _revealHoldRow() async {
+  Future<void> _revealTimedRow() async {
     await Future<void>.delayed(Motion.of(context, Motion.state));
     if (!mounted) return;
     final frame = _focused?.row.frameKey.currentContext;
@@ -902,10 +1187,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// the dock's top.
   double _visibleBottom() {
     final size = MediaQuery.sizeOf(context);
-    if (_focused != null) {
-      if (_entryMode.usesKeypad) {
+    if (_focused case (row: _Row(:final lane), kind: _)) {
+      if (_entryModeOf(lane).usesKeypad) {
         return size.height -
-            NumberKeypad.heightOf(_entryMode) -
+            NumberKeypad.heightOf(_entryModeOf(lane)) -
             MediaQuery.paddingOf(context).bottom;
       }
       final keyboard = MediaQuery.viewInsetsOf(context).bottom;
@@ -973,6 +1258,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final focused = _focused;
     if (focused != null && mounted && !_overlayClosing) {
       _lastPanel = _panel(focused);
+      _panelIsKeypad = _entryModeOf(focused.row.lane).usesKeypad;
     }
     final panel = _lastPanel;
     if (panel == null) return const SizedBox.shrink();
@@ -980,14 +1266,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       left: 0,
       right: 0,
       // The keyboard bar rides on the phone's keyboard.
-      bottom: _entryMode.usesKeypad
+      bottom: _panelIsKeypad
           ? 0
           : MediaQuery.viewInsetsOf(overlayContext).bottom,
       child: IgnorePointer(
         ignoring: _overlayClosing,
         child: SlideUpPanel(
           key: _panelKey,
-          onDismiss: _entryMode.usesKeypad ? _dismissKeypad : null,
+          onDismiss: _panelIsKeypad ? _dismissKeypad : null,
           child: panel,
         ),
       ),
@@ -995,16 +1281,17 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   Widget _panel(({_Row row, _Kind kind}) focused) {
-    final sets = _liveSets;
-    final index = _rows.indexOf(focused.row);
-    final ghosts = _ghosts(sets);
-    final badges = _badges(sets, ghosts);
+    final lane = focused.row.lane;
+    final sets = lane.liveSets;
+    final index = focused.row.index;
+    final ghosts = _ghosts(lane, sets);
+    final badges = _badges(lane, sets, ghosts);
     final logged = index < sets.length;
     // A weight added to a hold is no reason to log it yet.
-    final weighing = _timed && !logged && focused.kind == _Kind.weight;
+    final weighing = lane.timed && !logged && focused.kind == _Kind.weight;
     final logLabel = logged || weighing
         ? 'Done'
-        : _logLabel(index, ghosts, badges);
+        : _logLabel(lane, index, ghosts, badges);
     final rating = logged || weighing ? null : focused.row.rpe;
     final logTrailing = rating == null
         ? null
@@ -1017,7 +1304,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     // A new set crossfades the Log label; typing updates it in place.
     final logKey = (logged || weighing ? 'done' : 'log', focused.row);
     // The keypad covers the dock: the rest clock comes along beside Log.
-    final lastSetAt = context.read<WorkoutCubit>().state.lastSetAt;
+    final lastSetAt = _cubit.state.lastSetAt;
     final restClock = lastSetAt == null
         ? null
         : RestTime(since: lastSetAt, rest: widget.rest);
@@ -1025,13 +1312,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         ? null
         : RestTime(since: lastSetAt, rest: widget.rest, compact: true);
     final isWeight = focused.kind == _Kind.weight;
-    if (_entryMode.usesKeypad) {
+    if (_entryModeOf(lane).usesKeypad) {
       final unit = weightUnitOf(context).symbol;
-      final who = badges[index] == 'W' ? 'Warm-up' : 'Set ${badges[index]}';
+      final set = badges[index] == 'W' ? 'Warm-up' : 'Set ${badges[index]}';
+      final who = _isSuperset ? '${lane.name}, ${set.toLowerCase()}' : set;
       return NumberKeypad(
         semanticsLabel: isWeight
-            ? '$who ${_timed ? 'added weight' : 'weight'}, in $unit'
-            : '$who${_timed ? ', time held' : ' reps'}',
+            ? '$who ${lane.timed ? 'added weight' : 'weight'}, in $unit'
+            : '$who${lane.timed ? ', time held' : ' reps'}',
         allowSign: isWeight,
         logLabel: logLabel,
         logTrailing: logTrailing,
@@ -1060,12 +1348,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     int index,
     SetGhost ghost,
   ) {
-    final entry = _entryMode;
+    final lane = field.row.lane;
+    final entry = _entryModeOf(lane);
     if (!entry.usesKeypad) return null;
     final ruler = entry == NumberEntry.keypadRuler;
     final value = _stepBase(field.row, field.kind, ghost);
     void onStep(int steps) => _step(field.row, field.kind, steps);
-    final previous = widget.previous?.sets;
+    final previous = lane.previous?.sets;
     final last = previous == null || index >= previous.length
         ? null
         : previous[index];
@@ -1077,7 +1366,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             last: last == null ? null : displayWeightOf(context, last.weight),
             onStep: onStep,
           )
-        : _timed
+        : lane.timed
         ? KeypadSteps.time(value: value, onStep: onStep)
         : KeypadSteps.reps(
             ruler: ruler,
@@ -1093,10 +1382,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         if (field.kind == _Kind.weight) {
           field.row.repsFocus.requestFocus();
         } else {
-          final index = _rows.indexOf(field.row);
-          if (index >= 0 && index + 1 < _rows.length) {
-            _selected = _rows[index + 1];
-            _rows[index + 1].focusOf(_firstField).requestFocus();
+          if (_rowAfter(field.row) case final next?) {
+            _show(next);
+            next.focusOf(next.lane.firstField).requestFocus();
           } else {
             _dismissKeypad();
           }
@@ -1107,7 +1395,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       case KeypadKey.backspace:
       case KeypadKey.clear:
       case KeypadKey.sign:
-        if (_timed && field.kind == _Kind.reps) {
+        if (field.row.lane.timed && field.kind == _Kind.reps) {
           applyTimeKey(field.row.reps, key, digit: digit);
         } else {
           applyKeypadKey(
@@ -1120,6 +1408,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         setState(() {});
         _overlay?.markNeedsBuild();
     }
+  }
+
+  /// The row under [row], where the keypad goes on.
+  _Row? _rowAfter(_Row row) {
+    final rows = _inOrder
+        ? [for (final (:row, round: _) in _order()) row]
+        : row.lane.rows;
+    final at = rows.indexOf(row);
+    return at >= 0 && at + 1 < rows.length ? rows[at + 1] : null;
   }
 
   void _unfocus() {
@@ -1138,7 +1435,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// for Log.
   void _putKeypadAway(_Row row) {
     _unfocus();
-    if (_rows.indexOf(row) >= _liveSets.length) _selected = row;
+    if (row.index >= row.lane.liveSets.length) _show(row);
     setState(() {});
   }
 
@@ -1146,16 +1443,17 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// Starts the clock on [row], at the size the last hold was left in.
   void _startHold(_Row row) {
-    final index = _rows.indexOf(row);
+    final lane = row.lane;
+    final index = row.index;
     if (index < 0) return;
     _unfocus();
     final typed = parseDecimal(row.weight.text, allowNegative: true);
-    _holdRow = row;
-    _selected = row;
+    lane.holdRow = row;
+    _show(row);
     Haptics.grab();
-    context.read<WorkoutCubit>().startHold(
-      _exerciseId,
-      target: _plannedAt(index)?.minReps,
+    _cubit.startHold(
+      lane.exerciseId,
+      target: lane.plannedAt(index)?.minReps,
       weight: typed == null ? 0 : kilogramsFromDisplay(context, typed),
     );
     if (SettingsCubit.maybeOf(context)?.state.holdFullScreen ?? false) {
@@ -1166,18 +1464,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// Shows [row]'s hold over the whole screen. The next hold opens at the
   /// size this one is left in.
   void _fillScreen(_Row row) {
-    final index = _rows.indexOf(row);
-    if (index < 0) return;
+    if (row.index < 0) return;
     final settings = SettingsCubit.maybeOf(context);
     settings?.setHoldFullScreen(true);
-    final sets = _liveSets;
-    final badge = _badges(sets, _ghosts(sets))[index];
     showFullScreenHold(
       context,
-      title:
-          '${widget.entry.exercise.name}, '
-          '${badge == 'W' ? 'warm-up' : 'set $badge'}',
-      last: _lastValue(index, _Kind.reps),
+      title: '${row.lane.name}, ${_whoOf(row)}',
+      last: _lastValue(row.lane, row.index, _Kind.reps),
       cardRect: () {
         final box = row.frameKey.currentContext?.findRenderObject();
         return box is RenderBox && box.attached && box.hasSize
@@ -1190,27 +1483,18 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   // Logging -------------------------------------------------------------
 
-  String _logLabel(int index, List<SetGhost> ghosts, List<String> badges) {
-    if (index < 0 || index >= _rows.length) return 'Log set';
-    final row = _rows[index];
-    final ghost = ghosts[index];
-    final weight =
-        parseDecimal(row.weight.text, allowNegative: true) ??
-        (ghost.weight == null
-            ? (_timed ? 0.0 : null)
-            : displayWeightOf(context, ghost.weight!));
-    final reps = _parseCount(row.reps.text) ?? ghost.reps;
+  String _logLabel(
+    _Lane lane,
+    int index,
+    List<SetGhost> ghosts,
+    List<String> badges,
+  ) {
+    if (index < 0 || index >= lane.rows.length) return 'Log set';
+    final (:weight, :reps) = _valuesAt(lane, index, ghosts[index]);
     if (weight == null || reps == null) {
       return badges[index] == 'W' ? 'Log warm-up' : 'Log set ${badges[index]}';
     }
-    if (_timed) {
-      return weight == 0
-          ? 'Log ${formatDuration(reps)}'
-          : 'Log ${formatDuration(reps)} with ${formatDecimal(weight)} '
-                '${weightUnitOf(context).symbol}';
-    }
-    return 'Log ${formatDecimal(weight)} ${weightUnitOf(context).symbol} × '
-        '${formatDecimal(reps)}';
+    return 'Log ${_setText(lane, weight: weight, reps: reps)}';
   }
 
   Future<void> _logRow(_Row row) async {
@@ -1220,47 +1504,49 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final typing = row.hasFocus;
     await _commitRow(row, explicit: true);
     if (!mounted) return;
-    final sets = _liveSets;
-    if (_rows.indexOf(row) >= sets.length) return;
-    final next = sets.length < _rows.length ? _rows[sets.length] : null;
-    if (typing && next != null) {
-      _selected = next;
-      next.focusOf(_firstField).requestFocus();
+    if (row.index >= row.lane.liveSets.length) return;
+    final next = _nextDue();
+    // A superset goes on with its next exercise, whose tab slides in.
+    if (next != null) _at = _lanes.indexOf(next.lane);
+    // A set held for a time starts from the dock, not from the keypad.
+    if (typing &&
+        next != null &&
+        (!next.lane.timed || identical(next.lane, row.lane))) {
+      _show(next);
+      next.focusOf(next.lane.firstField).requestFocus();
       setState(() {});
     } else {
       _unfocus();
     }
   }
 
-  /// The value a set is typed from: its weight, or the time held.
-  _Kind get _firstField => _timed ? _Kind.reps : _Kind.weight;
-
   /// The set at [index] last time, to hold a doubtful value against.
-  ConfirmValue? _lastTimeAt(int index) {
-    final previous = widget.previous;
+  ConfirmValue? _lastTimeAt(_Lane lane, int index) {
+    final previous = lane.previous;
     if (previous == null || index >= previous.sets.length) return null;
     final set = previous.sets[index];
     final percent = previous.carryOverPercent;
     return (
       value:
-          '${widget.atGym?.converted ?? false ? '≈ ' : ''}'
-          '${setLabel(context, set.weight, set.reps, timed: _timed)}',
+          '${lane.atGym?.converted ?? false ? '≈ ' : ''}'
+          '${setLabel(context, set.weight, set.reps, timed: lane.timed)}',
       label: percent == null ? 'last time' : 'last block, $percent%',
     );
   }
 
   Future<void> _commitRow(_Row row, {bool explicit = false}) async {
     if (row.busy) return;
-    var index = _rows.indexOf(row);
+    final lane = row.lane;
+    var index = row.index;
     if (index < 0) return;
-    var sets = _liveSets;
+    var sets = lane.liveSets;
     final mapped = index < sets.length ? sets[index] : null;
 
     if (mapped == null && !explicit) {
       // Only Log logs a set: one left by closing the keypad, or for another
       // row, keeps what was typed and waits. An error Log showed goes once
       // its value is fixed or cleared.
-      final seconds = _timed ? parseDuration(row.reps.text) : null;
+      final seconds = lane.timed ? parseDuration(row.reps.text) : null;
       final weight = row.weight.text.trim();
       final reps = row.reps.text.trim();
       setState(() {
@@ -1268,10 +1554,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           row.weightError = null;
         }
         if (reps.isEmpty ||
-            (_timed ? requiredDuration(reps) : requiredReps(reps)) == null) {
+            (lane.timed ? requiredDuration(reps) : requiredReps(reps)) ==
+                null) {
           row.repsError = null;
         }
-        if (seconds != null) row.reps.text = _formatCount(seconds);
+        if (seconds != null) row.reps.text = lane.formatCount(seconds);
       });
       return;
     }
@@ -1281,19 +1568,19 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (mapped != null && weightText.isEmpty && repsText.isEmpty) {
       row.weightError = null;
       row.repsError = null;
-      _removeLoggedSet(index, sets, mapped);
+      _removeLoggedSet(lane, index, sets, mapped);
       return;
     }
 
     if (mapped == null) {
       // Blanks take the row's placeholder, as the Log button spells out.
-      final ghost = _ghostAt(index);
+      final ghost = _ghostAt(lane, index);
       if (weightText.isEmpty && ghost.weight != null) {
-        row.weight.text = _formatWeightField(ghost.weight!);
+        row.weight.text = _formatWeightField(lane, ghost.weight!);
         weightText = row.weight.text;
       }
       if (repsText.isEmpty && ghost.reps != null) {
-        row.reps.text = _formatCount(ghost.reps!);
+        row.reps.text = lane.formatCount(ghost.reps!);
         repsText = row.reps.text;
       }
     }
@@ -1302,13 +1589,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     // both fields at two decimal places, and the parse truncates pasted or
     // hand-set values the same way.
     // A timed set without a weight holds none: 0.
-    final weightless = _timed && weightText.isEmpty;
+    final weightless = lane.timed && weightText.isEmpty;
     final weightDisplay = weightless
         ? 0.0
         : parseDecimal(weightText, allowNegative: true);
-    final reps = _parseCount(repsText);
+    final reps = lane.parseCount(repsText);
     final weightError = weightless ? null : requiredWeight(weightText);
-    final repsError = _timed
+    final repsError = lane.timed
         ? requiredDuration(repsText)
         : requiredReps(repsText);
     if (weightError != null ||
@@ -1340,11 +1627,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       return;
     }
 
-    final warmup = _isWarmup(index, sets, _ghosts(sets));
+    final warmup = _isWarmup(lane, index, sets, _ghosts(lane, sets));
     row.busy = true;
     // An edit to a logged set is used, not logged again.
     final live = mapped == null;
-    final reference = _lastTimeAt(index);
+    final reference = _lastTimeAt(lane, index);
     var asked = _Kind.weight;
     var answer = await confirmWeightEntry(
       context,
@@ -1354,7 +1641,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       live: live,
     );
     if (!mounted) return;
-    if (answer == EntryAnswer.use && !_timed && mapped?.reps != reps) {
+    if (answer == EntryAnswer.use && !lane.timed && mapped?.reps != reps) {
       asked = _Kind.reps;
       answer = await confirmRepsEntry(
         context,
@@ -1366,19 +1653,19 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       if (!mounted) return;
     }
     row.busy = false;
-    if (answer == EntryAnswer.change && _rows.contains(row)) {
+    if (answer == EntryAnswer.change && lane.rows.contains(row)) {
       // Straight back to the number, selected, so typing replaces it.
-      _selected = row;
+      _show(row);
       row.focusOf(asked).requestFocus();
     }
     if (answer != EntryAnswer.use) return;
 
     // The modal blocks other edits, but the session may still have been
     // ended or restored underneath: re-read the mapping before writing.
-    index = _rows.indexOf(row);
+    index = row.index;
     if (index < 0) return;
-    final cubit = context.read<WorkoutCubit>();
-    sets = _liveSets;
+    final cubit = _cubit;
+    sets = lane.liveSets;
     final target = index < sets.length ? sets[index] : null;
     if (target != null) {
       if (!_sameKg(target.weight, kilograms) || target.reps != reps) {
@@ -1389,20 +1676,21 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       // further down up to that slot, or the set would show in the first
       // open row and leave this one behind as a stale copy.
       if (index > sets.length) {
-        _rows.insert(sets.length, _rows.removeAt(index));
-        _movePlanned(index, sets.length);
+        lane.rows.insert(sets.length, lane.rows.removeAt(index));
+        _movePlanned(lane, index, sets.length);
       }
-      final rowsBefore = _rowCountFor(sets.length);
+      final rowsBefore = lane.rowCountFor(sets.length);
       final isRecord =
           !warmup &&
           (_bestFor(
+                lane,
                 sets.length,
                 sets,
               )?.isBeatenBy(weight: kilograms, reps: reps) ??
               false);
       cubit.logSet(
-        exerciseId: _exerciseId,
-        exerciseName: widget.entry.exercise.name,
+        exerciseId: lane.exerciseId,
+        exerciseName: lane.entry.exercise.name,
         weight: kilograms,
         reps: reps,
         type: warmup ? SetType.warmup : SetType.working,
@@ -1411,8 +1699,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       );
       isRecord ? Haptics.record() : Haptics.success();
       // Logging into a row past the base rows keeps the row count.
-      if (_rowCountFor(sets.length + 1) > rowsBefore && _extraRows > 0) {
-        _extraRows--;
+      if (lane.rowCountFor(sets.length + 1) > rowsBefore &&
+          lane.extraRows > 0) {
+        lane.extraRows--;
       }
       row.warmup = null;
       row.rpe = null;
@@ -1424,7 +1713,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     row.weightError = null;
     row.repsError = null;
     // A time typed as 0:90 reads 1:30 once it is kept.
-    if (_timed) row.reps.text = _formatCount(reps);
+    if (lane.timed) row.reps.text = lane.formatCount(reps);
     row.lastWeightKg = kilograms;
     row.lastReps = reps;
     _keepTyped();
@@ -1437,12 +1726,17 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// reconcile refills them from the shifted sets instead of leaving the
   /// last one behind as a stale copy of the set it held. Its planned set is
   /// the next one to do.
-  void _removeLoggedSet(int index, List<ActiveSet> sets, ActiveSet mapped) {
-    for (var j = index; j < sets.length && j < _rows.length; j++) {
-      _rows[j].clear();
+  void _removeLoggedSet(
+    _Lane lane,
+    int index,
+    List<ActiveSet> sets,
+    ActiveSet mapped,
+  ) {
+    for (var j = index; j < sets.length && j < lane.rows.length; j++) {
+      lane.rows[j].clear();
     }
-    context.read<WorkoutCubit>().removeSet(mapped.order);
-    _movePlanned(index, sets.length - 1);
+    _cubit.removeSet(mapped.order);
+    _movePlanned(lane, index, sets.length - 1);
     _keepTyped();
     setState(() {});
   }
@@ -1450,19 +1744,20 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   // Row actions ---------------------------------------------------------
 
   void _toggleWarmup(_Row row) {
-    final index = _rows.indexOf(row);
+    final lane = row.lane;
+    final index = row.index;
     if (index < 0) return;
-    final sets = _liveSets;
-    final warmup = !_isWarmup(index, sets, _ghosts(sets));
+    final sets = lane.liveSets;
+    final warmup = !_isWarmup(lane, index, sets, _ghosts(lane, sets));
     if (index < sets.length) {
-      context.read<WorkoutCubit>().updateSet(
+      _cubit.updateSet(
         sets[index].order,
         type: warmup ? SetType.warmup : SetType.working,
       );
     }
-    if (_plan.isNotEmpty) {
+    if (lane.plan.isNotEmpty) {
       // The plan asks for as many working sets as there are working rows.
-      _editPlan((sets, _) {
+      _editPlan(lane, (sets, _) {
         if (index < sets.length) {
           sets[index] = _plannedSet(sets[index], isWarmup: warmup);
         }
@@ -1474,15 +1769,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   Future<void> _pickEffort(_Row row) async {
-    final index = _rows.indexOf(row);
+    final lane = row.lane;
+    final index = row.index;
     if (index < 0) return;
-    final sets = _liveSets;
-    final badge = _badges(sets, _ghosts(sets))[index];
+    final sets = lane.liveSets;
+    final badge = _badges(lane, sets, _ghosts(lane, sets))[index];
     final choice = await showEffortSheet(
       context,
       title: badge == 'W' ? 'Warm-up effort' : 'Set $badge effort',
       scale: widget.effort,
-      rpe: _rpeAt(index, sets),
+      rpe: _rpeAt(lane, index, sets),
     );
     if (choice == null || !mounted) return;
     _rate(row, choice.rpe);
@@ -1491,11 +1787,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// Rates [row]'s set ([rpe] null clears it). It may have been
   /// logged since the sheet opened: re-read where the rating goes.
   void _rate(_Row row, double? rpe) {
-    final at = _rows.indexOf(row);
+    final at = row.index;
     if (at < 0) return;
-    final live = _liveSets;
+    final live = row.lane.liveSets;
     if (at < live.length) {
-      context.read<WorkoutCubit>().setRpe(live[at].order, rpe);
+      _cubit.setRpe(live[at].order, rpe);
     } else {
       setState(() => row.rpe = rpe);
       _keepTyped();
@@ -1505,43 +1801,43 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// Writes the note of [row]'s set.
   Future<void> _editNote(_Row row) async {
-    final index = _rows.indexOf(row);
+    final lane = row.lane;
+    final index = row.index;
     if (index < 0) return;
     if (_focused?.row case final typing?) _putKeypadAway(typing);
-    final sets = _liveSets;
-    final badge = _badges(sets, _ghosts(sets))[index];
-    final name = widget.entry.exercise.name;
+    final sets = lane.liveSets;
+    final badge = _badges(lane, sets, _ghosts(lane, sets))[index];
+    final name = lane.name;
     final set = index < sets.length ? sets[index] : null;
     final edit = await showSetNoteSheet(
       context,
       title: badge == 'W' ? 'Note for the warm-up' : 'Note for set $badge',
       description: set == null
           ? name
-          : '$name, ${setLabel(context, set.weight, set.reps, timed: _timed)}',
-      note: _noteAt(index, sets),
+          : '$name, ${setLabel(context, set.weight, set.reps, timed: lane.timed)}',
+      note: _noteAt(lane, index, sets),
       recent: distinctNotes([
-        for (final set in context.read<WorkoutCubit>().state.sets.reversed)
-          ?set.note?.text,
+        for (final set in _cubit.state.sets.reversed) ?set.note?.text,
         ...?RepositoryScope.maybeOf(context)?.sessions.getRecentNotesSync(),
       ]),
     );
     if (edit == null || !mounted) return;
     // It may have been logged or removed since the sheet opened.
-    final at = _rows.indexOf(row);
+    final at = row.index;
     if (at < 0) return;
-    final live = _liveSets;
+    final live = lane.liveSets;
     if (at < live.length) {
-      context.read<WorkoutCubit>().setNote(live[at].order, edit.note);
+      _cubit.setNote(live[at].order, edit.note);
     } else {
       setState(() => row.note = edit.note);
       _keepTyped();
     }
   }
 
-  void _addRow() {
-    if (_plan.isNotEmpty) {
+  void _addRow(_Lane lane) {
+    if (lane.plan.isNotEmpty) {
       // One more working set to do, like the last one planned.
-      _editPlan((sets, _) {
+      _editPlan(lane, (sets, _) {
         final like = sets.lastWhere(
           (set) => !set.isWarmup,
           orElse: () => sets.last,
@@ -1552,52 +1848,53 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       return;
     }
     setState(() {
-      _extraRows++;
-      // Materialize the row now: build() walks _rows, so without this the
+      lane.extraRows++;
+      // Materialize the row now: build() walks lane.rows, so without this the
       // blank row would only appear on the next cubit emission.
-      _rows.add(_newRow());
+      lane.rows.add(_newRow(lane));
     });
   }
 
-  bool _canDelete(int index) {
-    if (index < widget.entry.sets.length) return true;
-    return _rows[index].hasText || _rows.length > 1;
+  bool _canDelete(_Lane lane, int index) {
+    if (index < lane.entry.sets.length) return true;
+    return lane.rows[index].hasText || lane.rows.length > 1;
   }
 
   /// The row's second swipe (or its Delete tap) removes it; the first only
   /// slid it open, so no dialog asks again.
   void _onDeleted(_Row row) {
-    final index = _rows.indexOf(row);
+    final lane = row.lane;
+    final index = row.index;
     // A stale gesture must not remove a row that can no longer go.
-    if (index < 0 || !_canDelete(index)) return;
-    final sets = _liveSets;
+    if (index < 0 || !_canDelete(lane, index)) return;
+    final sets = lane.liveSets;
     if (index < sets.length) {
-      _removeLoggedSet(index, sets, sets[index]);
+      _removeLoggedSet(lane, index, sets, sets[index]);
       return;
     }
-    if (identical(_holdRow, row)) {
-      _holdRow = null;
-      context.read<WorkoutCubit>().clearHold();
+    if (identical(lane.holdRow, row)) {
+      lane.holdRow = null;
+      _cubit.clearHold();
     }
-    if (_rows.length == 1) {
+    if (lane.rows.length == 1) {
       // An exercise keeps a row: only what was typed goes.
       setState(row.clear);
       _keepTyped();
       return;
     }
     setState(() {
-      _rows.removeAt(index);
+      lane.rows.removeAt(index);
       if (identical(_selected, row)) _selected = null;
       _disposeLater(row);
-      if (index < _baseRows && _baseRows > 1) {
+      if (index < lane.baseRows && lane.baseRows > 1) {
         // The page is rebuilt with a row less.
-        _editPlan((sets, last) {
+        _editPlan(lane, (sets, last) {
           if (index < sets.length) sets.removeAt(index);
           if (index < last.length) last.removeAt(index);
         });
       } else {
-        if (_extraRows > 0) _extraRows--;
-        _reconcile();
+        if (lane.extraRows > 0) lane.extraRows--;
+        _reconcile(lane);
       }
     });
     _keepTyped();
@@ -1609,19 +1906,20 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             (ghost.weight == null
                 ? 0.0
                 : displayWeightOf(context, ghost.weight!))
-      : _parseCount(row.reps.text) ?? ghost.reps ?? 0;
+      : row.lane.parseCount(row.reps.text) ?? ghost.reps ?? 0;
 
   /// Moves the [kind] value of [row] by [steps], down when negative.
   void _step(_Row row, _Kind kind, int steps) {
-    final index = _rows.indexOf(row);
+    final lane = row.lane;
+    final index = row.index;
     if (index < 0) return;
-    final current = _stepBase(row, kind, _ghostAt(index));
+    final current = _stepBase(row, kind, _ghostAt(lane, index));
     final String text;
     if (kind == _Kind.weight) {
       final step = weightUnitOf(context) == WeightUnit.kilograms ? 2.5 : 5.0;
       final next = (current + step * steps).clamp(minimumWeight, maximumWeight);
       text = formatDecimal(next.toDouble());
-    } else if (_timed) {
+    } else if (lane.timed) {
       // Five seconds a step, never under one second.
       final next = (current + KeypadSteps.holdStep * steps).clamp(
         1.0,
@@ -1637,7 +1935,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       text = formatDecimal(next.toDouble());
     }
     final controller = row.controllerOf(kind);
-    if (_entryMode.usesKeypad && row.focusOf(kind).hasFocus) {
+    if (_entryModeOf(lane).usesKeypad && row.focusOf(kind).hasFocus) {
       // The next key typed starts the value over, as after focusing.
       controller.value = TextEditingValue(
         text: text,
@@ -1646,30 +1944,31 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     } else {
       controller.text = text;
     }
-    if (_timed && kind == _Kind.reps) row.repsError = null;
-    _shareStep();
+    if (lane.timed && kind == _Kind.reps) row.repsError = null;
+    _shareStep(lane);
     setState(() {});
     _overlay?.markNeedsBuild();
     // A logged set saves right away; or once its row is left when a
     // field holds the focus; a pending one waits for Log.
-    if (index < _liveSets.length && !row.hasFocus) _commitRow(row);
+    if (index < lane.liveSets.length && !row.hasFocus) _commitRow(row);
   }
 
   /// Passes a stepped value on to what follows it in the rows already
   /// built: the placeholders under it and the open row's comparison.
-  void _shareStep() {
-    final sets = _liveSets;
-    final ghosts = _ghosts(sets);
-    final current = _currentIndex(sets);
-    for (final (index, row) in _rows.indexed) {
+  void _shareStep(_Lane lane) {
+    final sets = lane.liveSets;
+    final ghosts = _ghosts(lane, sets);
+    final current = _currentRow();
+    for (final (index, row) in lane.rows.indexed) {
       final ghost = ghosts[index];
-      row.weightHint.value = _hint(_Kind.weight, ghost);
-      row.repsHint.value = _hint(_Kind.reps, ghost);
-      if (index != current) continue;
+      row.weightHint.value = _hint(lane, _Kind.weight, ghost);
+      row.repsHint.value = _hint(lane, _Kind.reps, ghost);
+      if (!identical(row, current)) continue;
       final comparison = _comparison(
+        lane,
         index,
         ghost,
-        warmup: _isWarmup(index, sets, ghosts),
+        warmup: _isWarmup(lane, index, sets, ghosts),
       );
       if (comparison != null) row.comparison.value = comparison;
     }
@@ -1699,15 +1998,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   void _select(_Row row) {
     if (identical(_selected, row)) return;
-    setState(() => _selected = row);
+    setState(() => _show(row));
   }
 
-  Future<void> _removeExercise() async {
-    final cubit = context.read<WorkoutCubit>();
-    final sets = widget.entry.sets;
+  Future<void> _removeExercise(_Lane lane) async {
+    final sets = lane.entry.sets;
     final confirmed = await showConfirmSheet(
       context,
-      title: 'Remove ${widget.entry.exercise.name}?',
+      title: 'Remove ${lane.name}?',
       message: sets.isEmpty
           ? 'This will remove it from this workout.'
           : 'This will delete its ${plural('set', sets.length)} from this '
@@ -1717,39 +2015,47 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       tone: ConfirmTone.destructive,
     );
     if (!confirmed || !mounted) return;
-    cubit.removeExercise(_exerciseId);
+    // The page goes on with what is left of the superset.
+    if (_lanes.where((other) => !identical(other, lane)).firstOrNull
+        case final left?) {
+      _keepTyped();
+      widget.onTurnInto(left.exerciseId);
+    }
+    _cubit.removeExercise(lane.exerciseId);
+  }
+
+  /// Does the superset's exercises one after the other, for this workout
+  /// only: the page goes on with the one being done.
+  void _doSeparately() {
+    _unfocus();
+    _keepTyped();
+    final exerciseId = _lanes[_at].exerciseId;
+    widget.onTurnInto(exerciseId);
+    _cubit.doSeparately(exerciseId);
   }
 
   // Swapping ------------------------------------------------------------
 
-  /// Until a set is logged the exercise can be swapped for another one.
-  bool get _canSwap => widget.entry.listed && widget.entry.sets.isEmpty;
-
-  /// The workout's gym does not have this exercise.
-  bool get _missing =>
-      widget.atGym?.gym?.unavailableExercises.contains(_exerciseId) ?? false;
-
   /// Opens the choice of what to do instead.
-  void _swap() {
+  void _swap(_Lane lane) {
     _unfocus();
-    replaceWith<void>(context, ChooseExercisePage(slotId: _exerciseId));
+    replaceWith<void>(context, ChooseExercisePage(slotId: lane.exerciseId));
   }
 
   /// The gym does not have it: remembers that, then goes on to the choice.
-  Future<void> _markMissing(int gymId) async {
+  Future<void> _markMissing(_Lane lane, int gymId) async {
     await setExerciseAvailable(
       context,
       gymId: gymId,
-      exerciseId: _exerciseId,
+      exerciseId: lane.exerciseId,
       available: false,
     );
-    if (mounted) _swap();
+    if (mounted) _swap(lane);
   }
 
   /// Back to the exercise the day plans, which the gym then has again.
-  Future<void> _putBack(({int id, String name}) planned) async {
-    final cubit = context.read<WorkoutCubit>();
-    final gym = widget.atGym?.gym;
+  Future<void> _putBack(_Lane lane, ({int id, String name}) planned) async {
+    final gym = lane.atGym?.gym;
     if (gym != null && gym.unavailableExercises.contains(planned.id)) {
       await RepositoryScope.maybeOf(context)?.gyms
           .setExerciseAvailable(gym.id, planned.id, available: true);
@@ -1760,26 +2066,26 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         duration: const Duration(seconds: 3),
       );
     }
-    final swapped = cubit.swapExercise(
-      _exerciseId,
+    final swapped = _cubit.swapExercise(
+      lane.exerciseId,
       exerciseId: planned.id,
       name: planned.name,
     );
-    if (swapped) widget.onSwapped(planned.id);
+    if (swapped) widget.onTurnInto(planned.id);
   }
 
   // Build ---------------------------------------------------------------
 
-  int? _currentIndex(List<ActiveSet> sets) {
-    // A set being held stays open: its clock is on it.
-    final holding = _holding == null ? -1 : _rows.indexOf(_holding!);
-    if (holding >= 0) return holding;
-    for (var i = 0; i < _rows.length; i++) {
-      if (_rows[i].hasFocus) return i;
-    }
-    final selected = _selected == null ? -1 : _rows.indexOf(_selected!);
-    if (selected >= 0) return selected;
-    return sets.length < _rows.length ? sets.length : null;
+  /// What [lane]'s rows are drawn from.
+  _LaneView _viewOf(_Lane lane) {
+    final sets = lane.entry.sets;
+    final ghosts = _ghosts(lane, sets);
+    lane.lastNotes = notesForRows(
+      lane.atGym?.logged?.sets ?? const [],
+      rows: lane.rows.length,
+      order: lane.entry.exercise.lastOrder,
+    );
+    return (sets: sets, ghosts: ghosts, badges: _badges(lane, sets, ghosts));
   }
 
   @override
@@ -1788,16 +2094,18 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       // Another tab is showing: put the keypad away with the focus.
       WidgetsBinding.instance.addPostFrameCallback((_) => _unfocus());
     }
-    final sets = widget.entry.sets;
-    final ghosts = _ghosts(sets);
-    final badges = _badges(sets, ghosts);
-    final current = _currentIndex(sets);
-    _lastNotes = notesForRows(
-      widget.atGym?.logged?.sets ?? const [],
-      rows: _rows.length,
-      order: widget.entry.exercise.lastOrder,
-    );
-    final keypadOpen = _entryMode.usesKeypad && _focused != null;
+    final current = _currentRow();
+    if (current != null) _at = _lanes.indexOf(current.lane);
+    if (_builtAt != _at) {
+      // The title bar and the strip follow the exercise being done.
+      _builtAt = _at;
+      _appBar = null;
+      _strip = null;
+    }
+    final views = {for (final lane in _lanes) lane: _viewOf(lane)};
+    final focused = _focused;
+    final entryMode = focused == null ? null : _entryModeOf(focused.row.lane);
+    final keypadOpen = entryMode?.usesKeypad ?? false;
     final reveal = _pendingReveal;
     if (keypadOpen && reveal != null) {
       _pendingReveal = null;
@@ -1807,7 +2115,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     }
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final bottomRoom = keypadOpen
-        ? NumberKeypad.heightOf(_entryMode) + 24
+        ? NumberKeypad.heightOf(entryMode!) + 24
         : keyboard > 0
         ? keyboard + 80
         : 96.0;
@@ -1821,13 +2129,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             slivers: <Widget>[
               _appBar ??= CustomAppBar(
                 context,
-                title: widget.entry.exercise.name,
+                title: _isSuperset ? 'Superset' : _lanes.single.name,
                 scrollTitle: true,
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    if (_canSwap) _swapButton(context),
-                    _menu(),
+                    if (_lanes[_at].canSwap) _swapButton(context, _lanes[_at]),
+                    _menu(_lanes[_at]),
                   ],
                 ),
               ),
@@ -1849,49 +2157,51 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        _head ??= Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            _position(context),
-                            ..._swapNotice(context),
-                            ..._atGym(context),
-                            ..._carryOverNote(context),
-                            if (!_timed) _columnHeader(context),
-                          ],
-                        ),
-                        for (var i = 0; i < _rows.length; i++)
-                          KeyedSubtree(
-                            // Keyed by the row itself: a commit can move its
-                            // row up to the slot the new set lands in, and the
-                            // fields (focus included) must move along with it.
-                            key: ObjectKey(_rows[i]),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              child: _rowFrame(
-                                context,
-                                i,
-                                sets: sets,
-                                ghosts: ghosts,
-                                badges: badges,
-                                isCurrent: i == current,
-                              ),
+                        _strip ??= _position(context),
+                        if (_tabbed) ...[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                            child: Segmented<int>(
+                              height: 40,
+                              minLabelScale: 0.8,
+                              segments: [
+                                for (final (i, lane) in _lanes.indexed)
+                                  Segment(
+                                    i,
+                                    '${String.fromCharCode(0x41 + i)}\u2002'
+                                    '${lane.name}',
+                                    semantics: lane.name,
+                                  ),
+                              ],
+                              value: _at,
+                              onChange: _showLane,
                             ),
                           ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 8),
-                            child: FButton(
-                              variant: .ghost,
-                              mainAxisSize: .min,
-                              onPress: _addRow,
-                              prefix: const Icon(FLucideIcons.plus),
-                              child: const Text('Add set'),
-                            ),
+                          SlideTrack(
+                            at: _at,
+                            children: <Widget>[
+                              for (final lane in _lanes)
+                                Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: _laneParts(
+                                    context,
+                                    lane,
+                                    views[lane]!,
+                                    current: current,
+                                  ),
+                                ),
+                            ],
                           ),
-                        ),
+                        ] else if (_inOrder)
+                          ..._thread(context, views, current: current)
+                        else
+                          ..._laneParts(
+                            context,
+                            _lanes.single,
+                            views.values.single,
+                            current: current,
+                          ),
                       ],
                     ),
                   ),
@@ -1905,7 +2215,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             bottom: 0,
             child: KeyedSubtree(
               key: _dockKey,
-              child: _dock(context, sets, ghosts, badges, current),
+              child: _dock(context, current, views[_lanes[_at]]!),
             ),
           ),
         ],
@@ -1913,58 +2223,210 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
+  /// One exercise's own part of the page: what stands over its sets, a row
+  /// per set and Add set.
+  List<Widget> _laneParts(
+    BuildContext context,
+    _Lane lane,
+    _LaneView view, {
+    required _Row? current,
+  }) => <Widget>[
+    _heads[lane] ??= Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        ..._swapNotice(context, lane),
+        ..._conversion(context, lane),
+        ..._machineSetup(context, lane),
+        ..._carryOverNote(context, lane),
+        if (!lane.timed) _columnHeader(context),
+      ],
+    ),
+    for (final row in lane.rows)
+      _keyed(row, _rowFrame(context, row, view, isCurrent: row == current)),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: FButton(
+          variant: .ghost,
+          mainAxisSize: .min,
+          onPress: () => _addRow(lane),
+          prefix: const Icon(FLucideIcons.plus),
+          child: const Text('Add set'),
+        ),
+      ),
+    ),
+  ];
+
+  /// A superset's sets in the order they are done, a line from badge to
+  /// badge through the ones done without a rest in between.
+  List<Widget> _thread(
+    BuildContext context,
+    Map<_Lane, _LaneView> views, {
+    required _Row? current,
+  }) {
+    final order = _order();
+    bool tied(int above) =>
+        above >= 0 &&
+        above + 1 < order.length &&
+        order[above].round > 0 &&
+        order[above].round == order[above + 1].round;
+    return <Widget>[
+      _heads[_lanes.first] ??= Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (final lane in _lanes) ...[
+            ..._swapNotice(context, lane),
+            ..._conversion(context, lane),
+            if (lane.atGym?.setupNote != null) ..._machineSetup(context, lane),
+          ],
+          ..._lanes
+                  .map((lane) => _carryOverNote(context, lane))
+                  .where((note) => note.isNotEmpty)
+                  .firstOrNull ??
+              const [],
+        ],
+      ),
+      for (final (i, (:row, :round)) in order.indexed)
+        _keyed(
+          row,
+          CustomPaint(
+            painter: tied(i)
+                ? _ThreadGapPainter(color: _threadColor(context))
+                : null,
+            child: _rowFrame(
+              context,
+              row,
+              views[row.lane]!,
+              isCurrent: row == current,
+              tiedAbove: tied(i - 1),
+              tiedBelow: tied(i),
+              // A round ends with a rest: its sets stand closer together.
+              gap: i + 1 < order.length && order[i + 1].round != round
+                  ? _roundGap
+                  : _rowGap,
+            ),
+          ),
+        ),
+    ];
+  }
+
+  /// The room under a set, and under the last one of a superset's round.
+  static const _rowGap = 6.0;
+  static const _roundGap = 10.0;
+
+  Color _threadColor(BuildContext context) =>
+      context.theme.colors.mutedForeground.withValues(alpha: 0.65);
+
+  /// [child] keyed by its [row]: a commit can move the row up to the slot the
+  /// new set lands in, and the fields (focus included) must move along with
+  /// it.
+  Widget _keyed(_Row row, Widget child) => KeyedSubtree(
+    key: ObjectKey(row),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: child,
+    ),
+  );
+
+  /// The menus of a superset name the exercise they are about.
+  static const double _namingMenuWidth = 300;
+
   /// Swaps the exercise. Where the workout's gym is known, a small menu
   /// first asks why: it is taken, or this gym does not have it.
-  Widget _swapButton(BuildContext context) {
-    final gym = widget.atGym?.gym;
-    final open = widget.entry.exercise.pattern != null;
-    final once = open ? 'Choose another exercise' : 'Swap for this workout';
-    if (gym == null || _missing) {
-      return AppIconButton(icon: swapIcon, tooltip: once, onPress: _swap);
+  Widget _swapButton(BuildContext context, _Lane lane) {
+    final gym = lane.atGym?.gym;
+    final once = lane.entry.exercise.pattern != null
+        ? 'Choose another exercise'
+        : 'Swap for this workout';
+    // Two exercises on the page: say which one.
+    final which = _isSuperset ? 'Swap ${lane.name}' : once;
+    if (gym == null || lane.missing) {
+      return AppIconButton(
+        icon: swapIcon,
+        tooltip: which,
+        onPress: () => _swap(lane),
+      );
     }
     return AppMenu(
       icon: swapIcon,
       tooltip: 'Swap exercise',
+      maxWidth: _isSuperset ? _namingMenuWidth : null,
       actions: [
-        MenuAction(icon: swapIcon, label: once, onPress: _swap),
+        MenuAction(icon: swapIcon, label: which, onPress: () => _swap(lane)),
         MenuAction(
           icon: missingIcon,
           label: 'Not at ${gym.name}',
-          onPress: () => _markMissing(gym.id),
+          onPress: () => _markMissing(lane, gym.id),
         ),
       ],
     );
   }
 
-  Widget _menu() => AppMenu(
-    tooltip: 'Exercise options',
-    actions: [
-      MenuAction.destructive(
-        label: 'Remove from workout',
-        onPress: _removeExercise,
-      ),
-    ],
-  );
+  Widget _menu(_Lane lane) {
+    final gym = lane.atGym?.gym;
+    return AppMenu(
+      tooltip: 'Exercise options',
+      maxWidth: _isSuperset ? _namingMenuWidth : null,
+      actions: [
+        if (_inOrder) ...[
+          MenuAction(
+            icon: FLucideIcons.plus,
+            label: 'Add a round',
+            onPress: () => _lanes.forEach(_addRow),
+          ),
+          if (gym != null &&
+              lane.atGym!.isMachine &&
+              lane.atGym!.setupNote == null)
+            MenuAction(
+              icon: FLucideIcons.slidersHorizontal,
+              label: 'Add machine setup',
+              onPress: () => showMachineSetupSheet(
+                context,
+                gymId: gym.id,
+                gymName: gym.name,
+                exerciseId: lane.exerciseId,
+                exerciseName: lane.name,
+              ),
+            ),
+        ],
+        if (_isSuperset)
+          MenuAction(
+            icon: FLucideIcons.unlink2,
+            label: 'Do separately today',
+            onPress: _doSeparately,
+          ),
+        MenuAction.destructive(
+          label: _isSuperset ? 'Remove ${lane.name}' : 'Remove from workout',
+          onPress: () => _removeExercise(lane),
+        ),
+      ],
+    );
+  }
 
   /// The exercise planned here that this one replaces, or that the gym does
   /// not have this one.
-  List<Widget> _swapNotice(BuildContext context) {
-    final planned = widget.entry.exercise.swappedFrom;
-    final gym = widget.atGym?.gym;
+  List<Widget> _swapNotice(BuildContext context, _Lane lane) {
+    final planned = lane.entry.exercise.swappedFrom;
+    final gym = lane.atGym?.gym;
     final Widget notice;
-    if (_missing && _canSwap && gym != null) {
+    if (lane.missing && lane.canSwap && gym != null) {
       notice = SwapNotice(
         icon: missingIcon,
-        text: 'Not at ${gym.name}',
+        text: _inOrder
+            ? '${lane.name} is not at ${gym.name}'
+            : 'Not at ${gym.name}',
         action: 'Replace',
-        onPress: _swap,
+        onPress: () => _swap(lane),
       );
     } else if (planned != null) {
       notice = SwapNotice(
         icon: swapIcon,
-        text: 'Instead of ${planned.name}',
+        text: _inOrder
+            ? '${lane.name} instead of ${planned.name}'
+            : 'Instead of ${planned.name}',
         action: 'Put back',
-        onPress: _canSwap ? () => _putBack(planned) : null,
+        onPress: lane.canSwap ? () => _putBack(lane, planned) : null,
       );
     } else {
       return const [];
@@ -1977,41 +2439,62 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     ];
   }
 
-  /// What this gym changes: last time's weights converted from another
-  /// gym's machine and how the machine is set up here.
-  List<Widget> _atGym(BuildContext context) {
-    final atGym = widget.atGym;
-    final gym = atGym?.gym;
-    if (atGym == null || gym == null || !atGym.isMachine) return const [];
-    final conversion = atGym.conversion;
-    final logged = atGym.logged;
+  /// Last time's weights converted from another gym's machine.
+  List<Widget> _conversion(BuildContext context, _Lane lane) {
+    final atGym = lane.atGym;
+    final conversion = atGym?.conversion;
+    final logged = atGym?.logged;
     final top = logged?.topSet;
-    final name = widget.entry.exercise.name;
+    if (atGym == null ||
+        atGym.gym == null ||
+        !atGym.isMachine ||
+        conversion == null ||
+        !conversion.isKnown ||
+        logged == null ||
+        top == null) {
+      return const [];
+    }
     return <Widget>[
-      if (conversion != null &&
-          conversion.isKnown &&
-          logged != null &&
-          top != null)
+      if (_inOrder)
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-          child: GymConversionCard(
-            exerciseId: _exerciseId,
-            exerciseName: name,
-            top: top,
-            date: logged.date,
-            conversion: conversion,
-            homeName: atGym.home?.name,
-            carryOverPercent: logged.carryOverPercent,
+          padding: const EdgeInsets.fromLTRB(20, 0, 16, 4),
+          child: Text(
+            lane.name,
+            style: context.theme.typography.body.xs.copyWith(
+              color: context.theme.colors.mutedForeground,
+            ),
           ),
         ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+        child: GymConversionCard(
+          exerciseId: lane.exerciseId,
+          exerciseName: lane.name,
+          top: top,
+          date: logged.date,
+          conversion: conversion,
+          homeName: atGym.home?.name,
+          carryOverPercent: logged.carryOverPercent,
+        ),
+      ),
+    ];
+  }
+
+  /// How the machine is set up at this gym.
+  List<Widget> _machineSetup(BuildContext context, _Lane lane) {
+    final atGym = lane.atGym;
+    final gym = atGym?.gym;
+    if (atGym == null || gym == null || !atGym.isMachine) return const [];
+    return <Widget>[
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
         child: MachineSetupLine(
           gymId: gym.id,
           gymName: gym.name,
-          exerciseId: _exerciseId,
-          exerciseName: name,
+          exerciseId: lane.exerciseId,
+          exerciseName: lane.name,
           note: atGym.setupNote,
+          showsName: _inOrder,
         ),
       ),
     ];
@@ -2020,9 +2503,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// Names a carried-over placeholder where the small last-time values sit
   /// under the numbers: they are a previous block's sets scaled, not a date
   /// to point at. A converted machine's card already says it.
-  List<Widget> _carryOverNote(BuildContext context) {
-    final label = carryOverLabel(widget.previous);
-    if (label == null || widget.atGym?.conversion != null) return const [];
+  List<Widget> _carryOverNote(BuildContext context, _Lane lane) {
+    final label = carryOverLabel(lane.previous);
+    if (label == null || lane.atGym?.conversion != null) return const [];
     final theme = context.theme;
     return <Widget>[
       Padding(
@@ -2038,6 +2521,20 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         ),
       ),
     ];
+  }
+
+  /// "exercise 2 of 5", or "exercises 2 and 3 of 5" for a superset in one
+  /// list.
+  String _place() {
+    final of = widget.entries.length;
+    if (_inOrder) {
+      final (:start, :end) = (start: widget.run.start, end: widget.run.end);
+      return 'exercises ${start + 1} ${end - start == 2 ? 'and' : 'to'} $end '
+          'of $of';
+    }
+    final id = _lanes[_at].exerciseId;
+    final index = widget.entries.indexWhere((e) => e.exercise.exerciseId == id);
+    return 'exercise ${index + 1} of $of';
   }
 
   /// Where this exercise sits in the workout: the day, its place, the
@@ -2061,8 +2558,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      '${widget.title}, exercise ${widget.index + 1} of '
-                      '${entries.length}',
+                      '${widget.title}, ${_place()}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.typography.body.xs.copyWith(
@@ -2081,7 +2577,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 ],
               ),
               const SizedBox(height: 6),
-              PlanBar(segments: planSegments(entries, current: widget.index)),
+              PlanBar(
+                segments: planSegments(entries, current: widget.run.start),
+              ),
             ],
           ),
         ),
@@ -2092,15 +2590,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// Last session's value for the row at [index], small under the number:
   /// null when there is none, or when [ghost] already shows it as the
   /// placeholder.
-  String? _lastValue(int index, _Kind kind, {SetGhost? ghost}) {
-    final sets = widget.previous?.sets;
+  String? _lastValue(_Lane lane, int index, _Kind kind, {SetGhost? ghost}) {
+    final sets = lane.previous?.sets;
     if (sets == null || index >= sets.length) return null;
     final set = sets[index];
     // A timed set held without weight has none to recall.
-    if (kind == _Kind.weight && _timed && set.weight == 0) return null;
+    if (kind == _Kind.weight && lane.timed && set.weight == 0) return null;
     final value = kind == _Kind.weight
         ? formatDecimal(displayWeightOf(context, set.weight))
-        : formatSetCount(set.reps, timed: _timed);
+        : formatSetCount(set.reps, timed: lane.timed);
     if (ghost != null) {
       final shown = kind == _Kind.weight
           ? (ghost.weight == null
@@ -2108,7 +2606,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 : formatDecimal(displayWeightOf(context, ghost.weight!)))
           : (ghost.reps == null
                 ? null
-                : formatSetCount(ghost.reps!, timed: _timed));
+                : formatSetCount(ghost.reps!, timed: lane.timed));
       if (shown == value) return null;
     }
     return value;
@@ -2159,46 +2657,56 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
+  /// [row], tied to the sets above and below it in a superset's one list
+  /// ([tiedAbove], [tiedBelow]), with [gap] under it.
   Widget _rowFrame(
     BuildContext context,
-    int index, {
-    required List<ActiveSet> sets,
-    required List<SetGhost> ghosts,
-    required List<String> badges,
+    _Row row,
+    _LaneView view, {
     required bool isCurrent,
+    bool tiedAbove = false,
+    bool tiedBelow = false,
+    double gap = _rowGap,
   }) {
-    final row = _rows[index];
+    final lane = row.lane;
+    final index = row.index;
+    final (:sets, :ghosts, :badges) = view;
     final colors = context.theme.colors;
-    final warmup = _isWarmup(index, sets, ghosts);
+    final warmup = _isWarmup(lane, index, sets, ghosts);
     final ghost = ghosts[index];
-    final comparison = isCurrent && !_timed
-        ? _comparison(index, ghost, warmup: warmup)
+    final comparison = isCurrent && !lane.timed
+        ? _comparison(lane, index, ghost, warmup: warmup)
         : null;
     final record =
         row.weightError == null &&
         row.repsError == null &&
-        _recordIndex(sets) == index;
-    final weightHint = _hint(_Kind.weight, ghost);
-    final repsHint = _hint(_Kind.reps, ghost);
+        _recordIndex(lane, sets) == index;
+    final weightHint = _hint(lane, _Kind.weight, ghost);
+    final repsHint = _hint(lane, _Kind.reps, ghost);
     // A row only builds again once something it shows changes. Its fields
     // show their own text, and [_shareStep] keeps the rest up to date while
     // the value is stepped.
     final look = (
       (index, isCurrent, index < sets.length, badges[index], warmup),
-      _rpeAt(index, sets),
-      (_noteAt(index, sets), _justLogged(index, sets), _lastNotes[index]),
-      (comparison != null, record, widget.best),
+      (_inOrder, tiedAbove, tiedBelow, gap),
+      _rpeAt(lane, index, sets),
       (
-        _lastValue(index, _Kind.weight, ghost: ghost),
-        _lastValue(index, _Kind.reps, ghost: ghost),
+        _noteAt(lane, index, sets),
+        _justLogged(index, sets),
+        lane.lastNotes[index],
+      ),
+      (comparison != null, record, lane.best),
+      (
+        _lastValue(lane, index, _Kind.weight, ghost: ghost),
+        _lastValue(lane, index, _Kind.reps, ghost: ghost),
       ),
       (row.weightError, row.repsError),
       (row.weightFocus.hasFocus, row.repsFocus.hasFocus),
-      (_canDelete(index), _plannedAt(index)?.instructions),
-      !_timed
+      (_canDelete(lane, index), lane.plannedAt(index)?.instructions),
+      !lane.timed
           ? null
           : (
-              identical(row, _holdRow) ? widget.hold : null,
+              identical(row, lane.holdRow) ? lane.hold : null,
               row.weight.text,
               row.reps.text,
               ghost.weight,
@@ -2225,13 +2733,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         if (!focused) _commitRow(row);
       },
       child: SwipeToDelete(
-        canDelete: _canDelete(index),
+        canDelete: _canDelete(lane, index),
         onDelete: () => _onDeleted(row),
         // The page color under the row's own rounded tint: the delete
         // background never shows at rest, the corners stay round.
         surface: colors.background,
         // The gap to the next row folds away with a deleted row.
-        padding: const EdgeInsets.only(bottom: 6),
+        padding: EdgeInsets.only(bottom: gap),
         // Switching the set being done folds one row and opens the other in
         // one motion: the frame, the numbers and the labels each move from
         // one look to the other. The fields keep their keys, so they never
@@ -2241,16 +2749,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           logged: index < sets.length,
           comparing: comparison != null,
           record: record,
-          best: widget.best,
+          best: lane.best,
           onOpening: _followOpening,
           builder: (context, motion) => _setRow(
             context,
-            index,
-            sets: sets,
-            ghosts: ghosts,
-            badges: badges,
+            row,
+            view,
             open: isCurrent,
             motion: motion,
+            tiedAbove: tiedAbove,
+            tiedBelow: tiedBelow,
           ),
         ),
       ),
@@ -2265,50 +2773,66 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// bigger numbers, the rating strip under them). Both share the line, so
   /// the numbers glide into place while the badge, rating and tick fold
   /// away to the sides and the rest grows in under them.
+  ///
+  /// In a superset's one list the folded row is the exercise's name over the
+  /// set, and closes as the open one grows.
   Widget _setRow(
     BuildContext context,
-    int index, {
-    required List<ActiveSet> sets,
-    required List<SetGhost> ghosts,
-    required List<String> badges,
+    _Row row,
+    _LaneView view, {
     required bool open,
     required _RowMotionValues motion,
+    required bool tiedAbove,
+    required bool tiedBelow,
   }) {
-    final row = _rows[index];
+    final lane = row.lane;
+    final index = row.index;
+    final (:sets, :ghosts, :badges) = view;
+    final named = _inOrder;
     final logged = index < sets.length;
     final accents = TrackerAccents.of(context);
     final theme = context.theme;
     final colors = theme.colors;
     final ghost = ghosts[index];
     final badge = badges[index];
-    final warmup = _isWarmup(index, sets, ghosts);
-    final rpe = _rpeAt(index, sets);
-    final note = _noteAt(index, sets);
-    final who = warmup ? 'warm-up' : 'set $badge';
+    final warmup = _isWarmup(lane, index, sets, ghosts);
+    final rpe = _rpeAt(lane, index, sets);
+    final note = _noteAt(lane, index, sets);
+    final set = warmup ? 'warm-up' : 'set $badge';
+    final who = named ? '${lane.name}, $set' : set;
     final t = motion.open;
     // The open row's own parts are there while it is open or on its way.
     final shown = open || t > 0;
     final compare = motion.compare;
-    final planned = _plannedAt(index);
+    final planned = lane.plannedAt(index);
     final instructions = planned?.instructions ?? '';
 
     Widget cell(_Kind kind) => _withError(
       context,
       _valueCell(
         context,
-        index,
+        row,
         kind,
         ghost: ghost,
         logged: logged,
         open: open,
-        t: t,
-        motion: motion,
+        t: named ? 1 : t,
+        motion: named ? motion.opened : motion,
       ),
       kind == _Kind.weight ? row.weightError : row.repsError,
     );
 
-    final line = _timed
+    final line = lane.timed
         ? null
+        : named
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(child: cell(_Kind.weight)),
+              _times(context, height: 52),
+              Expanded(child: cell(_Kind.reps)),
+            ],
+          )
         : Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -2372,6 +2896,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                   scale: 0.6 + 0.4 * motion.logged,
                                   child: _loggedMark(
                                     context,
+                                    row,
                                     badge,
                                     lit: motion.litAt(0.9),
                                   ),
@@ -2432,6 +2957,21 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          if (named && t < 1)
+            _opening(
+              1 - t,
+              gone: open,
+              _namedLine(
+                context,
+                row,
+                badge: badge,
+                warmup: warmup,
+                logged: logged,
+                rpe: rpe,
+                motion: motion,
+                hasInstructions: instructions.isNotEmpty,
+              ),
+            ),
           if (shown)
             _opening(
               t,
@@ -2443,31 +2983,49 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                     : _instructions(context, instructions),
               ),
             ),
-          if (line == null)
-            _holdSet(
-              context,
-              index,
-              ghost: ghost,
-              badge: badge,
-              warmup: warmup,
-              logged: logged,
-              rpe: rpe,
-              open: open,
-              motion: motion,
-              hasInstructions: instructions.isNotEmpty,
+          // A named row's fields stay there while it is folded, out of sight:
+          // the keypad moves on to them before the row opens.
+          if (named)
+            _opening(
+              t,
+              gone: !open,
+              line ??
+                  _holdSet(
+                    context,
+                    row,
+                    ghost: ghost,
+                    badge: badge,
+                    warmup: warmup,
+                    logged: logged,
+                    rpe: rpe,
+                    open: open,
+                    motion: motion.opened,
+                    hasInstructions: instructions.isNotEmpty,
+                  ),
             )
-          else ...[
-            line,
-            if (shown)
-              _opening(
-                t,
-                gone: !open,
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: _effortStrip(context, row, rpe: rpe, badge: badge),
+          else
+            line ??
+                _holdSet(
+                  context,
+                  row,
+                  ghost: ghost,
+                  badge: badge,
+                  warmup: warmup,
+                  logged: logged,
+                  rpe: rpe,
+                  open: open,
+                  motion: motion,
+                  hasInstructions: instructions.isNotEmpty,
                 ),
+          if (shown && line != null)
+            _opening(
+              t,
+              gone: !open,
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: _effortStrip(context, row, rpe: rpe, badge: badge),
               ),
-          ],
+            ),
           // The note is under the rating while open, under the numbers when
           // folded, where the set just logged offers to add one.
           if (shown)
@@ -2480,7 +3038,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                          if (_lastNotes[index] case final last?)
+                          if (lane.lastNotes[index] case final last?)
                             Padding(
                               padding: const EdgeInsets.only(top: 8),
                               child: LastNote(last),
@@ -2523,11 +3081,19 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
 
     final target = planned == null ? null : SetTarget.fromPlanned(planned);
+    final goal = target == null
+        ? null
+        : lane.timed
+        ? target.timeLabel
+        : '${target.label} ${target.unit}';
     final aim = logged
         ? 'Logged'
-        : target != null
-        ? 'Aim for ${_timed ? target.timeLabel : '${target.label} ${target.unit}'}'
-        : null;
+        : goal == null
+        ? null
+        : 'Aim for $goal';
+    final aimStyle = theme.typography.body.xs.copyWith(
+      color: colors.mutedForeground,
+    );
     final label = theme.typography.body.xs.copyWith(
       fontWeight: FontWeight.w700,
       color: accents.live,
@@ -2549,42 +3115,94 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         clipBehavior: Clip.none,
         children: <Widget>[
           frame,
-          if (shown)
-            Positioned(
-              top: top,
-              left: 12,
-              child: _leaving(
-                !open,
-                Semantics(
-                  button: true,
-                  label: warmup
-                      ? 'Warm-up set, tap for a working set'
-                      : 'Set $badge, tap for a warm-up',
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _toggleWarmup(row),
-                    child: legend(
-                      Text(warmup ? 'Warm-up' : 'Set $badge', style: label),
-                    ),
+          if (tiedAbove || tiedBelow)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _ThreadPainter(
+                    color: Color.lerp(
+                      _threadColor(context),
+                      accents.liveForeground.withValues(alpha: 0.65),
+                      motion.litAt(0.06),
+                    )!,
+                    open: t,
+                    above: tiedAbove,
+                    below: tiedBelow,
+                    bottomMargin: 8 * t * compare,
                   ),
                 ),
               ),
             ),
-          if (shown && aim != null)
+          if (shown)
             Positioned(
               top: top,
+              left: 12,
               right: 12,
               child: _leaving(
                 !open,
-                legend(
-                  Text(
-                    aim,
-                    maxLines: 1,
-                    style: theme.typography.body.xs.copyWith(
-                      color: colors.mutedForeground,
-                    ),
-                  ),
+                LayoutBuilder(
+                  builder: (context, room) {
+                    // On a small screen the exercise's name needs the words'
+                    // room more than they do.
+                    final short =
+                        named &&
+                        !logged &&
+                        goal != null &&
+                        _widthOf(context, who, label) +
+                                _widthOf(context, aim!, aimStyle) +
+                                32 >
+                            room.maxWidth;
+                    return Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        Flexible(
+                          child: Semantics(
+                            button: true,
+                            label: _spoken(
+                              row,
+                              warmup
+                                  ? 'Warm-up set, tap for a working set'
+                                  : 'Set $badge, tap for a warm-up',
+                            ),
+                            excludeSemantics: true,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _toggleWarmup(row),
+                              child: legend(
+                                named
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          Flexible(
+                                            child: Text(
+                                              lane.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: label,
+                                            ),
+                                          ),
+                                          Text(', $set', style: label),
+                                        ],
+                                      )
+                                    : Text(
+                                        warmup ? 'Warm-up' : 'Set $badge',
+                                        style: label,
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (aim != null)
+                          legend(
+                            Text(
+                              short ? goal : aim,
+                              maxLines: 1,
+                              style: aimStyle,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -2634,14 +3252,27 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
+  /// How wide [text] is on one line.
+  static double _widthOf(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
   /// A tap on a folded row makes it the set being done. While a field is
   /// typed in, the keypad (or keyboard) stays up and moves on to the row's
   /// weight; the row left keeps what was typed.
   void _onRowTap(_Row row) {
     if (_holding != null) return;
     if (_focused != null) {
-      _selected = row;
-      row.focusOf(_firstField).requestFocus();
+      _show(row);
+      row.focusOf(row.lane.firstField).requestFocus();
       return;
     }
     _select(row);
@@ -2672,15 +3303,175 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   static const _effortWidth = 38.0;
 
-  String _effortSemantics(String badge, double? rpe) {
-    final who = badge == 'W' ? 'Warm-up' : 'Set $badge';
+  /// [label], naming the exercise first where the list has more than one.
+  String _spoken(_Row row, String label) => _inOrder
+      ? '${row.lane.name}, ${label[0].toLowerCase()}${label.substring(1)}'
+      : label;
+
+  String _effortSemantics(_Row row, String badge, double? rpe) {
+    final who = _spoken(row, badge == 'W' ? 'Warm-up' : 'Set $badge');
     final scale = widget.effort;
     return rpe == null
         ? '$who ${scale.label}, not rated'
         : '$who ${effortLabel(scale, rpe)}';
   }
 
-  /// The set's rating in its own column: a tap opens the picker.
+  /// A superset's folded row in the one list: the exercise's name over its
+  /// set, between the badge and the rating and tick every folded row has.
+  Widget _namedLine(
+    BuildContext context,
+    _Row row, {
+    required String badge,
+    required bool warmup,
+    required bool logged,
+    required double? rpe,
+    required _RowMotionValues motion,
+    required bool hasInstructions,
+  }) {
+    final theme = context.theme;
+    final colors = theme.colors;
+    final error = row.weightError ?? row.repsError;
+    final best = row.lane.best;
+    final lit = motion.litAt(0.26);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _badge(context, row, badge, warmup, lit: motion.litAt(0.06)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  row.lane.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.typography.body.xs.copyWith(
+                    height: 1.25,
+                    color: _onFill(context, colors.mutedForeground, lit),
+                  ),
+                ),
+                // It follows what the rows above it are typed and stepped to.
+                ListenableBuilder(
+                  listenable: Listenable.merge([
+                    row.weight,
+                    row.reps,
+                    row.weightHint,
+                    row.repsHint,
+                  ]),
+                  builder: (context, _) => Text.rich(
+                    TextSpan(
+                      text: _foldedLabel(row),
+                      children: [
+                        // A PR names what it beat.
+                        if (lit > 0 && best != null)
+                          TextSpan(
+                            text: '  was ${personalBestLabel(context, best)}',
+                            style: theme.typography.body.xs.copyWith(
+                              fontWeight: FontWeight.w500,
+                              color: TrackerAccents.of(context).liveForeground
+                                  .withValues(alpha: lit),
+                            ),
+                          ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.typography.body.sm.copyWith(
+                      height: 1.25,
+                      fontWeight: FontWeight.w600,
+                      color: _onFill(
+                        context,
+                        logged || row.hasText
+                            ? colors.foreground
+                            : colors.mutedForeground,
+                        lit,
+                      ),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                if (error != null)
+                  Text(
+                    error,
+                    style: theme.typography.body.xs3.copyWith(
+                      color: colors.error,
+                      height: 1.3,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        // A waiting set has nothing to rate or tick yet.
+        if (logged || rpe != null)
+          _effortCell(
+            context,
+            row,
+            rpe: rpe,
+            badge: badge,
+            logged: logged,
+            lit: motion.litAt(0.77),
+          )
+        else
+          const SizedBox(width: _effortWidth),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 40,
+          height: 40,
+          child: logged
+              ? Opacity(
+                  opacity: motion.logged,
+                  child: Transform.scale(
+                    scale: 0.6 + 0.4 * motion.logged,
+                    child: _loggedMark(
+                      context,
+                      row,
+                      badge,
+                      lit: motion.litAt(0.9),
+                    ),
+                  ),
+                )
+              : hasInstructions
+              ? _instructionsMark(context)
+              : null,
+        ),
+      ],
+    );
+  }
+
+  /// What [row] holds, in words: "14 kg × 12", "0:45 with 10 kg", or what it
+  /// aims for while nothing says more.
+  String _foldedLabel(_Row row) {
+    final lane = row.lane;
+    final index = row.index;
+    if (index < 0) return '';
+    final (:weight, :reps) = _valuesAt(lane, index, _ghostAt(lane, index));
+    if (weight != null && reps != null) {
+      return _setText(lane, weight: weight, reps: reps);
+    }
+    if (lane.plannedAt(index) case final planned?) {
+      final target = SetTarget.fromPlanned(planned);
+      return lane.timed ? target.timeLabel : '${target.label} ${target.unit}';
+    }
+    return '${weightUnitOf(context).symbol} × reps';
+  }
+
+  /// A set in words, its [weight] in the unit shown.
+  String _setText(_Lane lane, {required double weight, required double reps}) {
+    final unit = weightUnitOf(context).symbol;
+    if (!lane.timed) {
+      return '${formatDecimal(weight)} $unit × ${formatDecimal(reps)}';
+    }
+    return weight == 0
+        ? formatDuration(reps)
+        : '${formatDuration(reps)} with ${formatDecimal(weight)} $unit';
+  }
+
   /// How to do the open set, over its numbers.
   Widget _instructions(BuildContext context, String text) {
     final theme = context.theme;
@@ -2727,6 +3518,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     semanticLabel: 'Has instructions',
   );
 
+  /// The set's rating in its own column: a tap opens the picker.
   Widget _effortCell(
     BuildContext context,
     _Row row, {
@@ -2747,7 +3539,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
     return Semantics(
       button: true,
-      label: _effortSemantics(badge, rpe),
+      label: _effortSemantics(row, badge, rpe),
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -2796,7 +3588,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// The number moves and grows from look to look.
   Widget _holdSet(
     BuildContext context,
-    int index, {
+    _Row row, {
     required SetGhost ghost,
     required String badge,
     required bool warmup,
@@ -2806,18 +3598,19 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     required _RowMotionValues motion,
     required bool hasInstructions,
   }) {
-    final row = _rows[index];
+    final lane = row.lane;
+    final index = row.index;
     final theme = context.theme;
     final colors = theme.colors;
     final accents = TrackerAccents.of(context);
-    final hold = identical(row, _holdRow) ? widget.hold : null;
+    final hold = identical(row, lane.holdRow) ? lane.hold : null;
     final holding = hold?.isRunning ?? false;
     final t = motion.open;
     final lit = motion.litAt(0.26);
-    final best = widget.best;
+    final best = lane.best;
     final shown = open || t > 0;
     final hasTime = logged || row.reps.text.isNotEmpty;
-    final last = _lastValue(index, _Kind.reps);
+    final last = _lastValue(lane, index, _Kind.reps);
     final quiet = theme.typography.body.xs.copyWith(
       color: colors.mutedForeground,
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -2831,7 +3624,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         : kilogramsFromDisplay(context, typedWeight);
     final caption = _holdCaption(
       context,
-      index,
+      row,
       ghost,
       warmup: warmup,
       hasTime: hasTime,
@@ -2990,6 +3783,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                     scale: 0.6 + 0.4 * motion.logged,
                                     child: _loggedMark(
                                       context,
+                                      row,
                                       badge,
                                       lit: motion.litAt(0.9),
                                     ),
@@ -3086,14 +3880,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// compares with last time, or before there is one what it did last time.
   Widget _holdCaption(
     BuildContext context,
-    int index,
+    _Row row,
     SetGhost ghost, {
     required bool warmup,
     required bool hasTime,
     required String? last,
     required TextStyle style,
   }) {
-    final row = _rows[index];
+    final lane = row.lane;
+    final index = row.index;
     Widget line(String text, [TextStyle? own]) => Text(
       text,
       maxLines: 1,
@@ -3107,10 +3902,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (!hasTime) {
       return line(last == null ? 'tap to type' : 'last $last, tap to type');
     }
-    final comparison = _comparison(index, ghost, warmup: warmup);
+    final comparison = _comparison(lane, index, ghost, warmup: warmup);
     if (comparison == null) {
       return line(
-        last == null || _isLastWarmup(index) != warmup
+        last == null || _isLastWarmup(lane, index) != warmup
             ? 'tap to change'
             : 'same as last time',
       );
@@ -3124,8 +3919,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
-  bool _isLastWarmup(int index) {
-    final sets = widget.previous?.sets;
+  bool _isLastWarmup(_Lane lane, int index) {
+    final sets = lane.previous?.sets;
     return sets != null && index < sets.length && sets[index].isWarmup;
   }
 
@@ -3143,31 +3938,40 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }) => EffortStrip(
     scale: widget.effort,
     rpe: rpe,
-    who: badge == 'W' ? 'warm-up' : 'set $badge',
+    who: _spoken(row, badge == 'W' ? 'warm-up' : 'set $badge'),
     onRate: (rpe) => _rate(row, rpe),
     onMore: () => _pickEffort(row),
   );
 
-  /// A label sitting on the open row's outline.
+  /// The values of the set at [index], the weight in the unit shown: what is
+  /// typed, else its placeholder's.
+  ({double? weight, double? reps}) _valuesAt(
+    _Lane lane,
+    int index,
+    SetGhost ghost,
+  ) => (
+    weight:
+        parseDecimal(lane.rows[index].weight.text, allowNegative: true) ??
+        (ghost.weight == null
+            ? (lane.timed ? 0.0 : null)
+            : displayWeightOf(context, ghost.weight!)),
+    reps: lane.parseCount(lane.rows[index].reps.text) ?? ghost.reps,
+  );
+
   /// How the open row at [index] compares with the same set last time, from
   /// what is typed or prefilled, or with the best ever once it is more than
-  /// that. Null when there is no such set, when it was
-  /// of the other kind (warm-up against working), or nothing differs.
+  /// that. Null when there is no such set, when it was of the other kind
+  /// (warm-up against working), or nothing differs.
   SetComparison? _comparison(
+    _Lane lane,
     int index,
     SetGhost ghost, {
     required bool warmup,
   }) {
-    final row = _rows[index];
-    final weight =
-        parseDecimal(row.weight.text, allowNegative: true) ??
-        (ghost.weight == null
-            ? (_timed ? 0.0 : null)
-            : displayWeightOf(context, ghost.weight!));
-    final reps = _parseCount(row.reps.text) ?? ghost.reps;
+    final (:weight, :reps) = _valuesAt(lane, index, ghost);
     if (weight == null || reps == null) return null;
     if (!warmup) {
-      final best = _bestFor(index, _liveSets);
+      final best = _bestFor(lane, index, lane.liveSets);
       if (best != null &&
           best.isBeatenBy(
             weight: kilogramsFromDisplay(context, weight),
@@ -3182,27 +3986,28 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         );
       }
     }
-    final sets = widget.previous?.sets;
+    final sets = lane.previous?.sets;
     if (sets == null || index >= sets.length) return null;
     final last = sets[index];
     if (last.isWarmup != warmup) return null;
     return compareWithLast(
-      timed: _timed,
+      timed: lane.timed,
       weight: weight,
       reps: reps,
       lastWeight: displayWeightOf(context, last.weight),
       lastReps: last.reps,
       unit: weightUnitOf(context).symbol,
-      carryOverPercent: widget.previous?.carryOverPercent,
+      carryOverPercent: lane.previous?.carryOverPercent,
     );
   }
 
+  /// A label sitting on the open row's outline.
   Widget _legend(BuildContext context, Widget child) => Container(
     height: 16,
     color: context.theme.colors.background,
     padding: const EdgeInsets.symmetric(horizontal: 6),
-    alignment: Alignment.center,
-    child: child,
+    // As wide as its words, however much room there is.
+    child: Center(widthFactor: 1, child: child),
   );
 
   /// [color] on a row filled in for a PR, [lit] of the way.
@@ -3256,7 +4061,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// instead of being swapped, and keeps its focus.
   Widget _valueCell(
     BuildContext context,
-    int index,
+    _Row row,
     _Kind kind, {
     required SetGhost ghost,
     required bool logged,
@@ -3264,14 +4069,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     required double t,
     required _RowMotionValues motion,
   }) {
-    final row = _rows[index];
+    final lane = row.lane;
+    final index = row.index;
     final theme = context.theme;
     final colors = theme.colors;
     final record = motion.record;
     final lit = motion.litAt(kind == _Kind.weight ? 0.26 : 0.56);
     // With the steppers in the keypad the box is the number alone, outlined
     // while the keypad types into it.
-    final bare = _entryMode.usesKeypad;
+    final bare = _entryModeOf(lane).usesKeypad;
     final error = kind == _Kind.weight ? row.weightError : row.repsError;
     final outline = error != null
         ? colors.error
@@ -3284,12 +4090,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         Text(text, textAlign: TextAlign.center, maxLines: 1, style: style);
     // A logged set is done with last time's values, and a waiting row's
     // placeholder usually shows them already.
-    final folded = logged ? null : _lastValue(index, kind, ghost: ghost);
-    final last = _lastValue(index, kind);
+    final folded = logged ? null : _lastValue(lane, index, kind, ghost: ghost);
+    final last = _lastValue(lane, index, kind);
     final opened = last == null
         ? (kind == _Kind.weight ? weightUnitOf(context).symbol : 'reps')
         : 'last $last';
-    final best = widget.best;
+    final best = lane.best;
     final Widget caption;
     if (kind == _Kind.weight && best != null && record > 0) {
       // A PR names the weight it beat, where last time's stood.
@@ -3424,13 +4230,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   /// What an empty [kind] field shows: its placeholder, else what goes there.
-  String _hint(_Kind kind, SetGhost ghost) => kind == _Kind.weight
-      ? (ghost.weight == null || (_timed && ghost.weight == 0)
+  String _hint(_Lane lane, _Kind kind, SetGhost ghost) => kind == _Kind.weight
+      ? (ghost.weight == null || (lane.timed && ghost.weight == 0)
             ? weightUnitOf(context).symbol
             : formatDecimal(displayWeightOf(context, ghost.weight!)))
       : (ghost.reps == null
-            ? (_timed ? formatDuration(0) : 'Reps')
-            : _formatCount(ghost.reps!));
+            ? (lane.timed ? formatDuration(0) : 'Reps')
+            : lane.formatCount(ghost.reps!));
 
   Widget _valueField(
     BuildContext context,
@@ -3460,7 +4266,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         .merge(textStyle)
         .copyWith(color: theme.colors.mutedForeground);
 
-    final keypad = _entryMode.usesKeypad;
+    final entryMode = _entryModeOf(row.lane);
+    final keypad = entryMode.usesKeypad;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return TextField(
       key: isWeight ? row.weightKey : row.repsKey,
@@ -3487,9 +4294,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         _overlay?.markNeedsBuild();
       },
       scrollPadding: EdgeInsets.only(
-        bottom: keypad
-            ? NumberKeypad.heightOf(_entryMode) + 40
-            : keyboard + 120,
+        bottom: keypad ? NumberKeypad.heightOf(entryMode) + 40 : keyboard + 120,
       ),
       decoration: InputDecoration.collapsed(
         hintText: null,
@@ -3513,9 +4318,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final onFill = TrackerAccents.of(context).liveForeground;
     return Semantics(
       button: true,
-      label: warmup
-          ? 'Warm-up set, tap for a working set'
-          : 'Set $label, tap for a warm-up',
+      label: _spoken(
+        row,
+        warmup
+            ? 'Warm-up set, tap for a working set'
+            : 'Set $label, tap for a warm-up',
+      ),
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -3560,11 +4368,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// waiting row never saves it.
   Widget _loggedMark(
     BuildContext context,
+    _Row row,
     String label, {
     required double lit,
   }) {
-    final best = widget.best;
-    final logged = label == 'W' ? 'Warm-up logged' : 'Set $label logged';
+    final best = row.lane.best;
+    final logged = _spoken(
+      row,
+      label == 'W' ? 'Warm-up logged' : 'Set $label logged',
+    );
     return Semantics(
       label: lit == 0 || best == null
           ? logged
@@ -3578,14 +4390,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// The dock of a timed set walks through it: Start hold, then Stop, then
   /// Log, with the other way on beside it.
-  Widget _holdDock(
-    BuildContext context,
-    _Row row,
-    int index,
-    List<SetGhost> ghosts,
-    List<String> badges,
-  ) {
-    final hold = identical(row, _holdRow) ? widget.hold : null;
+  Widget _holdDock(BuildContext context, _Row row, _LaneView view) {
+    final lane = row.lane;
+    final index = row.index;
+    final (sets: _, :ghosts, :badges) = view;
+    final hold = identical(row, lane.holdRow) ? lane.hold : null;
     final holding = hold?.isRunning ?? false;
     final hasTime = row.reps.text.isNotEmpty;
     final lastTime = ghosts[index].reps;
@@ -3607,7 +4416,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           Expanded(
             child: AccentButton(
               large: true,
-              label: _logLabel(index, ghosts, badges),
+              label: _logLabel(lane, index, ghosts, badges),
               onPress: () => _logRow(row),
             ),
           ),
@@ -3643,38 +4452,43 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
-  Widget _dock(
-    BuildContext context,
-    List<ActiveSet> sets,
-    List<SetGhost> ghosts,
-    List<String> badges,
-    int? current,
-  ) {
+  Widget _dock(BuildContext context, _Row? current, _LaneView view) {
+    final (:sets, :ghosts, :badges) = view;
     final lastSetAt = widget.lastSetAt;
+    final pending = current != null && current.index >= sets.length;
     final Widget button;
-    if (_timed && current != null && current >= sets.length) {
-      return _holdDock(context, _rows[current], current, ghosts, badges);
+    if (pending && current.lane.timed) {
+      return _holdDock(context, current, view);
     }
-    if (current != null && current >= sets.length) {
-      final rating = _rows[current].rpe;
+    if (pending) {
+      final rating = current.rpe;
       button = AccentButton(
         large: true,
         // The rest clock takes its share of the row: the label keeps the
         // room.
         prefix: lastSetAt == null ? FLucideIcons.check : null,
-        label: _logLabel(current, ghosts, badges),
+        label: _logLabel(current.lane, current.index, ghosts, badges),
         // A new set crossfades the label; typing updates it in place.
-        labelKey: ('log', _rows[current]),
+        labelKey: ('log', current),
         // The rating rides along on the side: weight and reps lead.
         trailing: rating == null ? null : effortLabel(widget.effort, rating),
-        onPress: () => _logRow(_rows[current]),
+        onPress: () => _logRow(current),
       );
     } else if (current != null) {
       button = AccentButton(
         large: true,
         label: 'Done',
-        labelKey: ('done', _rows[current]),
+        labelKey: ('done', current),
         onPress: _unfocus,
+      );
+    } else if (_nextDue()?.lane case final lane?) {
+      // The tab that shows is done, another exercise of the superset is not.
+      button = AccentButton(
+        large: true,
+        label: 'Next: ${lane.name}',
+        labelKey: ('next', lane.exerciseId),
+        suffix: FLucideIcons.chevronRight,
+        onPress: () => _showLane(_lanes.indexOf(lane)),
       );
     } else if (widget.next case final next?) {
       button = AccentButton(
@@ -3684,7 +4498,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         suffix: FLucideIcons.chevronRight,
         onPress: () => replaceWith<void>(
           context,
-          workoutRowPage(next.exercise.exerciseId),
+          workoutRowPage(_cubit.state, next.exercise.exerciseId),
         ),
       );
     } else if (widget.isPlan) {
@@ -3696,8 +4510,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         onPress: () => finishWorkout(
           context,
           openExercise: (id) {
-            if (id == widget.entry.exercise.exerciseId) return;
-            replaceWith<void>(context, workoutRowPage(id));
+            final at = _lanes.indexWhere((lane) => lane.exerciseId == id);
+            at < 0
+                ? replaceWith<void>(context, workoutRowPage(_cubit.state, id))
+                : _showLane(at);
           },
         ),
       );
@@ -3798,6 +4614,95 @@ class _RowMotionValues {
   /// filled: it opens as any other.
   double litAt(double x) =>
       ((record - x) / 0.08 + 0.5).clamp(0.0, 1.0) * (1 - open);
+
+  /// The same, all the way open.
+  _RowMotionValues get opened => _RowMotionValues(
+    open: 1,
+    labels: labels,
+    logged: logged,
+    compare: compare,
+    comparing: comparing,
+    record: record,
+  );
+}
+
+/// How far from a set row's leading edge the middle of its badge is: the
+/// thread through a superset's round runs there.
+const _threadX = 23.0;
+
+void _paintThread(Canvas canvas, Color color, double from, double to) {
+  if (to <= from) return;
+  canvas.drawRect(
+    Rect.fromLTRB(_threadX - 1, from, _threadX + 1, to),
+    Paint()..color = color,
+  );
+}
+
+/// The thread through a superset's round on one of its rows: from the top
+/// edge to the badge, and from the badge on down. On an open row, which has
+/// no badge, it meets the outline.
+class _ThreadPainter extends CustomPainter {
+  const _ThreadPainter({
+    required this.color,
+    required this.open,
+    required this.above,
+    required this.below,
+    required this.bottomMargin,
+  });
+
+  final Color color;
+
+  /// How open the row is, 0 to 1.
+  final double open;
+  final bool above;
+  final bool below;
+
+  /// The room under the row's outline.
+  final double bottomMargin;
+
+  /// Where a folded row's badge starts and ends.
+  static const _badgeTop = 14.0;
+  static const _badgeBottom = 42.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (above) _paintThread(canvas, color, 0, _lerp(_badgeTop, 8, open));
+    if (below) {
+      _paintThread(
+        canvas,
+        color,
+        _lerp(_badgeBottom, size.height - bottomMargin, open),
+        size.height,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ThreadPainter old) =>
+      color != old.color ||
+      open != old.open ||
+      above != old.above ||
+      below != old.below ||
+      bottomMargin != old.bottomMargin;
+}
+
+/// The thread through the gap under a row: behind the row, so a swipe slides
+/// the row and not the gap.
+class _ThreadGapPainter extends CustomPainter {
+  const _ThreadGapPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => _paintThread(
+    canvas,
+    color,
+    size.height - _ExerciseBodyState._rowGap,
+    size.height,
+  );
+
+  @override
+  bool shouldRepaint(_ThreadGapPainter old) => color != old.color;
 }
 
 /// Moves a set row between its looks over 220 ms. Folding mirrors opening

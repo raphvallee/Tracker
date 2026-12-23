@@ -47,6 +47,8 @@ List<PlanExercise> planOf(
   SetTarget fallback = const SetTarget(8, 12),
 }) {
   final day = SplitDraft.fromSplit(split, fallback: fallback).days[dayIndex];
+  bool supersetWithNext(int i) =>
+      day.exercises[i].supersetWithNext && i < day.exercises.length - 1;
   return [
     for (final (i, exercise) in day.exercises.indexed)
       if (exercise.pattern case final pattern?)
@@ -57,6 +59,7 @@ List<PlanExercise> planOf(
             for (final (k, set) in exercise.sets.indexed) set.toPlanned(k),
           ],
           restSeconds: ownRest(exercise.restSeconds),
+          supersetWithNext: supersetWithNext(i),
         )
       else
         PlanExercise(
@@ -67,6 +70,7 @@ List<PlanExercise> planOf(
             for (final (k, set) in exercise.sets.indexed) set.toPlanned(k),
           ],
           restSeconds: ownRest(exercise.restSeconds),
+          supersetWithNext: supersetWithNext(i),
         ),
   ];
 }

@@ -20,6 +20,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/superset_layout.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -832,6 +833,17 @@ Future<void> captureScreensAt(
   );
   drafts.discard(fixtures.split.id);
 
+  drafts.edit(
+    fixtures.split,
+    (draft) => draft.updateDay(0, (day) => day.supersetWithNext(0)),
+  );
+  await visit(
+    'Split day editor (superset)',
+    SplitDayEditorPage(splitId: fixtures.split.id, dayIndex: 0),
+    dataReady: () => tester.any(find.text('Superset')),
+  );
+  drafts.discard(fixtures.split.id);
+
   await guarded('End-workout dialog', () async {
     unawaited(pushTo<void>(navigator.context, const WorkoutPage()));
     // Two pumps: one frame starts the transition, the second advances
@@ -994,6 +1006,42 @@ Future<void> captureScreensAt(
       initial: const [MovementPattern.squat, MovementPattern.hipHinge],
     ),
   );
+
+  // A round of a superset in: the second one is up.
+  cubit.startPlanWorkout(
+    title: 'Push',
+    exercises: [
+      for (final (i, id) in [fixtures.benchId, fixtures.inclineId].indexed)
+        PlanExercise(
+          exerciseId: id,
+          name: names[id]!,
+          order: i,
+          supersetWithNext: i == 0,
+          sets: [
+            for (var k = 0; k < 3; k++)
+              PlannedSet(order: k, minReps: 8, maxReps: 12),
+          ],
+        ),
+    ],
+  );
+  for (final id in [fixtures.benchId, fixtures.inclineId]) {
+    cubit.logSet(exerciseId: id, exerciseName: names[id]!, weight: 80, reps: 8);
+  }
+  await guarded('Workout tab (superset)', () async {
+    await settle();
+    await recorder.capture('Workout tab (superset)');
+  });
+  for (final layout in SupersetLayout.values) {
+    SettingsCubit.maybeOf(navigator.context)?.setSupersetLayout(layout);
+    await visit(
+      'Exercise page (superset, ${layout.name})',
+      ExercisePage(exerciseId: fixtures.benchId),
+      dataReady: () => tester.any(find.textContaining('Log 80 kg')),
+    );
+  }
+  SettingsCubit.maybeOf(navigator.context)
+      ?.setSupersetLayout(SupersetLayout.list);
+  await tester.runAsync(cubit.discardWorkout);
 
   await guarded('Workout tab (free workout)', () async {
     cubit.startWorkout();

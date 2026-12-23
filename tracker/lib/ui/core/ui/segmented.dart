@@ -29,6 +29,7 @@ class Segmented<T> extends StatefulWidget {
     required this.value,
     required this.onChange,
     this.height = minTarget,
+    this.minLabelScale,
   });
 
   final List<Segment<T>> segments;
@@ -37,6 +38,11 @@ class Segmented<T> extends StatefulWidget {
 
   /// How tall the track looks. A shorter one still answers on [minTarget].
   final double height;
+
+  /// How far a label too long for its segment may shrink before it is cut
+  /// ("B Dumbbell Bul..."), for labels nobody chose the length of. Null
+  /// shrinks it as far as it takes.
+  final double? minLabelScale;
 
   /// The smallest height a finger gets.
   static const double minTarget = 44;
@@ -81,6 +87,35 @@ class _SegmentedState<T> extends State<Segmented<T>> {
     setState(() => _sliding = null);
     final value = widget.segments[at].value;
     if (value != widget.value) widget.onChange(value);
+  }
+
+  /// Large text shrinks to its segment.
+  Widget _label(Segment<T> segment) {
+    final minScale = widget.minLabelScale;
+    if (minScale == null) {
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(segment.label, maxLines: 1),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: LayoutBuilder(
+        builder: (context, constraints) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: constraints.maxWidth / minScale,
+            ),
+            child: Text(
+              segment.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -170,11 +205,7 @@ class _SegmentedState<T> extends State<Segmented<T>> {
                                   ? theme.colors.foreground
                                   : theme.colors.mutedForeground,
                             ),
-                            // Large text shrinks to its segment.
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(segment.label, maxLines: 1),
-                            ),
+                            child: _label(segment),
                           ),
                         ),
                       ),

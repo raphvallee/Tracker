@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:tracker/domain/models/superset.dart';
+import 'package:tracker/domain/services/superset_order.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 /// One exercise of the running workout, as the overview lists it.
@@ -27,6 +29,14 @@ class WorkoutEntry {
   /// Planned sets are still open; an exercise with no plan has work left
   /// until its first set is logged.
   bool get hasWorkLeft => planned > 0 ? !isDone : sets.isEmpty;
+
+  /// The round of its superset its next set is in.
+  int get _nextRound => supersetRound(
+    workingBefore: workingLogged,
+    isWarmup:
+        sets.length < exercise.sets.length &&
+        exercise.sets[sets.length].isWarmup,
+  );
 
   /// How far along the exercise is, from 0 to 1.
   double get progress => planned > 0
@@ -71,13 +81,30 @@ List<WorkoutEntry> workoutEntries(WorkoutState state) {
   return (done: done, total: total);
 }
 
-/// The exercise to move on to from the one at [index]: the next one with
-/// work left, looking after it first, then before it. Null when every other
-/// exercise is done.
+/// The supersets among [entries], and the exercises alone.
+List<RowRun> entryRuns(List<WorkoutEntry> entries) =>
+    rowRuns([for (final entry in entries) entry.exercise.supersetWithNext]);
+
+/// The place of the exercise [run] goes on with: in a superset, the first
+/// one that has done the fewest rounds. Null when all of it is done.
+int? dueIn(List<WorkoutEntry> entries, RowRun run) {
+  int? due;
+  for (var i = run.start; i < run.end; i++) {
+    if (!entries[i].hasWorkLeft) continue;
+    if (due == null || entries[i]._nextRound < entries[due]._nextRound) due = i;
+  }
+  return due;
+}
+
+/// The exercise to move on to from the one at [index] and its superset: the
+/// next one with work left, looking after it first, then before it. Null
+/// when every other exercise is done.
 WorkoutEntry? nextEntryAfter(List<WorkoutEntry> entries, int index) {
-  for (var step = 1; step < entries.length; step++) {
-    final entry = entries[(index + step) % entries.length];
-    if (entry.hasWorkLeft) return entry;
+  final runs = entryRuns(entries);
+  final from = runs.indexWhere((run) => run.contains(index));
+  for (var step = 1; step < runs.length; step++) {
+    final due = dueIn(entries, runs[(from + step) % runs.length]);
+    if (due != null) return entries[due];
   }
   return null;
 }
