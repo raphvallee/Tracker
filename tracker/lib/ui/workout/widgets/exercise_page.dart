@@ -13,6 +13,7 @@ import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
@@ -32,6 +33,7 @@ import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
+import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/set_note.dart';
@@ -54,6 +56,7 @@ import 'finish_workout.dart';
 import 'gym_conversion_card.dart';
 import 'hold_clock.dart';
 import 'machine_setup.dart';
+import 'personal_best.dart';
 import 'plan_bar.dart';
 import 'rest_time.dart';
 import 'set_comparison.dart';
@@ -113,27 +116,31 @@ class _ExercisePageState extends State<ExercisePage> {
           key: ValueKey(_exerciseId),
           exerciseId: _exerciseId,
           gymId: state.gymId,
-          builder: (context, loaded) {
-            final atGym = loaded?.beside(entries[index].exercise);
-            return _ExerciseBody(
-              entry: entries[index],
-              index: index,
-              entries: entries,
-              next: nextEntryAfter(entries, index),
-              title: state.name,
-              isPlan: state.planTitle != null,
-              startTime: state.startTime ?? DateTime.now(),
-              lastSetAt: state.lastSetAt,
-              hold: state.hold?.exerciseId == _exerciseId ? state.hold : null,
-              rest: restTimerLength(state, settings),
-              previous: atGym?.previous,
-              atGym: atGym,
-              prefill: settings.prefillSets,
-              entryMode: settings.numberEntry,
-              effort: settings.effortScale,
-              onSwapped: (id) => setState(() => _exerciseId = id),
-            );
-          },
+          builder: (context, loaded) => WithPersonalBest(
+            exerciseId: _exerciseId,
+            builder: (context, best) {
+              final atGym = loaded?.beside(entries[index].exercise);
+              return _ExerciseBody(
+                entry: entries[index],
+                index: index,
+                entries: entries,
+                next: nextEntryAfter(entries, index),
+                title: state.name,
+                isPlan: state.planTitle != null,
+                startTime: state.startTime ?? DateTime.now(),
+                lastSetAt: state.lastSetAt,
+                hold: state.hold?.exerciseId == _exerciseId ? state.hold : null,
+                rest: restTimerLength(state, settings),
+                previous: atGym?.previous,
+                best: best,
+                atGym: atGym,
+                prefill: settings.prefillSets,
+                entryMode: settings.numberEntry,
+                effort: settings.effortScale,
+                onSwapped: (id) => setState(() => _exerciseId = id),
+              );
+            },
+          ),
         );
         // A swap turns the page into the other exercise's.
         Widget body(SettingsState settings) => AnimatedSwitcher(
@@ -263,6 +270,7 @@ class _ExerciseBody extends StatefulWidget {
     required this.hold,
     required this.rest,
     required this.previous,
+    required this.best,
     required this.atGym,
     required this.prefill,
     required this.entryMode,
@@ -296,6 +304,9 @@ class _ExerciseBody extends StatefulWidget {
 
   /// Last time's sets as they read at this workout's gym.
   final PreviousPerformance? previous;
+
+  /// The best ever before this workout, which a PR beats.
+  final PersonalBest? best;
 
   /// The gym's side of things: how [previous] was converted, the machine's
   /// setup there.
@@ -743,6 +754,25 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       index < sets.length &&
       context.read<WorkoutCubit>().state.sets.lastOrNull?.order ==
           sets[index].order;
+
+  /// The row holding this workout's PR, or null.
+  int? _recordIndex(List<ActiveSet> sets) =>
+      widget.best?.recordIn([for (final set in sets) set.toWorkoutSet()]);
+
+  /// What the set at [index] has to beat: the best ever, this workout's
+  /// other sets included.
+  PersonalBest? _bestFor(int index, List<ActiveSet> sets) {
+    final best = widget.best;
+    if (best == null) return null;
+    final others = [
+      for (final (i, set) in sets.indexed)
+        if (i != index) set.toWorkoutSet(),
+    ];
+    final record = best.recordIn(others);
+    if (record == null) return best;
+    final set = others[record];
+    return PersonalBest(best.timed ? set.reps : set.weight, timed: best.timed);
+  }
 
   /// Last time's notes kept for this time, by row. They are read as logged:
   /// a note holds at a gym whose weights do not carry over too.
@@ -1363,6 +1393,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         _movePlanned(index, sets.length);
       }
       final rowsBefore = _rowCountFor(sets.length);
+      final isRecord =
+          !warmup &&
+          (_bestFor(
+                sets.length,
+                sets,
+              )?.isBeatenBy(weight: kilograms, reps: reps) ??
+              false);
       cubit.logSet(
         exerciseId: _exerciseId,
         exerciseName: widget.entry.exercise.name,
@@ -1372,7 +1409,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         rpe: row.rpe,
         note: row.note,
       );
-      Haptics.success();
+      isRecord ? Haptics.record() : Haptics.success();
       // Logging into a row past the base rows keeps the row count.
       if (_rowCountFor(sets.length + 1) > rowsBefore && _extraRows > 0) {
         _extraRows--;
@@ -2137,6 +2174,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final comparison = isCurrent && !_timed
         ? _comparison(index, ghost, warmup: warmup)
         : null;
+    final record =
+        row.weightError == null &&
+        row.repsError == null &&
+        _recordIndex(sets) == index;
     final weightHint = _hint(_Kind.weight, ghost);
     final repsHint = _hint(_Kind.reps, ghost);
     // A row only builds again once something it shows changes. Its fields
@@ -2146,7 +2187,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       (index, isCurrent, index < sets.length, badges[index], warmup),
       _rpeAt(index, sets),
       (_noteAt(index, sets), _justLogged(index, sets), _lastNotes[index]),
-      comparison != null,
+      (comparison != null, record, widget.best),
       (
         _lastValue(index, _Kind.weight, ghost: ghost),
         _lastValue(index, _Kind.reps, ghost: ghost),
@@ -2199,6 +2240,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           open: isCurrent,
           logged: index < sets.length,
           comparing: comparison != null,
+          record: record,
+          best: widget.best,
           onOpening: _followOpening,
           builder: (context, motion) => _setRow(
             context,
@@ -2259,6 +2302,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         logged: logged,
         open: open,
         t: t,
+        motion: motion,
       ),
       kind == _Kind.weight ? row.weightError : row.repsError,
     );
@@ -2276,14 +2320,24 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      _badge(context, row, badge, warmup),
+                      _badge(
+                        context,
+                        row,
+                        badge,
+                        warmup,
+                        lit: motion.litAt(0.06),
+                      ),
                       const SizedBox(width: 8),
                     ],
                   ),
                 ),
               ),
               Expanded(child: cell(_Kind.weight)),
-              _times(context, height: _lerp(40, 52, t)),
+              _times(
+                context,
+                height: _lerp(40, 52, t),
+                lit: motion.litAt(0.41),
+              ),
               Expanded(child: cell(_Kind.reps)),
               _fold(
                 1 - t,
@@ -2302,6 +2356,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                           rpe: rpe,
                           badge: badge,
                           logged: logged,
+                          lit: motion.litAt(0.77),
                         )
                       else
                         const SizedBox(width: _effortWidth),
@@ -2315,7 +2370,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                 opacity: motion.logged,
                                 child: Transform.scale(
                                   scale: 0.6 + 0.4 * motion.logged,
-                                  child: _loggedMark(context, badge),
+                                  child: _loggedMark(
+                                    context,
+                                    badge,
+                                    lit: motion.litAt(0.9),
+                                  ),
                                 ),
                               )
                             : instructions.isEmpty
@@ -2334,6 +2393,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final hasError = row.weightError != null || row.repsError != null;
     final rest = hasError ? colors.error : colors.border;
     final foldedBorder = rest.withValues(alpha: rest.a * (1 - motion.logged));
+    final tint = Color.lerp(
+      colors.background,
+      accents.liveSoft,
+      motion.logged,
+    )!;
+    final fill = Color.lerp(tint, accents.live, 1 - t)!;
+    final filled = motion.record;
     final frame = Container(
       key: row.frameKey,
       constraints: const BoxConstraints(minHeight: 54),
@@ -2347,7 +2413,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         _lerp(7, 8 + 4 * compare, t),
       ),
       decoration: BoxDecoration(
-        color: Color.lerp(colors.background, accents.liveSoft, motion.logged),
+        color: tint,
+        // A PR fills its row from the start, as the plan bar fills.
+        gradient: filled == 0
+            ? null
+            : LinearGradient(
+                begin: AlignmentDirectional.centerStart,
+                end: AlignmentDirectional.centerEnd,
+                colors: [fill, fill, tint, tint],
+                stops: [0, filled, filled, 1],
+              ),
         borderRadius: BorderRadius.circular(_lerp(12, 14, t)),
         border: Border.all(
           color: Color.lerp(foldedBorder, accents.live, t)!,
@@ -2432,6 +2507,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                         who: who,
                         onTap: () => _editNote(row),
                         accent: accents.live,
+                        ink: motion.record == 0
+                            ? null
+                            : Color.lerp(
+                                note == null ? accents.live : colors.foreground,
+                                accents.liveForeground,
+                                motion.litAt(0.24),
+                              ),
                         padding: const EdgeInsets.fromLTRB(36, 5, 6, 7),
                       ),
               ),
@@ -2651,11 +2733,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     required double? rpe,
     required String badge,
     required bool logged,
+    double lit = 0,
   }) {
     final theme = context.theme;
     final style = theme.typography.body.sm.copyWith(
       fontWeight: FontWeight.w600,
-      color: rpe == null ? theme.colors.mutedForeground : null,
+      color: _onFill(
+        context,
+        rpe == null ? theme.colors.mutedForeground : theme.colors.foreground,
+        lit,
+      ),
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     return Semantics(
@@ -2726,6 +2813,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final hold = identical(row, _holdRow) ? widget.hold : null;
     final holding = hold?.isRunning ?? false;
     final t = motion.open;
+    final lit = motion.litAt(0.26);
+    final best = widget.best;
     final shown = open || t > 0;
     final hasTime = logged || row.reps.text.isNotEmpty;
     final last = _lastValue(index, _Kind.reps);
@@ -2776,6 +2865,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                   hint: row.repsHint,
                   size: size,
                   accent: accents.live,
+                  color: _onFill(context, colors.foreground, lit),
                   enabled: open,
                   onChanged: _onTyped,
                 );
@@ -2808,7 +2898,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                         open,
                         Padding(
                           padding: const EdgeInsetsDirectional.only(end: 12),
-                          child: _badge(context, row, badge, warmup),
+                          child: _badge(
+                            context,
+                            row,
+                            badge,
+                            warmup,
+                            lit: motion.litAt(0.06),
+                          ),
                         ),
                       ),
                     ),
@@ -2833,7 +2929,30 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                     child: Text(
                                       addedWeightLabel(context, weight),
                                       maxLines: 1,
-                                      style: quiet,
+                                      style: quiet.copyWith(
+                                        color: _onFill(
+                                          context,
+                                          colors.mutedForeground,
+                                          lit,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (lit > 0 && best != null)
+                              _fold(
+                                lit,
+                                AlignmentDirectional.centerStart,
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    start: 10,
+                                  ),
+                                  child: Text(
+                                    'was ${personalBestLabel(context, best)}',
+                                    maxLines: 1,
+                                    style: quiet.copyWith(
+                                      color: accents.liveForeground,
                                     ),
                                   ),
                                 ),
@@ -2858,6 +2977,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                 rpe: rpe,
                                 badge: badge,
                                 logged: logged,
+                                lit: motion.litAt(0.77),
                               ),
                             const SizedBox(width: 8),
                             if (logged)
@@ -2868,7 +2988,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                   opacity: motion.logged,
                                   child: Transform.scale(
                                     scale: 0.6 + 0.4 * motion.logged,
-                                    child: _loggedMark(context, badge),
+                                    child: _loggedMark(
+                                      context,
+                                      badge,
+                                      lit: motion.litAt(0.9),
+                                    ),
                                   ),
                                 ),
                               )
@@ -3026,17 +3150,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// A label sitting on the open row's outline.
   /// How the open row at [index] compares with the same set last time, from
-  /// what is typed or prefilled. Null when there is no such set, when it was
+  /// what is typed or prefilled, or with the best ever once it is more than
+  /// that. Null when there is no such set, when it was
   /// of the other kind (warm-up against working), or nothing differs.
   SetComparison? _comparison(
     int index,
     SetGhost ghost, {
     required bool warmup,
   }) {
-    final sets = widget.previous?.sets;
-    if (sets == null || index >= sets.length) return null;
-    final last = sets[index];
-    if (last.isWarmup != warmup) return null;
     final row = _rows[index];
     final weight =
         parseDecimal(row.weight.text, allowNegative: true) ??
@@ -3045,6 +3166,26 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             : displayWeightOf(context, ghost.weight!));
     final reps = _parseCount(row.reps.text) ?? ghost.reps;
     if (weight == null || reps == null) return null;
+    if (!warmup) {
+      final best = _bestFor(index, _liveSets);
+      if (best != null &&
+          best.isBeatenBy(
+            weight: kilogramsFromDisplay(context, weight),
+            reps: reps,
+          )) {
+        return compareWithBest(
+          value: best.timed ? reps : weight,
+          best: best.timed ? best.value : displayWeightOf(context, best.value),
+          unit: weightUnitOf(context).symbol,
+          timed: best.timed,
+          about: best.converted,
+        );
+      }
+    }
+    final sets = widget.previous?.sets;
+    if (sets == null || index >= sets.length) return null;
+    final last = sets[index];
+    if (last.isWarmup != warmup) return null;
     return compareWithLast(
       timed: _timed,
       weight: weight,
@@ -3064,19 +3205,28 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     child: child,
   );
 
-  Widget _times(BuildContext context, {double height = 40}) => SizedBox(
-    width: 18,
-    height: height,
-    child: Center(
-      child: Text(
-        '×',
-        textAlign: TextAlign.center,
-        style: context.theme.typography.body.xs.copyWith(
-          color: context.theme.colors.mutedForeground,
+  /// [color] on a row filled in for a PR, [lit] of the way.
+  Color _onFill(BuildContext context, Color color, double lit) =>
+      Color.lerp(color, TrackerAccents.of(context).liveForeground, lit)!;
+
+  Widget _times(BuildContext context, {double height = 40, double lit = 0}) =>
+      SizedBox(
+        width: 18,
+        height: height,
+        child: Center(
+          child: Text(
+            '×',
+            textAlign: TextAlign.center,
+            style: context.theme.typography.body.xs.copyWith(
+              color: _onFill(
+                context,
+                context.theme.colors.mutedForeground,
+                lit,
+              ),
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
 
   /// [child] at [factor] of its width, clipped and faded with it: the parts
   /// of a row that come and go as it opens or folds.
@@ -3112,10 +3262,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     required bool logged,
     required bool open,
     required double t,
+    required _RowMotionValues motion,
   }) {
     final row = _rows[index];
     final theme = context.theme;
     final colors = theme.colors;
+    final record = motion.record;
+    final lit = motion.litAt(kind == _Kind.weight ? 0.26 : 0.56);
     // With the steppers in the keypad the box is the number alone, outlined
     // while the keypad types into it.
     final bare = _entryMode.usesKeypad;
@@ -3136,8 +3289,34 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final opened = last == null
         ? (kind == _Kind.weight ? weightUnitOf(context).symbol : 'reps')
         : 'last $last';
+    final best = widget.best;
     final Widget caption;
-    if (folded == null) {
+    if (kind == _Kind.weight && best != null && record > 0) {
+      // A PR names the weight it beat, where last time's stood.
+      caption = ClipRect(
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: math.max(record, t),
+          child: Stack(
+            alignment: Alignment.topCenter,
+            children: <Widget>[
+              Opacity(
+                opacity: lit,
+                child: Text(
+                  'was ${personalBestLabel(context, best, symbol: false)}',
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  style: style.copyWith(
+                    color: TrackerAccents.of(context).liveForeground,
+                  ),
+                ),
+              ),
+              if (t > 0) Opacity(opacity: t, child: line(opened)),
+            ],
+          ),
+        ),
+      );
+    } else if (folded == null) {
       // Nothing under the folded number: the line's room opens with the row.
       caption = t == 0
           ? const SizedBox.shrink()
@@ -3192,7 +3371,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 SizedBox(
                   // Its own line height folded, 32 open.
                   height: t == 0 ? null : _lerp(small * 1.15, 32, t),
-                  child: _valueField(context, row, kind, t: t),
+                  child: _valueField(context, row, kind, t: t, lit: lit),
                 ),
                 caption,
               ],
@@ -3258,6 +3437,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     _Row row,
     _Kind kind, {
     required double t,
+    required double lit,
   }) {
     final theme = context.theme;
     final accents = TrackerAccents.of(context);
@@ -3272,7 +3452,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         )!.copyWith(
           fontWeight: FontWeight.lerp(FontWeight.w600, FontWeight.w700, t),
           height: 1.15,
-          color: theme.colors.foreground,
+          color: _onFill(context, theme.colors.foreground, lit),
           fontFeatures: const [FontFeature.tabularFigures()],
         );
     // On the Material style the field puts its own text on.
@@ -3322,8 +3502,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
-  Widget _badge(BuildContext context, _Row row, String label, bool warmup) {
+  Widget _badge(
+    BuildContext context,
+    _Row row,
+    String label,
+    bool warmup, {
+    double lit = 0,
+  }) {
     final theme = context.theme;
+    final onFill = TrackerAccents.of(context).liveForeground;
     return Semantics(
       button: true,
       label: warmup
@@ -3343,15 +3530,23 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: theme.colors.muted,
+                color: Color.lerp(
+                  theme.colors.muted,
+                  onFill.withValues(alpha: 0.18),
+                  lit,
+                ),
               ),
               child: Text(
                 label,
                 style: theme.typography.body.xs.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: warmup
-                      ? theme.colors.mutedForeground
-                      : theme.colors.foreground,
+                  color: _onFill(
+                    context,
+                    warmup
+                        ? theme.colors.mutedForeground
+                        : theme.colors.foreground,
+                    lit,
+                  ),
                 ),
               ),
             ),
@@ -3361,27 +3556,22 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
-  /// A logged set's tick. Only the dock logs, so a stray tap on a waiting
-  /// row never saves it.
-  Widget _loggedMark(BuildContext context, String label) {
-    final accents = TrackerAccents.of(context);
+  /// A logged set's tick, or PR. Only the dock logs, so a stray tap on a
+  /// waiting row never saves it.
+  Widget _loggedMark(
+    BuildContext context,
+    String label, {
+    required double lit,
+  }) {
+    final best = widget.best;
+    final logged = label == 'W' ? 'Warm-up logged' : 'Set $label logged';
     return Semantics(
-      label: label == 'W' ? 'Warm-up logged' : 'Set $label logged',
+      label: lit == 0 || best == null
+          ? logged
+          : '$logged, a PR, your best was ${personalBestLabel(context, best)}',
       excludeSemantics: true,
       child: Center(
-        child: Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: accents.live,
-          ),
-          child: Icon(
-            FLucideIcons.check,
-            size: 16,
-            color: accents.liveForeground,
-          ),
-        ),
+        child: LoggedMark(size: 28, record: lit, lit: lit),
       ),
     );
   }
@@ -3582,6 +3772,7 @@ class _RowMotionValues {
     required this.logged,
     required this.compare,
     required this.comparing,
+    required this.record,
   });
 
   /// 0 folded, 1 open: the frame, the numbers and the room the row takes.
@@ -3598,6 +3789,15 @@ class _RowMotionValues {
 
   /// Whether the row has a comparison now, rather than one on its way out.
   final bool comparing;
+
+  /// 0 a set like any other, 1 the workout's PR: how far the row is filled.
+  final double record;
+
+  /// How far what stands at [x], from 0 to 1 across the row, is drawn for the
+  /// fill: it turns as the fill's edge passes it. An open PR row is not
+  /// filled: it opens as any other.
+  double litAt(double x) =>
+      ((record - x) / 0.08 + 0.5).clamp(0.0, 1.0) * (1 - open);
 }
 
 /// Moves a set row between its looks over 220 ms. Folding mirrors opening
@@ -3606,12 +3806,16 @@ class _RowMotionValues {
 /// put. The open row's labels go in the first 30 % of its folding and come
 /// in over the last 60 % of its opening, so it reads as one set closing,
 /// then the next opening. Logging tints the row and grows its tick in over
-/// 220 ms. With reduced motion every change is immediate.
+/// 220 ms. A PR then fills its row; when a heavier set takes it over, one
+/// row drains as the other fills. With reduced motion every change is
+/// immediate.
 class _RowMotion extends StatefulWidget {
   const _RowMotion({
     required this.open,
     required this.logged,
     required this.comparing,
+    required this.record,
+    required this.best,
     required this.builder,
     this.onOpening,
   });
@@ -3619,6 +3823,10 @@ class _RowMotion extends StatefulWidget {
   final bool open;
   final bool logged;
   final bool comparing;
+
+  /// The set is the workout's PR, over [best].
+  final bool record;
+  final PersonalBest? best;
   final Widget Function(BuildContext context, _RowMotionValues motion) builder;
 
   /// Called each frame the row opens, with the row's context and the share
@@ -3669,7 +3877,22 @@ class _RowMotionState extends State<_RowMotion> with TickerProviderStateMixin {
     curve: Motion.enter,
     reverseCurve: Motion.exit,
   );
-  late final Listenable _all = Listenable.merge([_open, _logged, _compare]);
+  late final AnimationController _record = AnimationController(
+    vsync: this,
+    duration: Motion.record,
+    value: widget.record ? 1 : 0,
+  );
+  late final CurvedAnimation _filled = CurvedAnimation(
+    parent: _record,
+    curve: const Interval(0.3, 1, curve: Motion.enter),
+    reverseCurve: const Interval(0.3, 1, curve: Motion.exit),
+  );
+  late final Listenable _all = Listenable.merge([
+    _open,
+    _logged,
+    _compare,
+    _record,
+  ]);
 
   /// How open the row was on the last frame [_RowMotion.onOpening] saw.
   double _followed = 0;
@@ -3717,6 +3940,12 @@ class _RowMotionState extends State<_RowMotion> with TickerProviderStateMixin {
     if (widget.comparing != oldWidget.comparing) {
       _drive(_compare, widget.comparing, instant);
     }
+    if (widget.record != oldWidget.record) {
+      // The best to beat was only just read, or changed: nothing was lifted
+      // now, so there is nothing to watch.
+      final read = widget.best != oldWidget.best;
+      _drive(_record, widget.record, instant || read);
+    }
   }
 
   void _drive(AnimationController controller, bool on, bool instant) {
@@ -3735,9 +3964,11 @@ class _RowMotionState extends State<_RowMotion> with TickerProviderStateMixin {
     _labels.dispose();
     _loggedness.dispose();
     _compared.dispose();
+    _filled.dispose();
     _open.dispose();
     _logged.dispose();
     _compare.dispose();
+    _record.dispose();
     super.dispose();
   }
 
@@ -3752,6 +3983,7 @@ class _RowMotionState extends State<_RowMotion> with TickerProviderStateMixin {
         logged: _loggedness.value,
         compare: _compared.value,
         comparing: widget.comparing,
+        record: _filled.value,
       ),
     ),
   );

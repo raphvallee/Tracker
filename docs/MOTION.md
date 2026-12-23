@@ -121,6 +121,12 @@ short because the room was not there yet.
 | A panel sliding in and out (sheet, bar) | 240 ms in, 170 ms out | `easeOutCubic` in, `easeInCubic` out |
 | The keypad sliding in and out | 240 ms in, 250 ms out | `easeOutCubic` in, `Motion.leave` out: seen all the way down |
 | Room opening and closing (`AnimatedReveal`) | 320 ms in, 240 ms out | `easeOutCubic` |
+| A PR filling its row (`Motion.record`) | 480 ms, starting 30 % in | `easeOutCubic`, reverse `easeInCubic` |
+
+A PR is the one motion made to be watched: the row folds as any logged set
+does, then fills from its start as the plan bar fills, each number turning as
+the edge passes it. When a heavier set takes the PR over, one row drains as
+the other fills. It only plays for a set lifted now, never as a page loads.
 
 Two things that answer the same action share one row of this table.
 `linear`, `bounce` and `elastic` curves are not used for UI state; what a

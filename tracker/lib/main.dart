@@ -22,6 +22,7 @@ import 'package:tracker/routing/app_session.dart';
 import 'package:tracker/routing/home_page.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
+import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/test_mode_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -143,45 +144,47 @@ class MyApp extends StatelessWidget {
     );
 
     return SettingsScope(
-      child: MaterialApp(
-        supportedLocales: FLocalizations.supportedLocales,
-        localizationsDelegates: const [
-          ...FLocalizations.localizationsDelegates,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        // resizeToAvoidBottomInset: false — do not shrink the whole app for the
-        // on-screen keyboard (Forui FScaffold defaults to true, which pushed the
-        // entire shell, bottom nav included, up onto the keyboard). Pages pad
-        // their scrollable content by the keyboard inset instead; see
-        // ui/core/ui/keyboard_inset.dart.
-        home: const FScaffold(
-          resizeToAvoidBottomInset: false,
-          childPad: false,
-          child: IncomingSplits(child: HomePage()),
-        ),
-        theme: navLightTheme.toCustomMaterialTheme(),
-        darkTheme: navDarkTheme.toCustomMaterialTheme(),
-        builder: (context, child) => GestureDetector(
-          onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-          child: FTheme(
-            data: Theme.brightnessOf(context) == Brightness.light
-                ? navLightTheme
-                : navDarkTheme,
-            child: TestModeBanner(
-              child: KeyboardReveal(
-                child: FToaster(child: FTooltipGroup(child: child!)),
+      child: PersonalRecordsScope(
+        child: MaterialApp(
+          supportedLocales: FLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            ...FLocalizations.localizationsDelegates,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          // resizeToAvoidBottomInset: false, do not shrink the whole app for the
+          // on-screen keyboard (Forui FScaffold defaults to true, which pushed the
+          // entire shell, bottom nav included, up onto the keyboard). Pages pad
+          // their scrollable content by the keyboard inset instead; see
+          // ui/core/ui/keyboard_inset.dart.
+          home: const FScaffold(
+            resizeToAvoidBottomInset: false,
+            childPad: false,
+            child: IncomingSplits(child: HomePage()),
+          ),
+          theme: navLightTheme.toCustomMaterialTheme(),
+          darkTheme: navDarkTheme.toCustomMaterialTheme(),
+          builder: (context, child) => GestureDetector(
+            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+            child: FTheme(
+              data: Theme.brightnessOf(context) == Brightness.light
+                  ? navLightTheme
+                  : navDarkTheme,
+              child: TestModeBanner(
+                child: KeyboardReveal(
+                  child: FToaster(child: FTooltipGroup(child: child!)),
+                ),
               ),
             ),
           ),
+          themeMode: switch (theme) {
+            AppTheme.system => ThemeMode.system,
+            AppTheme.light => ThemeMode.light,
+            AppTheme.dark => ThemeMode.dark,
+          },
+          debugShowCheckedModeBanner: false,
         ),
-        themeMode: switch (theme) {
-          AppTheme.system => ThemeMode.system,
-          AppTheme.light => ThemeMode.light,
-          AppTheme.dark => ThemeMode.dark,
-        },
-        debugShowCheckedModeBanner: false,
       ),
     );
   }

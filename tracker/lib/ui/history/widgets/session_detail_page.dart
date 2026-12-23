@@ -8,6 +8,7 @@ import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
@@ -17,6 +18,7 @@ import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/plan_bar.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -171,6 +173,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
   Widget build(BuildContext context) {
     final session = _session;
     final groups = groupByExercise(session.sets);
+    final records = personalRecordsOf(context).inSession(session.id);
     return CustomScrollView(
       slivers: <Widget>[
         CustomAppBar(
@@ -215,6 +218,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
                     _ExerciseBlock(
                       name: _nameOf(group.exerciseId),
                       group: group,
+                      record: records[group.exerciseId],
                       timed: _timed.contains(group.exerciseId),
                       first: i == 0,
                       folded: _folded.contains(group.exerciseId),
@@ -360,6 +364,7 @@ class _ExerciseBlock extends StatelessWidget {
   const _ExerciseBlock({
     required this.name,
     required this.group,
+    required this.record,
     required this.timed,
     required this.first,
     required this.folded,
@@ -368,6 +373,9 @@ class _ExerciseBlock extends StatelessWidget {
 
   final String name;
   final ExerciseSets group;
+
+  /// The PR set in this workout, if one was.
+  final PersonalRecord? record;
 
   /// Held for a time: its sets read as times.
   final bool timed;
@@ -383,19 +391,25 @@ class _ExerciseBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final best = group.topSet;
+    // Found by the rule itself, so a set just edited keeps the mark only
+    // while it still beats what it was held against.
+    final beaten = record?.beaten;
+    final place = beaten?.recordIn(group.sets);
+    final best = place == null ? group.topSet : group.sets[place];
     var working = 0;
     final rows = <Widget>[
-      for (final set in group.sets)
+      for (final (i, set) in group.sets.indexed)
         _SetLine(
           set: set,
           label: set.isWarmup ? 'W' : '${++working}',
           timed: timed,
+          beaten: i == place ? beaten : null,
         ),
     ];
     return RowMotion(
       open: !folded,
-      builder: (context, motion) => _block(context, rows, best, motion),
+      builder: (context, motion) =>
+          _block(context, rows, best, motion, isRecord: place != null),
     );
   }
 
@@ -410,6 +424,7 @@ class _ExerciseBlock extends StatelessWidget {
     child: ExcludeSemantics(
       excluding: gone,
       child: ClipRect(
+        clipper: const _RowsClipper(),
         child: Align(
           alignment: AlignmentDirectional.topStart,
           heightFactor: factor,
@@ -426,8 +441,9 @@ class _ExerciseBlock extends StatelessWidget {
     BuildContext context,
     List<Widget> rows,
     WorkoutSet? best,
-    RowMotionValues motion,
-  ) {
+    RowMotionValues motion, {
+    required bool isRecord,
+  }) {
     final theme = context.theme;
     final muted = theme.colors.mutedForeground;
     return DecoratedBox(
@@ -505,10 +521,19 @@ class _ExerciseBlock extends StatelessWidget {
                 gone: !folded,
                 child: Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    'Best set '
-                    '${setLabel(context, best.weight, best.reps, timed: timed)}',
-                    style: theme.typography.body.xs.copyWith(color: muted),
+                  child: Row(
+                    children: <Widget>[
+                      Flexible(
+                        child: Text(
+                          'Best set '
+                          '${setLabel(context, best.weight, best.reps, timed: timed)}',
+                          style: theme.typography.body.xs.copyWith(
+                            color: muted,
+                          ),
+                        ),
+                      ),
+                      if (isRecord) ...const [SizedBox(width: 8), RecordMark()],
+                    ],
                   ),
                 ),
               ),
@@ -519,10 +544,32 @@ class _ExerciseBlock extends StatelessWidget {
   }
 }
 
+/// How far a PR's fill reaches past the columns on either side.
+const double _fillBleed = 8;
+
+/// Clips the height a fold takes, and leaves a PR's fill its reach.
+class _RowsClipper extends CustomClipper<Rect> {
+  const _RowsClipper();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-_fillBleed, 0, size.width + _fillBleed, size.height);
+
+  @override
+  bool shouldReclip(_RowsClipper oldClipper) => false;
+}
+
 /// One set in shared columns: badge, weight, unit, times sign, reps, and
-/// its rating at the end when it has one, its note under them.
+/// its rating at the end when it has one, its note under them. A PR is
+/// filled with ink and says what it beat right after its reps; its columns
+/// stay where every other set has them.
 class _SetLine extends StatelessWidget {
-  const _SetLine({required this.set, required this.label, required this.timed});
+  const _SetLine({
+    required this.set,
+    required this.label,
+    required this.timed,
+    this.beaten,
+  });
 
   final WorkoutSet set;
   final String label;
@@ -531,13 +578,22 @@ class _SetLine extends StatelessWidget {
   /// there is one, and no times sign.
   final bool timed;
 
+  /// The best before this workout, when this set is the PR that beat it.
+  final PersonalBest? beaten;
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final muted = theme.colors.mutedForeground;
+    final beaten = this.beaten;
+    final isRecord = beaten != null;
+    final ink = isRecord ? theme.colors.background : theme.colors.foreground;
+    final muted = isRecord
+        ? ink.withValues(alpha: 0.8)
+        : theme.colors.mutedForeground;
     const tabular = [FontFeature.tabularFigures()];
     final number = theme.typography.body.xs.copyWith(
       fontWeight: FontWeight.w600,
+      color: ink,
       fontFeatures: tabular,
     );
     final quiet = theme.typography.body.xs.copyWith(
@@ -545,7 +601,23 @@ class _SetLine extends StatelessWidget {
       fontFeatures: tabular,
     );
     final rpe = set.rpe;
-    final line = SizedBox(
+    final reps = Text(formatReps(set.reps), style: number);
+    final was = [
+      if (beaten != null) ...[
+        const SizedBox(width: 8),
+        const RecordMark(inverted: true),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            'was ${personalBestLabel(context, beaten)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: quiet,
+          ),
+        ),
+      ],
+    ];
+    final row = SizedBox(
       height: 30,
       child: Row(
         children: <Widget>[
@@ -553,21 +625,28 @@ class _SetLine extends StatelessWidget {
             width: 30,
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: SetBadge(label: label, warmup: set.isWarmup, size: 20),
+              child: SetBadge(
+                label: label,
+                warmup: set.isWarmup,
+                size: 20,
+                onInk: isRecord,
+              ),
             ),
           ),
           if (timed) ...[
             const SizedBox(width: 6),
             SizedBox(
-              width: 52,
+              width: isRecord ? null : 52,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(formatDuration(set.reps), style: number),
               ),
             ),
-            if (set.weight != 0)
+            if (set.weight != 0) ...[
+              if (isRecord) const SizedBox(width: 8),
               Text(addedWeightLabel(context, set.weight), style: quiet),
+            ],
           ] else ...[
             SizedBox(
               width: 56,
@@ -591,26 +670,52 @@ class _SetLine extends StatelessWidget {
               width: 16,
               child: Text('×', textAlign: TextAlign.center, style: quiet),
             ),
-            SizedBox(
-              width: 48,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(formatReps(set.reps), style: number),
+            // The mark follows the reps, so they take only their own width.
+            if (isRecord)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 48),
+                child: FittedBox(fit: BoxFit.scaleDown, child: reps),
+              )
+            else
+              SizedBox(
+                width: 48,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: reps,
+                ),
               ),
-            ),
           ],
-          Expanded(
-            child: Text(
-              rpe == null ? '' : effortLabel(effortScaleOf(context), rpe),
-              textAlign: TextAlign.end,
-              maxLines: 1,
-              style: quiet,
-            ),
+          Expanded(child: Row(children: was)),
+          if (isRecord) const SizedBox(width: 8),
+          Text(
+            rpe == null ? '' : effortLabel(effortScaleOf(context), rpe),
+            maxLines: 1,
+            style: quiet,
           ),
         ],
       ),
     );
+    final line = !isRecord
+        ? row
+        : Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              PositionedDirectional(
+                start: -_fillBleed,
+                end: -_fillBleed,
+                top: 0,
+                bottom: 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colors.foreground,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                ),
+              ),
+              row,
+            ],
+          );
     final note = set.setNote;
     if (note == null) return line;
     return Column(

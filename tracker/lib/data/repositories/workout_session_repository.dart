@@ -128,6 +128,22 @@ class WorkoutSessionRepository {
     ];
   }
 
+  /// Every (visible) session that logged any of [exerciseIds] and started
+  /// strictly before [before], in no particular order.
+  Future<List<WorkoutSession>> getLoggingBefore(
+    Iterable<int> exerciseIds,
+    DateTime before,
+  ) async {
+    final ids = exerciseIds.toSet();
+    if (ids.isEmpty) return const [];
+    return _filtered()
+        .startTimeLessThan(before)
+        .setsElement(
+          (set) => set.anyOf(ids, (set, id) => set.exerciseIdEqualTo(id)),
+        )
+        .findAll();
+  }
+
   /// [exerciseId]'s sets in the most recent (visible) session that logged
   /// it, or null when no session did.
   Future<PreviousPerformance?> getPreviousPerformance(int exerciseId) async {

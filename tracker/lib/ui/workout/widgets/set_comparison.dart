@@ -18,6 +18,28 @@ class SetComparison {
   int get hashCode => Object.hash(text, isAhead);
 }
 
+/// How far a set goes past the best ever: "2.5 kg over your best", "15 s over
+/// your best" held. Weights are in the displayed unit, named by [unit].
+/// [about] is a best carried over from another gym's machine.
+SetComparison compareWithBest({
+  required double value,
+  required double best,
+  required String unit,
+  bool timed = false,
+  bool about = false,
+}) {
+  final by = value - best;
+  final over = !timed
+      ? '${formatDecimal(by)} $unit'
+      : by < 60
+      ? '${formatDecimal(by)} s'
+      : formatDuration(by);
+  return SetComparison(
+    '${about ? '≈ ' : ''}$over over your best',
+    isAhead: true,
+  );
+}
+
 /// Compares a set with the one at its place last time. Weights are in the
 /// displayed unit, named by [unit]. Null when both values are the same.
 ///

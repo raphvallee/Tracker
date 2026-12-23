@@ -10,16 +10,22 @@ class SetBadge extends StatelessWidget {
     required this.label,
     required this.warmup,
     this.size = 22,
+    this.onInk = false,
   });
 
   final String label;
   final bool warmup;
   final double size;
 
+  /// On a row filled with ink: the number on a faint disc.
+  final bool onInk;
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final muted = theme.colors.mutedForeground;
+    final muted = onInk
+        ? theme.colors.background
+        : theme.colors.mutedForeground;
     final text = Center(
       child: Text(
         label,
@@ -48,7 +54,8 @@ class SetBadge extends StatelessWidget {
           : DecoratedBox(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: theme.colors.border),
+                color: onInk ? muted.withValues(alpha: 0.18) : null,
+                border: onInk ? null : Border.all(color: theme.colors.border),
               ),
               child: text,
             ),

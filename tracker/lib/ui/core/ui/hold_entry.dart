@@ -43,6 +43,7 @@ class HoldTimeField extends StatelessWidget {
     required this.accent,
     required this.onChanged,
     this.enabled = true,
+    this.color,
   });
 
   final Key fieldKey;
@@ -59,6 +60,9 @@ class HoldTimeField extends StatelessWidget {
 
   /// Takes taps; a folded row opens first.
   final bool enabled;
+
+  /// The number's color; the foreground's without.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +105,7 @@ class HoldTimeField extends StatelessWidget {
                         ],
                       ),
                 maxLines: 1,
-                style: holdNumberStyle(context, size),
+                style: holdNumberStyle(context, size, color: color),
               ),
             ),
           );

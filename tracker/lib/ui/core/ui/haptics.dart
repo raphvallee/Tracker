@@ -23,6 +23,10 @@ abstract final class Haptics {
   /// It worked, and it matters: a set logged, a workout saved.
   static void success() => unawaited(HapticFeedback.successNotification());
 
+  /// A set beat the best ever: one heavy thud, a plate set down, in place of
+  /// [success].
+  static void record() => unawaited(HapticFeedback.heavyImpact());
+
   /// It did not go through: a set that cannot be logged as typed.
   static void error() => unawaited(HapticFeedback.errorNotification());
 

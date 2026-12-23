@@ -12,6 +12,7 @@ class SetNoteLine extends StatelessWidget {
     this.who = '',
     this.onTap,
     this.accent,
+    this.ink,
     this.showsNextTime = true,
     this.padding = EdgeInsets.zero,
   });
@@ -26,6 +27,9 @@ class SetNoteLine extends StatelessWidget {
   /// Draws the offer to add a note; grey without.
   final Color? accent;
 
+  /// Draws all of it, on a row filled in; the theme's colors without.
+  final Color? ink;
+
   /// Whether a note kept for next time says so.
   final bool showsNextTime;
 
@@ -36,8 +40,9 @@ class SetNoteLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final note = this.note;
-    final muted = theme.colors.mutedForeground;
-    final color = note == null ? accent ?? muted : theme.colors.foreground;
+    final muted = ink ?? theme.colors.mutedForeground;
+    final color =
+        ink ?? (note == null ? accent ?? muted : theme.colors.foreground);
     final style = theme.typography.body.xs.copyWith(color: color, height: 1.35);
     final nextTime = showsNextTime && (note?.nextTime ?? false);
     final line = Padding(

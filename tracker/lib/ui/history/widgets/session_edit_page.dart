@@ -15,6 +15,7 @@ import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/session_changes.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/routing/tab_navigation.dart';
@@ -42,6 +43,7 @@ import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
+import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
@@ -113,6 +115,15 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   /// The exercises held for a time: their counts are times ("1:30"), and
   /// their weight is optional.
   Set<int> _timed = {};
+
+  /// What each exercise has to beat for a PR in this workout, and the draft
+  /// they were read for.
+  Map<int, PersonalBest> _bests = const {};
+  Object? _bestsFor;
+
+  /// The places in the draft of its PRs, for the draft and the bests they
+  /// were last worked out from.
+  (SessionDraft, Map<int, PersonalBest>, Set<int>)? _records;
   bool _didLoad = false;
 
   /// Saving or deleting: the page waits on the repository.
@@ -176,9 +187,75 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     super.didChangeDependencies();
     _folded.clear();
     _followUnit();
-    if (_didLoad) return;
-    _didLoad = true;
-    _readNames();
+    if (!_didLoad) {
+      _didLoad = true;
+      _readNames();
+      // Known already for the PRs the workout has: marked from the start.
+      _bests = {
+        for (final MapEntry(key: id, value: record) in personalRecordsOf(
+          context,
+        ).inSession(widget.session.id).entries)
+          id: record.beaten,
+      };
+    }
+    _followBests();
+  }
+
+  /// Reads what there is to beat again once the draft's start, gym or
+  /// exercises, or the weight unit, are not what it was read for.
+  void _followBests() {
+    final repo = RepositoryScope.maybeOf(context);
+    if (repo == null) return;
+    final ids = {for (final set in _draft.sets) set.exerciseId};
+    final (before, gymId, unit) = (
+      _draft.startTime,
+      _draft.gymId,
+      weightUnitOf(context),
+    );
+    final key = (before, gymId, unit, (ids.toList()..sort()).join(','));
+    if (_bestsFor == key) return;
+    _bestsFor = key;
+    unawaited(() async {
+      try {
+        final bests = await readPersonalBests(
+          repo,
+          ids,
+          before: before,
+          gymId: gymId,
+          unit: unit,
+          exceptSessionId: widget.session.id,
+        );
+        if (mounted && _bestsFor == key) setState(() => _bests = bests);
+      } catch (error, stackTrace) {
+        AppLog.error('history-edit-bests', error, stackTrace);
+      }
+    }());
+  }
+
+  /// Whether the draft's set at [index] is a PR.
+  bool _isRecord(int index) {
+    var known = _records;
+    if (known == null ||
+        !identical(known.$1, _draft) ||
+        !identical(known.$2, _bests)) {
+      final places = <int, List<int>>{};
+      for (final (i, set) in _draft.sets.indexed) {
+        (places[set.exerciseId] ??= []).add(i);
+      }
+      known = _records = (
+        _draft,
+        _bests,
+        {
+          for (final MapEntry(key: id, value: rows) in places.entries)
+            if (_bests[id]?.recordIn([
+                  for (final i in rows) _draft.sets[i].toSet(),
+                ])
+                case final place?)
+              rows[place],
+        },
+      );
+    }
+    return known.$3.contains(index);
   }
 
   /// Settings switched units: the weight typed in the open row is the same
@@ -207,6 +284,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   void refreshData() => setState(() {
     _folded.clear();
     _readNames();
+    _bestsFor = null;
+    _followBests();
   });
 
   /// A handful of names and gyms, read at once: the first frame shows them.
@@ -295,6 +374,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   }) {
     _remember(what, row: row);
     setState(() => _draft = change(_draft));
+    _followBests();
   }
 
   /// Keeps the draft as it is now for Undo, right before an edit.
@@ -313,6 +393,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       _weightError = null;
       _repsError = null;
     });
+    _followBests();
     final open = _openId;
     if (open == null) return;
     if (_openIndex == null) {
@@ -1575,8 +1656,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final edited = saved != null && set.differsFrom(saved);
     final label = _labelOf(index);
     final open = rowId == _openId;
+    final isRecord = _isRecord(index);
     final look = (
       set,
+      isRecord,
       saved,
       label,
       weightUnitOf(context),
@@ -1612,6 +1695,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
               label,
               tag,
               was,
+              isRecord: isRecord,
               open: open,
               motion: motion,
             );
@@ -1712,6 +1796,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     String label,
     String? tag,
     Widget? was, {
+    required bool isRecord,
     required bool open,
     required RowMotionValues motion,
   }) {
@@ -1734,7 +1819,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     // The open look's own parts are there while it is open or on its way.
     final shown = open || t > 0;
 
-    final values = Text.rich(
+    final text = Text.rich(
       TextSpan(
         children: <InlineSpan>[
           if (timed) ...[
@@ -1754,6 +1839,15 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
+    final values = !isRecord
+        ? text
+        : Row(
+            children: <Widget>[
+              Flexible(child: text),
+              const SizedBox(width: 8),
+              const RecordMark(),
+            ],
+          );
     final name = Text(
       set.warmup ? 'Warm-up' : 'Set $label',
       maxLines: 1,

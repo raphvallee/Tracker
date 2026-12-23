@@ -1,11 +1,15 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/services/app_log.dart';
+import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
@@ -13,6 +17,7 @@ import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
+import 'personal_best.dart';
 import 'plan_bar.dart';
 import 'workout_entries.dart';
 
@@ -50,12 +55,14 @@ Future<void> finishWorkout(
     await cubit.discardWorkout();
     return;
   }
+  final bests = await _personalBests(context, cubit.state);
+  if (!context.mounted || !cubit.state.isInProgress) return;
   final choice = await showFSheet<_FinishChoice>(
     context: context,
     side: .btt,
     useRootNavigator: true,
     mainAxisMaxRatio: 0.85,
-    builder: (_) => const _FinishSheet(),
+    builder: (_) => _FinishSheet(bests),
   );
   if (!context.mounted) return;
   switch (choice) {
@@ -67,6 +74,29 @@ Future<void> finishWorkout(
       openExercise(exerciseId);
     case null:
       break;
+  }
+}
+
+/// What the workout's exercises had to beat. Never in the way of finishing:
+/// without them the sheet only leaves the PRs out.
+Future<Map<int, PersonalBest>> _personalBests(
+  BuildContext context,
+  WorkoutState state,
+) async {
+  final repo = RepositoryScope.maybeOf(context);
+  final start = state.startTime;
+  if (repo == null || start == null) return const {};
+  try {
+    return await readPersonalBests(
+      repo,
+      state.setsByExercise.keys,
+      before: start,
+      gymId: state.gymId,
+      unit: weightUnitOf(context),
+    );
+  } catch (error, stackTrace) {
+    AppLog.error('finish-personal-bests', error, stackTrace);
+    return const {};
   }
 }
 
@@ -100,7 +130,10 @@ Future<bool> confirmDiscardWorkout(BuildContext context) {
 }
 
 class _FinishSheet extends StatelessWidget {
-  const _FinishSheet();
+  const _FinishSheet(this.bests);
+
+  /// What each exercise had to beat for a PR.
+  final Map<int, PersonalBest> bests;
 
   @override
   Widget build(BuildContext context) {
@@ -113,6 +146,7 @@ class _FinishSheet extends StatelessWidget {
           for (final entry in entries)
             if (entry.hasWorkLeft) entry,
         ];
+        final records = _records(entries, bests);
         void close(_FinishChoice? choice) => Navigator.of(context).pop(choice);
         final (:headline, :facts) = _summary(context, state, entries, open);
         return SheetSurface(
@@ -157,6 +191,8 @@ class _FinishSheet extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               PlanBar(height: 10, segments: _segments(entries)),
+              if (records.isNotEmpty) const SizedBox(height: 12),
+              for (final record in records) _RecordRow(record),
               if (open.isNotEmpty) const SizedBox(height: 10),
               for (final (i, entry) in open.indexed)
                 _OpenRow(
@@ -222,6 +258,79 @@ List<PlanSegment> _segments(List<WorkoutEntry> entries) => [
       progress: entry.progress,
     ),
 ];
+
+typedef _Record = ({String name, WorkoutSet set, PersonalBest best});
+
+/// The workout's PRs, at most one per exercise.
+List<_Record> _records(
+  List<WorkoutEntry> entries,
+  Map<int, PersonalBest> bests,
+) {
+  final records = <_Record>[];
+  for (final entry in entries) {
+    final best = bests[entry.exercise.exerciseId];
+    final sets = [for (final set in entry.sets) set.toWorkoutSet()];
+    final at = best?.recordIn(sets);
+    if (best == null || at == null) continue;
+    records.add((name: entry.exercise.name, set: sets[at], best: best));
+  }
+  return records;
+}
+
+/// A PR of the workout: its exercise, the set, and what it beat.
+class _RecordRow extends StatelessWidget {
+  const _RecordRow(this.record);
+
+  final _Record record;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final (:name, :set, :best) = record;
+    const figures = [FontFeature.tabularFigures()];
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: <Widget>[
+            const LoggedMark(size: 28, record: 1),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.typography.body.sm.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                Text(
+                  setLabel(context, set.weight, set.reps, timed: best.timed),
+                  style: theme.typography.body.sm.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: figures,
+                  ),
+                ),
+                Text(
+                  'was ${personalBestLabel(context, best)}',
+                  style: theme.typography.body.xs.copyWith(
+                    color: theme.colors.mutedForeground,
+                    fontFeatures: figures,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// How much of an open exercise is left: "2 sets left", "Not started".
 String _openLabel(WorkoutEntry entry) => entry.sets.isEmpty
