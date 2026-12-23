@@ -2,23 +2,24 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 
-/// Some of the library on a page of its own: a group's exercises, a day of
-/// the current split, or all of them. It follows the library while it is
-/// open, so an exercise edited from it shows its new name on return.
+/// A group of the library on a page of its own: its exercises, under the
+/// drawn movement when it is one. It follows the library while it is open, so an exercise edited from it shows its new name on return.
 class ExerciseListPage extends StatelessWidget {
   const ExerciseListPage({
     super.key,
     required this.title,
     required this.library,
     required this.select,
-    this.splitDay = false,
+    this.movement,
   });
 
   final String title;
@@ -27,9 +28,8 @@ class ExerciseListPage extends StatelessWidget {
   /// The exercises this page lists, from the library as it is now.
   final List<Exercise> Function(ExerciseLibrary library) select;
 
-  /// Lists a day of the current split: every exercise is in it, so the page
-  /// names the split instead of counting and tagging them.
-  final bool splitDay;
+  /// The movement every exercise here does, drawn on top with what it works.
+  final MovementPattern? movement;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -38,7 +38,6 @@ class ExerciseListPage extends StatelessWidget {
       final theme = context.theme;
       final exercises = select(library);
       final inSplit = exercises.where(library.inSplit).length;
-      final split = library.split;
       final quiet = theme.typography.body.xs.copyWith(
         color: theme.colors.mutedForeground,
       );
@@ -52,19 +51,14 @@ class ExerciseListPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    if (exercises.isNotEmpty && split != null) ...[
+                    if (movement case final movement?)
+                      _MovementHeader(movement),
+                    if (exercises.isNotEmpty && library.split != null) ...[
                       Text(
-                        splitDay
-                            ? '${exerciseCount(exercises.length)} in '
-                                  '${split.title}'
-                            : '${exerciseCount(exercises.length)}, '
-                                  '${inSplitLabel(inSplit, exercises.length).toLowerCase()}',
+                        '${exerciseCount(exercises.length)}, '
+                        '${inSplit == 0 ? 'none' : inSplit} in your split',
                         style: quiet,
                       ),
-                      if (!splitDay) ...[
-                        const SizedBox(height: 8),
-                        CoverageBar(filled: inSplit, total: exercises.length),
-                      ],
                       const SizedBox(height: 16),
                     ],
                     if (exercises.isEmpty)
@@ -83,12 +77,7 @@ class ExerciseListPage extends StatelessWidget {
                         divider: .full,
                         children: [
                           for (final exercise in exercises)
-                            exerciseItem(
-                              context,
-                              library,
-                              exercise,
-                              marksSplit: !splitDay,
-                            ),
+                            exerciseItem(context, library, exercise),
                         ],
                       ),
                   ],
@@ -100,6 +89,54 @@ class ExerciseListPage extends StatelessWidget {
       );
     },
   );
+}
+
+/// A movement drawn large beside the muscles it works.
+class _MovementHeader extends StatelessWidget {
+  const _MovementHeader(this.movement);
+
+  final MovementPattern movement;
+
+  static String _names(List<Muscle> muscles) => andList([
+    for (final muscle in muscles) muscleLabel(muscle).toLowerCase(),
+  ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(
+        children: <Widget>[
+          MovementFigure(movement, size: 96),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Works ${_names(movement.primary)}',
+                  style: theme.typography.body.md.copyWith(
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
+                  ),
+                ),
+                if (movement.secondary.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    'Also ${_names(movement.secondary)}',
+                    style: theme.typography.body.xs.copyWith(
+                      color: theme.colors.mutedForeground,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The group with [key] in [grouping], as the library is now.
@@ -126,19 +163,6 @@ void openGroup(
     title: group.title,
     library: source,
     select: (library) => groupExercises(library, grouping, group.key),
-    splitDay: grouping == ExerciseGrouping.splitDay,
-  ),
-);
-
-/// Opens every exercise, A to Z.
-void openAllExercises(
-  BuildContext context,
-  ValueListenable<ExerciseLibrary> source,
-) => pushTo(
-  context,
-  ExerciseListPage(
-    title: 'All exercises',
-    library: source,
-    select: (library) => library.exercises,
+    movement: group.movement,
   ),
 );

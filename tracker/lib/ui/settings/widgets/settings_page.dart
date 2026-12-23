@@ -18,7 +18,6 @@ import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/core/ui/test_mode_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/data_settings_page.dart';
-import 'package:tracker/ui/settings/widgets/exercises_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/gyms_page.dart';
 import 'package:tracker/ui/settings/widgets/logging_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/rest_settings_page.dart';
@@ -164,18 +163,12 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
           SettingsSection(
-            title: 'Splits and exercises',
+            title: 'Splits',
             children: [
               SettingsValueItem(
                 title: 'New exercises start at',
                 value: defaultSetTarget(state).description,
                 onPress: () => _editTarget(state),
-              ),
-              SettingsLinkItem(
-                icon: FLucideIcons.layoutList,
-                title: 'Exercises tab',
-                summary: exercisesLayoutLabel(state.exercisesLayout),
-                onPress: () => pushTo(context, const ExercisesSettingsPage()),
               ),
             ],
           ),

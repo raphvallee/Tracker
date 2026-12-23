@@ -3,7 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
-import 'package:tracker/domain/models/exercises_layout.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
@@ -19,8 +18,9 @@ class SettingsState {
     // v1 = the original shape; v2 adds set prefill, number entry, the
     // effort scale, the current split and when splits were last picked. Payloads written before versioning have no 'v' key and
     // read as v1. v3 adds the range every graph shows; its graphs each name
-    // an exercise (older ones without one are dropped). v4 adds how the
-    // Exercises tab is laid out. v5 adds effective reps. v6 adds the rest
+    // an exercise (older ones without one are dropped). v4 added how the
+    // Exercises tab is laid out, a setting since removed: its key is
+    // ignored. v5 adds effective reps. v6 adds the rest
     // clock (stopwatch or timer) and the default rest. v7 adds training
     // blocks and when the new-block prompt was dismissed. v8 adds choosing
     // a movement's exercise in one tap. v9 adds whether the graphs lead
@@ -38,7 +38,7 @@ class SettingsState {
       case 3:
         return _fromV3(json);
       case 4:
-        return _fromV4(json);
+        return _fromV3(json);
       case 5:
         return _fromV5(json);
       case 6:
@@ -78,7 +78,6 @@ class SettingsState {
     List<GraphConfig> graphs = const [],
     this.graphRange = GraphTimeframe.last90Days,
     this.graphScope = GraphScope.block,
-    this.exercisesLayout = ExercisesLayout.rows,
     this.effectiveReps = false,
     this.restClock = RestClock.stopwatch,
     this.defaultRestSeconds = initialDefaultRestSeconds,
@@ -175,14 +174,7 @@ class SettingsState {
             GraphTimeframe.last90Days,
       );
 
-  static SettingsState _fromV4(Map<String, dynamic> json) =>
-      _fromV3(json).copyWith(
-        exercisesLayout:
-            ExercisesLayout.values.asNameMap()[json['exercisesLayout']] ??
-            ExercisesLayout.rows,
-      );
-
-  static SettingsState _fromV5(Map<String, dynamic> json) => _fromV4(json)
+  static SettingsState _fromV5(Map<String, dynamic> json) => _fromV3(json)
       .copyWith(
         effectiveReps: json['effectiveReps'] is bool
             ? json['effectiveReps'] as bool
@@ -284,9 +276,6 @@ class SettingsState {
   /// workout. Kept while there is no block, for the next one.
   final GraphScope graphScope;
 
-  /// How the Exercises tab lays out the library.
-  final ExercisesLayout exercisesLayout;
-
   /// Rated sets also count the reps they had left in reserve: machine
   /// factors across gyms and the sets after a very easy or very hard one
   /// read effort, not only weight and reps.
@@ -347,7 +336,6 @@ class SettingsState {
     List<GraphConfig>? graphs,
     GraphTimeframe? graphRange,
     GraphScope? graphScope,
-    ExercisesLayout? exercisesLayout,
     bool? effectiveReps,
     RestClock? restClock,
     int? defaultRestSeconds,
@@ -378,7 +366,6 @@ class SettingsState {
       graphs: graphs ?? this.graphs,
       graphRange: graphRange ?? this.graphRange,
       graphScope: graphScope ?? this.graphScope,
-      exercisesLayout: exercisesLayout ?? this.exercisesLayout,
       effectiveReps: effectiveReps ?? this.effectiveReps,
       restClock: restClock ?? this.restClock,
       defaultRestSeconds: defaultRestSeconds ?? this.defaultRestSeconds,
@@ -412,7 +399,6 @@ class SettingsState {
       _listEquals(graphs, other.graphs) &&
       graphRange == other.graphRange &&
       graphScope == other.graphScope &&
-      exercisesLayout == other.exercisesLayout &&
       effectiveReps == other.effectiveReps &&
       restClock == other.restClock &&
       defaultRestSeconds == other.defaultRestSeconds &&
@@ -442,7 +428,6 @@ class SettingsState {
     heavyWeightConfirmed,
     Object.hashAll(graphs),
     graphRange,
-    exercisesLayout,
     effectiveReps,
     restClock,
     // Object.hash takes at most 20 arguments, so the last fields nest.
@@ -497,7 +482,6 @@ class SettingsState {
     'graphs': graphs.map((graph) => graph.toJson()).toList(),
     'graphRange': graphRange.name,
     'graphScope': graphScope.name,
-    'exercisesLayout': exercisesLayout.name,
     'effectiveReps': effectiveReps,
     'restClock': restClock.name,
     'defaultRestSeconds': defaultRestSeconds,
@@ -605,9 +589,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   void setGraphScope(GraphScope scope) =>
       emit(state.copyWith(graphScope: scope));
-
-  void setExercisesLayout(ExercisesLayout layout) =>
-      emit(state.copyWith(exercisesLayout: layout));
 
   void setHoldFullScreen(bool value) =>
       emit(state.copyWith(holdFullScreen: value));

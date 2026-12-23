@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
-import 'package:tracker/domain/models/exercises_layout.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
@@ -136,7 +135,6 @@ void main() {
         ],
         graphRange: GraphTimeframe.lastYear,
         graphScope: GraphScope.overall,
-        exercisesLayout: ExercisesLayout.tiles,
         effectiveReps: true,
         restClock: RestClock.timer,
         oneTapExercise: true,

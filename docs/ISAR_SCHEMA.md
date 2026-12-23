@@ -78,7 +78,7 @@ schema changes):
 
 ## Enums
 
-- `Muscle` (17 values) / `MuscleGroup` (abdominals, arms, shoulders, back, legs, chest) - pure Dart mapping (`muscle.dart`), not stored directly
+- `Muscle` (19 values, stored by position and named in backups: add at the end, rename none; `chest` is the mid chest, beside `upperChest`) / `MuscleGroup` (abdominals, arms, shoulders, back, legs, chest) - pure Dart mapping (`muscle.dart`), not stored directly
 - `MovementPattern` - 25 movements from `chestPress` to `coreStability`, each with a label and a `MuscleGroup` (`movement_pattern.dart`); stored by name, so it can be reordered but not renamed
 - `Equipment` - dumbbell, barbell, machine, bodyweight, cable
 - `SetType` - warmup, working
