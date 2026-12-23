@@ -17,36 +17,40 @@ class AnimatedSwap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final duration = Motion.of(context, Motion.state);
+    final switcher = AnimatedSwitcher(
+      duration: duration,
+      switchInCurve: const Interval(0.4, 1, curve: Curves.easeOut),
+      switchOutCurve: const Interval(0.7, 1),
+      // Only the arriving child sizes the room; the leaving one is laid
+      // over it while it fades.
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: <Widget>[
+          for (final child in previous)
+            Positioned(top: 0, left: 0, right: 0, child: child),
+          ?current,
+        ],
+      ),
+      transitionBuilder: (shown, animation) {
+        final leaving = shown.key != child.key;
+        return IgnorePointer(
+          ignoring: leaving,
+          child: ExcludeSemantics(
+            excluding: leaving,
+            child: FadeTransition(opacity: animation, child: shown),
+          ),
+        );
+      },
+      child: child,
+    );
+    // An AnimatedSize given no time finishes inside its own layout, which
+    // throws in debug builds; without it the room just follows the child.
+    if (duration == Duration.zero) return switcher;
     return AnimatedSize(
       duration: duration,
       curve: Motion.enter,
       alignment: Alignment.topCenter,
-      child: AnimatedSwitcher(
-        duration: duration,
-        switchInCurve: const Interval(0.4, 1, curve: Curves.easeOut),
-        switchOutCurve: const Interval(0.7, 1),
-        // Only the arriving child sizes the room; the leaving one is laid
-        // over it while it fades.
-        layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.topCenter,
-          children: <Widget>[
-            for (final child in previous)
-              Positioned(top: 0, left: 0, right: 0, child: child),
-            ?current,
-          ],
-        ),
-        transitionBuilder: (shown, animation) {
-          final leaving = shown.key != child.key;
-          return IgnorePointer(
-            ignoring: leaving,
-            child: ExcludeSemantics(
-              excluding: leaving,
-              child: FadeTransition(opacity: animation, child: shown),
-            ),
-          );
-        },
-        child: child,
-      ),
+      child: switcher,
     );
   }
 }
