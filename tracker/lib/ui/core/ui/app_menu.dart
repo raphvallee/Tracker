@@ -68,6 +68,9 @@ class AppMenu extends StatelessWidget {
     style: maxWidth == null ? const .context() : .delta(maxWidth: maxWidth),
     menuAnchor: .topRight,
     childAnchor: .bottomRight,
+    // Over the tab bar: the menu finds its room on the whole screen, so in the
+    // tab's own overlay one opened low on a page would run under the bar.
+    overlayLocation: .rootOverlay,
     menuBuilder: (_, controller, _) => [
       .group(
         children: [
