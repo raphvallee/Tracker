@@ -302,12 +302,15 @@ class GraphHeadlineView extends StatelessWidget {
     final value = headline.value;
     final change = headline.change;
     final unit = headline.hold ? '' : ' ${weightUnitOf(context).symbol}';
+    // Without a value the note ends the sentence "No sessions" starts. Only
+    // a tile is too narrow to hold it on one line.
+    final joined = value == null && size != GraphHeadlineSize.tile;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         GraphStepSwap(
           step: step,
-          words: (value, headline.record),
+          words: (value, headline.record, joined ? headline.note : null),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
@@ -315,7 +318,9 @@ class GraphHeadlineView extends StatelessWidget {
                 child: Text.rich(
                   value == null
                       ? TextSpan(
-                          text: 'No sessions',
+                          text: joined
+                              ? 'No sessions ${headline.note}'
+                              : 'No sessions',
                           style: valueStyle.copyWith(
                             fontSize: unitSize + 2,
                             fontWeight: FontWeight.w500,
@@ -356,42 +361,45 @@ class GraphHeadlineView extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 2),
-        GraphStepSwap(
-          step: step,
-          words: (change, headline.note),
-          child: Row(
-            children: <Widget>[
-              if (change != null) ...[
-                Icon(
-                  change > 0
-                      ? FLucideIcons.trendingUp
-                      : change < 0
-                      ? FLucideIcons.trendingDown
-                      : FLucideIcons.moveRight,
-                  size: size == GraphHeadlineSize.tile ? 13 : 15,
-                  color: theme.colors.foreground,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  headline.hold
-                      ? '${formatDuration(change.abs())} '
-                      : '${formatDecimal((change.abs() * 10).round() / 10)}'
-                            '$unit ',
-                  style: noteStyle.copyWith(color: theme.colors.foreground),
+        // The page keeps the empty line, so a new range never moves the chart.
+        if (!joined || size == GraphHeadlineSize.page) ...[
+          const SizedBox(height: 2),
+          GraphStepSwap(
+            step: step,
+            words: (change, joined ? '' : headline.note),
+            child: Row(
+              children: <Widget>[
+                if (change != null) ...[
+                  Icon(
+                    change > 0
+                        ? FLucideIcons.trendingUp
+                        : change < 0
+                        ? FLucideIcons.trendingDown
+                        : FLucideIcons.moveRight,
+                    size: size == GraphHeadlineSize.tile ? 13 : 15,
+                    color: theme.colors.foreground,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    headline.hold
+                        ? '${formatDuration(change.abs())} '
+                        : '${formatDecimal((change.abs() * 10).round() / 10)}'
+                              '$unit ',
+                    style: noteStyle.copyWith(color: theme.colors.foreground),
+                  ),
+                ],
+                Expanded(
+                  child: Text(
+                    joined ? '' : headline.note,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: noteStyle.copyWith(color: muted),
+                  ),
                 ),
               ],
-              Expanded(
-                child: Text(
-                  headline.note,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: noteStyle.copyWith(color: muted),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
