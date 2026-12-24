@@ -10,6 +10,7 @@ import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'package:tracker/ui/core/ui/held_look.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/exercises/widgets/exercises_page.dart';
 import 'package:tracker/ui/feed/widgets/feed_page.dart';
 import 'package:tracker/ui/history/widgets/history_page.dart';
@@ -19,6 +20,10 @@ import 'package:tracker/ui/workout/widgets/workout_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
+
+  /// How many frames the app takes to build its first screen: the shell, the
+  /// bottom bar, then the Feed. `main` shows the last one first.
+  static const int launchFrames = 3;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -191,7 +196,11 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _pageFor(int index) => switch (index) {
-    0 => const FeedPage(),
+    0 => const LaterFrame(
+      arriving: true,
+      frames: HomePage.launchFrames - 1,
+      child: FeedPage(),
+    ),
     1 => const HistoryPage(),
     2 => const WorkoutPage(),
     3 => const SplitsPage(),
@@ -223,10 +232,14 @@ class _HomePageState extends State<HomePage> {
               _buildOffstageNavigator(index, _pageFor(index)),
           ],
         ),
-        bottomNavigationBar: _TabBar(
-          index: _currentIndex,
-          onPick: _setCurrentIndex,
-          onChange: _selectTab,
+        bottomNavigationBar: LaterFrame(
+          arriving: true,
+          frames: 1,
+          child: _TabBar(
+            index: _currentIndex,
+            onPick: _setCurrentIndex,
+            onChange: _selectTab,
+          ),
         ),
       ),
     );

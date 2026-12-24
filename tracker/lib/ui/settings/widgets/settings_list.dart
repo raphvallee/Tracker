@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
+import 'package:tracker/ui/core/ui/held_look.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
@@ -73,7 +74,9 @@ class SettingsScaffold extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + bottom),
           sliver: SliverList.separated(
             itemCount: sections.length,
-            itemBuilder: (context, i) => MaxWidth(child: sections[i]),
+            // Each takes a new theme, picked on this page, in its own frame.
+            itemBuilder: (context, i) =>
+                MaxWidth(child: HeldLook(hidden: false, child: sections[i])),
             separatorBuilder: (_, _) => const SizedBox(height: 28),
           ),
         ),

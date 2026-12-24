@@ -11,12 +11,14 @@ class GraphRangeControl extends StatelessWidget {
     required this.onChange,
   });
 
+  static const double height = 36;
+
   final GraphTimeframe value;
   final ValueChanged<GraphTimeframe> onChange;
 
   @override
   Widget build(BuildContext context) => Segmented<GraphTimeframe>(
-    height: 36,
+    height: height,
     value: value,
     onChange: (range) {
       if (range != value) onChange(range);

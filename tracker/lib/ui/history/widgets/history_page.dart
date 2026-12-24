@@ -101,6 +101,9 @@ class _HistoryPageState extends State<HistoryPage> {
   /// The rows and the search bar, as last built.
   final KeptParts _kept = KeptParts();
 
+  /// The rows of the list built frame by frame as the page is.
+  List<int> _firstSteps = const [];
+
   /// The results built frame by frame when search shows others, and which
   /// time that was.
   List<int> _steps = const [];
@@ -177,6 +180,8 @@ class _HistoryPageState extends State<HistoryPage> {
       // Synchronous reads, so the very first frame already shows the list
       // instead of a loading spinner.
       _load();
+      // Built before it is first opened: a few rows a frame.
+      if (!_active) _firstSteps = const [0, 3, 6, 9, 12];
     }
   }
 
@@ -693,13 +698,17 @@ class _HistoryPageState extends State<HistoryPage> {
           SliverPadding(
             key: _listKey,
             padding: const EdgeInsets.only(bottom: _listBottom),
-            sliver: SliverVariedExtentList.builder(
-              itemCount: _displayCount,
-              itemExtentBuilder: (index, _) => index < _displayCount
-                  ? _extentAtDisplay(index, metrics)
-                  : null,
-              itemBuilder: (context, index) =>
-                  _displayRow(context, index, metrics),
+            sliver: SteppedRows(
+              run: null,
+              steps: _firstSteps,
+              count: _displayCount,
+              builder: (context, count) => SliverVariedExtentList.builder(
+                itemCount: count,
+                itemExtentBuilder: (index, _) =>
+                    index < count ? _extentAtDisplay(index, metrics) : null,
+                itemBuilder: (context, index) =>
+                    _displayRow(context, index, metrics),
+              ),
             ),
           ),
         ],

@@ -23,6 +23,7 @@ import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/notice_strip.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
@@ -281,15 +282,18 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen {
                               // Another day's plan crossfades in, the room
                               // moving once to its height.
                               _inset(
-                                AnimatedSwap(
-                                  child: KeyedSubtree(
-                                    key: ValueKey(
-                                      'day-plan-${shown.split.id}-$dayIndex',
-                                    ),
-                                    child: _dayPlan(
-                                      context,
-                                      shown.split,
-                                      dayIndex,
+                                LaterFrame(
+                                  frames: 1,
+                                  child: AnimatedSwap(
+                                    child: KeyedSubtree(
+                                      key: ValueKey(
+                                        'day-plan-${shown.split.id}-$dayIndex',
+                                      ),
+                                      child: _dayPlan(
+                                        context,
+                                        shown.split,
+                                        dayIndex,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -306,7 +310,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen {
             ),
           ),
           _undoEnd(context),
-          _dock(context, shown, dayIndex),
+          LaterFrame(frames: 2, child: _dock(context, shown, dayIndex)),
         ],
       );
     });

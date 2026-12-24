@@ -20,6 +20,7 @@ import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/peek.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
@@ -268,13 +269,18 @@ class _SplitsPageState extends State<SplitsPage>
                               // new one up and the old one right below it.
                               return SlidingColumn(
                                 children: <Widget>[
-                                  for (final split in ordered)
-                                    _section(
-                                      split,
-                                      drafts.entries[split.id],
-                                      isCurrent: split.id == _currentId,
-                                      lastTrained: lastTrained[split.id],
-                                      lastDone: lastDoneByDay(split, visits),
+                                  for (final (i, split) in ordered.indexed)
+                                    // A split a frame while the tab is hidden.
+                                    LaterFrame(
+                                      key: ValueKey('split-${split.id}'),
+                                      frames: 2 * i,
+                                      child: _section(
+                                        split,
+                                        drafts.entries[split.id],
+                                        isCurrent: split.id == _currentId,
+                                        lastTrained: lastTrained[split.id],
+                                        lastDone: lastDoneByDay(split, visits),
+                                      ),
                                     ),
                                 ],
                               );
@@ -321,7 +327,6 @@ class _SplitsPageState extends State<SplitsPage>
         for (var day = 0; day < split.splitDays.length; day++) lastDone[day],
       ],
       () => _SplitSection(
-        key: ValueKey('split-${split.id}'),
         split: split,
         entry: entry,
         isCurrent: isCurrent,
@@ -389,7 +394,6 @@ enum _SplitAction { makeCurrent, duplicate, share, delete }
 
 class _SplitSection extends StatefulWidget {
   const _SplitSection({
-    super.key,
     required this.split,
     required this.entry,
     required this.isCurrent,
@@ -518,15 +522,18 @@ class _SplitSectionState extends State<_SplitSection> {
                 for (var day = 0; day < split.splitDays.length; day++)
                   widget.lastDone[day],
               ],
-              () => _DayList(
-                split: split,
-                draft: draft,
-                base: base,
-                diff: diff,
-                fallback: fallback,
-                lastDone: widget.lastDone,
-                names: widget.names,
-                arriving: widget.arriving,
+              () => LaterFrame(
+                frames: 1,
+                child: _DayList(
+                  split: split,
+                  draft: draft,
+                  base: base,
+                  diff: diff,
+                  fallback: fallback,
+                  lastDone: widget.lastDone,
+                  names: widget.names,
+                  arriving: widget.arriving,
+                ),
               ),
             ),
           ],
@@ -737,6 +744,7 @@ class _DayList extends StatelessWidget {
               pushTo<void>(
                 context,
                 SplitDayEditorPage(splitId: split.id, dayIndex: index),
+                offScreen: SplitDayEditorPage.offScreen,
               );
             },
             child: Container(
@@ -1041,6 +1049,7 @@ class _DayRowState extends State<_DayRow> {
     pushTo<void>(
       context,
       SplitDayEditorPage(splitId: widget.split.id, dayIndex: widget.index),
+      offScreen: SplitDayEditorPage.offScreen,
     );
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:tracker/routing/tab_navigation.dart';
 
 /// Spreads the building of a page or a sheet over its first two frames.
 ///
@@ -18,13 +19,15 @@ class OpeningFrames extends StatefulWidget {
   final Widget child;
 
   /// Whether the page or sheet [context] is in is off the screen now, in its
-  /// first frame: a page that is one big widget can leave parts of itself to
-  /// the frames after.
+  /// first frame, or in a hidden tab, which is built before it is first opened:
+  /// a page that is one big widget can leave parts of itself to the frames
+  /// after.
   static bool isFirst(BuildContext context) =>
-      context
-          .findAncestorStateOfType<_OpeningFramesState>()
-          ?._startsOffScreen ??
-      false;
+      TabVisibilityScope.shownOf(context)?.value == false ||
+      (context
+              .findAncestorStateOfType<_OpeningFramesState>()
+              ?._startsOffScreen ??
+          false);
 
   @override
   State<OpeningFrames> createState() => _OpeningFramesState();
