@@ -73,6 +73,8 @@ void main() {
 
     await tester.tap(find.text('Push'));
     await pumpUntil(tester, find.text('Bench Press'));
+    // The day is on its page while that slides in.
+    await pumpRounds(tester, 4);
 
     // Set 2 becomes 10 fixed reps.
     await tester.tap(labelled('Set 2, 8-12 reps'));

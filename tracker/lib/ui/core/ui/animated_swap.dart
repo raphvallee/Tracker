@@ -14,6 +14,16 @@ class AnimatedSwap extends StatelessWidget {
   /// Give it a key that names what it shows: a new key swaps.
   final Widget child;
 
+  /// In the same widget either way, so [child] keeps its place in the tree
+  /// when it starts to leave instead of being built again.
+  static Widget _placed(Widget child, {required bool leaving}) => Positioned(
+    key: child.key,
+    top: leaving ? 0 : null,
+    left: leaving ? 0 : null,
+    right: leaving ? 0 : null,
+    child: child,
+  );
+
   @override
   Widget build(BuildContext context) {
     final duration = Motion.of(context, Motion.state);
@@ -26,9 +36,8 @@ class AnimatedSwap extends StatelessWidget {
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.topCenter,
         children: <Widget>[
-          for (final child in previous)
-            Positioned(top: 0, left: 0, right: 0, child: child),
-          ?current,
+          for (final child in previous) _placed(child, leaving: true),
+          if (current != null) _placed(current, leaving: false),
         ],
       ),
       transitionBuilder: (shown, animation) {

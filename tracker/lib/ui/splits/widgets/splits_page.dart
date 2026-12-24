@@ -17,6 +17,7 @@ import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
+import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/peek.dart';
@@ -27,6 +28,7 @@ import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/sliding_column.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/core/ui/when_seen.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
@@ -49,7 +51,7 @@ class SplitsPage extends StatefulWidget {
 }
 
 class _SplitsPageState extends State<SplitsPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, BuildsWhenSeen {
   final List<StreamSubscription<Object?>> _subscriptions = [];
 
   /// Space past the last split, made while a menu needs it to scroll clear
@@ -75,6 +77,12 @@ class _SplitsPageState extends State<SplitsPage>
   Map<int, String> _names = const {};
   bool _didLoad = false;
 
+  /// The splits as last built: an edit builds only the one it changed.
+  final _sections = KeptParts();
+
+  /// The split on top, for what is pressed on the page.
+  late int _currentId;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -89,7 +97,7 @@ class _SplitsPageState extends State<SplitsPage>
     _subscriptions
       ..add(
         repo.splits.watchAll().listen(
-          (splits) => setState(
+          (splits) => setWhenSeen(
             () =>
                 _splits = [...splits]
                   ..sort((a, b) => a.order.compareTo(b.order)),
@@ -98,7 +106,7 @@ class _SplitsPageState extends State<SplitsPage>
       )
       ..add(
         repo.exercises.watchAll().listen(
-          (exercises) => setState(
+          (exercises) => setWhenSeen(
             () => _names = {
               for (final exercise in exercises) exercise.id: exercise.title,
             },
@@ -126,7 +134,7 @@ class _SplitsPageState extends State<SplitsPage>
         : repo.sessions.since(blockStart);
     final visits = await sessionsRepo.getSplitVisits();
     if (!mounted) return;
-    setState(() => _visits = visits);
+    setWhenSeen(() => _visits = visits);
   }
 
   @override
@@ -234,7 +242,14 @@ class _SplitsPageState extends State<SplitsPage>
                   ? const _NoSplits()
                   : _withSettings(
                       (settings) =>
-                          BlocBuilder<SplitDraftsCubit, SplitDraftsState>(
+                          // Keeps what it shows under a day's editor: the
+                          // frames of an edit are that page's.
+                          WhenSeen<
+                            SplitDraftsCubit,
+                            SplitDraftsState,
+                            SplitDraftsState
+                          >(
+                            select: (drafts) => drafts,
                             builder: (context, drafts) {
                               if (!_shown) {
                                 WidgetsBinding.instance.addPostFrameCallback(
@@ -248,25 +263,18 @@ class _SplitsPageState extends State<SplitsPage>
                                 usedAt: settings?.splitsUsedAt ?? const {},
                               );
                               final lastTrained = lastTrainedBySplit(visits);
+                              _currentId = ordered.first.id;
                               // The current split leads; switching slides the
                               // new one up and the old one right below it.
                               return SlidingColumn(
                                 children: <Widget>[
                                   for (final split in ordered)
-                                    _SplitSection(
-                                      key: ValueKey('split-${split.id}'),
-                                      split: split,
-                                      currentId: ordered.first.id,
+                                    _section(
+                                      split,
+                                      drafts.entries[split.id],
+                                      isCurrent: split.id == _currentId,
                                       lastTrained: lastTrained[split.id],
                                       lastDone: lastDoneByDay(split, visits),
-                                      names: _names,
-                                      menuEnd: _menuEnds.putIfAbsent(
-                                        split.id,
-                                        GlobalKey.new,
-                                      ),
-                                      onMenuShown: _revealMenu,
-                                      onMenuHidden: _releaseRoom,
-                                      arriving: _shown,
                                     ),
                                 ],
                               );
@@ -286,6 +294,46 @@ class _SplitsPageState extends State<SplitsPage>
           ),
         ),
       ],
+    );
+  }
+
+  /// [split]'s part of the page, built again only when something it shows
+  /// changed. Whether it was [_shown] only matters to rows that arrive, which
+  /// comes with a change of its own.
+  Widget _section(
+    WorkoutSplit split,
+    SplitDraftEntry? entry, {
+    required bool isCurrent,
+    required DateTime? lastTrained,
+    required Map<int, DateTime> lastDone,
+  }) {
+    final trained = lastTrained == null
+        ? 'not trained yet'
+        : 'trained ${agoLabel(lastTrained)}';
+    return _sections.part(
+      split.id,
+      [
+        split,
+        entry,
+        isCurrent,
+        trained,
+        _names,
+        for (var day = 0; day < split.splitDays.length; day++) lastDone[day],
+      ],
+      () => _SplitSection(
+        key: ValueKey('split-${split.id}'),
+        split: split,
+        entry: entry,
+        isCurrent: isCurrent,
+        currentId: () => _currentId,
+        trained: trained,
+        lastDone: lastDone,
+        names: _names,
+        menuEnd: _menuEnds.putIfAbsent(split.id, GlobalKey.new),
+        onMenuShown: _revealMenu,
+        onMenuHidden: _releaseRoom,
+        arriving: _shown,
+      ),
     );
   }
 
@@ -339,12 +387,14 @@ class _NoSplits extends StatelessWidget {
 
 enum _SplitAction { makeCurrent, duplicate, share, delete }
 
-class _SplitSection extends StatelessWidget {
+class _SplitSection extends StatefulWidget {
   const _SplitSection({
     super.key,
     required this.split,
+    required this.entry,
+    required this.isCurrent,
     required this.currentId,
-    required this.lastTrained,
+    required this.trained,
     required this.lastDone,
     required this.names,
     required this.menuEnd,
@@ -358,9 +408,15 @@ class _SplitSection extends StatelessWidget {
 
   final WorkoutSplit split;
 
+  /// Its unsaved edits, null without any.
+  final SplitDraftEntry? entry;
+  final bool isCurrent;
+
   /// The current split's id.
-  final int currentId;
-  final DateTime? lastTrained;
+  final int Function() currentId;
+
+  /// "trained 2 days ago".
+  final String trained;
 
   /// When each saved day (by position) was last trained.
   final Map<int, DateTime> lastDone;
@@ -371,20 +427,27 @@ class _SplitSection extends StatelessWidget {
   final void Function(BuildContext section, GlobalKey menuEnd) onMenuShown;
   final VoidCallback onMenuHidden;
 
-  bool get isCurrent => split.id == currentId;
+  @override
+  State<_SplitSection> createState() => _SplitSectionState();
+}
 
-  String _nameOf(int id) => names[id] ?? 'Exercise $id';
+class _SplitSectionState extends State<_SplitSection> {
+  final _kept = KeptParts();
+
+  WorkoutSplit get split => widget.split;
+
+  String _nameOf(int id) => widget.names[id] ?? 'Exercise $id';
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final drafts = context.read<SplitDraftsCubit>();
     final fallback = defaultSetTargetOf(context);
-    final entry = drafts.state.entries[split.id];
-    final draft = entry?.draft ?? drafts.draftOf(split, fallback: fallback);
+    final entry = widget.entry;
+    final draft =
+        entry?.draft ?? SplitDraft.fromSplit(split, fallback: fallback);
     final base = entry?.base ?? draft;
     final diff = diffSplit(base, draft, nameOf: _nameOf);
-    final last = lastTrained;
     // Opaque: sections pass over each other while the order slides.
     return ColoredBox(
       color: theme.colors.background,
@@ -409,7 +472,7 @@ class _SplitSection extends StatelessWidget {
                 // the splits, so it moves with them instead of popping.
                 AnimatedReveal(
                   axis: Axis.horizontal,
-                  child: isCurrent
+                  child: widget.isCurrent
                       ? Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: FBadge(child: const Text('Current')),
@@ -418,8 +481,7 @@ class _SplitSection extends StatelessWidget {
                 ),
                 Flexible(
                   child: Text(
-                    '${plural('day', draft.days.length)}, '
-                    '${last == null ? 'not trained yet' : 'trained ${agoLabel(last)}'}',
+                    '${plural('day', draft.days.length)}, ${widget.trained}',
                     style: theme.typography.body.xs.copyWith(
                       color: theme.colors.mutedForeground,
                     ),
@@ -440,20 +502,32 @@ class _SplitSection extends StatelessWidget {
                         onReview: () => showReviewChangesSheet(
                           context,
                           split: split,
-                          names: names,
+                          names: widget.names,
                         ),
                       ),
                     ),
             ),
-            _DayList(
-              split: split,
-              draft: draft,
-              base: base,
-              diff: diff,
-              fallback: fallback,
-              lastDone: lastDone,
-              names: names,
-              arriving: arriving,
+            // Making the split current changes nothing about its days.
+            _kept.part(
+              'days',
+              [
+                split,
+                entry,
+                fallback,
+                widget.names,
+                for (var day = 0; day < split.splitDays.length; day++)
+                  widget.lastDone[day],
+              ],
+              () => _DayList(
+                split: split,
+                draft: draft,
+                base: base,
+                diff: diff,
+                fallback: fallback,
+                lastDone: widget.lastDone,
+                names: widget.names,
+                arriving: widget.arriving,
+              ),
             ),
           ],
         ),
@@ -465,8 +539,9 @@ class _SplitSection extends StatelessWidget {
     void act(_SplitAction action) => _onAction(context, action, draft);
     return AppMenu(
       tooltip: 'Split options',
-      onChange: (shown) =>
-          shown ? onMenuShown(context, menuEnd) : onMenuHidden(),
+      onChange: (shown) => shown
+          ? widget.onMenuShown(context, widget.menuEnd)
+          : widget.onMenuHidden(),
       actions: [
         // Once the menu is gone, so the name keeps the focus.
         MenuAction(
@@ -475,7 +550,7 @@ class _SplitSection extends StatelessWidget {
           afterClose: true,
           onPress: rename,
         ),
-        if (!isCurrent)
+        if (!widget.isCurrent)
           MenuAction(
             icon: FLucideIcons.pin,
             label: 'Make current',
@@ -493,7 +568,7 @@ class _SplitSection extends StatelessWidget {
         ),
         MenuAction.destructive(
           label: 'Delete',
-          labelKey: menuEnd,
+          labelKey: widget.menuEnd,
           onPress: () => act(_SplitAction.delete),
         ),
       ],
@@ -510,7 +585,7 @@ class _SplitSection extends StatelessWidget {
     final repo = RepositoryScope.maybeOf(context);
     switch (action) {
       case _SplitAction.makeCurrent:
-        settings?.setCurrentSplit(split.id, previous: currentId);
+        settings?.setCurrentSplit(split.id, previous: widget.currentId());
         // Follow it to the top of the list.
         // On the sections' clock (`SlidingColumn`), so both move as one.
         final position = Scrollable.maybeOf(context)?.position;

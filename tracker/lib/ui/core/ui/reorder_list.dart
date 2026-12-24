@@ -9,6 +9,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 
+import 'kept_parts.dart';
 import 'motion.dart';
 
 /// A column of rows reordered by a [DragGrip] or a [HoldToReorder], inside a
@@ -516,6 +517,8 @@ class _ReorderListState extends State<ReorderList>
         child: child,
       );
 
+  final _marked = KeptParts();
+
   @override
   Widget build(BuildContext context) => ReorderableListView(
     shrinkWrap: true,
@@ -535,7 +538,12 @@ class _ReorderListState extends State<ReorderList>
         ? widget.children
         : <Widget>[
             for (final (i, child) in widget.children.indexed)
-              _withJoinMark(i, child, widget.joinMark!(i)),
+              if (widget.joinMark!(i) case final mark)
+                // The rows an edit left alone are not built again.
+                _marked.part(i, [
+                  child,
+                  mark,
+                ], () => _withJoinMark(i, child, mark)),
           ],
   );
 

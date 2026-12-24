@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,6 +34,7 @@ import 'package:tracker/ui/core/ui/effort_strip.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
+import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
@@ -651,7 +651,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// the page on every frame of a drag, and a logged set changes two rows, so
   /// only what changed is built. A new theme, unit or screen size drops them
   /// ([_forget]), like the rows ([_Row.built]).
-  final _KeptParts _kept = _KeptParts();
+  final KeptParts _kept = KeptParts();
 
   /// A page that slides or fades in is built over its first frames: what is
   /// around the rows while none of it can be seen, then the rows, then a
@@ -2815,7 +2815,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     row.weightHint = ValueNotifier(weightHint);
     row.repsHint = ValueNotifier(repsHint);
     if (comparison != null) row.comparison = ValueNotifier(comparison);
-    final kept = _KeptParts();
+    final kept = KeptParts();
     final frame = Focus(
       // A logged set saves its edits when focus leaves the row's fields (a
       // pending one only keeps what was typed); the wrapper must not capture focus or join traversal.
@@ -2878,7 +2878,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     _LaneView view, {
     required bool open,
     required _RowMotionValues motion,
-    required _KeptParts kept,
+    required KeptParts kept,
     required bool tiedAbove,
     required bool tiedBelow,
   }) {
@@ -4230,7 +4230,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     required bool logged,
     required bool open,
     required _RowMotionValues motion,
-    required _KeptParts kept,
+    required KeptParts kept,
   }) {
     final lane = row.lane;
     final index = row.index;
@@ -4762,22 +4762,6 @@ class _SecondAction extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Parts of what is built often, as last built: each is only built again once
-/// something it was built from changed.
-class _KeptParts {
-  final Map<Object, (List<Object?>, Widget)> _parts = {};
-
-  Widget part(Object name, List<Object?> from, Widget Function() build) {
-    final kept = _parts[name];
-    if (kept != null && listEquals(kept.$1, from)) return kept.$2;
-    final built = build();
-    _parts[name] = (from, built);
-    return built;
-  }
-
-  void clear() => _parts.clear();
 }
 
 bool _sameKg(double stored, double committed) =>

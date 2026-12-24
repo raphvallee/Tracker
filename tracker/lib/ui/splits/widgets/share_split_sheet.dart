@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -16,6 +15,8 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+
+import 'split_qr_code.dart';
 
 /// The type a shared split file is sent with.
 const splitMimeType = 'application/vnd.tracker.split';
@@ -50,14 +51,25 @@ Future<void> showShareSplitSheet(
       exercise.id: exercise,
   };
   final bundle = SplitBundle.of(splits, library);
-  final fitsQrCode = bundle.fitsQrCode;
+  final link = bundle.toLink();
+  final fitsQrCode = link.length <= maxQrLinkLength;
+  // Ready by the time the code is asked for. A faster tap, or a failure
+  // here, leaves it to the page.
+  QrGrid? code;
+  if (fitsQrCode) {
+    QrGrid.make(link).then((made) => code = made).ignore();
+  }
   await showFSheet<void>(
     context: context,
     side: .btt,
     useRootNavigator: true,
     mainAxisMaxRatio: 0.9,
-    builder: (sheetContext) =>
-        _ShareSheet(bundle: bundle, fitsQrCode: fitsQrCode, host: context),
+    builder: (sheetContext) => _ShareSheet(
+      bundle: bundle,
+      fitsQrCode: fitsQrCode,
+      code: () => code,
+      host: context,
+    ),
   );
 }
 
@@ -65,6 +77,7 @@ class _ShareSheet extends StatelessWidget {
   const _ShareSheet({
     required this.bundle,
     required this.fitsQrCode,
+    required this.code,
     required this.host,
   });
 
@@ -72,6 +85,9 @@ class _ShareSheet extends StatelessWidget {
 
   /// Whether [bundle] fits in a QR code; the row says why not otherwise.
   final bool fitsQrCode;
+
+  /// [bundle]'s QR code, once it is worked out.
+  final QrGrid? Function() code;
 
   /// Where the QR page is pushed and toasts are shown, once the sheet is
   /// gone.
@@ -107,7 +123,8 @@ class _ShareSheet extends StatelessWidget {
 
   void _showQr(BuildContext context) {
     Navigator.of(context).pop();
-    if (host.mounted) unawaited(pushTo(host, SplitQrPage(bundle: bundle)));
+    if (!host.mounted) return;
+    unawaited(pushTo(host, SplitQrPage(bundle: bundle, code: code())));
   }
 
   Future<void> _copy(BuildContext context) async {
@@ -219,16 +236,33 @@ class _ShareSheet extends StatelessWidget {
 
 /// A shared split as a QR code, for a friend standing next to you: their
 /// Tracker scans it, or their camera opens Tracker with it.
-class SplitQrPage extends StatelessWidget {
-  const SplitQrPage({super.key, required this.bundle});
+class SplitQrPage extends StatefulWidget {
+  const SplitQrPage({super.key, required this.bundle, this.code});
 
   final SplitBundle bundle;
+
+  /// The code of [bundle]'s link when it is already worked out.
+  final QrGrid? code;
+
+  @override
+  State<SplitQrPage> createState() => _SplitQrPageState();
+}
+
+class _SplitQrPageState extends State<SplitQrPage> {
+  /// Null when the link is too long for a QR code.
+  late final QrGrid? _code = widget.code ?? _makeCode();
+
+  QrGrid? _makeCode() {
+    final link = widget.bundle.toLink();
+    return link.length <= maxQrLinkLength ? QrGrid.of(link) : null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final muted = theme.colors.mutedForeground;
-    final link = bundle.toLink();
+    final bundle = widget.bundle;
+    final code = _code;
     return CustomScrollView(
       slivers: <Widget>[
         CustomAppBar(context, title: 'Scan to import'),
@@ -249,16 +283,13 @@ class SplitQrPage extends StatelessWidget {
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: theme.colors.border),
                       ),
-                      // Checked here: QrImageView takes a link that is too
-                      // long as valid, then throws while drawing it.
-                      child: link.length <= maxQrLinkLength
-                          ? QrImageView(
-                              data: link,
-                              size: 260,
-                              padding: EdgeInsets.zero,
-                              errorCorrectionLevel: QrErrorCorrectLevel.L,
-                              backgroundColor: const Color(0xFFFFFFFF),
-                              semanticsLabel: 'QR code of ${bundle.label}',
+                      child: code != null
+                          ? Semantics(
+                              label: 'QR code of ${bundle.label}',
+                              child: CustomPaint(
+                                size: const Size.square(260),
+                                painter: QrGridPainter(code),
+                              ),
                             )
                           : SizedBox.square(
                               dimension: 260,

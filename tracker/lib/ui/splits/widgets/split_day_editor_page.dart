@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
@@ -18,11 +19,13 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/draft_undo.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
+import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/movement_picker_page.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/rest_sheet.dart';
@@ -81,10 +84,18 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   /// exercise's) grow in instead of being there.
   bool _shown = false;
 
+  /// The page is off the screen, in its first frame: it leaves all but the
+  /// first [_firstCards] cards to the next one, the first one seen.
+  bool _opening = false;
+  static const _firstCards = 1;
+
   /// An exercise is in the hand that could be dropped on another one.
   final _canDropOnOne = ValueNotifier<bool>(false);
 
   final _slides = GlobalKey<SlideScopeState>();
+
+  /// The page builds again with every edit, most of which change one card.
+  final _kept = KeptParts();
 
   @override
   void didChangeDependencies() {
@@ -93,35 +104,40 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     _didLoad = true;
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
+    _opening = OpeningFrames.isFirst(context);
     _subscriptions
       ..add(
-        repo.splits.watchAll().listen((splits) {
-          WorkoutSplit? saved;
-          for (final split in splits) {
-            if (split.id == widget.splitId) saved = split;
-          }
-          if (saved == null) {
-            _close();
-            return;
-          }
-          final first = _saved == null;
-          setState(() => _saved = saved);
-          if (first) _syncFields();
+        repo.splits.watchChanges().listen((_) {
+          if (mounted) setState(() => _readSplit(repo));
         }),
       )
       ..add(
-        repo.exercises.watchAll().listen(
-          (exercises) => setState(() {
-            _names = {
-              for (final exercise in exercises) exercise.id: exercise.title,
-            };
-            _timed = {
-              for (final exercise in exercises)
-                if (exercise.timed) exercise.id,
-            };
-          }),
-        ),
+        repo.exercises.watchChanges().listen((_) {
+          if (mounted) setState(() => _readExercises(repo));
+        }),
       );
+    // At once, so the day is there as its page slides in.
+    _readSplit(repo);
+    _readExercises(repo);
+    _syncFields();
+  }
+
+  /// Leaves with what it shows once the split is gone.
+  void _readSplit(TrackerRepository repo) {
+    WorkoutSplit? saved;
+    for (final split in repo.splits.getAllSync()) {
+      if (split.id == widget.splitId) saved = split;
+    }
+    saved == null ? _close() : _saved = saved;
+  }
+
+  void _readExercises(TrackerRepository repo) {
+    final exercises = repo.exercises.getAllSync();
+    _names = {for (final exercise in exercises) exercise.id: exercise.title};
+    _timed = {
+      for (final exercise in exercises)
+        if (exercise.timed) exercise.id,
+    };
   }
 
   @override
@@ -152,6 +168,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     );
   }
 
+  /// The day as it is now, for what is pressed on the page.
+  DayDraft? get _day => _draft?.days.elementAtOrNull(widget.dayIndex);
+
   /// Shows the draft's name and description, unless they are being typed.
   void _syncFields() {
     final draft = _draft;
@@ -168,7 +187,12 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     SplitEditNote? note,
   }) {
     final saved = _saved;
-    if (saved == null || _saving) return;
+    if (saved == null || _saving) {
+      // A card may already show the edit (a set dropped in the bin): the
+      // build that ends the save puts it back.
+      _kept.clear();
+      return;
+    }
     context.read<SplitDraftsCubit>().edit(
       saved,
       change,
@@ -180,7 +204,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   /// Typing, which is not undone in one go. A field also tells when only its
   /// caret moved, which edits nothing.
   void _type(DayDraft Function(DayDraft day) change) {
-    final day = _draft?.days.elementAtOrNull(widget.dayIndex);
+    final day = _day;
     if (day != null && change(day) == day) return;
     _edit((draft) => draft.updateDay(widget.dayIndex, change));
   }
@@ -254,13 +278,20 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   static String _kind(ExerciseDraft item) =>
       item.pattern == null ? 'Exercise' : 'Movement';
 
-  void _removeExercise(ExerciseDraft item, int index) => _editDay(
-    '${_kind(item)} removed',
-    item.nameWith(_nameOf),
-    (day) => day.removeExercise(index),
-  );
+  void _removeExercise(ExerciseDraft item, int index) {
+    // Its row slid out. When one just like it takes its place, only building
+    // puts the row back in.
+    _kept.drop(('exercise', index));
+    _editDay(
+      '${_kind(item)} removed',
+      item.nameWith(_nameOf),
+      (day) => day.removeExercise(index),
+    );
+  }
 
-  Future<void> _editSet(DayDraft day, int exercise, int set) async {
+  Future<void> _editSet(int exercise, int set) async {
+    final day = _day;
+    if (day == null || exercise >= day.exercises.length) return;
     final item = day.exercises[exercise];
     final saved = _savedTarget(day, exercise, set);
     final timed = _timed.contains(item.exerciseId);
@@ -315,11 +346,12 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   /// ([defaultRest], the rest from Settings). A superset rests as its first
   /// exercise does, so one that joins it never changes its rest.
   Future<void> _editRest(
-    DayDraft day,
     int exercise,
     int defaultRest, {
     bool superset = false,
   }) async {
+    final day = _day;
+    if (day == null || exercise >= day.exercises.length) return;
     final item = day.exercises[exercise];
     final saved = _savedRest(day, exercise);
     final choice = await showRestSheet(
@@ -373,7 +405,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     );
   }
 
-  Future<void> _deleteDay(DayDraft day) async {
+  Future<void> _deleteDay() async {
+    final day = _day;
+    if (day == null) return;
     final confirmed = await showConfirmSheet(
       context,
       title: 'Delete ${day.title.isEmpty ? 'this day' : day.title}?',
@@ -434,7 +468,11 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         slivers: <Widget>[CustomAppBar(context, title: 'Day')],
       );
     }
-    if (!_shown) {
+    if (_opening) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _opening = false);
+      });
+    } else if (!_shown) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _shown = true);
     }
     return BlocConsumer<SplitDraftsCubit, SplitDraftsState>(
@@ -455,10 +493,14 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           children: <Widget>[
             CustomScrollView(
               slivers: <Widget>[
-                CustomAppBar(
-                  context,
-                  title: day.title.isEmpty ? 'Untitled day' : day.title,
-                  trailing: _menu(day),
+                _kept.part(
+                  'title bar',
+                  [day.title],
+                  () => CustomAppBar(
+                    context,
+                    title: day.title.isEmpty ? 'Untitled day' : day.title,
+                    trailing: _menu(),
+                  ),
                 ),
                 SliverToBoxAdapter(
                   child: MaxWidth(
@@ -512,14 +554,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     );
   }
 
-  Widget _menu(DayDraft day) => AppMenu(
+  Widget _menu() => AppMenu(
     tooltip: 'Day options',
-    actions: [
-      MenuAction.destructive(
-        label: 'Delete day',
-        onPress: () => _deleteDay(day),
-      ),
-    ],
+    actions: [MenuAction.destructive(label: 'Delete day', onPress: _deleteDay)],
   );
 
   Widget _content(
@@ -537,64 +574,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Focus(
-          canRequestFocus: false,
-          skipTraversal: true,
-          onFocusChange: (focused) => _titleFocused = focused,
-          child: FTextField(
-            control: FTextFieldControl.managed(
-              controller: _title,
-              onChange: (value) =>
-                  _type((day) => day.copyWith(title: value.text)),
-            ),
-            label: const Text('Day name'),
-            error: day.title.trim().isEmpty
-                ? const Text('Name the day to save it')
-                : null,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Focus(
-          canRequestFocus: false,
-          skipTraversal: true,
-          onFocusChange: (focused) => _descriptionFocused = focused,
-          child: FTextField(
-            control: FTextFieldControl.managed(
-              controller: _description,
-              onChange: (value) =>
-                  _type((day) => day.copyWith(description: value.text)),
-            ),
-            label: const Text('Description (optional)'),
-            minLines: 1,
-            maxLines: null,
-            keyboardType: TextInputType.multiline,
-          ),
-        ),
-        const SizedBox(height: 20),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: FButton(
-                variant: .outline,
-                size: .sm,
-                onPress: _addMovements,
-                prefix: const Icon(FLucideIcons.plus),
-                child: const Text('Movement'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: FButton(
-                variant: .outline,
-                size: .sm,
-                onPress: _addExercise,
-                prefix: const Icon(FLucideIcons.plus),
-                child: const Text('Exercise'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
+        _kept.part('fields', [
+          day.title.trim().isEmpty,
+        ], () => _fields(named: day.title.trim().isNotEmpty)),
         if (_holdHint(day) case final hint?)
           ValueListenableBuilder<bool>(
             valueListenable: _canDropOnOne,
@@ -639,6 +621,69 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     );
   }
 
+  /// The day's name and description, and what adds a row to it.
+  Widget _fields({required bool named}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (focused) => _titleFocused = focused,
+        child: FTextField(
+          control: FTextFieldControl.managed(
+            controller: _title,
+            onChange: (value) =>
+                _type((day) => day.copyWith(title: value.text)),
+          ),
+          label: const Text('Day name'),
+          error: named ? null : const Text('Name the day to save it'),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (focused) => _descriptionFocused = focused,
+        child: FTextField(
+          control: FTextFieldControl.managed(
+            controller: _description,
+            onChange: (value) =>
+                _type((day) => day.copyWith(description: value.text)),
+          ),
+          label: const Text('Description (optional)'),
+          minLines: 1,
+          maxLines: null,
+          keyboardType: TextInputType.multiline,
+        ),
+      ),
+      const SizedBox(height: 20),
+      Row(
+        children: <Widget>[
+          Expanded(
+            child: FButton(
+              variant: .outline,
+              size: .sm,
+              onPress: _addMovements,
+              prefix: const Icon(FLucideIcons.plus),
+              child: const Text('Movement'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FButton(
+              variant: .outline,
+              size: .sm,
+              onPress: _addExercise,
+              prefix: const Icon(FLucideIcons.plus),
+              child: const Text('Exercise'),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+    ],
+  );
+
   /// The day's exercises and supersets, each a card that moves as one. An
   /// exercise dropped on another card joins it in a superset.
   Widget _exercises(
@@ -679,11 +724,15 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
             (day) => day.joinSuperset(index, runs[onto].start),
           );
         },
-        joinMark: (index) => _JoinMark(onSuperset: runs[index].isSuperset),
+        joinMark: (index) => runs[index].isSuperset
+            ? const _JoinMark(onSuperset: true)
+            : const _JoinMark(onSuperset: false),
         onLift: (index) => _canDropOnOne.value =
             index != null && runs.length > 1 && !runs[index].isSuperset,
         children: <Widget>[
-          for (final (index, run) in runs.indexed)
+          for (final (index, run) in runs.indexed.take(
+            _opening ? _firstCards : runs.length,
+          ))
             if (run.isSuperset)
               _SupersetBlock(
                 key: ValueKey('superset-${ids[run.start]}'),
@@ -704,145 +753,176 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                             ownRest(day.exercises[run.start].restSeconds) !=
                             null,
                         edited: diff.isChangedRest(widget.dayIndex, run.start),
-                        onPress: () => _editRest(
-                          day,
-                          run.start,
-                          defaultRest,
-                          superset: true,
-                        ),
+                        onPress: () =>
+                            _editRest(run.start, defaultRest, superset: true),
                       ),
                 children: <Widget>[
                   for (var k = run.start; k < run.end; k++)
-                    SlidePart(
-                      key: ValueKey(ids[k]),
-                      id: ids[k],
-                      child: _swipeable(
-                        context,
-                        day,
-                        k,
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 4, bottom: 10),
-                          child: _plan(day, k, diff, runs, null),
-                        ),
-                      ),
-                    ),
+                    _card(context, day, k, ids[k], diff, runs, null),
                 ],
               )
             else
-              SlidePart(
-                key: ValueKey('exercise-${ids[run.start]}'),
-                id: ids[run.start],
-                child: _swipeable(
-                  context,
-                  day,
-                  run.start,
-                  // Over the grip, a drag reorders instead.
-                  ignoreFromStart: DragGrip.size,
-                  padding: const EdgeInsets.only(bottom: _cardGap),
-                  child: _ExerciseBlock(
-                    index: index,
-                    isEdited:
-                        diff.isNewExercise(widget.dayIndex, run.start) ||
-                        diff.isChangedExercise(widget.dayIndex, run.start),
-                    child: _plan(day, run.start, diff, runs, defaultRest),
-                  ),
-                ),
+              _card(
+                context,
+                day,
+                run.start,
+                ids[run.start],
+                diff,
+                runs,
+                defaultRest,
+                index: index,
               ),
         ],
       ),
     );
   }
 
-  /// Two swipes left remove the exercise at [k]: the first only opens it on
-  /// Delete. A finger on a set stays the set's.
-  Widget _swipeable(
+  /// The exercise at [k], built again only when something it shows changed:
+  /// in a card of its own at [index] in the list, or a part of its superset's
+  /// card without one. It slides to where it goes as [id]. [defaultRest] is
+  /// null to leave its rest out.
+  ///
+  /// Two swipes left remove it: the first only opens it on Delete. A finger
+  /// on a set stays the set's.
+  Widget _card(
     BuildContext context,
     DayDraft day,
-    int k, {
-    double ignoreFromStart = 0,
-    EdgeInsets padding = EdgeInsets.zero,
-    required Widget child,
-  }) => SwipeToDelete(
-    canDelete: true,
-    onDelete: () => _removeExercise(day.exercises[k], k),
-    surface: context.theme.colors.background,
-    ignoreFromStart: ignoreFromStart,
-    padding: padding,
-    child: child,
-  );
-
-  /// The exercise at [k] in its card: its name, rest ([defaultRest], null to
-  /// leave it out), menu and planned sets.
-  Widget _plan(
-    DayDraft day,
     int k,
+    Object id,
     SplitDiff diff,
     List<RowRun> runs,
-    int? defaultRest,
-  ) {
+    int? defaultRest, {
+    int? index,
+  }) {
     final exercise = day.exercises[k];
-    return _ExercisePlan(
-      index: k,
-      name: exercise.nameWith(_nameOf),
-      exercise: exercise,
-      timed: _timed.contains(exercise.exerciseId),
-      isNew: diff.isNewExercise(widget.dayIndex, k),
-      isEdited: diff.isChangedExercise(widget.dayIndex, k),
-      changedSet: (set) => diff.isChangedSet(widget.dayIndex, k, set),
-      defaultRest: defaultRest,
-      restEdited: diff.isChangedRest(widget.dayIndex, k),
-      onRest: defaultRest == null ? null : () => _editRest(day, k, defaultRest),
-      superset: _supersetAction(day, k, runs),
-      onSet: (set) => _editSet(day, k, set),
-      onAddSet: () => _editExercise(
-        'Set added',
+    final name = exercise.nameWith(_nameOf);
+    final timed = _timed.contains(exercise.exerciseId);
+    final isNew = diff.isNewExercise(widget.dayIndex, k);
+    final isEdited = diff.isChangedExercise(widget.dayIndex, k);
+    final restEdited = diff.isChangedRest(widget.dayIndex, k);
+    final changedSets = [
+      for (var set = 0; set < exercise.sets.length; set++)
+        diff.isChangedSet(widget.dayIndex, k, set),
+    ];
+    final superset = _supersetMove(day, k, runs);
+    final surface = context.theme.colors.background;
+    // Callbacks only hold what is listed here, and read the rest when they
+    // are called.
+    return _kept.part(
+      ('exercise', k),
+      [
+        id,
         exercise,
-        k,
-        (item) => item.addSet(defaultSetTargetOf(context)),
-      ),
-      onRemove: () => _removeExercise(exercise, k),
-      onRemoveSet: (set) => _editExercise(
-        'Set removed',
-        exercise,
-        k,
-        (item) => item.removeSet(set),
-      ),
-      onMoveSet: (from, to) => _editExercise(
-        'Set moved',
-        exercise,
-        k,
-        (item) => item.moveSet(from, to),
-      ),
+        name,
+        timed,
+        isNew,
+        isEdited,
+        restEdited,
+        defaultRest,
+        index,
+        superset,
+        surface,
+        ...changedSets,
+      ],
+      () {
+        final plan = _ExercisePlan(
+          index: k,
+          name: name,
+          exercise: exercise,
+          timed: timed,
+          isNew: isNew,
+          isEdited: isEdited,
+          changedSet: (set) => changedSets[set],
+          defaultRest: defaultRest,
+          restEdited: restEdited,
+          onRest: defaultRest == null ? null : () => _editRest(k, defaultRest),
+          superset: superset == null
+              ? null
+              : _supersetAction(k, name, superset),
+          onSet: (set) => _editSet(k, set),
+          onAddSet: () => _editExercise(
+            'Set added',
+            exercise,
+            k,
+            (item) => item.addSet(defaultSetTargetOf(this.context)),
+          ),
+          onRemove: () => _removeExercise(exercise, k),
+          onRemoveSet: (set) => _editExercise(
+            'Set removed',
+            exercise,
+            k,
+            (item) => item.removeSet(set),
+          ),
+          onMoveSet: (from, to) => _editExercise(
+            'Set moved',
+            exercise,
+            k,
+            (item) => item.moveSet(from, to),
+          ),
+        );
+        final card = SwipeToDelete(
+          canDelete: true,
+          onDelete: () => _removeExercise(exercise, k),
+          surface: surface,
+          // Over the grip of a card, a drag reorders instead.
+          ignoreFromStart: index == null ? 0 : DragGrip.size,
+          padding: EdgeInsets.only(bottom: index == null ? 0 : _cardGap),
+          child: index == null
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 10),
+                  child: plan,
+                )
+              : _ExerciseBlock(
+                  index: index,
+                  isEdited: isNew || isEdited,
+                  child: plan,
+                ),
+        );
+        return SlidePart(
+          key: ValueKey(index == null ? id : 'exercise-$id'),
+          id: id,
+          child: card,
+        );
+      },
     );
   }
 
-  /// What the menu of the exercise at [k] offers: a superset with the
-  /// exercise after it, or before it for the last one, and out of the one it
-  /// is in. Null for the only exercise of the day.
-  MenuAction? _supersetAction(DayDraft day, int k, List<RowRun> runs) {
+  /// What the menu of the exercise at [k] offers: a superset with the exercise
+  /// after it, or before it for the last one (`other`; `first` is the upper of
+  /// the two), and out of the one it is in (no `first`). Null for the only
+  /// exercise of the day.
+  ({int? first, String other})? _supersetMove(
+    DayDraft day,
+    int k,
+    List<RowRun> runs,
+  ) {
     final at = runs.indexWhere((run) => run.contains(k));
-    final name = day.exercises[k].nameWith(_nameOf);
-    if (runs[at].isSuperset) {
-      return MenuAction(
-        icon: FLucideIcons.unlink2,
-        label: 'Take out of superset',
-        onPress: () => _editDay(
-          'Out of the superset',
-          name,
-          (day) => day.leaveSuperset(k),
-        ),
-      );
-    }
+    if (runs[at].isSuperset) return (first: null, other: '');
     if (runs.length < 2) return null;
     final first = at + 1 < runs.length ? k : k - 1;
     final other = first == k ? k + 1 : k - 1;
-    return MenuAction(
+    return (first: first, other: day.exercises[other].nameWith(_nameOf));
+  }
+
+  /// The menu's row for [move].
+  MenuAction _supersetAction(
+    int k,
+    String name,
+    ({int? first, String other}) move,
+  ) => switch (move.first) {
+    null => MenuAction(
+      icon: FLucideIcons.unlink2,
+      label: 'Take out of superset',
+      onPress: () =>
+          _editDay('Out of the superset', name, (day) => day.leaveSuperset(k)),
+    ),
+    final first => MenuAction(
       icon: FLucideIcons.link2,
-      label: 'Superset with ${day.exercises[other].nameWith(_nameOf)}',
+      label: 'Superset with ${move.other}',
       onPress: () =>
           _editDay('Superset made', name, (day) => day.supersetWithNext(first)),
-    );
-  }
+    ),
+  };
 }
 
 /// A name for each of [exercises] that stays with it wherever it goes.
