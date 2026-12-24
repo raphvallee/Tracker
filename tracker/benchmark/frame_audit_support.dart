@@ -143,6 +143,10 @@ class Audit {
     settings = SettingsCubit();
     drafts = SplitDraftsCubit(repository: repo);
     area = 'shell';
+    // As main() does while it opens the database.
+    warmUpLaunch();
+    // Making the sample data left a lot to clean up, which is not the launch's.
+    await wait(1500);
     await measure(
       'launch: first frames, History prebuilt behind the Feed',
       () => tester.pumpWidget(

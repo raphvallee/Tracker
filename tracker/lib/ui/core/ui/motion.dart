@@ -13,6 +13,9 @@ abstract final class Motion {
   /// A state change in place: a row opens or folds, a tint, a tick.
   static const state = Duration(milliseconds: 220);
 
+  /// The app fading from one theme to the other.
+  static const look = Duration(milliseconds: 200);
+
   /// A panel sliding in (the keypad, a sheet, a page).
   static const panelIn = Duration(milliseconds: 240);
 

@@ -7,17 +7,29 @@ import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 
 /// The Feed's graphs, half a screen wide each on a phone (more across on a
 /// wide window), then a dashed tile that adds one. Tiles in a row share
 /// their height.
 class GraphGrid extends StatelessWidget {
-  const GraphGrid({super.key, required this.tiles, required this.onAdd});
+  const GraphGrid({
+    super.key,
+    required this.tiles,
+    required this.onAdd,
+    this.arriving = false,
+  });
 
   final List<Widget> tiles;
   final VoidCallback onAdd;
 
+  /// Whether the graphs join a page already open: one of them a frame then.
+  final bool arriving;
+
   static const double _gap = 10;
+
+  /// About how tall a row is, the room kept for one not there yet.
+  static const double _rowHeight = 150;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +51,12 @@ class GraphGrid extends StatelessWidget {
                       if (i > row) const SizedBox(width: _gap),
                       Expanded(
                         child: i < cells.length
-                            ? cells[i]
+                            ? LaterFrame(
+                                arriving: arriving,
+                                frames: i,
+                                height: i == row ? _rowHeight : 0,
+                                child: cells[i],
+                              )
                             : const SizedBox.shrink(),
                       ),
                     ],

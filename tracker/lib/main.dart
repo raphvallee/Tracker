@@ -21,6 +21,7 @@ import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/routing/app_session.dart';
 import 'package:tracker/routing/home_page.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
+import 'package:tracker/ui/core/ui/held_look.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
@@ -51,6 +52,8 @@ Future<void> main() async {
 }
 
 Future<void> _bootstrap() async {
+  // While the files are opened, which this does not wait for.
+  scheduleMicrotask(warmUpLaunch);
   final documentsPath = (await getApplicationDocumentsDirectory()).path;
 
   final storage = await HydratedStorage.build(
@@ -80,6 +83,9 @@ Future<void> _bootstrap() async {
     setWindowMinSize(Size(320, 568));
   }
 
+  // The first screen takes a few frames to build; the launch screen stays until
+  // the last of them, and none of them waits for the display.
+  final binding = WidgetsBinding.instance..deferFirstFrame();
   runApp(
     AppSession(
       repository: repository,
@@ -89,10 +95,44 @@ Future<void> _bootstrap() async {
       app: const MyApp(),
     ),
   );
+  for (var frame = 2; frame < HomePage.launchFrames; frame++) {
+    await binding.endOfFrame;
+    binding.scheduleWarmUpFrame();
+  }
+  await binding.endOfFrame;
+  binding.allowFirstFrame();
 
-  WidgetsBinding.instance.addPostFrameCallback((_) {
+  binding.addPostFrameCallback((_) {
     unawaited(_seedExercises(repository, storage));
   });
+}
+
+/// Makes the themes and loads the fonts, in every weight the first screen has,
+/// which its frames would otherwise do: together that takes longer than all the
+/// rest of them.
+void warmUpLaunch() {
+  final text = _platformThemes.light.typography.body.md;
+  const icon = FLucideIcons.house;
+  for (final (text, style) in [
+    ('Feed', text),
+    for (final weight in const [
+      FontWeight.w500,
+      FontWeight.w600,
+      FontWeight.w700,
+    ])
+      ('Feed', text.copyWith(fontWeight: weight)),
+    (
+      String.fromCharCode(icon.codePoint),
+      TextStyle(fontFamily: icon.fontFamily, package: icon.fontPackage),
+    ),
+  ]) {
+    TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: TextDirection.ltr,
+      )
+      ..layout()
+      ..dispose();
+  }
 }
 
 Future<void> _seedExercises(
@@ -152,20 +192,21 @@ final _desktopThemes = _themesOf(
   FTheme.neutral.dark.desktop,
 );
 
+_Themes get _platformThemes =>
+    const <TargetPlatform>{
+      .android,
+      .iOS,
+      .fuchsia,
+    }.contains(defaultTargetPlatform)
+    ? _touchThemes
+    : _desktopThemes;
+
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final themes =
-        const <TargetPlatform>{
-          .android,
-          .iOS,
-          .fuchsia,
-        }.contains(defaultTargetPlatform)
-        ? _touchThemes
-        : _desktopThemes;
-
+    final themes = _platformThemes;
     final theme = context.select<SettingsCubit, AppTheme>(
       (cubit) => cubit.state.theme,
     );
@@ -194,17 +235,22 @@ class MyApp extends StatelessWidget {
           darkTheme: themes.materialDark,
           builder: (context, child) => GestureDetector(
             onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-            child: FTheme(
-              data: Theme.brightnessOf(context) == Brightness.light
-                  ? themes.light
-                  : themes.dark,
-              child: TestModeBanner(
-                child: KeyboardReveal(
-                  child: FToaster(child: FTooltipGroup(child: child!)),
+            child: LookFade(
+              look: Theme.brightnessOf(context),
+              child: FBasicTheme(
+                data: Theme.brightnessOf(context) == Brightness.light
+                    ? themes.light
+                    : themes.dark,
+                child: TestModeBanner(
+                  child: KeyboardReveal(
+                    child: FToaster(child: FTooltipGroup(child: child!)),
+                  ),
                 ),
               ),
             ),
           ),
+          // LookFade does it.
+          themeAnimationStyle: AnimationStyle.noAnimation,
           themeMode: switch (theme) {
             AppTheme.system => ThemeMode.system,
             AppTheme.light => ThemeMode.light,

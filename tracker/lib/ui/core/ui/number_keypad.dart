@@ -369,15 +369,18 @@ class _NumberKeypadState extends State<NumberKeypad> {
       semantics: 'Delete',
       zone: right,
     );
-    // Off for the reps: it alone follows the field, past the kept keys.
-    Widget sign({EdgeInsets? zone}) => Builder(
-      builder: (context) => key(
-        '±',
-        kind: KeypadKey.sign,
-        action: true,
-        enabled: _SignScope.of(context),
-        semantics: 'Negative weight',
-        zone: zone ?? const EdgeInsets.all(_gap / 2),
+    // Off for the reps: it alone follows the field, past the kept keys, and
+    // repaints without them.
+    Widget sign({EdgeInsets? zone}) => RepaintBoundary(
+      child: Builder(
+        builder: (context) => key(
+          '±',
+          kind: KeypadKey.sign,
+          action: true,
+          enabled: _SignScope.of(context),
+          semantics: 'Negative weight',
+          zone: zone ?? const EdgeInsets.all(_gap / 2),
+        ),
       ),
     );
     Widget next() =>

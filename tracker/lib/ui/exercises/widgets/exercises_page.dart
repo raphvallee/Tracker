@@ -12,6 +12,7 @@ import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 import 'package:tracker/ui/exercises/widgets/library_tiles.dart';
@@ -186,9 +187,12 @@ class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
                               child: _kept.part(
                                 'tiles',
                                 [library],
-                                () => LibraryTiles(
-                                  key: _tilesKey,
-                                  source: _library,
+                                () => LaterFrame(
+                                  frames: 1,
+                                  child: LibraryTiles(
+                                    key: _tilesKey,
+                                    source: _library,
+                                  ),
                                 ),
                               ),
                             ),

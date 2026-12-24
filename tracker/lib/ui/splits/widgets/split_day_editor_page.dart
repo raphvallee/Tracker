@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
@@ -56,6 +57,9 @@ class SplitDayEditorPage extends StatefulWidget {
   /// Position of the day in the split's draft.
   final int dayIndex;
 
+  /// How many frames it builds itself in before it slides in ([pushTo]).
+  static const offScreen = 3;
+
   @override
   State<SplitDayEditorPage> createState() => _SplitDayEditorPageState();
 }
@@ -84,10 +88,14 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   /// exercise's) grow in instead of being there.
   bool _shown = false;
 
-  /// The page is off the screen, in its first frame: it leaves all but the
-  /// first [_firstCards] cards to the next one, the first one seen.
-  bool _opening = false;
-  static const _firstCards = 1;
+  /// Which frame of its opening the page is in; null once it is whole. It
+  /// builds its title bar in the first one, its fields in the next two, the
+  /// first card in two more, then a card in each: most are under the bottom of
+  /// the screen, and the others in before half the page is.
+  int? _opening;
+
+  /// Whether the last frame had all of the day's cards.
+  bool _allBuilt = false;
 
   /// An exercise is in the hand that could be dropped on another one.
   final _canDropOnOne = ValueNotifier<bool>(false);
@@ -104,7 +112,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     _didLoad = true;
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
-    _opening = OpeningFrames.isFirst(context);
+    if (OpeningFrames.isFirst(context)) _opening = 0;
     _subscriptions
       ..add(
         repo.splits.watchChanges().listen((_) {
@@ -468,9 +476,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         slivers: <Widget>[CustomAppBar(context, title: 'Day')],
       );
     }
-    if (_opening) {
+    if (_opening case final frame?) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _opening = false);
+        if (mounted) setState(() => _opening = _allBuilt ? null : frame + 1);
       });
     } else if (!_shown) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _shown = true);
@@ -502,30 +510,36 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                     trailing: _menu(),
                   ),
                 ),
-                SliverToBoxAdapter(
-                  child: MaxWidth(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          _withDefaultRest(
-                            (defaultRest) =>
-                                _content(context, day, base, diff, defaultRest),
-                          ),
-                          // Room to scroll clear of the save bar, opening
-                          // and closing with it.
-                          AnimatedReveal(
-                            fade: false,
-                            child: diff.isEmpty
-                                ? null
-                                : const SizedBox(height: _saveBarRoom),
-                          ),
-                        ],
+                if (_opening != 0)
+                  SliverToBoxAdapter(
+                    child: MaxWidth(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            _withDefaultRest(
+                              (defaultRest) => _content(
+                                context,
+                                day,
+                                base,
+                                diff,
+                                defaultRest,
+                              ),
+                            ),
+                            // Room to scroll clear of the save bar, opening
+                            // and closing with it.
+                            AnimatedReveal(
+                              fade: false,
+                              child: diff.isEmpty
+                                  ? null
+                                  : const SizedBox(height: _saveBarRoom),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
                 const KeyboardRoom(),
               ],
             ),
@@ -574,9 +588,13 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _kept.part('fields', [
-          day.title.trim().isEmpty,
-        ], () => _fields(named: day.title.trim().isNotEmpty)),
+        _kept.part(
+          'fields',
+          [day.title.trim().isEmpty],
+          () => RepaintBoundary(
+            child: _fields(named: day.title.trim().isNotEmpty),
+          ),
+        ),
         if (_holdHint(day) case final hint?)
           ValueListenableBuilder<bool>(
             valueListenable: _canDropOnOne,
@@ -598,7 +616,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
             ),
           ),
         _exercises(context, day, diff, defaultRest),
-        if (baseDay != null)
+        if (baseDay != null && _opening == null)
           for (final origin in removed)
             // Grows in as its exercise goes, instead of popping in below.
             AnimatedReveal(
@@ -640,20 +658,24 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         ),
       ),
       const SizedBox(height: 12),
-      Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onFocusChange: (focused) => _descriptionFocused = focused,
-        child: FTextField(
-          control: FTextFieldControl.managed(
-            controller: _description,
-            onChange: (value) =>
-                _type((day) => day.copyWith(description: value.text)),
+      LaterFrame(
+        frames: 1,
+        height: 66,
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (focused) => _descriptionFocused = focused,
+          child: FTextField(
+            control: FTextFieldControl.managed(
+              controller: _description,
+              onChange: (value) =>
+                  _type((day) => day.copyWith(description: value.text)),
+            ),
+            label: const Text('Description (optional)'),
+            minLines: 1,
+            maxLines: null,
+            keyboardType: TextInputType.multiline,
           ),
-          label: const Text('Description (optional)'),
-          minLines: 1,
-          maxLines: null,
-          keyboardType: TextInputType.multiline,
         ),
       ),
       const SizedBox(height: 20),
@@ -694,6 +716,13 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   ) {
     final runs = day.exercises.runs;
     final ids = _identities(day.exercises);
+    final frame = _opening;
+    final cards = switch (frame) {
+      null => runs.length,
+      < 3 => 0,
+      _ => math.max(1, frame - 3),
+    };
+    _allBuilt = cards >= runs.length;
     String nameOf(int k) => day.exercises[k].nameWith(_nameOf);
     return SlideScope(
       key: _slides,
@@ -730,9 +759,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         onLift: (index) => _canDropOnOne.value =
             index != null && runs.length > 1 && !runs[index].isSuperset,
         children: <Widget>[
-          for (final (index, run) in runs.indexed.take(
-            _opening ? _firstCards : runs.length,
-          ))
+          for (final (index, run) in runs.indexed.take(cards))
             if (run.isSuperset)
               _SupersetBlock(
                 key: ValueKey('superset-${ids[run.start]}'),
@@ -835,6 +862,8 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           changedSet: (set) => changedSets[set],
           defaultRest: defaultRest,
           restEdited: restEdited,
+          // The first card is in before the page is seen, in two frames.
+          setsLater: k == 0 && _opening != null,
           onRest: defaultRest == null ? null : () => _editRest(k, defaultRest),
           superset: superset == null
               ? null
@@ -881,7 +910,8 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         return SlidePart(
           key: ValueKey(index == null ? id : 'exercise-$id'),
           id: id,
-          child: card,
+          // One card changes at a time.
+          child: RepaintBoundary(child: card),
         );
       },
     );
@@ -1149,6 +1179,7 @@ class _ExercisePlan extends StatelessWidget {
     required this.changedSet,
     required this.defaultRest,
     required this.restEdited,
+    required this.setsLater,
     required this.onRest,
     required this.superset,
     required this.onSet,
@@ -1175,6 +1206,9 @@ class _ExercisePlan extends StatelessWidget {
 
   /// The rest differs from the saved one.
   final bool restEdited;
+
+  /// Whether its sets come a frame after the rest of it.
+  final bool setsLater;
   final VoidCallback? onRest;
 
   /// Makes a superset of it, or takes it out of one.
@@ -1249,14 +1283,19 @@ class _ExercisePlan extends StatelessWidget {
         Padding(
           // Right: the chips end where the menu's icon does.
           padding: const EdgeInsets.only(top: 4, right: SetGrid.endInset),
-          child: SetGrid(
-            sets: exercise.sets,
-            timed: timed,
-            changed: changedSet,
-            onSet: onSet,
-            onAdd: onAddSet,
-            onRemove: onRemoveSet,
-            onMove: onMoveSet,
+          child: LaterFrame(
+            arriving: setsLater,
+            frames: setsLater ? 1 : 0,
+            height: SetGrid.tileHeight,
+            child: SetGrid(
+              sets: exercise.sets,
+              timed: timed,
+              changed: changedSet,
+              onSet: onSet,
+              onAdd: onAddSet,
+              onRemove: onRemoveSet,
+              onMove: onMoveSet,
+            ),
           ),
         ),
       ],

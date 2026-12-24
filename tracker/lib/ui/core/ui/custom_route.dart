@@ -2,15 +2,29 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 
-Future<T?> pushTo<T>(BuildContext context, Widget destination) {
+/// Opens [destination] on a page that slides in. It stays off the screen for
+/// [offScreen] frames: a page that takes longer to build than one frame has
+/// asks for as many as it takes ([OpeningFrames.isFirst]), so it is whole when
+/// it is first seen.
+Future<T?> pushTo<T>(
+  BuildContext context,
+  Widget destination, {
+  int offScreen = 1,
+}) {
   final Color backgroundColor = context.theme.colors.background;
   return Navigator.of(context).push<T>(
-    _createRoute(backgroundColor, destination, Motion.reduced(context)),
+    _createRoute(
+      backgroundColor,
+      destination,
+      Motion.reduced(context),
+      offScreen: offScreen,
+    ),
   );
 }
 
@@ -33,11 +47,13 @@ Route<T> slideRoute<T>(BuildContext context, Widget destination) =>
 Route<T> _createRoute<T>(
   Color backgroundColor,
   Widget destination,
-  bool reduced,
-) => _SlideRoute<T>(
+  bool reduced, {
+  int offScreen = 1,
+}) => _SlideRoute<T>(
   background: backgroundColor,
   destination: destination,
   reduced: reduced,
+  offScreen: offScreen,
 );
 
 /// A page slides in from the side like a panel (M11): it eases into place
@@ -54,11 +70,21 @@ class _SlideRoute<T> extends PageRoute<T> {
     required this.background,
     required this.destination,
     required this.reduced,
+    required this.offScreen,
   });
 
   final Color background;
   final Widget destination;
   final bool reduced;
+  final int offScreen;
+
+  @override
+  AnimationController createAnimationController() => AnimationController(
+    duration: transitionDuration,
+    reverseDuration: reverseTransitionDuration,
+    debugLabel: debugLabel,
+    vsync: offScreen > 1 ? _LateStart(navigator!, offScreen) : navigator!,
+  );
 
   /// A release this fast, in page widths per second, decides on its own.
   static const double _flingVelocity = 1;
@@ -254,6 +280,30 @@ class _SlideRoute<T> extends PageRoute<T> {
       if (navigator != null && navigator.mounted) {
         navigator.didStopUserGesture();
       }
+    });
+  }
+}
+
+/// Holds the first animation at its start for its first [frames] frames.
+class _LateStart implements TickerProvider {
+  _LateStart(this.tickers, this.frames);
+
+  final TickerProvider tickers;
+  final int frames;
+
+  @override
+  Ticker createTicker(TickerCallback onTick) {
+    var left = frames;
+    var start = Duration.zero;
+    return tickers.createTicker((elapsed) {
+      if (left > 0) {
+        left--;
+        start = elapsed;
+      } else if (elapsed < start) {
+        // Another animation, which starts over from nothing.
+        start = Duration.zero;
+      }
+      onTick(elapsed - start);
     });
   }
 }

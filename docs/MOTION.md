@@ -3,8 +3,9 @@
 How things move in the Tracker app. Motion here exists to show what changed
 because of something the user did, never to decorate. The reference
 implementation is the set row on the exercise page
-(`tracker/lib/ui/workout/widgets/exercise_page.dart`: `_RowMotion`,
-`_setRow`, `_valueCell`, `_followOpening`). The shared pieces live in
+(`tracker/lib/ui/workout/widgets/set_row_motion.dart`: `SetRowMotion` and the
+render objects it moves; `exercise_page.dart`: `_setRow`, `_valueCell`,
+`_followOpening`). The shared pieces live in
 `tracker/lib/ui/core/ui/`: `motion.dart` (the M11 timings and the M12
 switch), `row_motion.dart` (`RowMotion`, `followOpening`),
 `animated_reveal.dart`, `animated_swap.dart` and `sliding_column.dart`.
@@ -194,4 +195,8 @@ Animate with transitions (`FadeTransition`, `SizeTransition`,
 `SlideTransition`) or with values read in a builder low in the tree. Never
 rebuild the whole app or a whole page per frame (see `KeyboardReveal`),
 never derive a theme from an animating value, and avoid an `Opacity` on a
-large subtree that animates for long.
+large subtree that animates for long. A change of theme fades a picture of the
+old look out over the new one (`LookFade`). Where text fields or many labels
+move, lay them out once and let a render object read the animation and place,
+clip and fade them (`set_row_motion.dart`). What an action changes away from
+the finger can be built in the frames after it, one part a frame.

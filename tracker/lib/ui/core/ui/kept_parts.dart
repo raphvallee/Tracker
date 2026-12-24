@@ -23,4 +23,11 @@ class KeptParts {
   void drop(Object name) => _parts.remove(name);
 
   void clear() => _parts.clear();
+
+  /// Takes the parts [names] says over from [other], as last built.
+  void takeFrom(KeptParts other, bool Function(Object name) names) {
+    for (final MapEntry(:key, :value) in other._parts.entries) {
+      if (names(key)) _parts[key] = value;
+    }
+  }
 }

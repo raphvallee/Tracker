@@ -6,6 +6,7 @@ import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_list_page.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
@@ -38,9 +39,9 @@ class LibraryTiles extends StatefulWidget {
 class LibraryTilesState extends State<LibraryTiles> {
   _View _view = _View.muscle;
 
-  /// Whether the view shown came in with a swap: nobody sees its first
-  /// frames then, so its tiles are built over them.
-  bool _arriving = false;
+  /// Whether the view shown came in with a swap, or its tab is hidden: nobody
+  /// sees its first frames then, so its tiles are built over them.
+  late bool _arriving = OpeningFrames.isFirst(context);
 
   /// Another number starts over, at the first view, with nothing moving.
   int _run = 0;

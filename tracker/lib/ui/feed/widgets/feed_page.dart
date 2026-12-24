@@ -19,6 +19,7 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -44,6 +45,14 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
 
   /// What the graphs are drawn from; null until first read.
   AnalyticsData? _analytics;
+
+  /// Whether the workouts, and the graphs, are still to be shown for the first
+  /// time: they are then built over a few frames, from the top down.
+  bool _workoutsArriving = true;
+  bool _graphsArriving = true;
+
+  /// About how tall a workout's card is.
+  static const double _cardHeight = 100;
   bool _didLoad = false;
   Object? _analyticsError;
 
@@ -65,6 +74,10 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
         _gymNames = data.gymNames;
         _analyticsError = null;
       });
+      if (!_graphsArriving) return;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _graphsArriving = false,
+      );
     } catch (error, stackTrace) {
       AppLog.error('feed-analytics', error, stackTrace);
       if (!mounted) return;
@@ -152,27 +165,38 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
                 )
               else if (data != null) ...[
                 if (state.graphs.isNotEmpty) ...[
-                  GraphRangeControl(
-                    value: state.graphRange,
-                    onChange: settings.setGraphRange,
+                  LaterFrame(
+                    arriving: _graphsArriving,
+                    frames: 2,
+                    height: GraphRangeControl.height,
+                    child: GraphRangeControl(
+                      value: state.graphRange,
+                      onChange: settings.setGraphRange,
+                    ),
                   ),
                   const SizedBox(height: 12),
                 ],
-                GraphGrid(
-                  onAdd: _addGraph,
-                  tiles: [
-                    for (var i = 0; i < state.graphs.length; i++)
-                      GraphTile(
-                        name: data.exerciseName(state.graphs[i].exerciseId),
-                        series: data.graph(
-                          state.graphs[i],
-                          state.graphRange,
-                          blockStart: state.blockStart,
-                          scope: state.graphScope,
+                LaterFrame(
+                  arriving: _graphsArriving,
+                  frames: 3,
+                  height: 300,
+                  child: GraphGrid(
+                    arriving: _graphsArriving,
+                    onAdd: _addGraph,
+                    tiles: [
+                      for (var i = 0; i < state.graphs.length; i++)
+                        GraphTile(
+                          name: data.exerciseName(state.graphs[i].exerciseId),
+                          series: data.graph(
+                            state.graphs[i],
+                            state.graphRange,
+                            blockStart: state.blockStart,
+                            scope: state.graphScope,
+                          ),
+                          onPress: () => _openGraph(i, data),
                         ),
-                        onPress: () => _openGraph(i, data),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ],
@@ -233,16 +257,33 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
     );
   }
 
+  // Always the same two: what is read while the app starts builds the page
+  // again a few times.
+  late final Widget _titleBar = CustomAppBar(
+    context,
+    title: 'Feed',
+    actionButton: (
+      title: 'Settings',
+      onPressed: () => pushTo(context, const SettingsPage()),
+    ),
+  );
+
+  late final Widget _progression = SliverToBoxAdapter(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+      child: FItem(
+        prefix: const Icon(FLucideIcons.chartLine),
+        title: const Text('Progression'),
+        subtitle: const Text('Strength and volume trends across all exercises'),
+        suffix: const Icon(FLucideIcons.chevronRight),
+        onPress: () => pushTo(context, const ProgressionPage()),
+      ),
+    ),
+  );
+
   Widget _buildBody(BuildContext context, FeedState state) {
     final slivers = <Widget>[
-      CustomAppBar(
-        context,
-        title: 'Feed',
-        actionButton: (
-          title: 'Settings',
-          onPressed: () => pushTo(context, const SettingsPage()),
-        ),
-      ),
+      _titleBar,
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -282,16 +323,27 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
             SliverToBoxAdapter(child: _FeedEmpty(blockStart: _blockStart)),
           );
         } else {
+          final arriving = _workoutsArriving;
+          if (arriving) {
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _workoutsArriving = false,
+            );
+          }
           slivers.add(
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverList.builder(
                 itemCount: sessions.length,
-                itemBuilder: (context, index) => _ActivityCard(
-                  session: sessions[index],
-                  gymName: sessions[index].gymId == null
-                      ? null
-                      : _gymNames[sessions[index].gymId],
+                itemBuilder: (context, index) => LaterFrame(
+                  arriving: arriving,
+                  frames: index,
+                  height: _cardHeight,
+                  child: _ActivityCard(
+                    session: sessions[index],
+                    gymName: sessions[index].gymId == null
+                        ? null
+                        : _gymNames[sessions[index].gymId],
+                  ),
                 ),
               ),
             ),
@@ -318,22 +370,7 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
       ),
     );
     slivers.add(SliverToBoxAdapter(child: _analyticsSection(context)));
-    slivers.add(
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-          child: FItem(
-            prefix: const Icon(FLucideIcons.chartLine),
-            title: const Text('Progression'),
-            subtitle: const Text(
-              'Strength and volume trends across all exercises',
-            ),
-            suffix: const Icon(FLucideIcons.chevronRight),
-            onPress: () => pushTo(context, const ProgressionPage()),
-          ),
-        ),
-      ),
-    );
+    slivers.add(_progression);
     return CustomScrollView(slivers: slivers);
   }
 }

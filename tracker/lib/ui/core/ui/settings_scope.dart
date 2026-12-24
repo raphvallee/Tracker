@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -60,15 +61,13 @@ enum DisplaySetting {
       state.defaultRepRangeMin,
       state.defaultRepRangeMax,
     ),
-    graphs => (
-      state.graphs,
-      state.graphRange,
-      state.graphScope,
-      state.currentBlock,
-    ),
+    graphs => (state.graphRange, state.graphScope, state.currentBlock),
   };
 
-  bool changed(SettingsState a, SettingsState b) => _of(a) != _of(b);
+  bool changed(SettingsState a, SettingsState b) =>
+      _of(a) != _of(b) ||
+      // By their values: a change of any setting makes the list anew.
+      this == graphs && !listEquals(a.graphs, b.graphs);
 }
 
 class _InheritedSettings extends InheritedModel<DisplaySetting> {

@@ -81,7 +81,11 @@ class _PinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
     BuildContext context,
     double shrinkOffset,
     bool overlapsContent,
-  ) => ColoredBox(color: background, child: child);
+  ) =>
+      // The page under it often paints without it.
+      RepaintBoundary(
+        child: ColoredBox(color: background, child: child),
+      );
 
   @override
   bool shouldRebuild(_PinnedHeaderDelegate old) =>

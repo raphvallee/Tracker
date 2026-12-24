@@ -191,6 +191,10 @@ Future<void> captureScreensAt(
       );
       await tester.pump(const Duration(milliseconds: 250));
     }
+    // Parts that take a frame each to come in, or to go once a motion is over.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
     final dynamic pending = tester.takeException();
     if (pending != null) {
       failures.add('[$current] $pending');

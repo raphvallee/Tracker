@@ -91,58 +91,61 @@ class AccentButton extends StatelessWidget {
         Flexible(child: _label(context, words)),
       ],
     );
-    return FTappable(
-      onPress: onPress,
-      builder: (context, states, child) => AnimatedOpacity(
-        duration: Motion.of(context, Motion.press),
-        curve: Motion.enter,
-        opacity: states.contains(FTappableVariant.pressed) ? 0.85 : 1,
-        child: child,
-      ),
-      child: Container(
-        height: large ? 52 : 44,
-        padding: const EdgeInsets.only(left: 16),
-        decoration: BoxDecoration(
-          color: enabled ? fill ?? accents.live : colors.muted,
-          borderRadius: BorderRadius.circular(8),
+    // A label that fades repaints the button alone, not what it stands on.
+    return RepaintBoundary(
+      child: FTappable(
+        onPress: onPress,
+        builder: (context, states, child) => AnimatedOpacity(
+          duration: Motion.of(context, Motion.press),
+          curve: Motion.enter,
+          opacity: states.contains(FTappableVariant.pressed) ? 0.85 : 1,
+          child: child,
         ),
-        // One tree whatever it shows: the rating's cell grows in from the
-        // side as the label makes room, and the end padding gives way to it.
-        child: Row(
-          children: <Widget>[
-            Expanded(child: main),
-            AnimatedReveal(
-              axis: Axis.horizontal,
-              fade: false,
-              child: trailing == null ? const SizedBox(width: 16) : null,
-            ),
-            AnimatedReveal(
-              axis: Axis.horizontal,
-              child: trailing == null
-                  ? null
-                  : Container(
-                      height: large ? 52 : 44,
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          left: BorderSide(
-                            color: foreground.withValues(alpha: 0.22),
+        child: Container(
+          height: large ? 52 : 44,
+          padding: const EdgeInsets.only(left: 16),
+          decoration: BoxDecoration(
+            color: enabled ? fill ?? accents.live : colors.muted,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          // One tree whatever it shows: the rating's cell grows in from the
+          // side as the label makes room, and the end padding gives way to it.
+          child: Row(
+            children: <Widget>[
+              Expanded(child: main),
+              AnimatedReveal(
+                axis: Axis.horizontal,
+                fade: false,
+                child: trailing == null ? const SizedBox(width: 16) : null,
+              ),
+              AnimatedReveal(
+                axis: Axis.horizontal,
+                child: trailing == null
+                    ? null
+                    : Container(
+                        height: large ? 52 : 44,
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            left: BorderSide(
+                              color: foreground.withValues(alpha: 0.22),
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          trailing!,
+                          maxLines: 1,
+                          style: context.theme.typography.body.xs.copyWith(
+                            color: foreground.withValues(alpha: 0.78),
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
-                      child: Text(
-                        trailing!,
-                        maxLines: 1,
-                        style: context.theme.typography.body.xs.copyWith(
-                          color: foreground.withValues(alpha: 0.78),
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
