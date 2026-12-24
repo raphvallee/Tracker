@@ -75,7 +75,12 @@ class _HistoryPageState extends State<HistoryPage> {
   int _blockCount = 0;
 
   bool _didLoad = false;
-  bool _active = true;
+
+  /// Whether this tab is the one shown; null outside a tab.
+  ValueListenable<bool>? _tab;
+
+  bool get _active => _tab?.value ?? true;
+
   bool _stale = false;
   Object? _error;
 
@@ -112,7 +117,7 @@ class _HistoryPageState extends State<HistoryPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _active = TabVisibilityScope.isActiveOf(context);
+    _tab ??= TabVisibilityScope.shownOf(context)?..addListener(_onTab);
     // RepositoryScope is an inherited widget, so read it here (after initState).
     if (!_didLoad) {
       _didLoad = true;
@@ -159,16 +164,21 @@ class _HistoryPageState extends State<HistoryPage> {
       // Synchronous reads, so the very first frame already shows the list
       // instead of a loading spinner.
       _load();
-    } else if (_active && (_stale || _error != null)) {
-      // Shown again: catch up on saves made meanwhile, or retry a failed
-      // read.
+    }
+  }
+
+  /// Shown again: catch up on saves made meanwhile, or retry a failed read.
+  void _onTab() {
+    if (!_active || !(_stale || _error != null)) return;
+    setState(() {
       _load();
       if (_searching) _readSearch();
-    }
+    });
   }
 
   @override
   void dispose() {
+    _tab?.removeListener(_onTab);
     for (final changes in _changes) {
       unawaited(changes.cancel());
     }
@@ -730,12 +740,9 @@ class _HistoryPageState extends State<HistoryPage> {
                 ),
               ),
             )
-          else
+          else ...[
             SliverPadding(
-              padding: EdgeInsets.only(
-                top: searched ? 0 : 4,
-                bottom: 32 + keyboardClearanceOf(context),
-              ),
+              padding: EdgeInsets.only(top: searched ? 0 : 4, bottom: 32),
               sliver: SliverVariedExtentList.builder(
                 itemCount: _results.length,
                 itemExtentBuilder: (index, _) => index < _results.length
@@ -752,6 +759,8 @@ class _HistoryPageState extends State<HistoryPage> {
                 ),
               ),
             ),
+            const KeyboardRoom(),
+          ],
         ],
       ),
     );

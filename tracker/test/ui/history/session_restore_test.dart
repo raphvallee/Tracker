@@ -10,6 +10,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/main.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -39,6 +40,7 @@ void main() {
           ExerciseSchema,
           GymSchema,
           WorkoutSessionSchema,
+          WorkoutSplitSchema,
         ], name: 'session_restore');
         repo = TrackerRepository(isar);
         cubit = WorkoutCubit(repository: repo);

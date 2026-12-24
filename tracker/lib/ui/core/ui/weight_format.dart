@@ -7,7 +7,7 @@ import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/utils/decimal_input.dart';
 
 WeightUnit weightUnitOf(BuildContext context) {
-  return settingsOf(context)?.unit ?? WeightUnit.kilograms;
+  return settingsOf(context, DisplaySetting.unit)?.unit ?? WeightUnit.kilograms;
 }
 
 double displayWeightOf(BuildContext context, double kilograms) =>

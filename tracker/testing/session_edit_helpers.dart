@@ -12,6 +12,7 @@ import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/main.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -77,6 +78,7 @@ Future<({TrackerRepository repo, WorkoutSession session})> pumpPersistenceApp(
       ExerciseSchema,
       GymSchema,
       WorkoutSessionSchema,
+      WorkoutSplitSchema,
     ], name: dbName);
     repo = TrackerRepository(isar);
     final exerciseId = await repo.exercises.put(

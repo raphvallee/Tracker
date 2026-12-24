@@ -33,46 +33,52 @@ class RestSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<SettingsCubit>();
-    return BlocBuilder<SettingsCubit, SettingsState>(
-      builder: (context, state) {
-        final timer = state.restClock == RestClock.timer;
-        return SettingsScaffold(
-          title: 'Rest',
-          sections: <Widget>[
-            _RestPreview(
-              unit: state.unit,
-              rest: timer ? Duration(seconds: state.defaultRestSeconds) : null,
+    return SettingsScaffold(
+      title: 'Rest',
+      sections: <Widget>[
+        SettingsPart(
+          select: (state) =>
+              (state.unit, state.restClock, state.defaultRestSeconds),
+          builder: (_, shown) => _RestPreview(
+            unit: shown.$1,
+            rest: shown.$2 == RestClock.timer
+                ? Duration(seconds: shown.$3)
+                : null,
+          ),
+        ),
+        SettingsPart(
+          select: (state) => state.restClock,
+          builder: (_, clock) => SettingsBlock(
+            title: 'Rest clock',
+            footer: clock == RestClock.timer
+                ? 'Counts down from your rest, buzzes at 0:00, then counts up.'
+                : 'Counts up from the set you just logged.',
+            child: Segmented<RestClock>(
+              segments: _clockSegments,
+              value: clock,
+              onChange: cubit.setRestClock,
             ),
-            SettingsBlock(
-              title: 'Rest clock',
-              footer: timer
-                  ? 'Counts down from your rest, buzzes at 0:00, then counts '
-                        'up.'
-                  : 'Counts up from the set you just logged.',
-              child: Segmented<RestClock>(
-                segments: _clockSegments,
-                value: state.restClock,
-                onChange: cubit.setRestClock,
-              ),
-            ),
-            // Only the timer counts to a rest.
-            AnimatedReveal(
-              child: timer
-                  ? SettingsBlock(
-                      title: 'Default rest',
-                      footer:
-                          'For exercises without a rest of their own. Give '
-                          'an exercise its own rest in its split day.',
-                      child: RestPicker(
-                        seconds: state.defaultRestSeconds,
-                        onChange: cubit.setDefaultRest,
-                      ),
-                    )
-                  : null,
-            ),
-          ],
-        );
-      },
+          ),
+        ),
+        // Only the timer counts to a rest.
+        SettingsPart(
+          select: (state) => (state.restClock, state.defaultRestSeconds),
+          builder: (_, shown) => AnimatedReveal(
+            child: shown.$1 == RestClock.timer
+                ? SettingsBlock(
+                    title: 'Default rest',
+                    footer:
+                        'For exercises without a rest of their own. Give '
+                        'an exercise its own rest in its split day.',
+                    child: RestPicker(
+                      seconds: shown.$2,
+                      onChange: cubit.setDefaultRest,
+                    ),
+                  )
+                : null,
+          ),
+        ),
+      ],
     );
   }
 }

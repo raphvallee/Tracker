@@ -8,6 +8,7 @@ import 'package:tracker/data/services/app_env.dart';
 import 'package:tracker/data/services/build_info.dart';
 import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -49,21 +50,20 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  StreamSubscription<List<Gym>>? _gymsSubscription;
+  StreamSubscription<void>? _gymsSubscription;
   List<Gym> _gyms = const [];
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // RepositoryScope is an inherited widget, so read it after initState.
-    // The first read is synchronous so the tile never shows "no gyms" while
-    // the watcher's first event is on its way.
+    // The first read is synchronous so the tile never shows "no gyms".
     if (_gymsSubscription != null) return;
     final gyms = RepositoryScope.maybeOf(context)?.gyms;
     if (gyms == null) return;
     _gyms = gyms.getAllSync();
-    _gymsSubscription = gyms.watchAll().listen(
-      (all) => setState(() => _gyms = all),
+    _gymsSubscription = gyms.watchChanges().listen(
+      (_) => setState(() => _gyms = gyms.getAllSync()),
     );
   }
 
@@ -90,8 +90,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (result?.target case final target?) cubit.setDefaultSetTarget(target);
   }
 
-  Widget _tiles(SettingsState state) {
-    final block = state.currentBlock;
+  Widget _tiles(TrainingBlock? block) {
     final home = startGymOf(_gyms, null);
     final others = _gyms.length - 1;
     return IntrinsicHeight(
@@ -134,87 +133,103 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<SettingsCubit>();
-    return BlocBuilder<SettingsCubit, SettingsState>(
-      builder: (context, state) => SettingsScaffold(
-        title: 'Settings',
-        sections: <Widget>[
-          _tiles(state),
-          SettingsSection(
-            title: 'During a workout',
-            children: [
-              SettingsLinkItem(
+    return SettingsScaffold(
+      title: 'Settings',
+      sections: <Widget>[
+        SettingsPart(
+          select: (state) => state.currentBlock,
+          builder: (_, block) => _tiles(block),
+        ),
+        SettingsSection(
+          title: 'During a workout',
+          children: [
+            SettingsPart(
+              select: loggingSummary,
+              builder: (_, summary) => SettingsLinkItem(
                 icon: FLucideIcons.dumbbell,
                 title: 'Logging sets',
-                summary: loggingSummary(state),
+                summary: summary,
                 onPress: () => pushTo(context, const LoggingSettingsPage()),
               ),
-              SettingsLinkItem(
+            ),
+            SettingsPart(
+              select: restSummary,
+              builder: (_, summary) => SettingsLinkItem(
                 icon: FLucideIcons.timer,
                 title: 'Rest',
-                summary: restSummary(state),
+                summary: summary,
                 onPress: () => pushTo(context, const RestSettingsPage()),
               ),
-              SettingsSegmentItem<WeightUnit>(
+            ),
+            SettingsPart(
+              select: (state) => state.unit,
+              builder: (_, unit) => SettingsSegmentItem<WeightUnit>(
                 title: 'Weight unit',
                 segments: _unitSegments,
-                value: state.unit,
+                value: unit,
                 onChanged: cubit.setUnit,
               ),
-            ],
-          ),
-          SettingsSection(
-            title: 'Splits',
-            children: [
-              SettingsValueItem(
+            ),
+          ],
+        ),
+        SettingsSection(
+          title: 'Splits',
+          children: [
+            SettingsPart(
+              select: (state) => defaultSetTarget(state).description,
+              builder: (_, target) => SettingsValueItem(
                 title: 'New exercises start at',
-                value: defaultSetTarget(state).description,
-                onPress: () => _editTarget(state),
+                value: target,
+                onPress: () => _editTarget(cubit.state),
               ),
-            ],
-          ),
-          SettingsSection(
-            title: 'Appearance',
-            children: [
-              SettingsSegmentItem<AppTheme>(
+            ),
+          ],
+        ),
+        SettingsSection(
+          title: 'Appearance',
+          children: [
+            SettingsPart(
+              select: (state) => state.theme,
+              builder: (_, theme) => SettingsSegmentItem<AppTheme>(
                 title: 'Theme',
                 segments: _themeSegments,
-                value: state.theme,
+                value: theme,
                 onChanged: cubit.setTheme,
                 width: 200,
               ),
-            ],
-          ),
-          SettingsSection(
-            children: [
-              SettingsLinkItem(
-                icon: FLucideIcons.hardDrive,
-                title: 'Backup and export',
-                onPress: () => pushTo(context, const DataSettingsPage()),
-              ),
-            ],
-          ),
-          if (!isProd)
-            if (TestModeScope.maybeOf(context) case final testMode?)
-              SettingsSection(
-                title: 'Testing',
-                children: [
-                  SettingsSwitchItem(
-                    title: 'Test mode',
-                    value: testMode.enabled,
-                    onChanged: (on) => unawaited(testMode.setEnabled(on)),
+            ),
+          ],
+        ),
+        SettingsSection(
+          children: [
+            SettingsLinkItem(
+              icon: FLucideIcons.hardDrive,
+              title: 'Backup and export',
+              onPress: () => pushTo(context, const DataSettingsPage()),
+            ),
+          ],
+        ),
+        if (!isProd)
+          if (TestModeScope.maybeOf(context) case final testMode?)
+            SettingsSection(
+              title: 'Testing',
+              children: [
+                SettingsSwitchItem(
+                  title: 'Test mode',
+                  value: testMode.enabled,
+                  onChanged: (on) => unawaited(testMode.setEnabled(on)),
+                ),
+                if (testMode.enabled)
+                  FItem(
+                    prefix: const Icon(FLucideIcons.rotateCcw),
+                    title: const Text('Reset sample data'),
+                    enabled: !testMode.busy,
+                    onPress: () => unawaited(testMode.reset()),
                   ),
-                  if (testMode.enabled)
-                    FItem(
-                      prefix: const Icon(FLucideIcons.rotateCcw),
-                      title: const Text('Reset sample data'),
-                      enabled: !testMode.busy,
-                      onPress: () => unawaited(testMode.reset()),
-                    ),
-                ],
-              ),
-          const _BuildFooter(),
-        ],
-      ),
+              ],
+            ),
+        const _BuildFooter(),
+      ],
     );
   }
 }

@@ -3,6 +3,7 @@ import 'dart:ui' show FlutterView;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 
 const double kKeyboardRevealGap = 40;
 
@@ -11,14 +12,134 @@ const double kKeyboardRevealGap = 40;
 /// Both shell Scaffolds (`main.dart` FScaffold and the HomePage Scaffold)
 /// opt out of `resizeToAvoidBottomInset`, so the shell (app bar, tab bar,
 /// backgrounds) never jumps when the keyboard opens; the keyboard simply
-/// overlays it. Scrollables that host text fields instead pad their content
-/// by [keyboardClearanceOf], so the focused field and trailing actions have
-/// the scroll room to move above the keyboard.
+/// overlays it. Scrollables that host text fields instead end with a
+/// [KeyboardRoom], so the focused field and trailing actions have the scroll
+/// room to move above the keyboard.
+///
+/// It changes on every frame of the keyboard moving, and whatever reads it
+/// builds again each time: read it in the smallest widget that needs it, never
+/// in a page's own build.
 double keyboardInsetOf(BuildContext context) =>
     MediaQuery.viewInsetsOf(context).bottom;
 
 double keyboardClearanceOf(BuildContext context) =>
     keyboardInsetOf(context) + kKeyboardRevealGap;
+
+/// The screen's insets as they are now, for a callback that measures. Unlike
+/// `MediaQuery.of`, asking does not build [context] again with every frame of
+/// the keyboard from then on.
+MediaQueryData mediaNow(BuildContext context) =>
+    context.getInheritedWidgetOfExactType<MediaQuery>()!.data;
+
+/// The last sliver of a page with text fields: the room to scroll them above
+/// the keyboard ([keyboardClearanceOf]). Only this builds and lays out again
+/// as the keyboard moves, not the page over it.
+class KeyboardRoom extends StatelessWidget {
+  const KeyboardRoom({super.key, this.onlyWhileUp = false});
+
+  /// Takes no room at all while the keyboard is down.
+  final bool onlyWhileUp;
+
+  @override
+  Widget build(BuildContext context) => SliverToBoxAdapter(
+    child: SizedBox(
+      height: onlyWhileUp && keyboardInsetOf(context) == 0
+          ? 0
+          : keyboardClearanceOf(context),
+    ),
+  );
+}
+
+/// The room under a page whose numbers are typed on the app's keypad or on
+/// the phone's keyboard. The keypad's opens at once, so the focused row can be
+/// scrolled above it, and closes as the keypad slides away, so a page scrolled
+/// to its end settles instead of jumping. Like [KeyboardRoom], only this
+/// follows the keyboard.
+class EntryRoom extends StatelessWidget {
+  const EntryRoom({
+    super.key,
+    required this.keypad,
+    required this.gap,
+    required this.atRest,
+    this.padding = EdgeInsets.zero,
+    required this.child,
+  });
+
+  /// How tall the keypad is while it is open, null otherwise.
+  final double? keypad;
+
+  /// What stays free over the phone's keyboard.
+  final double gap;
+
+  /// The room with neither of them up.
+  final double atRest;
+
+  /// Around [child], besides the room under it.
+  final EdgeInsets padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboard = keypad == null ? keyboardInsetOf(context) : 0.0;
+    final room = switch (keypad) {
+      final keypad? => keypad + 24,
+      null when keyboard > 0 => keyboard + gap,
+      null => atRest,
+    };
+    return AnimatedPadding(
+      duration: keypad != null || keyboard > 0
+          ? Duration.zero
+          : Motion.of(context, Motion.keypadOut),
+      curve: Motion.leave,
+      padding: padding.copyWith(bottom: room),
+      child: child,
+    );
+  }
+}
+
+/// An overlay's panel along the bottom of the screen, riding on the phone's
+/// keyboard when it [rides].
+class OnKeyboard extends StatelessWidget {
+  const OnKeyboard({super.key, required this.rides, required this.child});
+
+  final bool rides;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: 0,
+    right: 0,
+    bottom: rides ? keyboardInsetOf(context) : 0,
+    child: child,
+  );
+}
+
+/// The scroll padding of a number field: it is revealed clear of what types
+/// it. Only the field typed in follows the keyboard.
+class FieldRoom extends StatelessWidget {
+  const FieldRoom({
+    super.key,
+    required this.keypad,
+    required this.focusNode,
+    required this.builder,
+  });
+
+  /// How tall the app's keypad is, null when the phone's keyboard types.
+  final double? keypad;
+  final FocusNode focusNode;
+  final Widget Function(EdgeInsets scrollPadding) builder;
+
+  @override
+  Widget build(BuildContext context) => builder(
+    EdgeInsets.only(
+      bottom: switch (keypad) {
+        final keypad? => keypad + 40,
+        null when focusNode.hasFocus => keyboardInsetOf(context) + 120,
+        null => 120,
+      },
+    ),
+  );
+}
 
 /// Keeps the focused text field [kKeyboardRevealGap] above the on-screen
 /// keyboard: on every frame of the keyboard opening, and when focus moves to

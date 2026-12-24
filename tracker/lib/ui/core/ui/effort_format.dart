@@ -5,7 +5,8 @@ import 'package:tracker/ui/core/ui/weight_format.dart';
 
 /// The effort scale Settings picked: sets store RPE, the UI shows this.
 EffortScale effortScaleOf(BuildContext context) =>
-    settingsOf(context)?.effortScale ?? EffortScale.rpe;
+    settingsOf(context, DisplaySetting.effortScale)?.effortScale ??
+    EffortScale.rpe;
 
 /// A stored RPE on [scale], as a bare number: "8", "2", or "5+" for five or
 /// more reps in reserve.

@@ -271,7 +271,10 @@ class _EditGymSheetState extends State<EditGymSheet> {
           FTextField(
             control: FTextFieldControl.managed(
               controller: _name,
-              onChange: (_) => setState(() => _nameError = null),
+              // The caret moving is a change too.
+              onChange: (_) {
+                if (_nameError != null) setState(() => _nameError = null);
+              },
             ),
             label: const Text('Gym name'),
             error: _nameError == null ? null : Text(_nameError!),

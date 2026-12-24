@@ -35,7 +35,7 @@ class GymsPage extends StatefulWidget {
 }
 
 class _GymsPageState extends State<GymsPage> {
-  StreamSubscription<List<Gym>>? _subscription;
+  StreamSubscription<void>? _subscription;
   List<Gym> _gyms = const [];
   bool _hasSessions = false;
 
@@ -49,8 +49,8 @@ class _GymsPageState extends State<GymsPage> {
     if (repo == null) return;
     _gyms = repo.gyms.getAllSync();
     _hasSessions = repo.sessions.getStartTimesSync().isNotEmpty;
-    _subscription = repo.gyms.watchAll().listen(
-      (all) => setState(() => _gyms = all),
+    _subscription = repo.gyms.watchChanges().listen(
+      (_) => setState(() => _gyms = repo.gyms.getAllSync()),
     );
   }
 

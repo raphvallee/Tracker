@@ -23,9 +23,75 @@ pwsh ./compare-frame-times.ps1 -Areas 'splits','day editor'
 pwsh ./compare-frame-times.ps1 -Areas exercises -Trace 'to the Equipment view'
 ```
 
-The script builds both sides, launches them in turns three times each, and lists what is slower, faster and over 4 ms, with a table in `tracker/build/frame_times/table.md`. The Area column below holds the names `-Areas` takes. Only one instance runs at a time on a PC, others wait. Do not build or run tests meanwhile: the control in the summary shows whether the PC was quiet. When the Flutter on the PATH is not the version in `tracker/pubspec.yaml`, pass the right one with `-Flutter`.
+The script builds both sides, launches them in turns three times each, and lists what is slower, faster and over 4 ms, with a table in `tracker/build/frame_times/table.md`. The Area column below holds the names `-Areas` takes. Only one instance runs at a time on a PC, others wait. Do not build or run tests meanwhile. After each launch the script reads the control and stops with exit code 1 when it is over 3 ms: the PC was busy, or something shows or records the emulator's screen. T3 Code's Device panel does, and took the control from 2 to 5 ms; measure on another emulator then, with `-Device`.
+
+The copies it builds, `tracker/build/frame_times/base` and `new`, can hold paths too long for `dart format`, which then stops the commit hook: delete both before committing.
+
+While working on a change, measure only the areas it touches, with `-Rounds 1`. Use the default three rounds on a single area whose result is close. When the Flutter on the PATH is not the version in `tracker/pubspec.yaml`, pass the right one with `-Flutter`.
 
 The test is `tracker/benchmark/frame_audit_device_test.dart`. When a change adds a page or an animation, or renames what the test taps, update it in the same pull request. Run it through the script: a bare `flutter drive` uninstalls the app when it ends, with the data of a Tracker you use on that device.
+
+## Since this audit
+
+The shared code, Settings and the Feed were made faster after the table below was measured. These 47 rows changed; the others stayed the same. Worst UI frame in a typical run, in milliseconds, both builds side by side. That emulator was faster than the one of the table (control 1.2 to 1.4 against 2.1), so compare Before with After, not with the table.
+
+| Area | Page or animation | Before | After |
+|---|---|---|---|
+| shell | first open of the Exercises tab | 7.6 | 2.5 |
+| day editor | Split day editor: name focused, keyboard up | 7.3 | 2.7 |
+| settings | Settings: theme to Dark | 11.3 | 7.4 |
+| day editor | Split day editor: keyboard down | 5.2 | 1.3 |
+| edit workout | Edit workout, name sheet: open | 5.7 | 2.2 |
+| exercise page | Set note sheet: keyboard down | 5.0 | 1.7 |
+| shell | first open of the Splits tab | 5.7 | 2.5 |
+| settings | Logging sets: number entry to Phone, the preview crossfades | 5.1 | 2.1 |
+| settings | Logging sets: a switch (2) | 4.5 | 1.6 |
+| settings | Logging sets: a switch (1) | 4.6 | 1.7 |
+| settings | Settings: theme to Light | 9.3 | 6.5 |
+| number entry | Phone keyboard: comes in with its bar | 5.9 | 3.1 |
+| settings | Logging sets: number entry to Steppers, the preview crossfades | 5.0 | 2.3 |
+| settings | Logging sets: number entry to Ruler, the preview crossfades | 5.3 | 2.6 |
+| settings | Settings: weight unit to lb | 4.9 | 2.3 |
+| number entry | Phone keyboard: leaves | 4.6 | 2.0 |
+| feed | Graph page (1RM PR): range to 1Y | 4.5 | 2.0 |
+| settings | Logging sets: supersets to Tabs | 3.9 | 1.4 |
+| settings | Rest settings: to Timer, the default rest grows in | 4.4 | 2.0 |
+| feed | Graph page (volume): range to 1Y | 4.5 | 2.3 |
+| settings | Logging sets: supersets to List | 3.6 | 1.4 |
+| splits | Split QR page: open | 15.6 | 13.4 |
+| feed | Graph page: range to 1Y | 4.5 | 2.4 |
+| settings | Rest settings: to Stopwatch, it leaves | 3.6 | 1.5 |
+| edit workout | Edit workout note sheet: open | 6.1 | 4.0 |
+| feed | Graph page: range to 1M | 4.6 | 2.5 |
+| feed | Graph page: range to All | 4.1 | 2.0 |
+| feed | Graph page (volume): range to 3M | 4.1 | 2.1 |
+| feed | Graph page (1RM PR): range to 3M | 4.0 | 2.1 |
+| shell | first open of the Workout tab | 3.9 | 2.0 |
+| shell | tab glow dragged across the bar and let go | 3.3 | 1.4 |
+| feed | Graph page (1RM PR): range to All | 4.1 | 2.2 |
+| splits | Split renamed in place: the field, keyboard up | 3.7 | 2.0 |
+| feed | Graph page: range to 3M | 3.9 | 2.2 |
+| feed | Graph page (volume): range to All | 3.9 | 2.2 |
+| splits | Split renamed in place: Done | 3.0 | 1.4 |
+| shell | switch to the Feed tab | 2.7 | 1.3 |
+| shell | switch to the Exercises tab | 2.5 | 1.1 |
+| hold | Hold: the clock fills the screen | 3.3 | 1.9 |
+| feed | Feed graphs: range to All | 4.0 | 2.7 |
+| shell | first open of the Feed tab | 2.8 | 1.5 |
+| exercises | New exercise page: open | 6.1 | 4.8 |
+| feed | Feed graphs: range to 1M | 4.0 | 2.8 |
+| shell | switch to the History tab | 2.5 | 1.3 |
+| shell | first open of the History tab | 3.7 | 2.6 |
+| feed | Feed graphs: range to 3M | 3.2 | 2.1 |
+| shell | switch to the Workout tab | 2.5 | 1.4 |
+
+What made the difference, for the pages still to do:
+
+- **Read `MediaQuery` low in the tree.** A page that reads the keyboard's height builds again on every frame of it moving, and a callback that calls `MediaQuery.of` signs its page up for that. Use the widgets of `keyboard_inset.dart` and `mediaNow`.
+- **A field tells when only its caret moved.** An `onChange` that calls `setState` builds the page when the field is focused: do it only when the text changed.
+- **Pages nobody sees build too.** `HeldLook` keeps theme and display setting changes from them. A page that listens to a whole cubit still builds, hidden or not: select what it shows.
+- **`SliverLayoutBuilder` builds its sliver on every frame of a scroll.**
+- **A page or sheet is off the screen in its first frame** (`OpeningFrames`), so a page's list is built over two frames and nothing is painted in the first. Whatever is one big widget, not a list, still builds in one frame.
 
 ## Every page and animation
 

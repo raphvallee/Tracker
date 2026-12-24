@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
@@ -108,9 +109,8 @@ class _SplitsPageState extends State<SplitsPage>
     // A new (or undone) block reorders by what was trained in it.
     if (SettingsCubit.maybeOf(context) case final settings?) {
       _subscriptions.add(
-        settings.stream
-            .map((state) => state.blockStart)
-            .distinct()
+        settings
+            .changesOf((state) => state.blockStart)
             .listen((_) => _loadVisits()),
       );
     }
@@ -213,10 +213,6 @@ class _SplitsPageState extends State<SplitsPage>
   Widget build(BuildContext context) {
     final splits = _splits;
     final visits = _visits;
-    // Room to scroll a name being typed above the keyboard.
-    final keyboard = keyboardInsetOf(context) > 0
-        ? keyboardClearanceOf(context)
-        : 0.0;
     return CustomScrollView(
       slivers: <Widget>[
         CustomAppBar(
@@ -231,7 +227,7 @@ class _SplitsPageState extends State<SplitsPage>
         SliverToBoxAdapter(
           child: MaxWidth(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, 32 + keyboard),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
               child: splits == null || visits == null
                   ? const SizedBox.shrink()
                   : splits.isEmpty
@@ -280,6 +276,8 @@ class _SplitsPageState extends State<SplitsPage>
             ),
           ),
         ),
+        // Room to scroll a name being typed above the keyboard.
+        const KeyboardRoom(onlyWhileUp: true),
         SliverToBoxAdapter(
           child: AnimatedBuilder(
             animation: _room,
@@ -294,6 +292,9 @@ class _SplitsPageState extends State<SplitsPage>
   Widget _withSettings(Widget Function(SettingsState? settings) builder) {
     if (SettingsCubit.maybeOf(context) == null) return builder(null);
     return BlocBuilder<SettingsCubit, SettingsState>(
+      buildWhen: (a, b) =>
+          a.currentSplitId != b.currentSplitId ||
+          !mapEquals(a.splitsUsedAt, b.splitsUsedAt),
       builder: (context, settings) => builder(settings),
     );
   }

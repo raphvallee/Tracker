@@ -519,6 +519,17 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   final DateTime Function() _now;
 
+  /// What [read] gives, each time it is something else than before; what it
+  /// gives now is not sent.
+  Stream<T> changesOf<T>(T Function(SettingsState state) read) {
+    var last = read(state);
+    return stream.map(read).where((value) {
+      if (value == last) return false;
+      last = value;
+      return true;
+    });
+  }
+
   void setUnit(WeightUnit unit) => emit(state.copyWith(unit: unit));
 
   void setNotificationsEnabled(bool value) =>
