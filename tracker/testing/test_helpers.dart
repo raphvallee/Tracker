@@ -43,6 +43,28 @@ Future<Isar> openTestIsar(
   return Isar.open(schemas, directory: dir.path, name: name);
 }
 
+/// Awaits [io], a test's own database call, while the app stays pumped. Use it
+/// for every one made once the app is on screen, never a bare
+/// `tester.runAsync(() => repo...)`: an Isar transaction holds one of libisar's
+/// workers (one per CPU) until Dart commits it, and the app's transactions only
+/// get there between pumps. With every worker held, a call awaited inside
+/// `runAsync` waits for pumps that cannot come (docs/TESTING_ISAR_CI.md).
+Future<T> runWithApp<T>(WidgetTester tester, Future<T> Function() io) async {
+  Future<T>? result;
+  var done = false;
+  await tester.runAsync(() async {
+    result = io()..whenComplete(() => done = true).ignore();
+  });
+  for (var round = 0; round < 500 && !done; round++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump();
+  }
+  if (!done) fail('the database call did not finish');
+  return (await tester.runAsync(() => result!)) as T;
+}
+
 Finder fButtonByTooltip(String tooltip) => find.byWidgetPredicate(
   (w) => w is FButton && w.semanticsTooltip == tooltip,
 );

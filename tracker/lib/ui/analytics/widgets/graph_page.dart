@@ -23,6 +23,7 @@ import 'package:tracker/ui/core/ui/graph_chart.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/history/widgets/session_detail_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -45,7 +46,16 @@ class GraphPage extends StatefulWidget {
 
 class _GraphPageState extends State<GraphPage> with DataRefresh {
   late AnalyticsData _data = widget.data;
-  int? _read;
+
+  /// The point read on the chart. Only the headline follows it: building the
+  /// page and its sessions again for every point would drop frames.
+  final _read = ValueNotifier<int?>(null);
+
+  @override
+  void dispose() {
+    _read.dispose();
+    super.dispose();
+  }
 
   Future<void> _reload() async {
     final repo = RepositoryScope.maybeOf(context);
@@ -53,10 +63,8 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
     try {
       final data = await AnalyticsData.load(repo);
       if (!mounted) return;
-      setState(() {
-        _data = data;
-        _read = null;
-      });
+      _read.value = null;
+      setState(() => _data = data);
     } catch (error, stackTrace) {
       AppLog.error('graph-page', error, stackTrace);
     }
@@ -92,7 +100,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
       exercises: _data.exercises,
     );
     if (!mounted || result == null) return;
-    setState(() => _read = null);
+    _read.value = null;
     SettingsCubit.maybeOf(context)?.updateGraph(widget.index, result);
   }
 
@@ -116,12 +124,12 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
   }
 
   void _setRange(GraphTimeframe range) {
-    setState(() => _read = null);
+    _read.value = null;
     SettingsCubit.maybeOf(context)?.setGraphRange(range);
   }
 
   void _setScope(GraphScope scope) {
-    setState(() => _read = null);
+    _read.value = null;
     SettingsCubit.maybeOf(context)?.setGraphScope(scope);
   }
 
@@ -131,6 +139,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
     if (settings == null) return const SizedBox.shrink();
     return BlocBuilder<SettingsCubit, SettingsState>(
       bloc: settings,
+      buildWhen: (a, b) => DisplaySetting.graphs.changed(a, b),
       builder: (context, state) {
         if (widget.index >= state.graphs.length) {
           return const SizedBox.shrink();
@@ -195,9 +204,12 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                     ],
                   ),
                   const SizedBox(height: 2),
-                  GraphHeadlineView(
-                    headline: graphHeadline(context, series, selected: _read),
-                    step: (series.range, scope),
+                  ValueListenableBuilder(
+                    valueListenable: _read,
+                    builder: (context, read, _) => GraphHeadlineView(
+                      headline: graphHeadline(context, series, selected: read),
+                      step: (series.range, scope),
+                    ),
                   ),
                   const SizedBox(height: 16),
                   if (nothing)
@@ -225,7 +237,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                       series: series,
                       unit: weightUnitOf(context),
                       height: _chartHeight,
-                      onSelect: (read) => setState(() => _read = read),
+                      onSelect: (read) => _read.value = read,
                     ),
                   if (scope != null) ...[
                     const SizedBox(height: 10),
@@ -263,32 +275,32 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
           ),
         ),
         if (sessions.isNotEmpty)
-          SliverLayoutBuilder(
-            builder: (context, constraints) => SliverPadding(
-              // The same width as the column above (MaxWidth).
-              padding: EdgeInsets.symmetric(
-                horizontal: math.max(
-                  16,
-                  (constraints.crossAxisExtent - MaxWidth.defaultMaxWidth) / 2,
-                ),
+          SliverPadding(
+            // The same width as the column above (MaxWidth). From the
+            // screen's width, which the page fills: a layout builder would
+            // build every row again with each frame of a scroll.
+            padding: EdgeInsets.symmetric(
+              horizontal: math.max(
+                16,
+                (MediaQuery.widthOf(context) - MaxWidth.defaultMaxWidth) / 2,
               ),
-              sliver: DecoratedSliver(
-                decoration: BoxDecoration(
-                  border: Border.all(color: theme.colors.border),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                sliver: SliverPadding(
-                  padding: const EdgeInsets.all(4),
-                  sliver: SliverList.separated(
-                    itemCount: sessions.length,
-                    itemBuilder: (context, i) =>
-                        _sessionRow(context, series.metric, sessions[i]),
-                    separatorBuilder: (context, _) => Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: SizedBox(
-                        height: 1,
-                        child: ColoredBox(color: theme.colors.border),
-                      ),
+            ),
+            sliver: DecoratedSliver(
+              decoration: BoxDecoration(
+                border: Border.all(color: theme.colors.border),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              sliver: SliverPadding(
+                padding: const EdgeInsets.all(4),
+                sliver: SliverList.separated(
+                  itemCount: sessions.length,
+                  itemBuilder: (context, i) =>
+                      _sessionRow(context, series.metric, sessions[i]),
+                  separatorBuilder: (context, _) => Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: SizedBox(
+                      height: 1,
+                      child: ColoredBox(color: theme.colors.border),
                     ),
                   ),
                 ),

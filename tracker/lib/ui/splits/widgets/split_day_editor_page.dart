@@ -177,9 +177,13 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     );
   }
 
-  /// Typing, which is not undone in one go.
-  void _type(DayDraft Function(DayDraft day) change) =>
-      _edit((draft) => draft.updateDay(widget.dayIndex, change));
+  /// Typing, which is not undone in one go. A field also tells when only its
+  /// caret moved, which edits nothing.
+  void _type(DayDraft Function(DayDraft day) change) {
+    final day = _draft?.days.elementAtOrNull(widget.dayIndex);
+    if (day != null && change(day) == day) return;
+    _edit((draft) => draft.updateDay(widget.dayIndex, change));
+  }
 
   /// Changes the day; the save bar then says [what] happened to the row
   /// called [name] and offers to undo it.
@@ -459,12 +463,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                 SliverToBoxAdapter(
                   child: MaxWidth(
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        4,
-                        16,
-                        keyboardClearanceOf(context),
-                      ),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
@@ -485,6 +484,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                     ),
                   ),
                 ),
+                const KeyboardRoom(),
               ],
             ),
             // Slides up from the bottom edge while there are unsaved

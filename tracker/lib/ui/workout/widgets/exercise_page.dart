@@ -41,6 +41,7 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/core/ui/set_note.dart';
+import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
@@ -687,9 +688,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     _lanes.forEach(_followHold);
     // Back on a hold already running: its clock may open under the dock.
     if (_holding case final row?) {
+      // The page is laid out whole from its second frame ([OpeningFrames]).
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final frame = row.frameKey.currentContext;
-        if (frame != null) _followOpening(frame, 1);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final frame = row.frameKey.currentContext;
+          if (mounted && frame != null) _followOpening(frame, 1);
+        });
       });
     }
   }
@@ -1128,7 +1132,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (fieldContext == null || box is! RenderBox || !box.attached) return;
     final scrollable = Scrollable.maybeOf(fieldContext);
     if (scrollable == null) return;
-    final media = MediaQuery.of(fieldContext);
+    final media = mediaNow(fieldContext);
     final keypadTop =
         media.size.height -
         NumberKeypad.heightOf(_entryModeOf(lane)) -
@@ -1165,7 +1169,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final box = frame.findRenderObject()! as RenderBox;
     final top = box.localToGlobal(Offset.zero).dy;
     final bottom = top + box.size.height;
-    final bar = MediaQuery.paddingOf(context).top + _titleBarHeight;
+    final bar = mediaNow(context).padding.top + _titleBarHeight;
     final hidden = bottom + 12 - _visibleBottom();
     // Under the keypad it comes up; scrolled past the title bar while the
     // rows moved, it comes back down.
@@ -1186,14 +1190,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// top while it is up (or on its way up), the phone keyboard's bar, else
   /// the dock's top.
   double _visibleBottom() {
-    final size = MediaQuery.sizeOf(context);
+    final media = mediaNow(context);
+    final size = media.size;
     if (_focused case (row: _Row(:final lane), kind: _)) {
       if (_entryModeOf(lane).usesKeypad) {
         return size.height -
             NumberKeypad.heightOf(_entryModeOf(lane)) -
-            MediaQuery.paddingOf(context).bottom;
+            media.padding.bottom;
       }
-      final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+      final keyboard = media.viewInsets.bottom;
       if (keyboard > 0) return size.height - keyboard - _keyboardBarHeight;
     }
     final dock = _dockKey.currentContext?.findRenderObject();
@@ -1262,13 +1267,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     }
     final panel = _lastPanel;
     if (panel == null) return const SizedBox.shrink();
-    return Positioned(
-      left: 0,
-      right: 0,
+    return OnKeyboard(
       // The keyboard bar rides on the phone's keyboard.
-      bottom: _panelIsKeypad
-          ? 0
-          : MediaQuery.viewInsetsOf(overlayContext).bottom,
+      rides: !_panelIsKeypad,
       child: IgnorePointer(
         ignoring: _overlayClosing,
         child: SlideUpPanel(
@@ -2113,12 +2114,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         (_) => _revealAboveKeypad(reveal),
       );
     }
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final bottomRoom = keypadOpen
-        ? NumberKeypad.heightOf(entryMode!) + 24
-        : keyboard > 0
-        ? keyboard + 80
-        : 96.0;
 
     // The value fields are Material text fields; the page paints nothing.
     return Material(
@@ -2141,19 +2136,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               ),
               SliverToBoxAdapter(
                 child: MaxWidth(
-                  child: AnimatedPadding(
-                    // The room for the keypad opens at once, so the focused
-                    // row can be scrolled above it, and closes as the keypad
-                    // slides away, so rows scrolled to the end settle down
-                    // instead of jumping.
-                    duration:
-                        keypadOpen ||
-                            keyboard > 0 ||
-                            MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : Motion.keypadOut,
-                    curve: Motion.leave,
-                    padding: EdgeInsets.only(bottom: bottomRoom),
+                  child: EntryRoom(
+                    gap: 80,
+                    atRest: 96,
+                    keypad: keypadOpen
+                        ? NumberKeypad.heightOf(entryMode!)
+                        : null,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
@@ -4268,40 +4256,41 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
     final entryMode = _entryModeOf(row.lane);
     final keypad = entryMode.usesKeypad;
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    return TextField(
-      key: isWeight ? row.weightKey : row.repsKey,
-      controller: controller,
+    return FieldRoom(
+      keypad: keypad ? NumberKeypad.heightOf(entryMode) : null,
       focusNode: row.focusOf(kind),
-      keyboardType: keypad
-          ? TextInputType.none
-          : TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [DecimalInputFormatter(allowNegative: isWeight)],
-      textAlign: TextAlign.center,
-      textAlignVertical: TextAlignVertical.center,
-      style: textStyle,
-      cursorColor: accents.live,
-      showCursor: true,
-      // The rows sit inside the swipe-to-delete wrapper: no selection
-      // handles, so a horizontal swipe never drags a selection instead.
-      enableInteractiveSelection: false,
-      textInputAction: isWeight ? TextInputAction.next : TextInputAction.done,
-      onSubmitted: (_) => isWeight
-          ? row.repsFocus.requestFocus()
-          : FocusScope.of(context).unfocus(),
-      onChanged: (_) {
-        setState(() {});
-        _overlay?.markNeedsBuild();
-      },
-      scrollPadding: EdgeInsets.only(
-        bottom: keypad ? NumberKeypad.heightOf(entryMode) + 40 : keyboard + 120,
-      ),
-      decoration: InputDecoration.collapsed(
-        hintText: null,
-        hint: ValueListenableBuilder(
-          valueListenable: row.hintOf(kind),
-          builder: (context, hint, _) =>
-              Text(hint, textAlign: TextAlign.center, style: hintStyle),
+      builder: (scrollPadding) => TextField(
+        key: isWeight ? row.weightKey : row.repsKey,
+        controller: controller,
+        focusNode: row.focusOf(kind),
+        keyboardType: keypad
+            ? TextInputType.none
+            : TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [DecimalInputFormatter(allowNegative: isWeight)],
+        textAlign: TextAlign.center,
+        textAlignVertical: TextAlignVertical.center,
+        style: textStyle,
+        cursorColor: accents.live,
+        showCursor: true,
+        // The rows sit inside the swipe-to-delete wrapper: no selection
+        // handles, so a horizontal swipe never drags a selection instead.
+        enableInteractiveSelection: false,
+        textInputAction: isWeight ? TextInputAction.next : TextInputAction.done,
+        onSubmitted: (_) => isWeight
+            ? row.repsFocus.requestFocus()
+            : FocusScope.of(context).unfocus(),
+        onChanged: (_) {
+          setState(() {});
+          _overlay?.markNeedsBuild();
+        },
+        scrollPadding: scrollPadding,
+        decoration: InputDecoration.collapsed(
+          hintText: null,
+          hint: ValueListenableBuilder(
+            valueListenable: row.hintOf(kind),
+            builder: (context, hint, _) =>
+                Text(hint, textAlign: TextAlign.center, style: hintStyle),
+          ),
         ),
       ),
     );

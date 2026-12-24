@@ -112,7 +112,7 @@ void main() {
 
     await tester.tap(find.text('Save'));
     await pumpWhile(tester, () => app.drafts.state.entries.isNotEmpty);
-    final saved = await tester.runAsync(() => repo.splits.getById(splitId));
+    final saved = await runWithApp(tester, () => repo.splits.getById(splitId));
     final items = saved!.splitDays.single.exercises;
     expect(items.first.exerciseId, benchId);
     expect(items.first.restSeconds, 180);

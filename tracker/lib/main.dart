@@ -121,23 +121,50 @@ Future<void> _seedExercises(
   }
 }
 
+/// The app's light and dark look: Forui's theme and the Material one made from
+/// it. Made once: making them takes longer than a frame has.
+typedef _Themes = ({
+  FThemeData light,
+  FThemeData dark,
+  ThemeData materialLight,
+  ThemeData materialDark,
+});
+
+_Themes _themesOf(FThemeData light, FThemeData dark) {
+  final (navLight, navDark) = (
+    strengthenNavLabels(light),
+    strengthenNavLabels(dark),
+  );
+  return (
+    light: navLight,
+    dark: navDark,
+    materialLight: navLight.toCustomMaterialTheme(),
+    materialDark: navDark.toCustomMaterialTheme(),
+  );
+}
+
+final _touchThemes = _themesOf(
+  FTheme.neutral.light.touch,
+  FTheme.neutral.dark.touch,
+);
+final _desktopThemes = _themesOf(
+  FTheme.neutral.light.desktop,
+  FTheme.neutral.dark.desktop,
+);
+
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final (lightTheme, darkTheme) =
+    final themes =
         const <TargetPlatform>{
           .android,
           .iOS,
           .fuchsia,
         }.contains(defaultTargetPlatform)
-        ? (FTheme.neutral.light.touch, FTheme.neutral.dark.touch)
-        : (FTheme.neutral.light.desktop, FTheme.neutral.dark.desktop);
-    final (navLightTheme, navDarkTheme) = (
-      strengthenNavLabels(lightTheme),
-      strengthenNavLabels(darkTheme),
-    );
+        ? _touchThemes
+        : _desktopThemes;
 
     final theme = context.select<SettingsCubit, AppTheme>(
       (cubit) => cubit.state.theme,
@@ -163,14 +190,14 @@ class MyApp extends StatelessWidget {
             childPad: false,
             child: IncomingSplits(child: HomePage()),
           ),
-          theme: navLightTheme.toCustomMaterialTheme(),
-          darkTheme: navDarkTheme.toCustomMaterialTheme(),
+          theme: themes.materialLight,
+          darkTheme: themes.materialDark,
           builder: (context, child) => GestureDetector(
             onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
             child: FTheme(
               data: Theme.brightnessOf(context) == Brightness.light
-                  ? navLightTheme
-                  : navDarkTheme,
+                  ? themes.light
+                  : themes.dark,
               child: TestModeBanner(
                 child: KeyboardReveal(
                   child: FToaster(child: FTooltipGroup(child: child!)),

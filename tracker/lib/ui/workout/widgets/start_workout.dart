@@ -21,8 +21,9 @@ SetTarget defaultSetTarget(SettingsState settings) =>
     ? SetTarget(settings.defaultReps)
     : SetTarget(settings.defaultRepRangeMin, settings.defaultRepRangeMax);
 
-SetTarget defaultSetTargetOf(BuildContext context) =>
-    defaultSetTarget(settingsOf(context) ?? SettingsState());
+SetTarget defaultSetTargetOf(BuildContext context) => defaultSetTarget(
+  settingsOf(context, DisplaySetting.defaultTarget) ?? SettingsState(),
+);
 
 /// The gym a new workout starts at: the home (primary) gym, unless another
 /// one was picked for this workout ([pickedGymId]); the first gym when none

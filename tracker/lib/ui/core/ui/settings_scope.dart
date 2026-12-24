@@ -14,44 +14,88 @@ class SettingsScope extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       BlocBuilder<SettingsCubit, SettingsState>(
-        builder: (_, state) =>
-            _InheritedSettings(look: _lookOf(state), child: child),
+        builder: (_, state) => _InheritedSettings(state: state, child: child),
       );
 
-  /// The settings values are shown by. Others (the graphs' range, the
-  /// splits' use...) change nothing here: what shows them listens itself.
-  static Object _lookOf(SettingsState state) => (
-    state.unit,
-    state.effortScale,
-    state.effectiveReps,
-    state.prefillSets,
-    state.numberEntry,
-    state.defaultRepMode,
-    state.defaultReps,
-    state.defaultRepRangeMin,
-    state.defaultRepRangeMax,
-  );
+  /// The settings of the scope around [context], which builds again when any
+  /// [DisplaySetting] changes.
+  static SettingsState? shownOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_InheritedSettings>()?.state;
+
+  /// A scope inside another one that says nothing changed for as long as it
+  /// is given the same [state].
+  static Widget held(SettingsState state, {required Widget child}) =>
+      _InheritedSettings(state: state, child: child);
+
+  /// Whether values are shown the same way by [a] and [b].
+  static bool same(SettingsState? a, SettingsState? b) =>
+      identical(a, b) ||
+      a != null &&
+          b != null &&
+          !DisplaySetting.values.any((setting) => setting.changed(a, b));
 }
 
-class _InheritedSettings extends InheritedWidget {
-  const _InheritedSettings({required this.look, required super.child});
+/// The settings pages of several tabs show their values by. Others (the
+/// splits' use, the theme...) are not here: what shows them listens itself.
+enum DisplaySetting {
+  unit,
+  effortScale,
+  effectiveReps,
+  prefillSets,
+  numberEntry,
+  defaultTarget,
 
-  final Object look;
+  /// The graphs, their range, and the training block they lead with.
+  graphs;
+
+  Object _of(SettingsState state) => switch (this) {
+    unit => state.unit,
+    effortScale => state.effortScale,
+    effectiveReps => state.effectiveReps,
+    prefillSets => state.prefillSets,
+    numberEntry => state.numberEntry,
+    defaultTarget => (
+      state.defaultRepMode,
+      state.defaultReps,
+      state.defaultRepRangeMin,
+      state.defaultRepRangeMax,
+    ),
+    graphs => (
+      state.graphs,
+      state.graphRange,
+      state.graphScope,
+      state.currentBlock,
+    ),
+  };
+
+  bool changed(SettingsState a, SettingsState b) => _of(a) != _of(b);
+}
+
+class _InheritedSettings extends InheritedModel<DisplaySetting> {
+  const _InheritedSettings({required this.state, required super.child});
+
+  final SettingsState state;
 
   @override
   bool updateShouldNotify(_InheritedSettings oldWidget) =>
-      look != oldWidget.look;
+      !SettingsScope.same(state, oldWidget.state);
+
+  @override
+  bool updateShouldNotifyDependent(
+    _InheritedSettings oldWidget,
+    Set<DisplaySetting> dependencies,
+  ) => dependencies.any((setting) => setting.changed(state, oldWidget.state));
 }
 
 /// The settings as they are now, null without a [SettingsCubit]. Read while
-/// building, [context] builds again when a setting of [SettingsScope]
-/// changes; safe to read from a callback too.
-SettingsState? settingsOf(BuildContext context) {
-  context.dependOnInheritedWidgetOfExactType<_InheritedSettings>();
+/// building, [context] builds again when [setting] changes, and only then;
+/// safe to read from a callback too.
+SettingsState? settingsOf(BuildContext context, DisplaySetting setting) {
+  InheritedModel.inheritFrom<_InheritedSettings>(context, aspect: setting);
   return SettingsCubit.maybeOf(context)?.state;
 }
 
 /// Whether rated sets count their reps in reserve
 /// ([SettingsState.effectiveReps]); off without settings.
 bool countsEffectiveReps(BuildContext context) =>
-    settingsOf(context)?.effectiveReps ?? false;
+    settingsOf(context, DisplaySetting.effectiveReps)?.effectiveReps ?? false;

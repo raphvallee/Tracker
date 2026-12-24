@@ -212,7 +212,8 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
       );
     }
     if (upNext != null) {
-      final prefill = settingsOf(context)?.prefillSets ?? true;
+      final prefill =
+          settingsOf(context, DisplaySetting.prefillSets)?.prefillSets ?? true;
       // The set the page opens on rides on the side: "Set 3".
       return _WithPrevious(
         exerciseId: upNext.exercise.exerciseId,
@@ -1029,7 +1030,8 @@ class _NextSet extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final style = theme.typography.body.xs;
-    final prefill = settingsOf(context)?.prefillSets ?? true;
+    final prefill =
+        settingsOf(context, DisplaySetting.prefillSets)?.prefillSets ?? true;
     return _WithPrevious(
       exerciseId: entry.exercise.exerciseId,
       builder: (context, atGym) {

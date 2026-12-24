@@ -91,7 +91,8 @@ void main() {
 
       // Saves while History is shown land through the change watcher, at
       // the top of their month.
-      await tester.runAsync(
+      await runWithApp(
+        tester,
         () => repo.sessions.put(
           WorkoutSession(
             title: 'Saved later',

@@ -1,5 +1,6 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 
 /// The opaque, top-rounded surface a bottom sheet's content sits on, with a
 /// grab handle: showFSheet paints no surface of its own. [scrollable] lets
@@ -30,51 +31,58 @@ class SheetSurface extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: child,
     );
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: colors.background,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(top: 8, bottom: 14),
-                decoration: BoxDecoration(
-                  color: colors.border,
-                  borderRadius: BorderRadius.circular(2),
+    return OpeningFrames(
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: colors.background,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(top: 8, bottom: 14),
+                  decoration: BoxDecoration(
+                    color: colors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            if (scrollable)
-              Flexible(
-                child: SingleChildScrollView(
-                  controller: controller,
-                  child: padded,
+              if (scrollable)
+                Flexible(
+                  child: SingleChildScrollView(
+                    controller: controller,
+                    child: padded,
+                  ),
+                )
+              else
+                padded,
+              if (footer case final footer?)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: footerLine
+                        ? Border(top: BorderSide(color: colors.border))
+                        : null,
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      footerLine ? 12 : 4,
+                      16,
+                      16,
+                    ),
+                    child: footer,
+                  ),
                 ),
-              )
-            else
-              padded,
-            if (footer case final footer?)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  border: footerLine
-                      ? Border(top: BorderSide(color: colors.border))
-                      : null,
-                ),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(16, footerLine ? 12 : 4, 16, 16),
-                  child: footer,
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

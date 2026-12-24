@@ -58,72 +58,96 @@ class LoggingSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<SettingsCubit>();
-    return BlocBuilder<SettingsCubit, SettingsState>(
-      builder: (context, state) => SettingsScaffold(
-        title: 'Logging sets',
-        sections: <Widget>[
-          LoggingPreview(
-            entry: state.numberEntry,
-            scale: state.effortScale,
-            prefill: state.prefillSets,
-            unit: state.unit,
+    return SettingsScaffold(
+      title: 'Logging sets',
+      sections: <Widget>[
+        SettingsPart(
+          select: (state) => (
+            state.numberEntry,
+            state.effortScale,
+            state.prefillSets,
+            state.unit,
           ),
-          SettingsBlock(
+          builder: (_, shown) => LoggingPreview(
+            entry: shown.$1,
+            scale: shown.$2,
+            prefill: shown.$3,
+            unit: shown.$4,
+          ),
+        ),
+        SettingsPart(
+          select: (state) => state.numberEntry,
+          builder: (_, entry) => SettingsBlock(
             title: 'Number entry',
-            footer: _entryNote(state.numberEntry),
+            footer: _entryNote(entry),
             child: Segmented<NumberEntry>(
               segments: _entrySegments,
-              value: state.numberEntry,
+              value: entry,
               onChange: cubit.setNumberEntry,
             ),
           ),
-          SettingsSection(
-            children: [
-              SettingsSegmentItem<EffortScale>(
+        ),
+        SettingsSection(
+          children: [
+            SettingsPart(
+              select: (state) => state.effortScale,
+              builder: (_, scale) => SettingsSegmentItem<EffortScale>(
                 title: 'Effort rating',
-                description: state.effortScale == EffortScale.rpe
+                description: scale == EffortScale.rpe
                     ? 'How hard it was, 10 is failure'
                     : 'Reps you had left, 0 is failure',
                 segments: _effortSegments,
-                value: state.effortScale,
+                value: scale,
                 onChanged: cubit.setEffortScale,
               ),
-              SettingsSwitchItem(
+            ),
+            SettingsPart(
+              select: (state) => state.prefillSets,
+              builder: (_, prefill) => SettingsSwitchItem(
                 title: 'Prefill sets',
                 description: "Last time's numbers, ready to log",
-                value: state.prefillSets,
+                value: prefill,
                 onChanged: cubit.setPrefillSets,
               ),
-              SettingsSwitchItem(
+            ),
+            SettingsPart(
+              select: (state) => (state.showHeavyWeightWarning, state.unit),
+              builder: (_, shown) => SettingsSwitchItem(
                 title: 'Confirm heavy weights',
                 description:
                     'Ask above '
-                    '${formatDecimal(state.unit.heavyWeightThreshold)} '
-                    '${state.unit.symbol}, in case of a typo',
-                value: state.showHeavyWeightWarning,
+                    '${formatDecimal(shown.$2.heavyWeightThreshold)} '
+                    '${shown.$2.symbol}, in case of a typo',
+                value: shown.$1,
                 onChanged: cubit.setShowHeavyWeightWarning,
               ),
-              SettingsSwitchItem(
+            ),
+            SettingsPart(
+              select: (state) => state.oneTapExercise,
+              builder: (_, oneTap) => SettingsSwitchItem(
                 title: 'Choose exercises in one tap',
                 description:
                     'When a split day plans a movement, a tap on an exercise '
                     'starts it',
-                value: state.oneTapExercise,
+                value: oneTap,
                 onChanged: cubit.setOneTapExercise,
               ),
-              SettingsSegmentItem<SupersetLayout>(
+            ),
+            SettingsPart(
+              select: (state) => state.supersetLayout,
+              builder: (_, layout) => SettingsSegmentItem<SupersetLayout>(
                 title: 'Supersets',
-                description: state.supersetLayout == SupersetLayout.list
+                description: layout == SupersetLayout.list
                     ? 'Both, in the order you do them'
                     : 'One exercise at a time',
                 segments: _supersetSegments,
-                value: state.supersetLayout,
+                value: layout,
                 onChanged: cubit.setSupersetLayout,
               ),
-            ],
-          ),
-        ],
-      ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
@@ -14,7 +15,7 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 mixin DataRefresh<T extends StatefulWidget> on State<T> {
   final List<StreamSubscription<void>> _changes = [];
   bool _listening = false;
-  bool _shown = true;
+  ValueListenable<bool>? _tab;
   bool _stale = false;
   bool _refreshing = false;
 
@@ -28,7 +29,7 @@ mixin DataRefresh<T extends StatefulWidget> on State<T> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _shown = TabVisibilityScope.isActiveOf(context);
+    _tab ??= TabVisibilityScope.shownOf(context)?..addListener(_onTab);
     final repo = RepositoryScope.maybeOf(context);
     if (!_listening && repo != null) {
       _listening = true;
@@ -36,11 +37,17 @@ mixin DataRefresh<T extends StatefulWidget> on State<T> {
         _changes.add(changes.listen((_) => _onChange(), onError: _onError));
       }
     }
-    if (_stale) _catchUp();
+  }
+
+  bool get _shown => _tab?.value ?? true;
+
+  void _onTab() {
+    if (_stale && _shown) unawaited(_catchUp());
   }
 
   @override
   void dispose() {
+    _tab?.removeListener(_onTab);
     for (final subscription in _changes) {
       unawaited(subscription.cancel());
     }

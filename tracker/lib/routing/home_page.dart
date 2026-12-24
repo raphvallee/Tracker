@@ -9,6 +9,7 @@ import 'package:tracker/routing/tab_glow.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
+import 'package:tracker/ui/core/ui/held_look.dart';
 import 'package:tracker/ui/exercises/widgets/exercises_page.dart';
 import 'package:tracker/ui/feed/widgets/feed_page.dart';
 import 'package:tracker/ui/history/widgets/history_page.dart';
@@ -29,6 +30,10 @@ class _HomePageState extends State<HomePage> {
     5,
     (index) => GlobalKey<NavigatorState>(),
   );
+  final List<ValueNotifier<bool>> _shown = List.generate(
+    5,
+    (index) => ValueNotifier(index == 0),
+  );
   final Set<int> _visited = {0};
   final List<_TabPopObserver> _popObservers = List.generate(
     5,
@@ -36,6 +41,10 @@ class _HomePageState extends State<HomePage> {
   );
   bool _poppingActiveTab = false;
   Timer? _prebuildTimer;
+
+  /// Each tab's navigator, made again only when the tab is shown or hidden:
+  /// a new one builds the page routes of its tab again.
+  final Map<int, ({bool isActive, Widget navigator})> _navigators = {};
 
   Future<bool> _handlePop() async {
     final navigator = _navigatorKeys[_currentIndex].currentState;
@@ -75,32 +84,52 @@ class _HomePageState extends State<HomePage> {
       _currentIndex = index;
       _visited.add(index);
     });
+    for (final (i, shown) in _shown.indexed) {
+      shown.value = i == index;
+    }
   }
 
   Widget _buildOffstageNavigator(int index, Widget child) {
     final isActive = _currentIndex == index;
     return Offstage(
-      // Keyed, so a tab built before this one (History's prebuild) does not
+      // Keyed, so a tab built before this one (ahead of its first open) does not
       // move it to another slot, which would drop a swipe under way on it.
       key: ValueKey(index),
       offstage: !isActive,
       child: TabVisibilityScope(
         index: index,
         isActive: isActive,
+        shown: _shown[index],
         child: _HiddenTabKeyboard(
           hidden: !isActive,
-          child: Navigator(
-            key: _navigatorKeys[index],
-            // A tab built offstage (History's prebuild) must not take the
-            // focus from a field being typed in on the tab in view.
-            requestFocus: isActive,
-            observers: [_popObservers[index]],
-            onGenerateRoute: (settings) =>
-                MaterialPageRoute(builder: (context) => child),
+          child: HeldLook(
+            hidden: !isActive,
+            child: _navigatorFor(index, isActive, child),
           ),
         ),
       ),
     );
+  }
+
+  Widget _navigatorFor(int index, bool isActive, Widget child) {
+    final kept = _navigators[index];
+    if (kept != null && kept.isActive == isActive) return kept.navigator;
+    final navigator = Navigator(
+      key: _navigatorKeys[index],
+      // A tab built offstage (ahead of its first open) must not take the
+      // focus from a field being typed in on the tab in view.
+      requestFocus: isActive,
+      observers: [_popObservers[index]],
+      onGenerateRoute: (settings) => MaterialPageRoute(
+        // A page over it covers it whole, and then stops its tickers.
+        builder: (context) => HeldLook(
+          hidden: !TickerMode.valuesOf(context).enabled,
+          child: child,
+        ),
+      ),
+    );
+    _navigators[index] = (isActive: isActive, navigator: navigator);
+    return navigator;
   }
 
   @override
@@ -108,26 +137,32 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     HomePageSingleton().indexSetState = indexSetState;
     HomePageSingleton().navigatorOf = _navigatorOf;
-    // Build the History tab offstage shortly after launch, so its first open
+    // Build the other tabs offstage shortly after launch, so their first open
     // is a visibility flip instead of a cold build. A one-shot timer, not an
     // idle-priority scheduler task: while any animation runs the scheduler
     // rejects idle tasks and immediately re-polls with Timer.run, a busy loop
     // (and an endless one under fake-async tests with a looping spinner).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _prebuildTimer = Timer(const Duration(seconds: 1), _prebuildHistory);
+      _prebuildTimer = Timer(const Duration(seconds: 1), _prebuildNext);
     });
   }
 
-  void _prebuildHistory() {
-    const historyTab = 1;
-    if (!mounted || _visited.contains(historyTab)) return;
+  /// Builds the next tab nobody opened yet, one at a time.
+  void _prebuildNext() {
+    if (!mounted) return;
+    final next = _navigatorKeys.indexed
+        .map((tab) => tab.$1)
+        .where((index) => !_visited.contains(index))
+        .firstOrNull;
+    if (next == null) return;
     // Keep the build frame out of animations and flings: try again later.
     if (SchedulerBinding.instance.transientCallbackCount > 0) {
-      _prebuildTimer = Timer(const Duration(seconds: 1), _prebuildHistory);
+      _prebuildTimer = Timer(const Duration(seconds: 1), _prebuildNext);
       return;
     }
-    setState(() => _visited.add(historyTab));
+    setState(() => _visited.add(next));
+    _prebuildTimer = Timer(const Duration(milliseconds: 250), _prebuildNext);
   }
 
   @override
@@ -138,6 +173,9 @@ class _HomePageState extends State<HomePage> {
     }
     if (HomePageSingleton().navigatorOf == _navigatorOf) {
       HomePageSingleton().navigatorOf = null;
+    }
+    for (final shown in _shown) {
+      shown.dispose();
     }
     super.dispose();
   }
@@ -161,7 +199,55 @@ class _HomePageState extends State<HomePage> {
     _ => const SizedBox.shrink(),
   };
 
-  Widget _buildTabBar(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
+    final visited = _visited.toList()..sort();
+    // Never resize the shell for the on-screen keyboard: the default (true)
+    // compressed the whole tab shell (app bar, list, bottom nav) every time an
+    // input was focused. With `false` the keyboard simply overlays the shell
+    // while pages pad their scrollable content by MediaQuery.viewInsets so the
+    // focused field and primary actions stay reachable above the keyboard.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await _handlePop()) return;
+
+        SystemNavigator.pop();
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: Stack(
+          children: [
+            for (final index in visited)
+              _buildOffstageNavigator(index, _pageFor(index)),
+          ],
+        ),
+        bottomNavigationBar: _TabBar(
+          index: _currentIndex,
+          onPick: _setCurrentIndex,
+          onChange: _selectTab,
+        ),
+      ),
+    );
+  }
+}
+
+/// The bottom bar with the five tabs. Its own widget, so the insets it reads
+/// build only the bar again as the keyboard moves, not the tabs over it.
+class _TabBar extends StatelessWidget {
+  const _TabBar({
+    required this.index,
+    required this.onPick,
+    required this.onChange,
+  });
+
+  final int index;
+  final ValueChanged<int> onPick;
+  final ValueChanged<int> onChange;
+
+  @override
+  Widget build(BuildContext context) {
     const workoutIconRise = 6.0;
     final decoration = context.theme.bottomNavigationBarStyle.decoration;
     // The room under the tabs for the system's home indicator, two thirds of
@@ -172,19 +258,17 @@ class _HomePageState extends State<HomePage> {
       color: context.theme.colors.background,
       child: Padding(
         padding: EdgeInsets.only(bottom: bottomInset),
-        child: MediaQuery.removeViewPadding(
-          context: context,
-          removeBottom: true,
+        child: _WithoutBottomPadding(
           child: TabGlow(
-            index: _currentIndex,
-            length: _navigatorKeys.length,
-            onPick: _setCurrentIndex,
+            index: index,
+            length: 5,
+            onPick: onPick,
             decoration: decoration,
             raised: const {2: workoutIconRise},
             child: FBottomNavigationBar(
               style: const .delta(decoration: .value(BoxDecoration())),
-              index: _currentIndex,
-              onChange: _selectTab,
+              index: index,
+              onChange: onChange,
               children: <Widget>[
                 const FBottomNavigationBarItem(
                   key: ValueKey('feed-tab'),
@@ -252,35 +336,21 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+}
+
+/// The padding is read here and not in the bar: reading all of the screen's
+/// insets builds again with every frame of the keyboard moving.
+class _WithoutBottomPadding extends StatelessWidget {
+  const _WithoutBottomPadding({required this.child});
+
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final visited = _visited.toList()..sort();
-    // Never resize the shell for the on-screen keyboard: the default (true)
-    // compressed the whole tab shell (app bar, list, bottom nav) every time an
-    // input was focused. With `false` the keyboard simply overlays the shell
-    // while pages pad their scrollable content by MediaQuery.viewInsets so the
-    // focused field and primary actions stay reachable above the keyboard.
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        if (await _handlePop()) return;
-
-        SystemNavigator.pop();
-      },
-      child: Scaffold(
-        resizeToAvoidBottomInset: false,
-        body: Stack(
-          children: [
-            for (final index in visited)
-              _buildOffstageNavigator(index, _pageFor(index)),
-          ],
-        ),
-        bottomNavigationBar: _buildTabBar(context),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => MediaQuery.removeViewPadding(
+    context: context,
+    removeBottom: true,
+    child: child,
+  );
 }
 
 /// Keeps the keyboard from a tab that is not shown: its pages see the screen
@@ -299,8 +369,10 @@ class _HiddenTabKeyboard extends StatelessWidget {
       data: hidden
           ? media.copyWith(
               viewInsets: EdgeInsets.zero,
-              // The keyboard also eats into the bottom padding.
-              padding: media.padding.copyWith(bottom: media.viewPadding.bottom),
+              // The bar under the tabs keeps the bottom padding, but as the
+              // keyboard eats into it some seems to be left for them.
+              padding: media.padding.copyWith(bottom: 0),
+              viewPadding: media.viewPadding.copyWith(bottom: 0),
             )
           : media,
       child: child,

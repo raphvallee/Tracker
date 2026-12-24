@@ -22,6 +22,7 @@ import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/feed/view_models/feed_cubit.dart';
@@ -124,57 +125,59 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
       );
     }
     final data = _analytics;
-    // BlocBuilder so a saved graph appears immediately: `context.read`
-    // alone never re-renders when the settings state changes.
+    // Its own builder, so a graph saved, or a range picked, builds only the
+    // section again.
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      child: BlocBuilder<SettingsCubit, SettingsState>(
-        bloc: settings,
-        builder: (context, state) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header(switch (state.currentBlock) {
-              final block? when data != null && state.graphs.isNotEmpty =>
-                GraphScopeMenu(
-                  value: state.graphScope,
-                  block: block,
-                  firstWorkout: data.firstWorkout,
-                  onChange: settings.setGraphScope,
-                ),
-              _ => null,
-            }),
-            if (_analyticsError != null)
-              LoadError(
-                message: 'Could not load analytics.',
-                onRetry: _loadAnalyticsData,
-              )
-            else if (data != null) ...[
-              if (state.graphs.isNotEmpty) ...[
-                GraphRangeControl(
-                  value: state.graphRange,
-                  onChange: settings.setGraphRange,
-                ),
-                const SizedBox(height: 12),
-              ],
-              GraphGrid(
-                onAdd: _addGraph,
-                tiles: [
-                  for (var i = 0; i < state.graphs.length; i++)
-                    GraphTile(
-                      name: data.exerciseName(state.graphs[i].exerciseId),
-                      series: data.graph(
-                        state.graphs[i],
-                        state.graphRange,
-                        blockStart: state.blockStart,
-                        scope: state.graphScope,
-                      ),
-                      onPress: () => _openGraph(i, data),
-                    ),
+      child: Builder(
+        builder: (context) {
+          final state = settingsOf(context, DisplaySetting.graphs)!;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header(switch (state.currentBlock) {
+                final block? when data != null && state.graphs.isNotEmpty =>
+                  GraphScopeMenu(
+                    value: state.graphScope,
+                    block: block,
+                    firstWorkout: data.firstWorkout,
+                    onChange: settings.setGraphScope,
+                  ),
+                _ => null,
+              }),
+              if (_analyticsError != null)
+                LoadError(
+                  message: 'Could not load analytics.',
+                  onRetry: _loadAnalyticsData,
+                )
+              else if (data != null) ...[
+                if (state.graphs.isNotEmpty) ...[
+                  GraphRangeControl(
+                    value: state.graphRange,
+                    onChange: settings.setGraphRange,
+                  ),
+                  const SizedBox(height: 12),
                 ],
-              ),
+                GraphGrid(
+                  onAdd: _addGraph,
+                  tiles: [
+                    for (var i = 0; i < state.graphs.length; i++)
+                      GraphTile(
+                        name: data.exerciseName(state.graphs[i].exerciseId),
+                        series: data.graph(
+                          state.graphs[i],
+                          state.graphRange,
+                          blockStart: state.blockStart,
+                          scope: state.graphScope,
+                        ),
+                        onPress: () => _openGraph(i, data),
+                      ),
+                  ],
+                ),
+              ],
             ],
-          ],
-        ),
+          );
+        },
       ),
     );
   }

@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 
 Future<T?> pushTo<T>(BuildContext context, Widget destination) {
   final Color backgroundColor = context.theme.colors.background;
@@ -98,7 +99,13 @@ class _SlideRoute<T> extends PageRoute<T> {
       // the background itself or the body renders black. It reads the theme
       // here, not [background], so a page open while the theme changes
       // (Settings, where it is picked) follows it.
-      ColoredBox(color: context.theme.colors.background, child: destination);
+      OpeningFrames(
+        split: true,
+        child: ColoredBox(
+          color: context.theme.colors.background,
+          child: destination,
+        ),
+      );
 
   late final CurvedAnimation _curved = CurvedAnimation(
     parent: animation!,

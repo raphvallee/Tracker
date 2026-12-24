@@ -237,12 +237,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
         ),
         SliverToBoxAdapter(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              16,
-              16,
-              keyboardClearanceOf(context),
-            ),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: MaxWidth(
               child: Form(
                 key: _formKey,
@@ -362,6 +357,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
             ),
           ),
         ),
+        const KeyboardRoom(),
       ],
     );
   }

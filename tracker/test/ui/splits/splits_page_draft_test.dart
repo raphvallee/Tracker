@@ -72,7 +72,8 @@ void main() {
     await pumpRounds(tester, 4);
     expect(find.text('Push Pull Legs'), findsOneWidget);
     expect(app.drafts.state.entries.containsKey(splitId), isTrue);
-    final beforeDiscard = await tester.runAsync(
+    final beforeDiscard = await runWithApp(
+      tester,
       () => repo.splits.getById(splitId),
     );
     expect(beforeDiscard!.title, 'PPL');
@@ -88,7 +89,7 @@ void main() {
     await pumpWhile(tester, () => app.drafts.state.entries.isNotEmpty);
     await pumpRounds(tester, 6);
     expect(app.drafts.state.entries, isEmpty);
-    final saved = await tester.runAsync(() => repo.splits.getById(splitId));
+    final saved = await runWithApp(tester, () => repo.splits.getById(splitId));
     expect(saved!.title, 'PPL');
     expect(saved.splitDays.map((d) => d.title), ['Push', 'Pull']);
   });

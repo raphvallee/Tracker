@@ -1,9 +1,11 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 
 // The building blocks every settings page is made of: a page of
 // SettingsSections, each a card of rows. A row is a link to another page
@@ -143,6 +145,22 @@ class SettingsBlock extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A part of a settings page, row or not, drawn from what [select] takes from
+/// the settings: a change builds the parts that show it, not the page.
+class SettingsPart<T> extends StatelessWidget with FItemMixin {
+  const SettingsPart({super.key, required this.select, required this.builder});
+
+  final T Function(SettingsState state) select;
+  final Widget Function(BuildContext context, T value) builder;
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocSelector<SettingsCubit, SettingsState, T>(
+        selector: select,
+        builder: builder,
+      );
 }
 
 /// A row that opens another page; [summary] says what is set there.

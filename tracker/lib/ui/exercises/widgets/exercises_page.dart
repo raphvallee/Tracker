@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
+import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
@@ -28,89 +31,70 @@ class ExercisesPage extends StatefulWidget {
   State<ExercisesPage> createState() => _ExercisesPageState();
 }
 
-class _ExercisesPageState extends State<ExercisesPage> {
+class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
   late final ValueNotifier<ExerciseLibrary> _library = ValueNotifier(
     widget.initialLibrary ??
         ExerciseLibrary(exercises: const [], now: DateTime.now()),
   );
   final _query = TextEditingController();
-  final List<StreamSubscription<void>> _subs = [];
+  final List<StreamSubscription<void>> _settingsChanges = [];
   late bool _loaded = widget.initialLibrary != null;
   bool _started = false;
-  bool _isActive = true;
   int _reads = 0;
+  ValueListenable<bool>? _tab;
+
+  @override
+  List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.exercises.watchChanges(),
+    repo.sessions.watchChanges(),
+    repo.splits.watchChanges(),
+  ];
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final isActive = TabVisibilityScope.isActiveOf(context);
-    if (!_started) {
-      _started = true;
-      _isActive = isActive;
-      if (isActive) _subscribe();
-    } else if (isActive != _isActive) {
-      _isActive = isActive;
-      if (isActive) {
-        _subscribe();
-      } else {
-        _unsubscribe();
-      }
+    if (_started) return;
+    _started = true;
+    if (RepositoryScope.maybeOf(context) == null) {
+      _loaded = true;
+      return;
+    }
+    _tab = TabVisibilityScope.shownOf(context)?..addListener(_onTabShown);
+    // Making another split current changes what is in the split, and a new
+    // (or undone) training block changes whose workouts count.
+    if (SettingsCubit.maybeOf(context) case final settings?) {
+      _settingsChanges.add(
+        settings
+            .changesOf((state) => (state.currentSplitId, state.blockStart))
+            .listen((_) => markStale()),
+      );
+    }
+    unawaited(refreshData());
+  }
+
+  /// Rows say how long ago an exercise was done: read again on a new day.
+  void _onTabShown() {
+    if (_tab!.value &&
+        !DateUtils.isSameDay(_library.value.now, DateTime.now())) {
+      markStale();
     }
   }
 
   @override
   void dispose() {
-    _unsubscribe();
+    _tab?.removeListener(_onTabShown);
+    for (final changes in _settingsChanges) {
+      unawaited(changes.cancel());
+    }
     _library.dispose();
     _query.dispose();
     super.dispose();
   }
 
-  void _subscribe() {
-    if (_subs.isNotEmpty) return;
-    final repo = RepositoryScope.maybeOf(context);
-    if (repo == null) {
-      _loaded = true;
-      return;
-    }
-    void onError(Object error, StackTrace stack) =>
-        AppLog.error('exercises', error, stack);
-    // The exercise watcher fires at once, which makes the first read.
-    _subs
-      ..add(repo.exercises.watchAll().listen((_) => _read(), onError: onError))
-      ..add(
-        repo.sessions.watchChanges().listen((_) => _read(), onError: onError),
-      )
-      ..add(repo.splits.watchAll().listen((_) => _read(), onError: onError));
-    // Making another split current changes what is in the split, and a new
-    // (or undone) training block changes whose workouts count.
-    if (SettingsCubit.maybeOf(context) case final settings?) {
-      _subs
-        ..add(
-          settings.stream
-              .map((state) => state.currentSplitId)
-              .distinct()
-              .listen((_) => _read()),
-        )
-        ..add(
-          settings.stream
-              .map((state) => state.blockStart)
-              .distinct()
-              .listen((_) => _read()),
-        );
-    }
-  }
-
-  void _unsubscribe() {
-    for (final sub in _subs) {
-      unawaited(sub.cancel());
-    }
-    _subs.clear();
-  }
-
   /// Reads the library, every workout and the splits again; a read
   /// overtaken by a newer one is dropped.
-  Future<void> _read() async {
+  @override
+  Future<void> refreshData() async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
     final read = ++_reads;
@@ -140,12 +124,7 @@ class _ExercisesPageState extends State<ExercisesPage> {
           ),
         ),
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            4,
-            16,
-            32 + (searching ? keyboardClearanceOf(context) : 0),
-          ),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           sliver: SliverToBoxAdapter(
             child: MaxWidth(
               child: !_loaded
@@ -185,6 +164,7 @@ class _ExercisesPageState extends State<ExercisesPage> {
             ),
           ),
         ),
+        if (searching) const KeyboardRoom(),
       ],
     );
   }

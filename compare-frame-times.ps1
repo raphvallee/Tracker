@@ -17,13 +17,14 @@
 #Only one instance runs at a time on this PC: another one waits for its turn,
 #because two would spoil each other's numbers. Do not build or run tests in the
 #meantime either. A control (a box sliding on an empty page) shows whether the
-#PC was quiet: its worst frame is usually around 2 ms.
+#PC was quiet: its worst frame is usually 1 to 2 ms. The script stops after the
+#first launch whose control is over 3 ms.
 #
 #-Trace measures nothing against the base. It lists what took the time in the
 #heaviest frames of the actions whose name contains the text.
 #
 #Results go to tracker/build/frame_times/ (gitignored): table.md, trace.json.
-#Exit code: 0 measured, 1 a step failed.
+#Exit code: 0 measured, 1 a step failed or the PC was too busy.
 #Requires -Version 7
 [CmdletBinding()]
 param(
@@ -217,6 +218,8 @@ function Format-Ms($Value) { $Value.ToString('0.0', [cultureinfo]::InvariantCult
 
 $allCores = [Environment]::ProcessorCount -ge 63 ? [long]::MaxValue : ([long]1 -shl [Environment]::ProcessorCount) - 1
 $failures = 0
+# What the control may take in a launch, in ms: twice that of a quiet PC.
+$controlLimit = 3
 $mutex = [Threading.Mutex]::new($false, 'Global\tracker-frame-times')
 $held = $false
 try {
@@ -267,7 +270,16 @@ try {
         # Each build goes first every other round.
         foreach ($name in ($round % 2 ? @('base', 'new') : @('new', 'base'))) {
             $into = $name -eq 'new' ? $new : $old
-            Add-Repeats $into (Invoke-Launch $name "$name-$round" $config)
+            $recorded = Invoke-Launch $name "$name-$round" $config
+            # Better one launch lost than an hour of numbers that mean nothing.
+            $launch = [ordered]@{}
+            Add-Repeats $launch $recorded
+            $worst = @($launch.Keys | Where-Object { $_ -like 'baseline |*' } | ForEach-Object { $launch[$_] })
+            if ($worst.Count -and (Get-Median $worst) -gt $controlLimit) {
+                Write-Host "Stopped after ${name}-${round}: its control took $(Format-Ms (Get-Median $worst)) ms, over $controlLimit. The PC was busy, the emulator was on slow cores, or something shows or records its screen (T3 Code's Device panel does). Close that, or measure on another emulator with -Device."
+                exit 1
+            }
+            Add-Repeats $into $recorded
         }
     }
 
@@ -321,7 +333,6 @@ try {
     Write-Host "`nOver $Target ms in a typical repeat: $($over.Count) of $($rows.Count)"
     $over | ForEach-Object { Write-Host "  $(& $ms $_.After)  $($_.Name)" }
     Write-Host "`n$controlLine"
-    if ([math]::Max($control.Before, $control.After) -gt 3) { Write-Warning 'The control was slow: the PC was busy, or the emulator was on slow cores. Measure again.' }
     Write-Host "Table: $table"
     exit ($failures ? 1 : 0)
 }

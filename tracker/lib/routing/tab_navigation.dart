@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 class TabVisibilityScope extends InheritedWidget {
   const TabVisibilityScope({
     required this.index,
     required this.isActive,
+    required this.shown,
     required super.child,
     super.key,
   });
@@ -11,11 +13,20 @@ class TabVisibilityScope extends InheritedWidget {
   final int index;
   final bool isActive;
 
+  /// [isActive] to listen to; the same object for as long as the tab lives.
+  final ValueListenable<bool> shown;
+
   static bool isActiveOf(BuildContext context) =>
       context
           .dependOnInheritedWidgetOfExactType<TabVisibilityScope>()
           ?.isActive ??
       true;
+
+  /// Whether the tab [context] is in is the one shown, without building
+  /// [context] again when that changes: for a page that only catches up with
+  /// its data then. Null outside a tab, which is always shown.
+  static ValueListenable<bool>? shownOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<TabVisibilityScope>()?.shown;
 
   @override
   bool updateShouldNotify(TabVisibilityScope oldWidget) =>

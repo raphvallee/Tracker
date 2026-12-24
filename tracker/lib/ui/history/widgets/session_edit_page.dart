@@ -322,7 +322,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   /// keypad, whose keys are made for a time.
   NumberEntry get _entry => _openTimed
       ? NumberEntry.keypadSteppers
-      : settingsOf(context)?.numberEntry ?? NumberEntry.keypadSteppers;
+      : settingsOf(context, DisplaySetting.numberEntry)?.numberEntry ??
+            NumberEntry.keypadSteppers;
 
   int get _changes => sessionChangeCount(widget.session, _draft);
 
@@ -1057,13 +1058,9 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     }
     final panel = _lastPanel;
     if (panel == null) return const SizedBox.shrink();
-    return Positioned(
-      left: 0,
-      right: 0,
+    return OnKeyboard(
       // The keyboard bar rides on the phone's keyboard.
-      bottom: _entry.usesKeypad
-          ? 0
-          : MediaQuery.viewInsetsOf(overlayContext).bottom,
+      rides: !_entry.usesKeypad,
       child: IgnorePointer(
         ignoring: _overlayClosing,
         child: SlideUpPanel(
@@ -1158,14 +1155,15 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   /// top while it is up, the phone keyboard's bar, else the save bar's top
   /// or the page's own bottom.
   double _visibleBottom() {
-    final size = MediaQuery.sizeOf(context);
+    final media = mediaNow(context);
+    final size = media.size;
     if (_focused != null) {
       if (_entry.usesKeypad) {
         return size.height -
             NumberKeypad.heightOf(_entry) -
-            MediaQuery.paddingOf(context).bottom;
+            media.padding.bottom;
       }
-      final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+      final keyboard = media.viewInsets.bottom;
       if (keyboard > 0) return size.height - keyboard - 56;
     }
     var bottom = size.height;
@@ -1195,7 +1193,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (box is! RenderBox || !box.attached) return;
     final scrollable = Scrollable.maybeOf(rowContext);
     if (scrollable == null) return;
-    final media = MediaQuery.of(rowContext);
+    final media = mediaNow(rowContext);
     final keypadTop =
         media.size.height -
         NumberKeypad.heightOf(_entry) -
@@ -1429,9 +1427,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       _pendingReveal = false;
       WidgetsBinding.instance.addPostFrameCallback((_) => _revealAboveKeypad());
     }
-    final bottomRoom = keypadOpen
-        ? NumberKeypad.heightOf(_entry) + 24
-        : keyboardClearanceOf(context);
     return PopScope(
       canPop: changes == 0,
       onPopInvokedWithResult: (didPop, _) async {
@@ -1451,18 +1446,11 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                 CustomAppBar(context, title: 'Edit workout', trailing: _menu()),
                 SliverToBoxAdapter(
                   child: MaxWidth(
-                    child: AnimatedPadding(
-                      // The room for the keypad opens at once, so the open
-                      // row can be scrolled above it, and closes as the
-                      // keypad slides away, so a page scrolled to its end
-                      // settles instead of jumping.
-                      duration:
-                          keypadOpen ||
-                              MediaQuery.viewInsetsOf(context).bottom > 0
-                          ? Duration.zero
-                          : Motion.of(context, Motion.keypadOut),
-                      curve: Motion.leave,
-                      padding: EdgeInsets.fromLTRB(16, 4, 16, bottomRoom),
+                    child: EntryRoom(
+                      keypad: keypadOpen ? NumberKeypad.heightOf(_entry) : null,
+                      gap: kKeyboardRevealGap,
+                      atRest: kKeyboardRevealGap,
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
@@ -2296,39 +2284,40 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final style = _valueStyle(context);
     final entry = _entry;
     final keypad = entry.usesKeypad;
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    return TextField(
-      key: isWeight ? _weightFieldKey : _repsFieldKey,
-      controller: controller,
+    return FieldRoom(
+      keypad: keypad ? NumberKeypad.heightOf(entry) : null,
       focusNode: _focusOf(field),
-      keyboardType: keypad
-          ? TextInputType.none
-          : TextInputType.numberWithOptions(decimal: true, signed: isWeight),
-      inputFormatters: [DecimalInputFormatter(allowNegative: isWeight)],
-      textAlign: TextAlign.center,
-      textAlignVertical: TextAlignVertical.center,
-      style: style,
-      cursorColor: theme.colors.foreground,
-      showCursor: true,
-      // The rows sit inside the swipe-to-delete wrapper: no selection
-      // handles, so a horizontal swipe never drags a selection instead.
-      enableInteractiveSelection: false,
-      textInputAction: isWeight ? TextInputAction.next : TextInputAction.done,
-      onSubmitted: (_) => isWeight ? _repsFocus.requestFocus() : _unfocus(),
-      onChanged: (_) {
-        setState(() {
-          if (isWeight) {
-            _weightError = null;
-          } else {
-            _repsError = null;
-          }
-        });
-        _overlay?.markNeedsBuild();
-      },
-      scrollPadding: EdgeInsets.only(
-        bottom: keypad ? NumberKeypad.heightOf(entry) + 40 : keyboard + 120,
+      builder: (scrollPadding) => TextField(
+        key: isWeight ? _weightFieldKey : _repsFieldKey,
+        controller: controller,
+        focusNode: _focusOf(field),
+        keyboardType: keypad
+            ? TextInputType.none
+            : TextInputType.numberWithOptions(decimal: true, signed: isWeight),
+        inputFormatters: [DecimalInputFormatter(allowNegative: isWeight)],
+        textAlign: TextAlign.center,
+        textAlignVertical: TextAlignVertical.center,
+        style: style,
+        cursorColor: theme.colors.foreground,
+        showCursor: true,
+        // The rows sit inside the swipe-to-delete wrapper: no selection
+        // handles, so a horizontal swipe never drags a selection instead.
+        enableInteractiveSelection: false,
+        textInputAction: isWeight ? TextInputAction.next : TextInputAction.done,
+        onSubmitted: (_) => isWeight ? _repsFocus.requestFocus() : _unfocus(),
+        onChanged: (_) {
+          setState(() {
+            if (isWeight) {
+              _weightError = null;
+            } else {
+              _repsError = null;
+            }
+          });
+          _overlay?.markNeedsBuild();
+        },
+        scrollPadding: scrollPadding,
+        decoration: const InputDecoration.collapsed(hintText: ''),
       ),
-      decoration: const InputDecoration.collapsed(hintText: ''),
     );
   }
 }

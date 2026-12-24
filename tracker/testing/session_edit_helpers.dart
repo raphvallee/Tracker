@@ -12,6 +12,7 @@ import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/main.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -77,6 +78,7 @@ Future<({TrackerRepository repo, WorkoutSession session})> pumpPersistenceApp(
       ExerciseSchema,
       GymSchema,
       WorkoutSessionSchema,
+      WorkoutSplitSchema,
     ], name: dbName);
     repo = TrackerRepository(isar);
     final exerciseId = await repo.exercises.put(
@@ -131,11 +133,8 @@ Future<({TrackerRepository repo, WorkoutSession session})> pumpPersistenceApp(
 
 /// Waits for real Isar writes started from inside the fake-async zone to land.
 /// The page issues writes from the widget zone, so each round gives the real
-/// event loop time and then pumps so completions run. Every read-back carries
-/// a real-zone timeout: on low-CPU runners (4 vCPU CI), a read issued while a
-/// fake-zone write is still pending can starve libisar's native worker pool
-/// and hang forever, so instead of one long-blocking read we retry with
-/// bounded reads until [done] reports true.
+/// event loop time and then pumps so completions run, and [done] is asked
+/// through [runWithApp], so its reads never wait for a pump that cannot come.
 Future<void> waitForRealIo(
   WidgetTester tester,
   Future<bool> Function() done,
@@ -145,20 +144,13 @@ Future<void> waitForRealIo(
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
     await tester.pump();
-    final ok = await tester.runAsync(() {
-      return done().timeout(
-        const Duration(milliseconds: 2000),
-        onTimeout: () => false,
-      );
-    });
-    if (ok ?? false) return;
+    if (await runWithApp(tester, done)) return;
   }
   fail('the repository write did not land within 5 seconds');
 }
 
-/// [waitForRealIo] for a session read back: bounded reads of session [id]
-/// until [ready] accepts one, which it returns. Use it instead of a bare read
-/// after the wait, the unbounded read that hangs a 4 vCPU runner.
+/// [waitForRealIo] for a session read back: reads session [id] until
+/// [ready] accepts it, and returns it.
 Future<WorkoutSession> waitForSession(
   WidgetTester tester,
   TrackerRepository repo,

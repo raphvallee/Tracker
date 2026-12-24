@@ -42,13 +42,10 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
     }
   }
 
-  Future<void> _load() async {
-    final repo = RepositoryScope.maybeOf(context);
-    final list = [...?await repo?.exercises.getAll()]
-      ..sort((a, b) => a.title.compareTo(b.title));
-    if (!mounted) return;
-    setState(() => _all = list);
-  }
+  /// Read at once, so the page slides in with its list.
+  void _load() =>
+      _all = [...?RepositoryScope.maybeOf(context)?.exercises.getAllSync()]
+        ..sort((a, b) => a.title.compareTo(b.title));
 
   @override
   List<Stream<void>> dataChanges(TrackerRepository repo) => [
@@ -56,7 +53,7 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
   ];
 
   @override
-  Future<void> refreshData() => _load();
+  Future<void> refreshData() async => setState(_load);
 
   static bool _inGroup(Exercise exercise, MuscleGroup group) => exercise
       .primaryMuscle
@@ -112,30 +109,28 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
             ),
           ),
         ),
-        SliverPadding(
-          padding: EdgeInsets.only(bottom: keyboardClearanceOf(context)),
-          sliver: SliverList.builder(
-            itemCount: shown.length,
-            itemBuilder: (context, index) {
-              final exercise = shown[index];
-              return MaxWidth(
-                child: FItem(
-                  prefix: exercise.id == widget.selectedId
-                      ? const Icon(FLucideIcons.check, size: 18)
-                      : null,
-                  title: Text(exercise.title),
-                  subtitle: Text(
-                    exercise.primaryMuscle
-                        .map((muscle) => muscle.scientificName)
-                        .join(', '),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onPress: () => Navigator.of(context).pop(exercise),
+        SliverList.builder(
+          itemCount: shown.length,
+          itemBuilder: (context, index) {
+            final exercise = shown[index];
+            return MaxWidth(
+              child: FItem(
+                prefix: exercise.id == widget.selectedId
+                    ? const Icon(FLucideIcons.check, size: 18)
+                    : null,
+                title: Text(exercise.title),
+                subtitle: Text(
+                  exercise.primaryMuscle
+                      .map((muscle) => muscle.scientificName)
+                      .join(', '),
+                  overflow: TextOverflow.ellipsis,
                 ),
-              );
-            },
-          ),
+                onPress: () => Navigator.of(context).pop(exercise),
+              ),
+            );
+          },
         ),
+        const KeyboardRoom(),
       ],
     );
   }
