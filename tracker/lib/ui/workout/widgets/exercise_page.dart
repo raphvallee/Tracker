@@ -2319,16 +2319,20 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     ),
     for (final row in lane.rows)
       _keyed(row, _rowFrame(context, row, view, isCurrent: row == current)),
-    Align(
-      alignment: Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 8),
-        child: FButton(
-          variant: .ghost,
-          mainAxisSize: .min,
-          onPress: () => _addRow(lane),
-          prefix: const Icon(FLucideIcons.plus),
-          child: const Text('Add set'),
+    _kept.part(
+      ('add set', lane),
+      const [],
+      () => Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: FButton(
+            variant: .ghost,
+            mainAxisSize: .min,
+            onPress: () => _addRow(lane),
+            prefix: const Icon(FLucideIcons.plus),
+            child: const Text('Add set'),
+          ),
         ),
       ),
     ),
