@@ -85,13 +85,98 @@ The shared code, Settings and the Feed were made faster after the table below wa
 | feed | Feed graphs: range to 3M | 3.2 | 2.1 |
 | shell | switch to the Workout tab | 2.5 | 1.4 |
 
-What made the difference, for the pages still to do:
+### Workout tab
+
+The Workout tab came next. Worst UI frame in a typical repeat, in milliseconds, against `f08f9c7` (#172), two launches of each build (five for number entry). The PC was busier than for the table above, with single frames of up to 7 ms even in the control, in both builds: a difference under 2 ms says little here. These 22 rows changed. In all but the two "Log, it stays up" rows, where one slow repeat overlaps, every repeat of the new build is faster than every one of the old:
+
+| Area | Page or animation | Before | After |
+|---|---|---|---|
+| superset | Superset: Do separately today, one exercise is left on the page | 28.0 | 6.2 |
+| superset | Superset page (tabs): open | 13.7 | 5.9 |
+| superset | Superset page (list): open | 12.3 | 5.5 |
+| exercise page | Exercise page: open | 10.8 | 4.9 |
+| swap | Movement: Use, the exercise slides in | 9.7 | 4.2 |
+| swap | Swapped: its page slides in | 9.0 | 3.6 |
+| superset | Superset (list): Log on the keypad, it moves to the other exercise | 11.9 | 6.7 |
+| superset | Superset (list): a set logged, on to the other exercise | 9.3 | 4.3 |
+| exercise page | Exercise page: Next slides in the next exercise | 9.7 | 4.9 |
+| exercise page | Exercise page: a set swiped away | 6.8 | 2.3 |
+| exercise page | Exercise page: Add set | 8.2 | 3.8 |
+| superset | Superset (list): Add a round | 9.3 | 5.2 |
+| superset | Superset (list): the round done, the rest clock comes in | 8.9 | 4.8 |
+| exercise page | Exercise page: the last set logged, the dock turns to Next | 7.9 | 3.9 |
+| overview | Exercise picked: its page opens | 11.7 | 8.2 |
+| records | PR: a heavier one logged from the dock, one row drains as the other fills | 10.2 | 6.7 |
+| exercise page | Exercise page: log a set from the dock, the next opens | 8.8 | 5.9 |
+| exercise page | Exercise page: switch a set to a warm-up | 6.8 | 4.0 |
+| exercise page | Exercise page: switch it back | 6.5 | 3.8 |
+| hold | Hold: Start hold, the clock grows over the row | 5.5 | 4.2 |
+| number entry | Keypad with steppers: Log, it stays up and moves to the next set | 11.9 | 8.8 |
+| number entry | Keypad with ruler: Log, it stays up and moves to the next set | 9.9 | 7.8 |
+
+16 of them are still over 4 ms, and so are these, which did not change beyond the noise. Edit workout, which shares the keypad, was measured too and did not change either:
+
+| Area | Page or animation | Before | After |
+|---|---|---|---|
+| records | PR: logged on the keypad, its row fills | 11.6 | 8.6 |
+| number entry | Phone keyboard: comes in with its bar | 6.5 | 7.8 |
+| superset | Superset (tabs): the round done, back to the first tab | 7.9 | 7.4 |
+| hold | Hold: Log | 6.5 | 6.2 |
+| exercise page | Rest timer: a set logged, the timer comes in | 8.3 | 6.0 |
+| number entry | Phone keyboard: leaves | 4.0 | 5.8 |
+| hold | Hold: Add weight, the keypad comes in | 5.2 | 5.7 |
+| superset | Superset (tabs): a set logged, the tabs slide over | 9.0 | 5.5 |
+| hold | Hold: Stop | 6.0 | 5.5 |
+| exercise page | Exercise page: another set opens, the first folds | 5.9 | 5.5 |
+| exercise page | Exercise menu: close | 4.8 | 5.5 |
+| swap | Machine setup sheet: open, keyboard up | 6.1 | 5.4 |
+| superset | Superset (tabs): the switch dragged back | 4.7 | 5.3 |
+| overview | Exercise picker: search focused, keyboard up | 5.8 | 5.2 |
+| superset | Superset menu: close | 5.2 | 5.2 |
+| number entry | Keypad with ruler: the ruler flung | 4.5 | 5.1 |
+| superset | Superset (tabs): the other exercise tapped | 5.2 | 5.1 |
+| start | Start a workout: the overview comes in | 5.1 | 5.1 |
+| number entry | Keypad with steppers: slides in | 5.0 | 5.0 |
+| swap | Movement row: its exercises open | 5.4 | 5.0 |
+| overview | Save workout: back to Start | 5.7 | 4.9 |
+| records | Save workout with a PR: back to Start | 4.6 | 4.8 |
+| swap | Choose exercise page: open | 4.1 | 4.7 |
+| exercise page | Exercise page: the set before opens again | 5.2 | 4.7 |
+| start | Notice: Undo | 4.7 | 4.7 |
+| number entry | Keypad with ruler: slides in | 4.8 | 4.7 |
+| superset | Workout overview: a superset held and moved to the top | 4.6 | 4.6 |
+| hold | Hold: full screen, counting through its target, 7 s | 3.3 | 4.5 |
+| exercise page | Set note sheet: open, keyboard up | 4.1 | 4.5 |
+| overview | Exercise picker: open | 5.1 | 4.5 |
+| number entry | Keypad with steppers: + held, steps repeat | 3.4 | 4.4 |
+| exercise page | Set note sheet: keyboard down | 4.2 | 4.3 |
+| number entry | Keypad with ruler: Next, to the reps | 3.5 | 4.2 |
+| hold | Hold: the clock fills the screen | 3.3 | 4.1 |
+| number entry | Keypad with steppers: the handle dragged up and down | 3.4 | 4.1 |
+
+Why the rows of the Workout tab still over 4 ms stay there:
+
+- **A set opens or folds** (logging, PRs, another set opens, Add a round): two rows change size on every frame, and their numbers change size with them, so both rows and their number fields are laid out and painted again each time. That alone is 3.5 to 4.5 ms a frame. Less needs another motion.
+- **Log on the keypad**: its first frame also builds what the two rows are about to show.
+- **A page opens**: the frame that builds the rows is the first one seen, so they cannot come in over several frames.
+- **The rest**, from 4 to 6 ms, was not looked into: menus, sheets, the exercise picker, holds, the phone's keyboard. None of it moved.
+
+"Superset: Do separately today" took 19 ms before #172 and 24 after. Its cause, the page left being built again to fade out, is older than #172 and gone now; whether #172 added to it was not measured. "Next, to the reps" with the ruler, 4.1 ms after #172, took 3.6 ms on that same commit in launches that alternated with this build (3.3 ms), so its rise was noise.
+
+### What made the difference, for the pages still to do
 
 - **Read `MediaQuery` low in the tree.** A page that reads the keyboard's height builds again on every frame of it moving, and a callback that calls `MediaQuery.of` signs its page up for that. Use the widgets of `keyboard_inset.dart` and `mediaNow`.
 - **A field tells when only its caret moved.** An `onChange` that calls `setState` builds the page when the field is focused: do it only when the text changed.
 - **Pages nobody sees build too.** `HeldLook` keeps theme and display setting changes from them. A page that listens to a whole cubit still builds, hidden or not: select what it shows.
 - **`SliverLayoutBuilder` builds its sliver on every frame of a scroll.**
 - **A page or sheet is off the screen in its first frame** (`OpeningFrames`), so a page's list is built over two frames and nothing is painted in the first. Whatever is one big widget, not a list, still builds in one frame.
+- **One big widget can build itself in steps.** The exercise page asks `OpeningFrames.isFirst`, then builds what is around the rows, the rows with plain text for their numbers, and the text fields a row a frame. The text stands exactly where the field's does, so nothing is seen to change.
+- **Data that arrives while a page opens can undo that.** Last time's sets brought five rows at once, all their fields in one frame.
+- **A page under another one builds too.** Every logged set built the workout overview behind the exercise page. It now waits until the page over it stands still.
+- **An outline that gets thicker lays out everything inside it.** The open row's border grew from 1 to 2 px, so its content got narrower on every frame. Keep the inside's width fixed.
+- **`AnimatedSwitcher` with a `layoutBuilder` that wraps only the page left** moves that page to another place in the tree, and builds it again. Wrap both the same way.
+- **What two states show in the same place in a `Column` shares one element.** A folded row's note took over the open one's, and animated away a line that was already gone.
+- **Actions that wait less, not tried further:** ending an action once the app stands still saved 15% of a run, with the same frames caught. Not worth another rule in the test.
 
 ## Every page and animation
 

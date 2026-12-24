@@ -286,9 +286,8 @@ class _NumberKeypadState extends State<NumberKeypad> {
     super.didUpdateWidget(oldWidget);
     final steps = widget.steps;
     final old = oldWidget.steps;
-    if (widget.allowSign != oldWidget.allowSign ||
-        steps?.ruler != old?.ruler ||
-        steps?.what != old?.what ||
+    if (steps?.ruler != old?.ruler ||
+        steps?.isTime != old?.isTime ||
         widget.live != oldWidget.live) {
       _keys = null;
     }
@@ -370,13 +369,16 @@ class _NumberKeypadState extends State<NumberKeypad> {
       semantics: 'Delete',
       zone: right,
     );
-    Widget sign({EdgeInsets? zone}) => key(
-      '±',
-      kind: KeypadKey.sign,
-      action: true,
-      enabled: widget.allowSign,
-      semantics: 'Negative weight',
-      zone: zone ?? const EdgeInsets.all(_gap / 2),
+    // Off for the reps: it alone follows the field, past the kept keys.
+    Widget sign({EdgeInsets? zone}) => Builder(
+      builder: (context) => key(
+        '±',
+        kind: KeypadKey.sign,
+        action: true,
+        enabled: _SignScope.of(context),
+        semantics: 'Negative weight',
+        zone: zone ?? const EdgeInsets.all(_gap / 2),
+      ),
     );
     Widget next() =>
         key('Next', kind: KeypadKey.next, primary: true, zone: right);
@@ -542,7 +544,12 @@ class _NumberKeypadState extends State<NumberKeypad> {
                 // Painted once: what changes is around them.
                 _StepsScope(
                   steps: steps,
-                  child: _keys ??= RepaintBoundary(child: _buildKeys(context)),
+                  child: _SignScope(
+                    allowed: widget.allowSign,
+                    child: _keys ??= RepaintBoundary(
+                      child: _buildKeys(context),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 10 - _gap / 2),
                 Padding(
@@ -728,6 +735,19 @@ class _StepsScope extends InheritedWidget {
   // The callbacks are new at every build, and read when a step is made.
   @override
   bool updateShouldNotify(_StepsScope oldWidget) => steps != oldWidget.steps;
+}
+
+/// Tells the ± key among the kept keys whether the field takes a sign.
+class _SignScope extends InheritedWidget {
+  const _SignScope({required this.allowed, required super.child});
+
+  final bool allowed;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SignScope>()!.allowed;
+
+  @override
+  bool updateShouldNotify(_SignScope oldWidget) => allowed != oldWidget.allowed;
 }
 
 /// A light tick per step, a firmer one on a round value (10 kg) and the

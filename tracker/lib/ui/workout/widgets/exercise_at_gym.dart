@@ -186,6 +186,10 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym>
   bool _loaded = false;
   bool _noRepository = false;
 
+  /// What was last built, and what from: it stays the same one until
+  /// something in it changes, so what it is shown in can tell.
+  (Object, ExerciseAtGym)? _built;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -275,6 +279,11 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym>
     if (_noRepository) return widget.builder(context, const ExerciseAtGym());
     final gyms = _gyms;
     if (!_loaded || gyms == null) return widget.builder(context, null);
+    final effectiveReps = countsEffectiveReps(context);
+    final from = (gyms, _exercise, _logged, widget.gymId, unit, effectiveReps);
+    if (_built case final built? when built.$1 == from) {
+      return widget.builder(context, built.$2);
+    }
     Gym? gym;
     Gym? home;
     for (final candidate in gyms) {
@@ -290,23 +299,22 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym>
       fromGymId: logged?.gymId,
       toGymId: widget.gymId,
     );
-    return widget.builder(
-      context,
-      ExerciseAtGym(
-        exercise: exercise,
-        gym: gym,
-        home: home,
-        logged: logged,
-        previous: logged == null || conversion == null
-            ? logged
-            : !conversion.isKnown
-            ? null
-            : logged.withWeights(
-                (kilograms) => convertedLoad(conversion, kilograms, unit),
-              ),
-        conversion: conversion,
-        effectiveReps: countsEffectiveReps(context),
-      ),
+    final atGym = ExerciseAtGym(
+      exercise: exercise,
+      gym: gym,
+      home: home,
+      logged: logged,
+      previous: logged == null || conversion == null
+          ? logged
+          : !conversion.isKnown
+          ? null
+          : logged.withWeights(
+              (kilograms) => convertedLoad(conversion, kilograms, unit),
+            ),
+      conversion: conversion,
+      effectiveReps: effectiveReps,
     );
+    _built = (from, atGym);
+    return widget.builder(context, atGym);
   }
 }
