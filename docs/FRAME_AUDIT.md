@@ -247,6 +247,52 @@ These are over 4 ms, or were in one of the two runs:
 
 Single frames of 6 to 13 ms also turned up in one repeat of the new build where the other one had 1.6 to 2.5: "a set swiped open on Delete", "History search results: fling up", "History: fling down" and "Exercises (Movement): fling down". "Exercise group page: fling down" and "Exercises (Equipment): fling up" took 4.4 to 4.6 in both repeats of one run and under 4 in the next. "Edit workout, name sheet: open" and "note sheet: close" (3.1 to 6.1, 1.3 to 4.4) were measured once, with a busy control: likely noise, not confirmed. The same goes for "Discard workout: confirmed", "restore a workout", "a set swiped away" and "an exercise held and moved up two", 3.4 to 3.7 before and 4.2 to 4.5 after.
 
+### The slowest rows left
+
+Last, the possible regressions of #172 to #175 and the rows still over 6 ms. Worst UI frame in a typical repeat, in milliseconds, against `57806eb` (#175), one launch of each build with two repeats (control 2.2 before, 2.1 after). Only these rows got faster:
+
+| Area | Page or animation | Before | After | |
+|---|---|---|---|---|
+| history | History filters sheet: open | 5.1 | 3.3 | Its sections are built over four frames, top to bottom, before the sheet has come up that far. Every repeat is faster than every old one |
+| settings | Settings: theme to Light | 7.6 | 5.7 | Hidden tabs no longer build on each frame: 312 widgets a frame instead of 631. Every repeat is faster than every old one |
+| number entry | Keypad with steppers: Log, it stays up and moves to the next set | 9.6 | 7.8 | The Add set button is kept. The gain is larger than that button explains, so part of it is noise |
+| number entry | Keypad with ruler: Log, it stays up and moves to the next set | 7.9 | 7.4 | The same; the repeats overlap |
+
+"Theme to Dark" got the same fix. Its average frame went from 3.0 to 2.6 ms, but its worst one did not move (9.2 and 9.4): one or two single frames of 8 to 10 ms among others of 5.
+
+The possible regressions. The PR, hold and launch rows were compared with `5022a63` (#171) in one launch of each build, where the control stopped the script (4.3 ms) after the new one. The newer build had the busier PC and still was not slower:
+
+| Area | Page or animation | `5022a63` | Now | Verdict |
+|---|---|---|---|---|
+| records | PR: a heavier one logged from the dock, one row drains as the other fills | 7.9 | 6.5 | Noise |
+| hold | Hold: full screen, counting through its target, 7 s | 4.3 | 4.5 | Noise: one frame of over 4 ms in both, the same average (1.1) |
+| shell | launch: first frames, History prebuilt behind the Feed | 22.8 | 21.4 | Noise: one frame a launch, 19 to 23 in all four launches of both runs |
+| settings | Edit gym sheet: keyboard up | - | 4.3 | Noise: 3.7 on `57806eb` in the run above. The sheet only builds less than it did |
+| splits | Import split page: open | - | 4.8 | Noise: 4.8 is `57806eb` in the run above, whose page is unchanged. It was 4.6 before |
+| overview | Workout overview: an exercise swiped open on Delete | - | - | Noise, not measured again: the swipe's code did not change, and only one of two repeats was slow |
+
+Rows worked on, or over 6 ms before, that are still over 4 ms:
+
+| Area | Page or animation | Now | Why |
+|---|---|---|---|
+| shell | launch: first frames, History prebuilt behind the Feed | 21.4 | The first frame of the app |
+| settings | Settings: theme to Dark, to Light | 9.4, 5.7 | From the middle of the crossfade on, all of the page in view and the bottom bar take new colors on every frame, about 5 ms |
+| number entry | Keypad: Log (steppers, ruler) | 7.8, 7.4 | Two rows change size and are laid out with their fields on every frame, and the first one also builds what they are about to show |
+| records | PR: logged on the keypad, a heavier one from the dock | 7.5, 6.5 | The same two rows |
+| exercise page | Rest timer: a set logged, the timer comes in | - | The same two rows. Not measured again |
+| edit workout | Edit workout note sheet: open | 7.0 | The page under it no longer builds as it opens, and the first frame went from 4.5 to 3.6. The worst one now comes later, as the keyboard comes in, and moves about between repeats (5.3 and 8.7) |
+| overview, superset | Exercise picked, Superset page (list): open | - | Not measured again. Traced: all the rows are in the first frame seen, and the superset builds them once more as last time's sets arrive |
+| day editor | Split day editor: open | - | Not measured again. Traced: all its cards are in the first frame seen |
+| superset editor | Split day editor: Superset with, from the menu | 5.4 | Every card is built and laid out as two become one. Keeping what is inside the other cards did not help (5.7), so that was taken out again |
+| edit workout | Edit workout page: open | 4.5 | Its first two frames are equally full. Moving rows between them did not help (5.3), so that was taken out again |
+| splits | Import split page: open | 4.8 | The preview is one card, and all of it that is in view comes at once. Leaving out the days below it did not help (4.6), so that was taken out again |
+| history | History filters sheet: close | 4.9 | The results come in as it leaves |
+| splits | Split name sheet: open, keyboard up | 3.7 | Under 4 in this run, 4.8 before; its code did not change |
+
+The run measured the three changes taken out as well. For those rows "Now" is `57806eb`, whose code they have again.
+
+Not looked into further: menus closing (traced once: pauses outside the app on Edit workout, the page's list laid out again in the day editor), the keypad's first frame (its keys are laid out as it comes in) and the checkbox rows of the exercise forms.
+
 ### What made the difference, for the pages still to do
 
 - **Read `MediaQuery` low in the tree.** A page that reads the keyboard's height builds again on every frame of it moving, and a callback that calls `MediaQuery.of` signs its page up for that. Use the widgets of `keyboard_inset.dart` and `mediaNow`.
@@ -268,6 +314,7 @@ Single frames of 6 to 13 ms also turned up in one repeat of the new build where 
 - **What a crossfade brings in is unseen for its first 88 ms** (`AnimatedSwap`). The tiles of the Exercises tab are built a row a frame in that time (`LaterFrame`, which keeps their room free, so the crossfade moves to the same height).
 - **What a search hides can stay built.** The Exercises tab's tiles were taken down by the first letter and built again by the last one deleted.
 - **A sheet without a layer of its own is painted again on every frame it slides or scrolls.** `SheetSurface` now has one around itself and one around what scrolls.
+- **A `Theme` of its own does not shield a page.** It reads the Cupertino theme and the selection style above it, and hands a new Cupertino theme down whenever they change. `HeldLook` holds both as well.
 - **Actions that wait less, not tried further:** ending an action once the app stands still saved 15% of a run, with the same frames caught. Not worth another rule in the test.
 
 ## Every page and animation

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoTheme;
 import 'package:flutter/scheduler.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,6 +44,32 @@ class _HeldLookState extends State<HeldLook> {
   /// What was built with [_look]: given again as it is, nothing under it
   /// builds again.
   Widget? _built;
+
+  /// The page in [_look]. A [Theme] reads the Cupertino theme and the
+  /// selection style above it and hands a new Cupertino theme down each time
+  /// they change, which builds every navigator and scroll view under it: it
+  /// gets the ones of its own look, right above it.
+  Widget _inLook(BuildContext context, _Look look) {
+    final selection = DefaultSelectionStyle.of(context);
+    return CupertinoTheme(
+      data: CupertinoTheme.of(context),
+      child: DefaultSelectionStyle(
+        selectionColor: selection.selectionColor,
+        cursorColor: selection.cursorColor,
+        mouseCursor: selection.mouseCursor,
+        child: Theme(
+          data: look.material,
+          child: FBasicTheme(
+            data: look.forui,
+            child: IconTheme(
+              data: look.icons,
+              child: look.text.wrap(context, widget.child),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   static void _nextIn(Duration time) {
     _catchUp?.cancel();
@@ -100,17 +127,7 @@ class _HeldLookState extends State<HeldLook> {
       _behind.add(this);
       _nextIn(_after);
     }
-    final look = _look!;
-    final built = _built ??= Theme(
-      data: look.material,
-      child: FBasicTheme(
-        data: look.forui,
-        child: IconTheme(
-          data: look.icons,
-          child: look.text.wrap(context, widget.child),
-        ),
-      ),
-    );
+    final built = _built ??= _inLook(context, _look!);
     final shown = _settings;
     return shown == null ? built : SettingsScope.held(shown, child: built);
   }
