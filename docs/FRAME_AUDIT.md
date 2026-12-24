@@ -199,6 +199,54 @@ These are over 4 ms, or were in one of the runs:
 
 The workout overview, measured for the shared code, did not change beyond the noise. "Exercise picker: search focused" had one frame of 11 to 17 ms in that busy run (4.7 before): the picker built itself whole when its field was focused, on `8bd4a6c` too. It no longer does, which was not measured.
 
+### Exercises and History tabs
+
+The Exercises and History tabs, a past workout and Edit workout came last. Worst UI frame in a typical repeat, in milliseconds, against `5746898` (#174), one launch of each build with two repeats: the Exercises and History rows from the last run, the others from the one before. The PC was busy: the control reached 7.3 before and 4.4 after in the last run, 2.7 and 4.3 in the one before. In these rows every repeat of the new build is faster than every one of the old, but for "New exercise page: open", where that is so in the run before (6.9 to 4.1) only:
+
+| Area | Page or animation | Before | After |
+|---|---|---|---|
+| exercises | Exercises search: a letter typed (1st) | 11.2 | 4.1 |
+| exercises | Exercises search: cleared, the hub comes back | 5.8 | 2.3 |
+| exercises | New exercise: Timed switched | 5.2 | 2.4 |
+| exercises | Exercises search: a letter typed (2nd) | 6.4 | 3.8 |
+| exercises | Exercises search: a letter typed (4th) | 5.8 | 3.2 |
+| exercises | New exercise page: open | 8.0 | 5.5 |
+| exercises | Edit exercise page: open | 8.4 | 6.0 |
+| exercises | Exercises: to the Movement view | 5.9 | 3.6 |
+| exercises | Exercises: to the Equipment view | 4.8 | 3.1 |
+| exercises | Exercises: to the Muscle view | 3.7 | 2.4 |
+| exercises | Exercises: to the Recent view | 4.7 | 3.5 |
+| history | History search: a letter typed (1st) | 5.7 | 4.5 |
+| past workout | Past workout page: open from History | 4.9 | 3.3 |
+| edit workout | Edit workout: a set opens | 5.1 | 3.7 |
+| edit workout | Edit workout: keypad slides in | 5.8 | 4.4 |
+| edit workout | Edit workout page: open | 6.3 | 4.9 |
+| edit workout | Edit workout: rate a set | 3.8 | 2.7 |
+| overview | Exercise picker: a letter typed (1st) | 3.0 | 1.8 |
+| overview | Exercise picker: a letter typed (2nd) | 3.7 | 1.8 |
+
+"Exercise picker: search focused, keyboard up" takes 4.7 on `5746898` and 3.7 now: the 14.0 of one run of #174 is gone.
+
+These are over 4 ms, or were in one of the two runs:
+
+| Area | Page or animation | Before | After | Why |
+|---|---|---|---|---|
+| history | History search: open, close | 5.6, 7.2 | 6.0, 6.6 | A whole page of rows is built as it fades in. Spread over its first two frames it was no faster, so that was taken out again after this run |
+| exercises | Edit exercise page, New exercise page: open | 8.4, 8.0 | 6.0, 5.5 | A form of 60 checkboxes. It is built over four frames now, the first two of which hold what is in view |
+| edit workout | Exercise picker (Edit workout): open | 6.2 | 5.6 | The open set folds behind it in the same frame |
+| history | History filters sheet: open | 6.3 | 4.8 | One piece, built in its first frame; 5.1 on both sides in the run before |
+| history | History filters sheet: close | 3.6 | 5.0 | The results come in as it leaves. 9.0 to 4.9 in the run before |
+| edit workout | Edit workout: Add set | 4.2 | 5.0 | Two rows change, with two fields to build |
+| edit workout | Edit workout note sheet: open | 5.2 | 4.7 | Not traced to one cause: the sheet slides as the keyboard comes |
+| exercises | Exercises search: focused, keyboard up | 6.3 | 4.6 | Forui's field; 3.7 in the run before |
+| history | History search: a letter typed (2nd) | 3.8 | 4.2 | The rows it finds are other ones, built anew |
+| exercises | Exercise profile: open | 3.2 | 4.5 | Not changed; under 4 in the run before |
+| history | Calendar: a day picked, the sheet leaves and the list glides | 4.0 | 4.1 | The rows around the day are built as the list is cut to it |
+| overview | Exercise picker: open | 3.9 | 4.4 | The groups and the rows in view, over two frames |
+| overview | Exercise picked: its page opens | 5.6 | 8.2 | The exercise page, which did not change: noise, one of the two repeats took 10.0 |
+
+Single frames of 6 to 13 ms also turned up in one repeat of the new build where the other one had 1.6 to 2.5: "a set swiped open on Delete", "History search results: fling up", "History: fling down" and "Exercises (Movement): fling down". "Exercise group page: fling down" and "Exercises (Equipment): fling up" took 4.4 to 4.6 in both repeats of one run and under 4 in the next. "Edit workout, name sheet: open" and "note sheet: close" (3.1 to 6.1, 1.3 to 4.4) were measured once, with a busy control: likely noise, not confirmed. The same goes for "Discard workout: confirmed", "restore a workout", "a set swiped away" and "an exercise held and moved up two", 3.4 to 3.7 before and 4.2 to 4.5 after.
+
 ### What made the difference, for the pages still to do
 
 - **Read `MediaQuery` low in the tree.** A page that reads the keyboard's height builds again on every frame of it moving, and a callback that calls `MediaQuery.of` signs its page up for that. Use the widgets of `keyboard_inset.dart` and `mediaNow`.
@@ -216,6 +264,10 @@ The workout overview, measured for the shared code, did not change beyond the no
 - **An edit changes one card, and the page builds them all.** `KeptParts` (`kept_parts.dart`) gives back the widget built last time while nothing it was built from changed. List everything it shows and every value its callbacks hold, or it goes stale; let callbacks read the rest when they are called.
 - **What follows a finger should not be `setState`.** A `ValueNotifier` that only the thing in the hand listens to leaves the grid alone.
 - **Work that needs no widget can start before the page.** The QR code is worked out in an isolate from the moment the share sheet opens.
+- **A letter typed replaces a whole list.** `SteppedRows` (`stepped_rows.dart`) builds the rows over the keyboard in that frame and the others in the next ones, and rows kept by what they show, not by their place, are not built again.
+- **What a crossfade brings in is unseen for its first 88 ms** (`AnimatedSwap`). The tiles of the Exercises tab are built a row a frame in that time (`LaterFrame`, which keeps their room free, so the crossfade moves to the same height).
+- **What a search hides can stay built.** The Exercises tab's tiles were taken down by the first letter and built again by the last one deleted.
+- **A sheet without a layer of its own is painted again on every frame it slides or scrolls.** `SheetSurface` now has one around itself and one around what scrolls.
 - **Actions that wait less, not tried further:** ending an action once the app stands still saved 15% of a run, with the same frames caught. Not worth another rule in the test.
 
 ## Every page and animation

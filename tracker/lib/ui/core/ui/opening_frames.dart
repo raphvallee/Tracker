@@ -52,6 +52,65 @@ class _OpeningFramesState extends State<OpeningFrames> {
   );
 }
 
+/// A part of a page that is one big widget, not a list, built [frames] frames
+/// after the page's first one, so the page is not built all at once. Only this
+/// builds then, not the page. Use it for what is under the bottom of the
+/// screen, or off the screen with the whole page ([frames] 1), so nothing is
+/// seen to come in. What opens without an animation is whole from the start,
+/// and so is a part that joins a page already open, unless it is [arriving].
+class LaterFrame extends StatefulWidget {
+  const LaterFrame({
+    super.key,
+    required this.frames,
+    this.height = 0,
+    this.arriving = false,
+    required this.child,
+  });
+
+  final int frames;
+
+  /// About how tall [child] is: the room kept for it until it is built.
+  final double height;
+
+  /// Whether this part comes in with something else than a page, which nobody
+  /// sees for its first [frames] frames.
+  final bool arriving;
+  final Widget child;
+
+  @override
+  State<LaterFrame> createState() => _LaterFrameState();
+}
+
+class _LaterFrameState extends State<LaterFrame> {
+  /// How many frames are left to wait; null until it is known.
+  int? _left;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_left != null) return;
+    _left = widget.arriving || OpeningFrames.isFirst(context)
+        ? widget.frames
+        : 0;
+    _wait();
+  }
+
+  void _wait() {
+    if (_left == 0) return;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted) return;
+        _left = _left! - 1;
+        _left == 0 ? setState(() {}) : _wait();
+      })
+      ..ensureVisualUpdate();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _left == 0 ? widget.child : SizedBox(height: widget.height);
+}
+
 class _OpeningFrames extends SingleChildRenderObjectWidget {
   const _OpeningFrames({
     required this.offScreen,

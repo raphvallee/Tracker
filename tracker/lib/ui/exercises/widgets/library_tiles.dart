@@ -4,7 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
-import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_list_page.dart';
@@ -32,16 +32,44 @@ class LibraryTiles extends StatefulWidget {
   final ValueListenable<ExerciseLibrary> source;
 
   @override
-  State<LibraryTiles> createState() => _LibraryTilesState();
+  State<LibraryTiles> createState() => LibraryTilesState();
 }
 
-class _LibraryTilesState extends State<LibraryTiles> {
+class LibraryTilesState extends State<LibraryTiles> {
   _View _view = _View.muscle;
+
+  /// Whether the view shown came in with a swap: nobody sees its first
+  /// frames then, so its tiles are built over them.
+  bool _arriving = false;
+
+  /// Another number starts over, at the first view, with nothing moving.
+  int _run = 0;
+
+  /// Back to the first view, for tiles nobody sees: a search always leaves
+  /// to it.
+  void startOver() {
+    if (_view == _View.muscle) return;
+    setState(() {
+      _view = _View.muscle;
+      _arriving = true;
+      _run++;
+    });
+  }
+
+  void _show(_View view) => setState(() {
+    _view = view;
+    _arriving = !Motion.reduced(context);
+  });
+
+  /// The frame of an arriving view its [row] is built in: all of them before
+  /// it starts to show, 88 ms into the swap.
+  static int _frameOf(int row) => row < 4 ? row : 3;
 
   @override
   Widget build(BuildContext context) {
     final library = widget.source.value;
     return Column(
+      key: ValueKey<int>(_run),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         const SizedBox(height: 8),
@@ -49,7 +77,7 @@ class _LibraryTilesState extends State<LibraryTiles> {
           segments: _segments,
           value: _view,
           height: 36,
-          onChange: (view) => setState(() => _view = view),
+          onChange: _show,
         ),
         const SizedBox(height: 8),
         AnimatedSwap(
@@ -69,6 +97,8 @@ class _LibraryTilesState extends State<LibraryTiles> {
 
   Widget _groups(ExerciseLibrary library, ExerciseGrouping grouping) =>
       TileGrid(
+        frameOf: _arriving ? _frameOf : null,
+        rowHeight: 150,
         cells: [
           for (final group in library.groupsBy(grouping))
             _GroupTile(
@@ -119,6 +149,8 @@ class _LibraryTilesState extends State<LibraryTiles> {
           const SizedBox(height: 8),
           TileGrid(
             minCellWidth: 100,
+            // Two muscle groups a frame.
+            frameOf: _arriving ? (_) => _frameOf(i ~/ 2) : null,
             cells: [
               for (final group in groups)
                 _MovementTile(
@@ -162,11 +194,10 @@ class _LibraryTilesState extends State<LibraryTiles> {
         'latest first.',
       );
     }
-    return ItemCard(
-      divider: .full,
-      children: [
-        for (final exercise in recent) exerciseItem(context, library, exercise),
-      ],
+    return ExerciseRows(
+      library: library,
+      exercises: recent,
+      arriving: _arriving,
     );
   }
 }

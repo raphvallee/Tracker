@@ -11,8 +11,10 @@ import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_picker_page.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -225,9 +227,22 @@ class _NewExercisePageState extends State<NewExercisePage> {
     }
   }
 
+  /// The lists of muscles and equipment, as last built.
+  final KeptParts _kept = KeptParts();
+
+  /// What is ticked in [selected], a set that changes in place.
+  static String _ticked(Set<Enum> selected) =>
+      selected.map((value) => value.name).join(' ');
+
   @override
   Widget build(BuildContext context) {
     final worked = musclesWorkedBy(_movements);
+    final primaryNote = _filledNote(worked.primary, _primary, _ownPrimary);
+    final secondaryNote = _filledNote(
+      worked.secondary,
+      _secondary,
+      _ownSecondary,
+    );
     return CustomScrollView(
       slivers: <Widget>[
         CustomAppBar(
@@ -297,50 +312,67 @@ class _NewExercisePageState extends State<NewExercisePage> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    _MuscleSelectGroup(
-                      label: 'Primary muscles',
-                      note: _filledNote(worked.primary, _primary, _ownPrimary),
-                      selected: _primary,
-                      validator: (selected) =>
-                          selected == null || selected.isEmpty
-                          ? 'Pick at least one target muscle'
-                          : null,
-                      onChange: (sel) {
-                        setState(() {
-                          _ownPrimary.addAll(_changed(_primary, sel));
-                          _primary
-                            ..clear()
-                            ..addAll(sel);
-                        });
-                        if (_saveAttempted) {
-                          _formKey.currentState?.validate();
-                        }
-                      },
-                    ),
-                    _MuscleSelectGroup(
-                      label: 'Secondary muscles (optional)',
-                      note: _filledNote(
-                        worked.secondary,
-                        _secondary,
-                        _ownSecondary,
+                    LaterFrame(
+                      frames: 1,
+                      child: _kept.part(
+                        'primary',
+                        [primaryNote, _ticked(_primary)],
+                        () => _MuscleSelectGroup(
+                          label: 'Primary muscles',
+                          note: primaryNote,
+                          selected: _primary,
+                          validator: (selected) =>
+                              selected == null || selected.isEmpty
+                              ? 'Pick at least one target muscle'
+                              : null,
+                          onChange: (sel) {
+                            setState(() {
+                              _ownPrimary.addAll(_changed(_primary, sel));
+                              _primary
+                                ..clear()
+                                ..addAll(sel);
+                            });
+                            if (_saveAttempted) {
+                              _formKey.currentState?.validate();
+                            }
+                          },
+                        ),
                       ),
-                      selected: _secondary,
-                      onChange: (sel) => setState(() {
-                        _ownSecondary.addAll(_changed(_secondary, sel));
-                        _secondary
-                          ..clear()
-                          ..addAll(sel);
-                      }),
+                    ),
+                    LaterFrame(
+                      frames: 2,
+                      child: _kept.part(
+                        'secondary',
+                        [secondaryNote, _ticked(_secondary)],
+                        () => _MuscleSelectGroup(
+                          label: 'Secondary muscles (optional)',
+                          note: secondaryNote,
+                          selected: _secondary,
+                          onChange: (sel) => setState(() {
+                            _ownSecondary.addAll(_changed(_secondary, sel));
+                            _secondary
+                              ..clear()
+                              ..addAll(sel);
+                          }),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 16),
                     Text('Equipment', style: context.theme.typography.body.sm),
                     const SizedBox(height: 8),
-                    _EquipmentSelectGroup(
-                      selected: _equipment,
-                      onChange: (sel) => setState(
-                        () => _equipment
-                          ..clear()
-                          ..addAll(sel),
+                    LaterFrame(
+                      frames: 3,
+                      child: _kept.part(
+                        'equipment',
+                        [_ticked(_equipment)],
+                        () => _EquipmentSelectGroup(
+                          selected: _equipment,
+                          onChange: (sel) => setState(
+                            () => _equipment
+                              ..clear()
+                              ..addAll(sel),
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 24),

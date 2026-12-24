@@ -9,7 +9,7 @@ import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
-import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -37,6 +37,13 @@ class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
         ExerciseLibrary(exercises: const [], now: DateTime.now()),
   );
   final _query = TextEditingController();
+
+  /// The text the page shows the results of.
+  String _searched = '';
+
+  /// The parts a letter typed does not change, as last built.
+  final KeptParts _kept = KeptParts();
+  final _tilesKey = GlobalKey<LibraryTilesState>();
   final List<StreamSubscription<void>> _settingsChanges = [];
   late bool _loaded = widget.initialLibrary != null;
   bool _started = false;
@@ -109,10 +116,21 @@ class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
     }
   }
 
+  void _onSearch(TextEditingValue value) {
+    // Also told when only the caret moved.
+    if (value.text == _searched) return;
+    final started = _searched.trim().isEmpty;
+    setState(() => _searched = value.text);
+    if (!started || _searched.trim().isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _tilesKey.currentState?.startOver(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final library = _library.value;
-    final searching = _query.text.trim().isNotEmpty;
+    final searching = _searched.trim().isNotEmpty;
     return CustomScrollView(
       slivers: <Widget>[
         CustomAppBar(
@@ -138,7 +156,7 @@ class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
                           key: const ValueKey<String>('exercise-search'),
                           control: FTextFieldControl.managed(
                             controller: _query,
-                            onChange: (_) => setState(() {}),
+                            onChange: _onSearch,
                           ),
                           hint: 'Search ${library.exercises.length} exercises',
                           textInputAction: TextInputAction.search,
@@ -154,11 +172,28 @@ class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
                         if (searching)
                           _SearchResults(
                             library: library,
-                            query: _query.text,
-                            onClear: () => setState(_query.clear),
-                          )
-                        else
-                          LibraryTiles(source: _library),
+                            query: _searched,
+                            onClear: _query.clear,
+                          ),
+                        // Stays built under a search, so the first letter
+                        // takes nothing down and clearing it builds nothing.
+                        ExcludeFocus(
+                          excluding: searching,
+                          child: Offstage(
+                            offstage: searching,
+                            child: TickerMode(
+                              enabled: !searching,
+                              child: _kept.part(
+                                'tiles',
+                                [library],
+                                () => LibraryTiles(
+                                  key: _tilesKey,
+                                  source: _library,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
             ),
@@ -250,13 +285,7 @@ class _SearchResults extends StatelessWidget {
               ),
             ),
           ),
-          ItemCard(
-            divider: .full,
-            children: [
-              for (final exercise in found)
-                exerciseItem(context, library, exercise),
-            ],
-          ),
+          ExerciseRows(library: library, exercises: found, run: query),
         ],
       ),
     );
