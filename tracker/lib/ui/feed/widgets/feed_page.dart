@@ -300,6 +300,7 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
     }
     slivers.add(
       BlocBuilder<WorkoutCubit, WorkoutState>(
+        buildWhen: (a, b) => a.isInProgress != b.isInProgress,
         builder: (context, state) {
           if (!state.isInProgress) return const SliverToBoxAdapter();
           return SliverToBoxAdapter(

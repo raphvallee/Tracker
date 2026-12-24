@@ -17,20 +17,31 @@ class OpeningFrames extends StatefulWidget {
   final bool split;
   final Widget child;
 
+  /// Whether the page or sheet [context] is in is off the screen now, in its
+  /// first frame: a page that is one big widget can leave parts of itself to
+  /// the frames after.
+  static bool isFirst(BuildContext context) =>
+      context
+          .findAncestorStateOfType<_OpeningFramesState>()
+          ?._startsOffScreen ??
+      false;
+
   @override
   State<OpeningFrames> createState() => _OpeningFramesState();
 }
 
 class _OpeningFramesState extends State<OpeningFrames> {
   bool? _offScreen;
+  Animation<double>? _animation;
+
+  bool get _startsOffScreen =>
+      _animation?.status == AnimationStatus.forward && _animation?.value == 0;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_offScreen != null) return;
-    final animation = ModalRoute.of(context)?.animation;
-    _offScreen =
-        animation?.status == AnimationStatus.forward && animation?.value == 0;
+    _animation = ModalRoute.of(context)?.animation;
+    _offScreen ??= _startsOffScreen;
   }
 
   @override

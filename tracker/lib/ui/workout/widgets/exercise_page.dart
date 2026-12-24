@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,6 +37,7 @@ import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
@@ -92,6 +94,9 @@ class ExercisePage extends StatefulWidget {
 class _ExercisePageState extends State<ExercisePage> {
   bool _closing = false;
 
+  /// The exercises the page opened on.
+  String? _openedWith;
+
   /// The exercise shown, or one of the superset shown:
   /// [ExercisePage.exerciseId] until it is swapped for another one, which the
   /// page then turns into.
@@ -128,16 +133,18 @@ class _ExercisePageState extends State<ExercisePage> {
           for (var i = run.start; i < run.end; i++)
             if (i == index || !entries[i].exercise.isOpen) entries[i],
         ];
+        final shown = [for (final entry in members) entry.exercise.exerciseId]
+            .join(',');
+        _openedWith ??= shown;
         // Last time's sets come as they read at this workout's gym.
         Widget page(SettingsState settings) => KeyedSubtree(
-          key: ValueKey(
-            [for (final entry in members) entry.exercise.exerciseId].join(','),
-          ),
+          key: ValueKey(shown),
           child: _WithExercisesAtGym(
             entries: members,
             gymId: state.gymId,
             builder: (context, loaded) => _ExerciseBody(
               openedOn: _exerciseId,
+              fadesIn: shown != _openedWith && !Motion.reduced(context),
               lanes: [
                 for (final (i, entry) in members.indexed)
                   (
@@ -169,12 +176,20 @@ class _ExercisePageState extends State<ExercisePage> {
           duration: Motion.of(context, Motion.state),
           switchInCurve: const Interval(0.4, 1, curve: Curves.easeOut),
           switchOutCurve: const Interval(0.7, 1),
+          // One tree for both, so the page left fades as it stands instead of
+          // being made again.
           layoutBuilder: (current, previous) => Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              for (final page in previous)
-                IgnorePointer(child: ExcludeSemantics(child: page)),
-              ?current,
+              for (final page in [...previous, ?current])
+                IgnorePointer(
+                  key: page.key,
+                  ignoring: page != current,
+                  child: ExcludeSemantics(
+                    excluding: page != current,
+                    child: page,
+                  ),
+                ),
             ],
           ),
           child: page(settings),
@@ -446,6 +461,7 @@ class _Row {
 class _ExerciseBody extends StatefulWidget {
   const _ExerciseBody({
     required this.openedOn,
+    required this.fadesIn,
     required this.lanes,
     required this.run,
     required this.entries,
@@ -465,6 +481,9 @@ class _ExerciseBody extends StatefulWidget {
 
   /// The exercise the page was opened on, one of [lanes].
   final int openedOn;
+
+  /// The page takes another one's place: nothing of it shows at first.
+  final bool fadesIn;
 
   /// The exercise, or the ones of the superset: always the same ones, in the
   /// same order.
@@ -628,24 +647,44 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     });
   }
 
-  /// What no typed value changes, kept between builds: a step of the number
-  /// entry's ruler rebuilds the page on every frame of a drag, so it must
-  /// only build what it changes. New data, a new theme or a new screen size
-  /// drop them ([_forget]), like the rows ([_Row.built]).
-  Widget? _appBar;
-  Widget? _strip;
+  /// The parts around the rows: a step of the number entry's ruler rebuilds
+  /// the page on every frame of a drag, and a logged set changes two rows, so
+  /// only what changed is built. A new theme, unit or screen size drops them
+  /// ([_forget]), like the rows ([_Row.built]).
+  final _KeptParts _kept = _KeptParts();
 
-  /// The [_at] both were built for.
-  int? _builtAt;
+  /// A page that slides or fades in is built over its first frames: what is
+  /// around the rows while none of it can be seen, then the rows, then a
+  /// row's fields a frame.
+  bool _hasRows = true;
 
-  /// What stands over the rows, by lane; all of it on the first of a
-  /// superset in one list.
-  final Map<_Lane, Widget> _heads = {};
+  /// How many rows have their fields; null for all of them. The others show
+  /// the same numbers without a field to type in.
+  final ValueNotifier<int?> _fieldRows = ValueNotifier(null);
+
+  void _buildInSteps() {
+    _hasRows = false;
+    _fieldRows.value = 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _hasRows = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _moreFields());
+    });
+  }
+
+  void _moreFields() {
+    if (!mounted) return;
+    final rows = _fieldRows.value! + 1;
+    if (rows >= _allRows.length) {
+      _fieldRows.value = null;
+      return;
+    }
+    _fieldRows.value = rows;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _moreFields());
+  }
 
   void _forget() {
-    _appBar = null;
-    _strip = null;
-    _heads.clear();
+    _kept.clear();
     for (final row in _allRows) {
       row.built = null;
     }
@@ -683,6 +722,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     _followUnit();
     _forget();
     if (!first) return;
+    if (widget.fadesIn || OpeningFrames.isFirst(context)) _buildInSteps();
     _lanes.forEach(_reconcile);
     _openOn(widget.openedOn);
     _lanes.forEach(_followHold);
@@ -716,8 +756,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     super.didUpdateWidget(oldWidget);
     _update();
     _followUnit();
-    _forget();
+    final before = _allRows.length;
     _lanes.forEach(_reconcile);
+    // Last time's sets, read as the page opens, can bring several rows at
+    // once.
+    if (_fieldRows.value == null && _allRows.length > before + 1) {
+      _fieldRows.value = before;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _moreFields());
+    }
     _lanes.forEach(_followHold);
   }
 
@@ -778,6 +824,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     for (final row in _allRows) {
       row.dispose();
     }
+    _fieldRows.dispose();
     super.dispose();
   }
 
@@ -1230,9 +1277,24 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         // Focus came back while it slid away: bring it back up.
         _overlayClosing = false;
         _panelKey.currentState?.show();
+        _overlay!.markNeedsBuild();
+      } else {
+        _followWithOverlay();
       }
-      _overlay!.markNeedsBuild();
     }
+  }
+
+  bool _overlayFollows = false;
+
+  /// Brings the open keypad up to date one frame after the rows: a logged set
+  /// folds one row and opens another, which fills a frame of its own.
+  void _followWithOverlay() {
+    if (_overlayFollows) return;
+    _overlayFollows = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _overlayFollows = false;
+      if (mounted) _overlay?.markNeedsBuild();
+    });
   }
 
   /// Slides the panel away, then removes its entry.
@@ -1719,7 +1781,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     row.lastReps = reps;
     _keepTyped();
     setState(() {});
-    _overlay?.markNeedsBuild();
+    _followWithOverlay();
   }
 
   /// Rows map to sets by position, so removing a logged set shifts every
@@ -2097,12 +2159,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     }
     final current = _currentRow();
     if (current != null) _at = _lanes.indexOf(current.lane);
-    if (_builtAt != _at) {
-      // The title bar and the strip follow the exercise being done.
-      _builtAt = _at;
-      _appBar = null;
-      _strip = null;
-    }
     final views = {for (final lane in _lanes) lane: _viewOf(lane)};
     final focused = _focused;
     final entryMode = focused == null ? null : _entryModeOf(focused.row.lane);
@@ -2122,18 +2178,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         children: <Widget>[
           CustomScrollView(
             slivers: <Widget>[
-              _appBar ??= CustomAppBar(
-                context,
-                title: _isSuperset ? 'Superset' : _lanes.single.name,
-                scrollTitle: true,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (_lanes[_at].canSwap) _swapButton(context, _lanes[_at]),
-                    _menu(_lanes[_at]),
-                  ],
-                ),
-              ),
+              _titleBar(context, _lanes[_at]),
               SliverToBoxAdapter(
                 child: MaxWidth(
                   child: EntryRoom(
@@ -2145,8 +2190,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        _strip ??= _position(context),
-                        if (_tabbed) ...[
+                        // Its place in the workout follows the exercise being done.
+                        _kept.part('strip', [
+                          _at,
+                          _inOrder,
+                          widget.entries,
+                          widget.title,
+                          widget.startTime,
+                        ], () => _position(context)),
+                        if (_tabbed && _hasRows) ...[
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                             child: Segmented<int>(
@@ -2181,7 +2233,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                 ),
                             ],
                           ),
-                        ] else if (_inOrder)
+                        ] else if (!_hasRows)
+                          const SizedBox.shrink()
+                        else if (_inOrder)
                           ..._thread(context, views, current: current)
                         else
                           ..._laneParts(
@@ -2211,6 +2265,36 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
+  /// The title bar, with the menus of the exercise being done.
+  Widget _titleBar(BuildContext context, _Lane lane) => _kept.part(
+    'title bar',
+    [lane, lane.name, _inOrder, ..._gymSide(lane)],
+    () => CustomAppBar(
+      context,
+      title: _isSuperset ? 'Superset' : lane.name,
+      scrollTitle: true,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (lane.canSwap) _swapButton(context, lane),
+          _menu(lane),
+        ],
+      ),
+    ),
+  );
+
+  /// What the title bar and the notices over the rows say of [lane].
+  List<Object?> _gymSide(_Lane lane) => [
+    lane.atGym?.exercise,
+    lane.atGym?.gym,
+    lane.atGym?.home,
+    lane.atGym?.logged,
+    lane.atGym?.conversion,
+    lane.entry.exercise.pattern,
+    lane.entry.exercise.swappedFrom,
+    lane.canSwap,
+  ];
+
   /// One exercise's own part of the page: what stands over its sets, a row
   /// per set and Add set.
   List<Widget> _laneParts(
@@ -2219,15 +2303,19 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     _LaneView view, {
     required _Row? current,
   }) => <Widget>[
-    _heads[lane] ??= Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        ..._swapNotice(context, lane),
-        ..._conversion(context, lane),
-        ..._machineSetup(context, lane),
-        ..._carryOverNote(context, lane),
-        if (!lane.timed) _columnHeader(context),
-      ],
+    _kept.part(
+      lane,
+      [lane.name, lane.timed, widget.effort, ..._gymSide(lane)],
+      () => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          ..._swapNotice(context, lane),
+          ..._conversion(context, lane),
+          ..._machineSetup(context, lane),
+          ..._carryOverNote(context, lane),
+          if (!lane.timed) _columnHeader(context),
+        ],
+      ),
     ),
     for (final row in lane.rows)
       _keyed(row, _rowFrame(context, row, view, isCurrent: row == current)),
@@ -2260,20 +2348,27 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         order[above].round > 0 &&
         order[above].round == order[above + 1].round;
     return <Widget>[
-      _heads[_lanes.first] ??= Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          for (final lane in _lanes) ...[
-            ..._swapNotice(context, lane),
-            ..._conversion(context, lane),
-            if (lane.atGym?.setupNote != null) ..._machineSetup(context, lane),
-          ],
-          ..._lanes
-                  .map((lane) => _carryOverNote(context, lane))
-                  .where((note) => note.isNotEmpty)
-                  .firstOrNull ??
-              const [],
+      _kept.part(
+        'notices',
+        [
+          for (final lane in _lanes) ...[lane.name, ..._gymSide(lane)],
         ],
+        () => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (final lane in _lanes) ...[
+              ..._swapNotice(context, lane),
+              ..._conversion(context, lane),
+              if (lane.atGym?.setupNote != null)
+                ..._machineSetup(context, lane),
+            ],
+            ..._lanes
+                    .map((lane) => _carryOverNote(context, lane))
+                    .where((note) => note.isNotEmpty)
+                    .firstOrNull ??
+                const [],
+          ],
+        ),
       ),
       for (final (i, (:row, :round)) in order.indexed)
         _keyed(
@@ -2308,8 +2403,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// [child] keyed by its [row]: a commit can move the row up to the slot the
   /// new set lands in, and the fields (focus included) must move along with
-  /// it.
-  Widget _keyed(_Row row, Widget child) => KeyedSubtree(
+  /// it. A row that only moves, as another one opens, is not painted again.
+  Widget _keyed(_Row row, Widget child) => RepaintBoundary(
     key: ObjectKey(row),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -2671,10 +2766,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         _recordIndex(lane, sets) == index;
     final weightHint = _hint(lane, _Kind.weight, ghost);
     final repsHint = _hint(lane, _Kind.reps, ghost);
+    final planned = lane.plannedAt(index);
     // A row only builds again once something it shows changes. Its fields
     // show their own text, and [_shareStep] keeps the rest up to date while
     // the value is stepped.
     final look = (
+      (lane.name, lane.timed, _entryModeOf(lane), widget.effort),
       (index, isCurrent, index < sets.length, badges[index], warmup),
       (_inOrder, tiedAbove, tiedBelow, gap),
       _rpeAt(lane, index, sets),
@@ -2685,12 +2782,17 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       ),
       (comparison != null, record, lane.best),
       (
-        _lastValue(lane, index, _Kind.weight, ghost: ghost),
-        _lastValue(lane, index, _Kind.reps, ghost: ghost),
+        _lastValue(lane, index, _Kind.weight),
+        _lastValue(lane, index, _Kind.reps),
       ),
       (row.weightError, row.repsError),
       (row.weightFocus.hasFocus, row.repsFocus.hasFocus),
-      (_canDelete(lane, index), lane.plannedAt(index)?.instructions),
+      (
+        _canDelete(lane, index),
+        planned?.minReps,
+        planned?.maxReps,
+        planned?.instructions,
+      ),
       !lane.timed
           ? null
           : (
@@ -2699,6 +2801,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               row.reps.text,
               ghost.weight,
               ghost.reps,
+              _comparison(lane, index, ghost, warmup: warmup),
             ),
     );
     final built = row.built;
@@ -2712,6 +2815,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     row.weightHint = ValueNotifier(weightHint);
     row.repsHint = ValueNotifier(repsHint);
     if (comparison != null) row.comparison = ValueNotifier(comparison);
+    final kept = _KeptParts();
     final frame = Focus(
       // A logged set saves its edits when focus leaves the row's fields (a
       // pending one only keeps what was typed); the wrapper must not capture focus or join traversal.
@@ -2745,6 +2849,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             view,
             open: isCurrent,
             motion: motion,
+            kept: kept,
             tiedAbove: tiedAbove,
             tiedBelow: tiedBelow,
           ),
@@ -2764,12 +2869,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   ///
   /// In a superset's one list the folded row is the exercise's name over the
   /// set, and closes as the open one grows.
+  ///
+  /// It is built on every frame of the motion: what the motion does not touch
+  /// is [kept].
   Widget _setRow(
     BuildContext context,
     _Row row,
     _LaneView view, {
     required bool open,
     required _RowMotionValues motion,
+    required _KeptParts kept,
     required bool tiedAbove,
     required bool tiedBelow,
   }) {
@@ -2795,20 +2904,32 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final planned = lane.plannedAt(index);
     final instructions = planned?.instructions ?? '';
 
-    Widget cell(_Kind kind) => _withError(
-      context,
-      _valueCell(
-        context,
-        row,
-        kind,
-        ghost: ghost,
-        logged: logged,
-        open: open,
-        t: named ? 1 : t,
-        motion: named ? motion.opened : motion,
-      ),
-      kind == _Kind.weight ? row.weightError : row.repsError,
-    );
+    Widget cell(_Kind kind) {
+      final moved = named ? motion.opened : motion;
+      return kept.part(
+        ('cell', kind),
+        [moved.open, moved.record],
+        () => _withError(
+          context,
+          _valueCell(
+            context,
+            row,
+            kind,
+            ghost: ghost,
+            logged: logged,
+            open: open,
+            motion: moved,
+            kept: kept,
+          ),
+          kind == _Kind.weight ? row.weightError : row.repsError,
+        ),
+      );
+    }
+
+    Widget times(double height, [double lit = 0]) => kept.part('times', [
+      height,
+      lit,
+    ], () => _times(context, height: height, lit: lit));
 
     final line = lane.timed
         ? null
@@ -2817,7 +2938,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Expanded(child: cell(_Kind.weight)),
-              _times(context, height: 52),
+              times(52),
               Expanded(child: cell(_Kind.reps)),
             ],
           )
@@ -2829,72 +2950,76 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 AlignmentDirectional.centerEnd,
                 _leaving(
                   open,
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      _badge(
-                        context,
-                        row,
-                        badge,
-                        warmup,
-                        lit: motion.litAt(0.06),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
+                  kept.part(
+                    'badge',
+                    [motion.litAt(0.06)],
+                    () => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        _badge(
+                          context,
+                          row,
+                          badge,
+                          warmup,
+                          lit: motion.litAt(0.06),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                    ),
                   ),
                 ),
               ),
               Expanded(child: cell(_Kind.weight)),
-              _times(
-                context,
-                height: _lerp(40, 52, t),
-                lit: motion.litAt(0.41),
-              ),
+              times(_lerp(40, 52, t), motion.litAt(0.41)),
               Expanded(child: cell(_Kind.reps)),
               _fold(
                 1 - t,
                 AlignmentDirectional.centerStart,
                 _leaving(
                   open,
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      const SizedBox(width: 6),
-                      // A waiting set has nothing to rate or tick yet.
-                      if (logged || rpe != null)
-                        _effortCell(
-                          context,
-                          row,
-                          rpe: rpe,
-                          badge: badge,
-                          logged: logged,
-                          lit: motion.litAt(0.77),
-                        )
-                      else
-                        const SizedBox(width: _effortWidth),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 40,
-                        height: 40,
-                        // The tick grows in as the set is logged.
-                        child: logged
-                            ? Opacity(
-                                opacity: motion.logged,
-                                child: Transform.scale(
-                                  scale: 0.6 + 0.4 * motion.logged,
-                                  child: _loggedMark(
-                                    context,
-                                    row,
-                                    badge,
-                                    lit: motion.litAt(0.9),
+                  kept.part(
+                    'end',
+                    [motion.logged, motion.litAt(0.77), motion.litAt(0.9)],
+                    () => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const SizedBox(width: 6),
+                        // A waiting set has nothing to rate or tick yet.
+                        if (logged || rpe != null)
+                          _effortCell(
+                            context,
+                            row,
+                            rpe: rpe,
+                            badge: badge,
+                            logged: logged,
+                            lit: motion.litAt(0.77),
+                          )
+                        else
+                          const SizedBox(width: _effortWidth),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 40,
+                          height: 40,
+                          // The tick grows in as the set is logged.
+                          child: logged
+                              ? Opacity(
+                                  opacity: motion.logged,
+                                  child: Transform.scale(
+                                    scale: 0.6 + 0.4 * motion.logged,
+                                    child: _loggedMark(
+                                      context,
+                                      row,
+                                      badge,
+                                      lit: motion.litAt(0.9),
+                                    ),
                                   ),
-                                ),
-                              )
-                            : instructions.isEmpty
-                            ? null
-                            : _instructionsMark(context),
-                      ),
-                    ],
+                                )
+                              : instructions.isEmpty
+                              ? null
+                              : _instructionsMark(context),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -2913,18 +3038,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     )!;
     final fill = Color.lerp(tint, accents.live, 1 - t)!;
     final filled = motion.record;
-    final frame = Container(
-      key: row.frameKey,
-      constraints: const BoxConstraints(minHeight: 54),
-      // The outline starts below the labels' midline, and ends above the
-      // comparison's.
-      margin: EdgeInsets.only(top: 8 * t, bottom: 8 * t * compare),
-      padding: EdgeInsets.fromLTRB(
-        8,
-        _lerp(7, 16, t),
-        8,
-        _lerp(7, 8 + 4 * compare, t),
-      ),
+    final outline = _lerp(1, 2, t);
+    // The parts of the open look are as wide as they are once it is open: the
+    // outline getting thicker lays none of them out again.
+    Widget opening(Widget child) => _opening(
+      t,
+      gone: !open,
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 1), child: child),
+    );
+    final decorated = DecoratedBox(
       decoration: BoxDecoration(
         color: tint,
         // A PR fills its row from the start, as the plan bar fills.
@@ -2939,132 +3061,171 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         borderRadius: BorderRadius.circular(_lerp(12, 14, t)),
         border: Border.all(
           color: Color.lerp(foldedBorder, accents.live, t)!,
-          width: _lerp(1, 2, t),
+          width: outline,
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (named && t < 1)
-            _opening(
-              1 - t,
-              gone: open,
-              _namedLine(
-                context,
-                row,
-                badge: badge,
-                warmup: warmup,
-                logged: logged,
-                rpe: rpe,
-                motion: motion,
-                hasInstructions: instructions.isNotEmpty,
-              ),
-            ),
-          if (shown)
-            _opening(
-              t,
-              gone: !open,
-              // A hold running takes the row for its clock.
-              AnimatedReveal(
-                child: instructions.isEmpty || identical(row, _holding)
-                    ? null
-                    : _instructions(context, instructions),
-              ),
-            ),
-          // A named row's fields stay there while it is folded, out of sight:
-          // the keypad moves on to them before the row opens.
-          if (named)
-            _opening(
-              t,
-              gone: !open,
-              line ??
-                  _holdSet(
+      child: Padding(
+        // From the outline's outer edge.
+        padding: EdgeInsets.fromLTRB(
+          9,
+          outline + _lerp(7, 16, t),
+          9,
+          outline + _lerp(7, 8 + 4 * compare, t),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (named && t < 1)
+              _opening(
+                1 - t,
+                gone: open,
+                kept.part(
+                  'name',
+                  [motion.logged, for (final x in _namedLit) motion.litAt(x)],
+                  () => _namedLine(
                     context,
                     row,
-                    ghost: ghost,
                     badge: badge,
                     warmup: warmup,
                     logged: logged,
                     rpe: rpe,
-                    open: open,
-                    motion: motion.opened,
+                    motion: motion,
                     hasInstructions: instructions.isNotEmpty,
                   ),
-            )
-          else
-            line ??
-                _holdSet(
-                  context,
-                  row,
-                  ghost: ghost,
-                  badge: badge,
-                  warmup: warmup,
-                  logged: logged,
-                  rpe: rpe,
-                  open: open,
-                  motion: motion,
-                  hasInstructions: instructions.isNotEmpty,
                 ),
-          if (shown && line != null)
-            _opening(
-              t,
-              gone: !open,
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: _effortStrip(context, row, rpe: rpe, badge: badge),
               ),
-            ),
-          // The note is under the rating while open, under the numbers when
-          // folded, where the set just logged offers to add one.
-          if (shown)
-            _opening(
-              t,
-              gone: !open,
-              AnimatedReveal(
-                child: identical(row, _holding)
-                    ? null
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          if (lane.lastNotes[index] case final last?)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: LastNote(last),
-                            ),
-                          SetNoteLine(
+            if (shown)
+              opening(
+                // A hold running takes the row for its clock.
+                kept.part(
+                  'instructions',
+                  [identical(row, _holding)],
+                  () => AnimatedReveal(
+                    child: instructions.isEmpty || identical(row, _holding)
+                        ? null
+                        : _instructions(context, instructions),
+                  ),
+                ),
+              ),
+            // A named row's fields stay there while it is folded, out of sight:
+            // the keypad moves on to them before the row opens.
+            if (named)
+              opening(
+                line ??
+                    _holdSet(
+                      context,
+                      row,
+                      ghost: ghost,
+                      badge: badge,
+                      warmup: warmup,
+                      logged: logged,
+                      rpe: rpe,
+                      open: open,
+                      motion: motion.opened,
+                      hasInstructions: instructions.isNotEmpty,
+                    ),
+              )
+            else
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: outline - 1),
+                child:
+                    line ??
+                    _holdSet(
+                      context,
+                      row,
+                      ghost: ghost,
+                      badge: badge,
+                      warmup: warmup,
+                      logged: logged,
+                      rpe: rpe,
+                      open: open,
+                      motion: motion,
+                      hasInstructions: instructions.isNotEmpty,
+                    ),
+              ),
+            if (shown && line != null)
+              opening(
+                kept.part(
+                  'rating',
+                  const [],
+                  () => RepaintBoundary(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: _effortStrip(context, row, rpe: rpe, badge: badge),
+                    ),
+                  ),
+                ),
+              ),
+            // The note is under the rating while open, under the numbers when
+            // folded, where the set just logged offers to add one.
+            if (shown)
+              opening(
+                kept.part(
+                  'note',
+                  [identical(row, _holding)],
+                  () => AnimatedReveal(
+                    child: identical(row, _holding)
+                        ? null
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              if (lane.lastNotes[index] case final last?)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: LastNote(last),
+                                ),
+                              SetNoteLine(
+                                note: note,
+                                who: who,
+                                onTap: () => _editNote(row),
+                                padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
+            if (t < 1)
+              _opening(
+                1 - t,
+                gone: open,
+                kept.part(
+                  'folded note',
+                  [motion.record == 0, motion.litAt(0.24)],
+                  () => AnimatedReveal(
+                    child: note == null && !_justLogged(index, sets)
+                        ? null
+                        : SetNoteLine(
                             note: note,
                             who: who,
                             onTap: () => _editNote(row),
-                            padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+                            accent: accents.live,
+                            ink: motion.record == 0
+                                ? null
+                                : Color.lerp(
+                                    note == null
+                                        ? accents.live
+                                        : colors.foreground,
+                                    accents.liveForeground,
+                                    motion.litAt(0.24),
+                                  ),
+                            padding: const EdgeInsets.fromLTRB(36, 5, 6, 7),
                           ),
-                        ],
-                      ),
+                  ),
+                ),
               ),
-            ),
-          if (t < 1)
-            _opening(
-              1 - t,
-              gone: open,
-              AnimatedReveal(
-                child: note == null && !_justLogged(index, sets)
-                    ? null
-                    : SetNoteLine(
-                        note: note,
-                        who: who,
-                        onTap: () => _editNote(row),
-                        accent: accents.live,
-                        ink: motion.record == 0
-                            ? null
-                            : Color.lerp(
-                                note == null ? accents.live : colors.foreground,
-                                accents.liveForeground,
-                                motion.litAt(0.24),
-                              ),
-                        padding: const EdgeInsets.fromLTRB(36, 5, 6, 7),
-                      ),
-              ),
-            ),
-        ],
+          ],
+        ),
+      ),
+    );
+    final frame = Padding(
+      key: row.frameKey,
+      // The outline starts below the labels' midline, and ends above the
+      // comparison's.
+      padding: EdgeInsets.only(top: 8 * t, bottom: 8 * t * compare),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 54),
+        child: decorated,
       ),
     );
 
@@ -3090,10 +3251,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     // into place as they fade in.
     final rise = 4 * (1 - motion.labels);
     final top = 8 * t - 8 + rise;
-    Widget legend(Widget child, {double opacity = 1}) => Opacity(
-      opacity: motion.labels * opacity,
-      child: _legend(context, child),
-    );
+    Widget legend(Widget child) => _legend(context, child);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       // A folded row is a target as a whole: a tap anywhere makes it the set
@@ -3128,69 +3286,77 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               right: 12,
               child: _leaving(
                 !open,
-                LayoutBuilder(
-                  builder: (context, room) {
-                    // On a small screen the exercise's name needs the words'
-                    // room more than they do.
-                    final short =
-                        named &&
-                        !logged &&
-                        goal != null &&
-                        _widthOf(context, who, label) +
-                                _widthOf(context, aim!, aimStyle) +
-                                32 >
-                            room.maxWidth;
-                    return Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: <Widget>[
-                        Flexible(
-                          child: Semantics(
-                            button: true,
-                            label: _spoken(
-                              row,
-                              warmup
-                                  ? 'Warm-up set, tap for a working set'
-                                  : 'Set $badge, tap for a warm-up',
-                            ),
-                            excludeSemantics: true,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => _toggleWarmup(row),
-                              child: legend(
-                                named
-                                    ? Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: <Widget>[
-                                          Flexible(
-                                            child: Text(
-                                              lane.name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: label,
-                                            ),
+                Opacity(
+                  opacity: motion.labels,
+                  child: kept.part(
+                    'labels',
+                    const [],
+                    () => LayoutBuilder(
+                      builder: (context, room) {
+                        // On a small screen the exercise's name needs the words'
+                        // room more than they do.
+                        final short =
+                            named &&
+                            !logged &&
+                            goal != null &&
+                            _widthOf(context, who, label) +
+                                    _widthOf(context, aim!, aimStyle) +
+                                    32 >
+                                room.maxWidth;
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: <Widget>[
+                            Flexible(
+                              child: Semantics(
+                                button: true,
+                                label: _spoken(
+                                  row,
+                                  warmup
+                                      ? 'Warm-up set, tap for a working set'
+                                      : 'Set $badge, tap for a warm-up',
+                                ),
+                                excludeSemantics: true,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => _toggleWarmup(row),
+                                  child: legend(
+                                    named
+                                        ? Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: <Widget>[
+                                              Flexible(
+                                                child: Text(
+                                                  lane.name,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: label,
+                                                ),
+                                              ),
+                                              Text(', $set', style: label),
+                                            ],
+                                          )
+                                        : Text(
+                                            warmup ? 'Warm-up' : 'Set $badge',
+                                            style: label,
                                           ),
-                                          Text(', $set', style: label),
-                                        ],
-                                      )
-                                    : Text(
-                                        warmup ? 'Warm-up' : 'Set $badge',
-                                        style: label,
-                                      ),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                        if (aim != null)
-                          legend(
-                            Text(
-                              short ? goal : aim,
-                              maxLines: 1,
-                              style: aimStyle,
-                            ),
-                          ),
-                      ],
-                    );
-                  },
+                            if (aim != null)
+                              legend(
+                                Text(
+                                  short ? goal : aim,
+                                  maxLines: 1,
+                                  style: aimStyle,
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -3212,21 +3378,27 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               bottom: 8 * t * compare - 8 - rise,
               child: _leaving(
                 !open,
-                Center(
-                  child: IntrinsicWidth(
-                    child: legend(
-                      opacity: compare,
-                      ValueListenableBuilder(
-                        valueListenable: row.comparison,
-                        builder: (context, comparison, _) => Text(
-                          comparison?.text ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.typography.body.xs.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: comparison?.isAhead ?? false
-                                ? accents.live
-                                : colors.mutedForeground,
+                Opacity(
+                  opacity: motion.labels * compare,
+                  child: kept.part(
+                    'comparison',
+                    const [],
+                    () => Center(
+                      child: IntrinsicWidth(
+                        child: legend(
+                          ValueListenableBuilder(
+                            valueListenable: row.comparison,
+                            builder: (context, comparison, _) => Text(
+                              comparison?.text ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.typography.body.xs.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: comparison?.isAhead ?? false
+                                    ? accents.live
+                                    : colors.mutedForeground,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -3303,6 +3475,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         ? '$who ${scale.label}, not rated'
         : '$who ${effortLabel(scale, rpe)}';
   }
+
+  /// Where [_namedLine] turns as a PR's fill passes.
+  static const _namedLit = [0.06, 0.26, 0.77, 0.9];
 
   /// A superset's folded row in the one list: the exercise's name over its
   /// set, between the badge and the rating and tick every folded row has.
@@ -4041,7 +4216,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     child: ExcludeSemantics(excluding: gone, child: child),
   );
 
-  /// The [kind] value of the row at [index], [t] of the way from its folded
+  /// The [kind] value of the row at [index], [motion] of the way from its folded
   /// look (the number alone, last time's under a waiting one when the
   /// placeholder is not it already) to its open one (outlined and bigger, last time's value
   /// or the unit under it, and with the phone keyboard, steppers on either
@@ -4054,13 +4229,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     required SetGhost ghost,
     required bool logged,
     required bool open,
-    required double t,
     required _RowMotionValues motion,
+    required _KeptParts kept,
   }) {
     final lane = row.lane;
     final index = row.index;
     final theme = context.theme;
     final colors = theme.colors;
+    final t = motion.open;
     final record = motion.record;
     final lit = motion.litAt(kind == _Kind.weight ? 0.26 : 0.56);
     // With the steppers in the keypad the box is the number alone, outlined
@@ -4074,8 +4250,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         : colors.border;
 
     final style = _lastStyle(context);
-    Text line(String text) =>
-        Text(text, textAlign: TextAlign.center, maxLines: 1, style: style);
+    Widget line(String text) => kept.part(
+      ('caption', kind, text),
+      const [],
+      () => Text(text, textAlign: TextAlign.center, maxLines: 1, style: style),
+    );
     // A logged set is done with last time's values, and a waiting row's
     // placeholder usually shows them already.
     final folded = logged ? null : _lastValue(lane, index, kind, ghost: ghost);
@@ -4143,7 +4322,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       direction < 0
           ? AlignmentDirectional.centerEnd
           : AlignmentDirectional.centerStart,
-      _leaving(!open, _stepButton(context, row, kind, direction)),
+      _leaving(
+        !open,
+        kept.part(
+          ('step', kind, direction),
+          const [],
+          () => _stepButton(context, row, kind, direction),
+        ),
+      ),
     );
     final group = Container(
       constraints: const BoxConstraints(minHeight: 40),
@@ -4256,7 +4442,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
     final entryMode = _entryModeOf(row.lane);
     final keypad = entryMode.usesKeypad;
-    return FieldRoom(
+    final hint = ValueListenableBuilder(
+      valueListenable: row.hintOf(kind),
+      builder: (context, hint, _) =>
+          Text(hint, textAlign: TextAlign.center, style: hintStyle),
+    );
+    final field = FieldRoom(
       keypad: keypad ? NumberKeypad.heightOf(entryMode) : null,
       focusNode: row.focusOf(kind),
       builder: (scrollPadding) => TextField(
@@ -4284,15 +4475,24 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           _overlay?.markNeedsBuild();
         },
         scrollPadding: scrollPadding,
-        decoration: InputDecoration.collapsed(
-          hintText: null,
-          hint: ValueListenableBuilder(
-            valueListenable: row.hintOf(kind),
-            builder: (context, hint, _) =>
-                Text(hint, textAlign: TextAlign.center, style: hintStyle),
-          ),
-        ),
+        decoration: InputDecoration.collapsed(hintText: null, hint: hint),
       ),
+    );
+    final place = _allRows.takeWhile((other) => !identical(other, row)).length;
+    return ValueListenableBuilder(
+      valueListenable: _fieldRows,
+      builder: (context, rows, field) =>
+          rows == null || place < rows || row.hasFocus
+          ? field!
+          : controller.text.isEmpty
+          ? hint
+          : Text(
+              controller.text,
+              maxLines: 1,
+              textAlign: TextAlign.center,
+              style: hintStyle.copyWith(color: textStyle.color),
+            ),
+      child: field,
     );
   }
 
@@ -4562,6 +4762,22 @@ class _SecondAction extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Parts of what is built often, as last built: each is only built again once
+/// something it was built from changed.
+class _KeptParts {
+  final Map<Object, (List<Object?>, Widget)> _parts = {};
+
+  Widget part(Object name, List<Object?> from, Widget Function() build) {
+    final kept = _parts[name];
+    if (kept != null && listEquals(kept.$1, from)) return kept.$2;
+    final built = build();
+    _parts[name] = (from, built);
+    return built;
+  }
+
+  void clear() => _parts.clear();
 }
 
 bool _sameKg(double stored, double committed) =>

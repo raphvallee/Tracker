@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -168,34 +169,34 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
   Widget build(BuildContext context) {
     return WithMissingExercises(
       gymId: context.select((WorkoutCubit cubit) => cubit.state.gymId),
-      builder: (context, missing) => _overview(context, missing),
+      builder: (context, missing) => _WorkoutWhenSeen(
+        builder: (context, state) =>
+            _overview(context, _Overview(state, missing)),
+      ),
     );
   }
 
-  Widget _overview(BuildContext context, Set<int> missing) {
-    return BlocSelector<WorkoutCubit, WorkoutState, _Overview>(
-      selector: (state) => _Overview(state, missing),
-      builder: (context, overview) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          _Header(overview: overview),
-          Expanded(
-            child: MaxWidth(
-              child: overview.entries.isEmpty
-                  ? const _NoExercises()
-                  // Fills the height: a short list would shrink to its rows
-                  // and be centered.
-                  : SizedBox.expand(
-                      child: _ExerciseList(
-                        overview: overview,
-                        onAdd: () => _addExercise(context),
-                      ),
+  Widget _overview(BuildContext context, _Overview overview) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _Header(overview: overview),
+        Expanded(
+          child: MaxWidth(
+            child: overview.entries.isEmpty
+                ? const _NoExercises()
+                // Fills the height: a short list would shrink to its rows
+                // and be centered.
+                : SizedBox.expand(
+                    child: _ExerciseList(
+                      overview: overview,
+                      onAdd: () => _addExercise(context),
                     ),
-            ),
+                  ),
           ),
-          WorkoutDock(child: _nextStep(context, overview)),
-        ],
-      ),
+        ),
+        WorkoutDock(child: _nextStep(context, overview)),
+      ],
     );
   }
 
@@ -289,6 +290,66 @@ Future<void> _replace(BuildContext context, WorkoutEntry entry) => pushTo<void>(
 /// over it.
 Future<void> _finish(BuildContext context) =>
     finishWorkout(context, openExercise: (id) => _openRow(context, id));
+
+/// Builds with the running workout. While a page covers it (an exercise's,
+/// where every set is logged) it keeps what it shows: nobody sees it, and the
+/// frames are the page's. It catches up in a frame of its own once the page
+/// stands still, or as it comes back into view.
+class _WorkoutWhenSeen extends StatefulWidget {
+  const _WorkoutWhenSeen({required this.builder});
+
+  final Widget Function(BuildContext context, WorkoutState state) builder;
+
+  @override
+  State<_WorkoutWhenSeen> createState() => _WorkoutWhenSeenState();
+}
+
+class _WorkoutWhenSeenState extends State<_WorkoutWhenSeen> {
+  /// Longer than what a logged set moves on the page.
+  static const _after = Duration(milliseconds: 300);
+
+  late WorkoutState _state = context.read<WorkoutCubit>().state;
+  bool _covered = false;
+  Timer? _catchUp;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _covered = !TickerMode.valuesOf(context).enabled;
+    if (!_covered) _read();
+  }
+
+  @override
+  void dispose() {
+    _catchUp?.cancel();
+    super.dispose();
+  }
+
+  void _read() {
+    _catchUp?.cancel();
+    _state = context.read<WorkoutCubit>().state;
+  }
+
+  void _onChange() {
+    if (!_covered) {
+      setState(_read);
+      return;
+    }
+    _catchUp?.cancel();
+    _catchUp = Timer(_after, () {
+      SchedulerBinding.instance.transientCallbackCount > 0
+          ? _onChange()
+          : setState(_read);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocListener<WorkoutCubit, WorkoutState>(
+        listener: (_, _) => _onChange(),
+        child: Builder(builder: (context) => widget.builder(context, _state)),
+      );
+}
 
 class _Header extends StatelessWidget {
   const _Header({required this.overview});
