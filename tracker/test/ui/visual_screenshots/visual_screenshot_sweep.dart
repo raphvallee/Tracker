@@ -866,7 +866,7 @@ Future<void> captureScreensAt(
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await settle();
-    await tester.runAsync(cubit.endWorkout);
+    await runWithApp(tester, cubit.endWorkout);
     await settle();
     navigator.pop();
     // Two pumps: one frame starts the transition, the second advances
@@ -893,7 +893,7 @@ Future<void> captureScreensAt(
 
   await guarded('Workout tab (idle, long plan)', () async {
     // A day too long for any of the sizes: its plan runs past the fold.
-    final library = await tester.runAsync(repo.exercises.getAll);
+    final library = await runWithApp(tester, repo.exercises.getAll);
     final long = WorkoutSplit(
       title: 'Upper Lower',
       order: 1,
@@ -901,7 +901,7 @@ Future<void> captureScreensAt(
         WorkoutSplitDay(
           title: 'Upper',
           exercises: [
-            for (final (i, exercise) in library!.take(8).indexed)
+            for (final (i, exercise) in library.take(8).indexed)
               ExerciseItem(
                 exerciseId: exercise.id,
                 order: i,
@@ -914,7 +914,7 @@ Future<void> captureScreensAt(
         ),
       ],
     );
-    await tester.runAsync(() => repo.splits.put(long));
+    await runWithApp(tester, () => repo.splits.put(long));
     tester
         .element(find.byType(MyApp))
         .read<SettingsCubit>()

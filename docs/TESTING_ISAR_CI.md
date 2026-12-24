@@ -20,10 +20,25 @@ so it is easy to misdiagnose. Debugging it from the CI log alone took hours.
 ## Root cause
 
 `libisar` (the native Isar core) runs a native worker pool sized to the number
-of CPUs. On a 4-vCPU machine that pool has about 4 workers. Each Isar instance
-opened in a process holds on to workers while it has open watchers or pending
-IO. Inside one `flutter_tester` process, once several Isar-backed cases have
-run, the pool is exhausted and the next Isar call never completes.
+of CPUs the process may use: 4 workers on a 4-vCPU machine. An async
+transaction, reads included, holds one worker from its begin until Dart sends
+its commit (`isar_core_ffi/src/txn.rs`). Dart needs a turn between the two.
+
+In a widget test the app's code runs in the fake-async zone, so its
+transactions only get that turn on a `pump`. When the pages on screen have as
+many reads open as there are workers, every worker waits for a pump. A test
+that then awaits a database call inside `tester.runAsync` never pumps: its call
+waits for a worker, the workers wait for a pump, and nothing moves again.
+Transactions still open when a test ends keep their workers too, which is why
+several Isar-backed cases in one process run out.
+
+Watchers hold no worker, they are only callbacks. What they cost is the reads
+the app starts again when they fire, on every mounted page that listens.
+
+**The app itself cannot hang this way.** Its event loop always runs, so every
+transaction gets to its commit and frees its worker; with few cores the reads
+queue. 300 reads and writes started at once, with 40 watchers reading again,
+all finish on a normal event loop with 1 and with 2 cores.
 
 The result is not a crash. Native IO just stops returning, so the Dart future
 never completes, and the test sits until the `test` package's timeout fires.
@@ -80,6 +95,20 @@ The fix was to split the file, as described in rule 1:
   as redundant with `tracker/test/data/session_repository_test.dart`)
 
 After the split, `act` with a 4-CPU container passed 130 tests.
+
+## How to reproduce in WSL (fastest)
+
+With a Linux Flutter and a clone of the branch inside WSL:
+
+```bash
+timeout 40 taskset -c 0-3 flutter test test/ui/splits/split_day_rest_test.dart
+```
+
+- `taskset` limits the CPUs `libisar` sees, so the pool gets as many workers.
+  Fewer cores (`-c 0-1`) show the problem sooner.
+- Limiting the cores of a Windows process did not reproduce it.
+- Use `timeout`: `flutter test --timeout` does not shorten a `testWidgets`
+  case, which waits its own 10 minutes.
 
 ## How to reproduce on Windows with `act`
 
@@ -148,23 +177,20 @@ Select-String -Path <log> -Pattern '❌|Test timed out|tests passed|tests failed
 - Check for `print` or `debugPrint` left in production code. The CI log shows
   them, but they do not cause the stall.
 
-### Read-backs after a UI-issued write need a bounded timeout
+### Database calls once the app is on screen go through `runWithApp`
 
-Verifying a UI save or delete by reading the record back is the right thing to
-do, but it has its own trap. The page issues its write from the fake-async
-zone, and the completion lands only during a `tester.runAsync` window. A
-read-back issued through `runAsync` while that write is still pending can
-starve libisar's native worker pool on a 4-vCPU runner and hang forever
-(PRx 28: two 10-minute timeouts, while the same tests passed locally).
+Never await a repository call inside `tester.runAsync` while the app is on
+screen, not even a read, and not even after the write it checks has landed.
+Use `runWithApp(tester, () => repo...)` (`tracker/testing/test_helpers.dart`):
+it starts the call, then pumps until it is done, so the app's transactions
+free their workers. `waitForRealIo` and `waitForSession` in
+`tracker/testing/session_edit_helpers.dart` wait for a write the UI issued and
+are built on it. Seeding before `pumpWidget` can stay in `runAsync`.
 
-Never issue an unbounded repository read inside `runAsync` in a widget test.
-Wrap each read in a real-zone timeout and retry in rounds until the expected
-state appears. The ready-made helper is `waitForRealIo` in
-`tracker/testing/session_edit_helpers.dart`; on the 4-vCPU `act` container the
-write lands within 2 to 4 rounds. To check the record itself, use
-`waitForSession`, which returns the session it read: a bare read after the
-wait, even once the write has landed, is still unbounded and hung PR 79's
-`session_edit_persist_test.dart` for 10 minutes.
+This hung PR 28, PR 79 and PR 172. In PR 172 `split_day_rest_test.dart` awaited
+a read right after Save. That PR has the shell build every tab in the
+background, so more pages read again after a write: it hung every time on 4
+cores. Before that change it passed on 4 cores and hung every time on 2.
 
 ## Checklist for a new Isar-backed test
 
@@ -172,7 +198,6 @@ wait, even once the write has landed, is still unbounded and hung PR 79's
 - [ ] Its file has a comment pointing to this doc.
 - [ ] Shared fixtures live in `tracker/testing/`.
 - [ ] Isar IO inside `testWidgets` goes through `tester.runAsync`.
-- [ ] Any read-back that verifies a UI-issued write uses `waitForRealIo` (or
-      another bounded read) - never a bare awaited repository call.
-- [ ] It passes under `act` with `--container-options "--cpus 4"`, not only
-      locally.
+- [ ] Any database call made with the app on screen uses `runWithApp`,
+      `waitForRealIo` or `waitForSession`, never a bare awaited one.
+- [ ] It passes on Linux under `taskset -c 0-1`, not only locally.

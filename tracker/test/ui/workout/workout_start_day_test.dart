@@ -138,7 +138,7 @@ void main() {
     await pumpUntil(tester, find.text('Start Pull'));
 
     // After eight weeks off, starting asks about a new training block.
-    await tester.runAsync(() async {
+    await runWithApp(tester, () async {
       final last = (await repo.sessions.getAll()).single;
       last
         ..startTime = last.startTime.subtract(const Duration(days: 56))

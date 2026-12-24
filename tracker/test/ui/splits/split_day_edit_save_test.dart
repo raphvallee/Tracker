@@ -107,7 +107,7 @@ void main() {
     expect(app.drafts.state.entries, isEmpty);
     await pumpRounds(tester, 3);
     expect(labelled('Set 2, 10 reps'), findsOneWidget);
-    final saved = await tester.runAsync(() => repo.splits.getById(splitId));
+    final saved = await runWithApp(tester, () => repo.splits.getById(splitId));
     final sets = saved!.splitDays.single.exercises.single.sets;
     expect(sets.map((s) => (s.minReps, s.maxReps, s.isWarmup)), [
       (8, 12, true),
