@@ -88,9 +88,11 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
                   FTextField(
                     hint: 'Search exercises',
                     control: FTextFieldControl.managed(
-                      onChange: (value) => setState(
-                        () => _query = value.text.trim().toLowerCase(),
-                      ),
+                      onChange: (value) {
+                        final query = value.text.trim().toLowerCase();
+                        // Also told when only the caret moved.
+                        if (query != _query) setState(() => _query = query);
+                      },
                     ),
                   ),
                   const SizedBox(height: 12),

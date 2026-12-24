@@ -8,6 +8,7 @@ import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
+import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 
@@ -88,8 +89,9 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
   /// Where the held set would land.
   int _to = 0;
 
-  /// The finger on the screen, and inside the tile.
-  Offset _finger = Offset.zero;
+  /// The finger on the screen, and inside the tile. The tile in the hand
+  /// alone follows it: the grid builds when a set changes places.
+  final _finger = ValueNotifier<Offset>(Offset.zero);
   Offset _grip = Offset.zero;
 
   /// Where the finger lifted the set, on the screen, until it has moved away
@@ -101,6 +103,9 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
   Offset _landing = Offset.zero;
 
   final _overlay = OverlayPortalController();
+
+  /// The tiles as last built.
+  final _kept = KeptParts();
 
   /// 0 on the grid, 1 up in the hand.
   late final AnimationController _lift = AnimationController(
@@ -153,6 +158,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
     _lift.dispose();
     _tip.dispose();
     _land.dispose();
+    _finger.dispose();
     super.dispose();
   }
 
@@ -184,9 +190,9 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
       _overBin = false;
       _binned = false;
       _to = index;
-      _finger = details.globalPosition;
-      _liftedAt = _finger;
-      _grip = _box.globalToLocal(_finger) - _placeOf(index);
+      _finger.value = details.globalPosition;
+      _liftedAt = details.globalPosition;
+      _grip = _box.globalToLocal(details.globalPosition) - _placeOf(index);
     });
     _land.value = 0;
     _tip.value = 0;
@@ -235,11 +241,9 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
 
   void _move(int id, LongPressMoveUpdateDetails details) {
     if (_held != id || !_dragging) return;
+    _finger.value = details.globalPosition;
     if (_liftedAt case final start?) {
-      if ((details.globalPosition - start).distance < kTouchSlop) {
-        setState(() => _finger = details.globalPosition);
-        return;
-      }
+      if ((details.globalPosition - start).distance < kTouchSlop) return;
       _liftedAt = null;
     }
     final at = _box.globalToLocal(details.globalPosition);
@@ -256,9 +260,9 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
     } else if (to != _to) {
       Haptics.tick();
     }
+    if (overBin == _overBin && to == _to) return;
     if (overBin != _overBin) _run(_tip, forward: overBin);
     setState(() {
-      _finger = details.globalPosition;
       _overBin = overBin;
       _to = to;
     });
@@ -325,6 +329,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final duration = Motion.of(context, Motion.state);
+    final colors = context.theme.colors;
     return LayoutBuilder(
       builder: (context, constraints) {
         _columns = math.max(
@@ -361,7 +366,19 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
               clipBehavior: Clip.none,
               children: <Widget>[
                 for (final (index, id) in _ids.indexed)
-                  place(ValueKey(id), _standsAt(index), _tile(index, id)),
+                  place(
+                    ValueKey(id),
+                    _standsAt(index),
+                    _kept.part(id, [
+                      index,
+                      id == _held,
+                      widget.sets[index],
+                      widget.sets.length,
+                      widget.changed(index),
+                      widget.timed,
+                      colors,
+                    ], () => _tile(index, id)),
+                  ),
                 place(
                   const ValueKey('end'),
                   _ids.length,
@@ -449,7 +466,6 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final colors = context.theme.colors;
-    final hand = overlay.globalToLocal(_finger - _grip);
     final landing = overlay.globalToLocal(_landing);
     return Positioned(
       left: 0,
@@ -459,8 +475,9 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
       child: IgnorePointer(
         child: ExcludeSemantics(
           child: AnimatedBuilder(
-            animation: Listenable.merge([_lift, _tip, _land]),
+            animation: Listenable.merge([_finger, _lift, _tip, _land]),
             builder: (context, child) {
+              final hand = overlay.globalToLocal(_finger.value - _grip);
               final landed = Motion.enter.transform(_land.value);
               final up = Motion.enter.transform(_lift.value) * (1 - landed);
               final tip = Motion.enter.transform(_tip.value);

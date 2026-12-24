@@ -28,6 +28,7 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/superset_frame.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/core/ui/when_seen.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/widgets/new_split_sheet.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -52,7 +53,7 @@ class StartView extends StatefulWidget {
   State<StartView> createState() => _StartViewState();
 }
 
-class _StartViewState extends State<StartView> {
+class _StartViewState extends State<StartView> with BuildsWhenSeen {
   final List<StreamSubscription<Object?>> _subscriptions = [];
   List<WorkoutSplit>? _splits;
   List<SplitDayVisit> _visits = const [];
@@ -98,17 +99,19 @@ class _StartViewState extends State<StartView> {
     _subscriptions
       ..add(
         repo.splits.watchAll().listen(
-          (splits) => setState(
+          (splits) => setWhenSeen(
             () =>
                 _splits = [...splits]
                   ..sort((a, b) => a.order.compareTo(b.order)),
           ),
         ),
       )
-      ..add(repo.gyms.watchAll().listen((gyms) => setState(() => _gyms = gyms)))
+      ..add(
+        repo.gyms.watchAll().listen((gyms) => setWhenSeen(() => _gyms = gyms)),
+      )
       ..add(
         repo.exercises.watchAll().listen(
-          (exercises) => setState(() {
+          (exercises) => setWhenSeen(() {
             _names = {
               for (final exercise in exercises) exercise.id: exercise.title,
             };
@@ -140,7 +143,7 @@ class _StartViewState extends State<StartView> {
     // Rotation follows the block: a fresh block starts the split again.
     final visits = await repo.sessions.since(block?.start).getSplitVisits();
     if (!mounted || _scopedBlock != block) return;
-    setState(() {
+    setWhenSeen(() {
       _visits = visits;
     });
   }
@@ -163,7 +166,7 @@ class _StartViewState extends State<StartView> {
       unit: _scopedUnit ?? weightUnitOf(context),
     ).then((found) {
       if (!mounted || _scopedBlock != block) return;
-      setState(
+      setWhenSeen(
         () => _last = {
           for (final MapEntry(:key, :value) in _last.entries)
             if (!missing.contains(key)) key: value,
@@ -382,8 +385,8 @@ class _StartViewState extends State<StartView> {
 
   Widget _withCurrentSplit(Widget Function(int? currentSplitId) builder) {
     if (SettingsCubit.maybeOf(context) == null) return builder(null);
-    return BlocSelector<SettingsCubit, SettingsState, int?>(
-      selector: (settings) => settings.currentSplitId,
+    return WhenSeen<SettingsCubit, SettingsState, int?>(
+      select: (settings) => settings.currentSplitId,
       builder: (context, currentSplitId) => builder(currentSplitId),
     );
   }

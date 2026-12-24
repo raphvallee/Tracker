@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
+import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
@@ -42,6 +43,29 @@ class _MovementPickerPageState extends State<MovementPickerPage> {
     if (!_ticked.remove(pattern)) _ticked.add(pattern);
   });
 
+  Widget _group(MuscleGroup group, {required bool isFirst}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      if (!isFirst) const SizedBox(height: 18),
+      Text(
+        muscleGroupLabel(group),
+        style: context.theme.typography.body.sm.copyWith(
+          fontWeight: FontWeight.w600,
+          color: context.theme.colors.mutedForeground,
+        ),
+      ),
+      const SizedBox(height: 8),
+      _Tiles(
+        patterns: [
+          for (final pattern in MovementPattern.values)
+            if (pattern.group == group) pattern,
+        ],
+        ticked: _ticked,
+        onPress: _toggle,
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
@@ -52,34 +76,15 @@ class _MovementPickerPageState extends State<MovementPickerPage> {
           child: CustomScrollView(
             slivers: <Widget>[
               CustomAppBar(context, title: widget.title),
-              SliverToBoxAdapter(
-                child: MaxWidth(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        for (final (i, group) in muscleGroupOrder.indexed) ...[
-                          if (i > 0) const SizedBox(height: 18),
-                          Text(
-                            muscleGroupLabel(group),
-                            style: theme.typography.body.sm.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: theme.colors.mutedForeground,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          _Tiles(
-                            patterns: [
-                              for (final pattern in MovementPattern.values)
-                                if (pattern.group == group) pattern,
-                            ],
-                            ticked: _ticked,
-                            onPress: _toggle,
-                          ),
-                        ],
-                      ],
-                    ),
+              // A group at a time, as there is room for it: the page opens
+              // without building all of its tiles in one frame.
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                sliver: SliverList.builder(
+                  itemCount: muscleGroupOrder.length,
+                  itemBuilder: (_, i) => MaxWidth(
+                    max: MaxWidth.defaultMaxWidth - 32,
+                    child: _group(muscleGroupOrder[i], isFirst: i == 0),
                   ),
                 ),
               ),

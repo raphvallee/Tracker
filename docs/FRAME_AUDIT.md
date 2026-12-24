@@ -163,6 +163,42 @@ Why the rows of the Workout tab still over 4 ms stay there:
 
 "Superset: Do separately today" took 19 ms before #172 and 24 after. Its cause, the page left being built again to fade out, is older than #172 and gone now; whether #172 added to it was not measured. "Next, to the reps" with the ruler, 4.1 ms after #172, took 3.6 ms on that same commit in launches that alternated with this build (3.3 ms), so its rise was noise.
 
+### Splits tab
+
+The Splits tab and its day editor came next. Worst UI frame in a typical repeat, in milliseconds, against `8bd4a6c` (#173), one launch of each build with two repeats (control 1.4 before, 2.0 after). A second run, with a busier control (up to 4.7) and two cards instead of one built in the day editor's first frame, agrees: there every repeat of the new build is faster than every one of the old, but for the Movement picker, where the slowest new one (4.7) equals the fastest old one.
+
+| Area | Page or animation | Before | After |
+|---|---|---|---|
+| splits | Split QR page: open | 14.3 | 3.4 |
+| day editor | Split day editor: open | 9.7 | 5.1 |
+| day editor | Split day editor: a set dragged onto the bin | 6.1 | 2.1 |
+| day editor | Split day editor: a removed exercise restored | 7.6 | 3.8 |
+| superset editor | Split day editor: an exercise dropped on another, a superset is made | 7.6 | 4.0 |
+| superset editor | Split day editor: taken out of the superset, the card splits | 7.1 | 3.8 |
+| day editor | Split day editor: Add set, save bar slides up | 6.7 | 3.4 |
+| day editor | Split day editor: a set held, dragged and dropped | 5.7 | 3.1 |
+| splits | Splits: Make current, the splits slide | 5.4 | 3.0 |
+| day editor | Split day editor: an exercise swiped away | 5.7 | 3.6 |
+| day editor | Split day editor: an exercise held and moved down one | 6.6 | 4.6 |
+| day editor | Movement picker: open | 5.7 | 3.7 |
+| splits | Splits: a day swiped away | 4.0 | 2.2 |
+
+These are over 4 ms, or were in one of the runs:
+
+| Area | Page or animation | Before | After | Why |
+|---|---|---|---|---|
+| superset editor | Split day editor: Superset with, from the menu | 7.0 | 6.1 | Two cards become one and every card below moves up a place, so all of them are built in one frame while the menu closes |
+| day editor | Split day editor: open | 9.7 | 5.1 | All its cards in the first frame seen. One is built in the frame before; two there did not measure better |
+| day editor | Split day editor: an exercise held and moved down one | 6.6 | 4.6 | The cards that change places are built with their new numbers as they land |
+| splits | Splits: Duplicate, a split comes in | 4.5 | 4.4 | The new split is built whole in the frame it comes in |
+| splits | Import split page: open | 4.7 | 4.9 | Not traced: its preview is one card |
+| splits | Split name sheet: open, keyboard up | 4.8 | 6.2 | Building the sheet and its field, traced. 3.9 in the next run: noise |
+| day editor | Split day editor: name focused, keyboard up | 3.6 | 6.0 | Nothing stood out in its trace. 2.9 in the next run: noise |
+| splits | New split sheet: open, fling down | 3.5, 4.1 | 4.3, 5.7 | Not changed; 3.8 for its opening in the next run |
+| day editor | Set target sheet: open, keypad slides in | 4.2, 3.6 | 4.6, 4.4 | Not changed: the keypad's keys are laid out as it comes in |
+
+The workout overview, measured for the shared code, did not change beyond the noise. "Exercise picker: search focused" had one frame of 11 to 17 ms in that busy run (4.7 before): the picker built itself whole when its field was focused, on `8bd4a6c` too. It no longer does, which was not measured.
+
 ### What made the difference, for the pages still to do
 
 - **Read `MediaQuery` low in the tree.** A page that reads the keyboard's height builds again on every frame of it moving, and a callback that calls `MediaQuery.of` signs its page up for that. Use the widgets of `keyboard_inset.dart` and `mediaNow`.
@@ -176,6 +212,10 @@ Why the rows of the Workout tab still over 4 ms stay there:
 - **An outline that gets thicker lays out everything inside it.** The open row's border grew from 1 to 2 px, so its content got narrower on every frame. Keep the inside's width fixed.
 - **`AnimatedSwitcher` with a `layoutBuilder` that wraps only the page left** moves that page to another place in the tree, and builds it again. Wrap both the same way.
 - **What two states show in the same place in a `Column` shares one element.** A folded row's note took over the open one's, and animated away a line that was already gone.
+- **A page in a hidden tab builds with every edit of what it shows.** Editing a split built the Splits page under the editor and the Workout tab's start page as well. `BuildsWhenSeen` and `WhenSeen` (`when_seen.dart`) make them wait until everything stands still or they are shown.
+- **An edit changes one card, and the page builds them all.** `KeptParts` (`kept_parts.dart`) gives back the widget built last time while nothing it was built from changed. List everything it shows and every value its callbacks hold, or it goes stale; let callbacks read the rest when they are called.
+- **What follows a finger should not be `setState`.** A `ValueNotifier` that only the thing in the hand listens to leaves the grid alone.
+- **Work that needs no widget can start before the page.** The QR code is worked out in an isolate from the moment the share sheet opens.
 - **Actions that wait less, not tried further:** ending an action once the app stands still saved 15% of a run, with the same frames caught. Not worth another rule in the test.
 
 ## Every page and animation
