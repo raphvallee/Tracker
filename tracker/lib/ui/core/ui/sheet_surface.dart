@@ -31,57 +31,61 @@ class SheetSurface extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: child,
     );
-    return OpeningFrames(
-      child: Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: colors.background,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(top: 8, bottom: 14),
-                  decoration: BoxDecoration(
-                    color: colors.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              if (scrollable)
-                Flexible(
-                  child: SingleChildScrollView(
-                    controller: controller,
-                    child: padded,
-                  ),
-                )
-              else
-                padded,
-              if (footer case final footer?)
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: footerLine
-                        ? Border(top: BorderSide(color: colors.border))
-                        : null,
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      footerLine ? 12 : 4,
-                      16,
-                      16,
+    // Its own layers: the sheet slides, and its content scrolls, without
+    // being painted again on every frame.
+    return RepaintBoundary(
+      child: OpeningFrames(
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: colors.background,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(top: 8, bottom: 14),
+                    decoration: BoxDecoration(
+                      color: colors.border,
+                      borderRadius: BorderRadius.circular(2),
                     ),
-                    child: footer,
                   ),
                 ),
-            ],
+                if (scrollable)
+                  Flexible(
+                    child: SingleChildScrollView(
+                      controller: controller,
+                      child: RepaintBoundary(child: padded),
+                    ),
+                  )
+                else
+                  padded,
+                if (footer case final footer?)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: footerLine
+                          ? Border(top: BorderSide(color: colors.border))
+                          : null,
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        footerLine ? 12 : 4,
+                        16,
+                        16,
+                      ),
+                      child: footer,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

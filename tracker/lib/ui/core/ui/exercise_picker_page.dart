@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
@@ -6,9 +8,12 @@ import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
+import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/stepped_rows.dart';
 
 /// Picks one exercise of the whole library, by name or muscle group; pops
 /// it, or nothing when left. Everything that asks for an exercise uses it.
@@ -33,13 +38,48 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
   MuscleGroup? _group;
   bool _loaded = false;
 
+  /// The page's parts and rows, as last built.
+  final KeptParts _kept = KeptParts();
+
+  /// The rows built frame by frame as the page opens or its list changes.
+  List<int> _steps = const [];
+
+  /// The least room a row takes, and what is over the first one.
+  static const double _rowHeight = 48;
+  static const double _overRows = 200;
+
+  static int _rowsIn(double height) =>
+      math.max(1, ((height - _overRows) / _rowHeight).ceil());
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_loaded) {
       _loaded = true;
       _load();
+      if (OpeningFrames.isFirst(context)) {
+        _steps = [4, _rowsIn(mediaNow(context).size.height)];
+      }
     }
+  }
+
+  /// Shows other exercises: the rows over the keyboard at once, the ones
+  /// under it a frame later.
+  void _show(VoidCallback change) {
+    final media = mediaNow(context);
+    setState(() {
+      change();
+      _steps = [
+        _rowsIn(media.size.height - media.viewInsets.bottom),
+        _rowsIn(media.size.height),
+      ];
+    });
+  }
+
+  void _onSearch(TextEditingValue value) {
+    final query = value.text.trim().toLowerCase();
+    // Also told when only the caret moved.
+    if (query != _query) _show(() => _query = query);
   }
 
   /// Read at once, so the page slides in with its list.
@@ -68,16 +108,25 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
             exercise.title.toLowerCase().contains(_query))
           exercise,
     ];
-    Widget chip(String label, MuscleGroup? value) => FButton(
-      variant: group == value ? .secondary : .outline,
-      size: .sm,
-      mainAxisSize: .min,
-      onPress: () => setState(() => _group = group == value ? null : value),
-      child: Text(label),
+    final places = {for (final (i, e) in shown.indexed) e.id: i};
+    Widget chip(String label, MuscleGroup? value) => _kept.part(
+      ('chip', value),
+      [group == value],
+      () => FButton(
+        variant: group == value ? .secondary : .outline,
+        size: .sm,
+        mainAxisSize: .min,
+        onPress: () => _show(() => _group = _group == value ? null : value),
+        child: Text(label),
+      ),
     );
     return CustomScrollView(
       slivers: <Widget>[
-        CustomAppBar(context, title: ExercisePickerPage.title),
+        _kept.part(
+          'bar',
+          const [],
+          () => CustomAppBar(context, title: ExercisePickerPage.title),
+        ),
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -85,14 +134,12 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  FTextField(
-                    hint: 'Search exercises',
-                    control: FTextFieldControl.managed(
-                      onChange: (value) {
-                        final query = value.text.trim().toLowerCase();
-                        // Also told when only the caret moved.
-                        if (query != _query) setState(() => _query = query);
-                      },
+                  _kept.part(
+                    'search',
+                    const [],
+                    () => FTextField(
+                      hint: 'Search exercises',
+                      control: FTextFieldControl.managed(onChange: _onSearch),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -111,29 +158,41 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
             ),
           ),
         ),
-        SliverList.builder(
-          itemCount: shown.length,
-          itemBuilder: (context, index) {
-            final exercise = shown[index];
-            return MaxWidth(
-              child: FItem(
-                prefix: exercise.id == widget.selectedId
-                    ? const Icon(FLucideIcons.check, size: 18)
-                    : null,
-                title: Text(exercise.title),
-                subtitle: Text(
-                  exercise.primaryMuscle
-                      .map((muscle) => muscle.scientificName)
-                      .join(', '),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onPress: () => Navigator.of(context).pop(exercise),
-              ),
-            );
-          },
+        SteppedRows(
+          run: (_query, _group),
+          steps: _steps,
+          count: shown.length,
+          builder: (context, count) => SliverList.builder(
+            itemCount: count,
+            findChildIndexCallback: (key) =>
+                key is ValueKey<int> ? places[key.value] : null,
+            itemBuilder: (context, index) => _row(shown[index]),
+          ),
         ),
         const KeyboardRoom(),
       ],
     );
   }
+
+  /// Kept by its exercise: one read again is another object.
+  Widget _row(Exercise exercise) => _kept.part(
+    ('row', exercise.id),
+    [identityHashCode(exercise), exercise.id == widget.selectedId],
+    () => MaxWidth(
+      key: ValueKey<int>(exercise.id),
+      child: FItem(
+        prefix: exercise.id == widget.selectedId
+            ? const Icon(FLucideIcons.check, size: 18)
+            : null,
+        title: Text(exercise.title),
+        subtitle: Text(
+          exercise.primaryMuscle
+              .map((muscle) => muscle.scientificName)
+              .join(', '),
+          overflow: TextOverflow.ellipsis,
+        ),
+        onPress: () => Navigator.of(context).pop(exercise),
+      ),
+    ),
+  );
 }

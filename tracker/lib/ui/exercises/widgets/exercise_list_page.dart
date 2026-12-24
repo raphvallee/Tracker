@@ -6,7 +6,6 @@ import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
-import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
@@ -73,13 +72,7 @@ class ExerciseListPage extends StatelessWidget {
                         ),
                       )
                     else
-                      ItemCard(
-                        divider: .full,
-                        children: [
-                          for (final exercise in exercises)
-                            exerciseItem(context, library, exercise),
-                        ],
-                      ),
+                      ExerciseRows(library: library, exercises: exercises),
                   ],
                 ),
               ),

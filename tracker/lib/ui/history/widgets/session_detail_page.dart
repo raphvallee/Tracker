@@ -18,6 +18,7 @@ import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/plan_bar.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -174,6 +175,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
     final session = _session;
     final groups = groupByExercise(session.sets);
     final records = personalRecordsOf(context).inSession(session.id);
+    final frames = _framesOf(groups, MediaQuery.sizeOf(context).height);
     return CustomScrollView(
       slivers: <Widget>[
         CustomAppBar(
@@ -215,18 +217,22 @@ class _SessionDetailPageState extends State<SessionDetailPage>
                       ),
                     ),
                   for (final (i, group) in groups.indexed)
-                    _ExerciseBlock(
-                      name: _nameOf(group.exerciseId),
-                      group: group,
-                      record: records[group.exerciseId],
-                      timed: _timed.contains(group.exerciseId),
-                      first: i == 0,
-                      folded: _folded.contains(group.exerciseId),
-                      onToggle: () => setState(() {
-                        if (!_folded.remove(group.exerciseId)) {
-                          _folded.add(group.exerciseId);
-                        }
-                      }),
+                    LaterFrame(
+                      frames: frames[i],
+                      height: _heightOf(group),
+                      child: _ExerciseBlock(
+                        name: _nameOf(group.exerciseId),
+                        group: group,
+                        record: records[group.exerciseId],
+                        timed: _timed.contains(group.exerciseId),
+                        first: i == 0,
+                        folded: _folded.contains(group.exerciseId),
+                        onToggle: () => setState(() {
+                          if (!_folded.remove(group.exerciseId)) {
+                            _folded.add(group.exerciseId);
+                          }
+                        }),
+                      ),
                     ),
                 ],
               ),
@@ -235,6 +241,27 @@ class _SessionDetailPageState extends State<SessionDetailPage>
         ),
       ],
     );
+  }
+
+  /// About how tall [group] is with its sets shown, and never more.
+  static double _heightOf(ExerciseSets group) => 44 + 30.0 * group.sets.length;
+
+  /// The frame each of [groups] is built in as the page opens: the first
+  /// ones off the screen, then what else can be in view, then the rest.
+  static List<int> _framesOf(List<ExerciseSets> groups, double height) {
+    var top = 150.0;
+    return [
+      for (final group in groups)
+        () {
+          final frame = top < height * 0.4
+              ? 0
+              : top < height
+              ? 1
+              : 2;
+          top += _heightOf(group);
+          return frame;
+        }(),
+    ];
   }
 
   /// Restore, only while the cubit can bring this workout back.

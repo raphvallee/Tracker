@@ -19,10 +19,12 @@ import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
+import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/stepped_rows.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -96,6 +98,14 @@ class _HistoryPageState extends State<HistoryPage> {
 
   final ScrollController _scroll = ScrollController();
 
+  /// The rows and the search bar, as last built.
+  final KeptParts _kept = KeptParts();
+
+  /// The results built frame by frame when search shows others, and which
+  /// time that was.
+  List<int> _steps = const [];
+  int _run = 0;
+
   /// The row a calendar jump landed on, marked for a moment.
   int? _marked;
   Timer? _unmark;
@@ -105,6 +115,9 @@ class _HistoryPageState extends State<HistoryPage> {
   HistorySearchData _search = HistorySearchData.empty;
   final TextEditingController _queryText = TextEditingController();
   FuzzyQuery _query = FuzzyQuery('');
+
+  /// The text [_query] was made from.
+  String _searched = '';
   HistoryFilter _filter = HistoryFilter.none;
 
   /// The workouts search shows, newest first, and their dates.
@@ -220,6 +233,7 @@ class _HistoryPageState extends State<HistoryPage> {
 
   void _load() {
     _stale = false;
+    _kept.clear();
     final repo = _repo;
     if (repo == null) return;
     try {
@@ -266,7 +280,23 @@ class _HistoryPageState extends State<HistoryPage> {
   // Search reads every workout once, when it opens, and again after a
   // save; each keystroke and filter change only runs over what was read.
 
+  /// Search is about to show other results: the rows over the keyboard come
+  /// at once, the ones under it a frame later.
+  void _replaceRows() {
+    final media = mediaNow(context);
+    final row = _metrics(context).row;
+    // Under the search bar, which is at least this tall.
+    final over = media.padding.top + 48;
+    int rowsIn(double height) => math.max(1, ((height - over) / row).ceil());
+    _run++;
+    _steps = [
+      rowsIn(media.size.height - media.viewInsets.bottom),
+      rowsIn(media.size.height),
+    ];
+  }
+
   void _openSearch() {
+    _steps = const [];
     setState(() {
       _searching = true;
       _readSearch();
@@ -275,11 +305,13 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   void _closeSearch() {
+    _kept.clear();
     setState(() {
       _searching = false;
       _search = HistorySearchData.empty;
       _queryText.clear();
       _query = FuzzyQuery('');
+      _searched = '';
       _filter = HistoryFilter.none;
       _results = const [];
       _resultDates = WorkoutDateIndex(const []);
@@ -291,6 +323,7 @@ class _HistoryPageState extends State<HistoryPage> {
   void _readSearch() {
     final repo = _repo;
     if (repo == null) return;
+    _kept.clear();
     try {
       // Search follows what the list shows: the block, until the earlier
       // workouts are revealed.
@@ -320,7 +353,11 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   void _onQueryChanged(String text) {
+    // Also told when only the caret moved.
+    if (text == _searched) return;
+    _replaceRows();
     setState(() {
+      _searched = text;
       _query = FuzzyQuery(text);
       _refilter();
     });
@@ -328,6 +365,7 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   void _setFilter(HistoryFilter filter) {
+    _replaceRows();
     setState(() {
       _filter = filter;
       _refilter();
@@ -353,9 +391,11 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   void _clearSearch() {
+    _replaceRows();
     _queryText.clear();
     setState(() {
       _query = FuzzyQuery('');
+      _searched = '';
       _filter = HistoryFilter.none;
       _refilter();
     });
@@ -677,12 +717,16 @@ class _HistoryPageState extends State<HistoryPage> {
       child: CustomScrollView(
         controller: _scroll,
         slivers: <Widget>[
-          _SearchBar(
-            controller: _queryText,
-            filters: _filter.activeCount,
-            onChanged: _onQueryChanged,
-            onClose: _closeSearch,
-            onFilters: _error == null ? () => _openFilters() : null,
+          _kept.part(
+            'search bar',
+            [_filter.activeCount, _error == null],
+            () => _SearchBar(
+              controller: _queryText,
+              filters: _filter.activeCount,
+              onChanged: _onQueryChanged,
+              onClose: _closeSearch,
+              onFilters: _error == null ? () => _openFilters() : null,
+            ),
           ),
           // Grows in with the first search instead of pushing the results
           // down in one frame, and shrinks away when it is cleared.
@@ -743,19 +787,24 @@ class _HistoryPageState extends State<HistoryPage> {
           else ...[
             SliverPadding(
               padding: EdgeInsets.only(top: searched ? 0 : 4, bottom: 32),
-              sliver: SliverVariedExtentList.builder(
-                itemCount: _results.length,
-                itemExtentBuilder: (index, _) => index < _results.length
-                    ? _extentAt(index, metrics, _resultDates)
-                    : null,
-                itemBuilder: (context, index) => _row(
-                  context,
-                  index,
-                  metrics,
-                  dates: _resultDates,
-                  session: _search.sessions[_results[index].id],
-                  names: _search.exerciseNames,
-                  query: _query,
+              sliver: SteppedRows(
+                run: _run,
+                steps: _steps,
+                count: _results.length,
+                builder: (context, count) => SliverVariedExtentList.builder(
+                  itemCount: count,
+                  itemExtentBuilder: (index, _) => index < count
+                      ? _extentAt(index, metrics, _resultDates)
+                      : null,
+                  itemBuilder: (context, index) => _row(
+                    context,
+                    index,
+                    metrics,
+                    dates: _resultDates,
+                    session: _search.sessions[_results[index].id],
+                    names: _search.exerciseNames,
+                    query: _query,
+                  ),
                 ),
               ),
             ),
@@ -851,34 +900,90 @@ class _HistoryPageState extends State<HistoryPage> {
     final shown = dates == null ? _sessionAt(index) : session;
     final start = list.startAt(index);
     final heading = list.startsMonth(index)
-        ? _MonthHeading(
+        ? (
             label: monthLabel(start.year, start.month),
             count: list.countInMonth(start.year, start.month),
-            height: metrics.heading,
           )
         : null;
-    final Widget row = shown == null
-        ? SizedBox(height: metrics.row)
-        : _SessionRow(
-            session: shown,
-            names: names ?? _names,
-            query: query,
-            height: metrics.row,
-            marked: dates == null && _marked == index,
-            onOpen: () => pushTo(
-              context,
-              SessionDetailPage(session: shown, gymName: _gymNameOf(shown)),
-            ),
-          );
-    return MaxWidth(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[?heading, row],
+    if (shown == null) return _placed(heading, metrics, null);
+    final (:exercises, :found) = _exercisesOf(shown, names ?? _names, query);
+    final marked = dates == null && _marked == index;
+    // By its workout, not its place: a letter typed moves most rows.
+    return _kept.part(
+      ('row', shown.id),
+      [
+        identityHashCode(shown),
+        heading,
+        metrics.row,
+        metrics.heading,
+        marked,
+        exercises.join('\n'),
+        found.join('\n'),
+      ],
+      () => _placed(
+        heading,
+        metrics,
+        _SessionRow(
+          session: shown,
+          exercises: exercises,
+          found: found,
+          height: metrics.row,
+          marked: marked,
+          onOpen: () => pushTo(
+            context,
+            SessionDetailPage(session: shown, gymName: _gymNameOf(shown)),
+          ),
         ),
       ),
     );
+  }
+
+  /// [row] under the [heading] of its month, if it starts one; the room of a
+  /// workout that could not be read without one.
+  static Widget _placed(
+    ({String label, int count})? heading,
+    _Metrics metrics,
+    Widget? row,
+  ) => MaxWidth(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (heading != null)
+            _MonthHeading(
+              label: heading.label,
+              count: heading.count,
+              height: metrics.heading,
+            ),
+          row ?? SizedBox(height: metrics.row),
+        ],
+      ),
+    ),
+  );
+
+  /// The names of the exercises of [session], the ones [query] finds first.
+  static ({List<String> exercises, Set<String> found}) _exercisesOf(
+    WorkoutSession session,
+    Map<int, String> names,
+    FuzzyQuery? query,
+  ) {
+    final exercises = [
+      for (final group in groupByExercise(session.sets))
+        names[group.exerciseId] ?? 'Exercise ${group.exerciseId}',
+    ];
+    final found = query == null || query.isEmpty
+        ? const <String>{}
+        : {
+            for (final name in exercises)
+              if (query.findsAny(searchWords(name))) name,
+          };
+    if (found.isNotEmpty) {
+      exercises.sort(
+        (a, b) => (found.contains(a) ? 0 : 1) - (found.contains(b) ? 0 : 1),
+      );
+    }
+    return (exercises: exercises, found: found);
   }
 }
 
@@ -1041,18 +1146,18 @@ class _MonthHeading extends StatelessWidget {
 class _SessionRow extends StatelessWidget {
   const _SessionRow({
     required this.session,
-    required this.names,
-    this.query,
+    required this.exercises,
+    required this.found,
     required this.height,
     required this.marked,
     required this.onOpen,
   });
 
   final WorkoutSession session;
-  final Map<int, String> names;
+  final List<String> exercises;
 
-  /// The search shown: the exercises it finds come first, in bold.
-  final FuzzyQuery? query;
+  /// The exercises the search shown finds, in bold.
+  final Set<String> found;
   final double height;
 
   /// Just jumped to from the calendar.
@@ -1066,22 +1171,6 @@ class _SessionRow extends StatelessWidget {
     final muted = theme.colors.mutedForeground;
     final start = session.startTime;
     final end = session.endTime;
-    final exercises = [
-      for (final group in groupByExercise(session.sets))
-        names[group.exerciseId] ?? 'Exercise ${group.exerciseId}',
-    ];
-    final query = this.query;
-    final found = query == null || query.isEmpty
-        ? const <String>{}
-        : {
-            for (final name in exercises)
-              if (query.findsAny(searchWords(name))) name,
-          };
-    if (found.isNotEmpty) {
-      exercises.sort(
-        (a, b) => (found.contains(a) ? 0 : 1) - (found.contains(b) ? 0 : 1),
-      );
-    }
     const tabular = [FontFeature.tabularFigures()];
     return Semantics(
       button: true,

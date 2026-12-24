@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/exercise.dart';
@@ -5,8 +7,13 @@ import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
+import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/kept_parts.dart';
+import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
+import 'package:tracker/ui/core/ui/stepped_rows.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
@@ -158,6 +165,98 @@ FItem exerciseItem(
   );
 }
 
+/// [exercises] in a card, a row each. A screen full of them is too much for
+/// one frame, and most lists are longer: the rows in view come first, the
+/// others under the bottom of the screen in the frames after.
+class ExerciseRows extends StatefulWidget {
+  const ExerciseRows({
+    super.key,
+    required this.library,
+    required this.exercises,
+    this.run,
+    this.arriving = false,
+  });
+
+  final ExerciseLibrary library;
+  final List<Exercise> exercises;
+
+  /// Names the list, for one that changes in place: see [SteppedRows.run].
+  final Object? run;
+
+  /// Whether the card fades in: nobody sees its first frames.
+  final bool arriving;
+
+  @override
+  State<ExerciseRows> createState() => _ExerciseRowsState();
+}
+
+class _ExerciseRowsState extends State<ExerciseRows> {
+  /// The least room a row takes, and what is over the first one.
+  static const double _rowHeight = 56;
+  static const double _overRows = 150;
+  static const int _perStep = 6;
+
+  final KeptParts _kept = KeptParts();
+  late List<int> _steps;
+
+  @override
+  void initState() {
+    super.initState();
+    _steps = _stepsOf(
+      unseen: widget.arriving || OpeningFrames.isFirst(context),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The rows were built with this page's theme and weight unit.
+    _kept.clear();
+  }
+
+  @override
+  void didUpdateWidget(ExerciseRows oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.library, oldWidget.library)) _kept.clear();
+    if (widget.run != oldWidget.run) _steps = _stepsOf(unseen: false);
+  }
+
+  List<int> _stepsOf({required bool unseen}) {
+    final media = mediaNow(context);
+    final room = media.size.height - media.viewInsets.bottom - _overRows;
+    final inView = math.max(1, (room / _rowHeight).ceil());
+    return [
+      if (unseen) inView ~/ 3,
+      for (var rows = inView; rows < widget.exercises.length; rows += _perStep)
+        rows,
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => SteppedRows(
+    run: widget.run,
+    steps: _steps,
+    count: widget.exercises.length,
+    builder: (_, count) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        ItemCard(
+          divider: .full,
+          children: [
+            for (final exercise in widget.exercises.take(count))
+              _kept.part(exercise.id, const [], () => _row(exercise)) as FItem,
+          ],
+        ),
+        // About the room of the rows still to come.
+        SizedBox(height: (widget.exercises.length - count) * _rowHeight),
+      ],
+    ),
+  );
+
+  FItem _row(Exercise exercise) =>
+      exerciseItem(context, widget.library, exercise);
+}
+
 /// The small outlined "In split" mark beside an exercise the current split
 /// plans.
 class InSplitTag extends StatelessWidget {
@@ -232,10 +331,23 @@ class NewExerciseTile extends StatelessWidget {
 /// [cells] two to a row (more on a wide window), each row as tall as its
 /// tallest cell.
 class TileGrid extends StatelessWidget {
-  const TileGrid({super.key, required this.cells, this.minCellWidth = 160});
+  const TileGrid({
+    super.key,
+    required this.cells,
+    this.minCellWidth = 160,
+    this.frameOf,
+    this.rowHeight = 112,
+  });
 
   final List<Widget> cells;
   final double minCellWidth;
+
+  /// The frame each row is built in, for tiles that fade in: nobody sees
+  /// their first frames. Null for all of them at once.
+  final int Function(int row)? frameOf;
+
+  /// About how tall a row is, until it is built.
+  final double rowHeight;
 
   static const double gap = 8;
 
@@ -254,19 +366,24 @@ class TileGrid extends StatelessWidget {
         children: <Widget>[
           for (var row = 0; row < cells.length; row += columns) ...[
             if (row > 0) const SizedBox(height: gap),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  for (var i = row; i < row + columns; i++) ...[
-                    if (i > row) const SizedBox(width: gap),
-                    Expanded(
-                      child: i < cells.length
-                          ? cells[i]
-                          : const SizedBox.shrink(),
-                    ),
+            LaterFrame(
+              arriving: true,
+              frames: frameOf?.call(row ~/ columns) ?? 0,
+              height: rowHeight,
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (var i = row; i < row + columns; i++) ...[
+                      if (i > row) const SizedBox(width: gap),
+                      Expanded(
+                        child: i < cells.length
+                            ? cells[i]
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ],

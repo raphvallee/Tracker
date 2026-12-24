@@ -39,10 +39,12 @@ import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
+import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -166,6 +168,9 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   /// an edit of the open set, on every frame of a drag along the number
   /// entry's ruler, leaves the others alone.
   final Map<int, (Object, Widget)> _folded = {};
+
+  /// What is around the rows, as last built.
+  final KeptParts _kept = KeptParts();
 
   /// The open row, as last built: the keypad scrolls it into view.
   BuildContext? _openRowContext;
@@ -1443,7 +1448,15 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           children: <Widget>[
             CustomScrollView(
               slivers: <Widget>[
-                CustomAppBar(context, title: 'Edit workout', trailing: _menu()),
+                _kept.part(
+                  'bar',
+                  const [],
+                  () => CustomAppBar(
+                    context,
+                    title: 'Edit workout',
+                    trailing: _menu(),
+                  ),
+                ),
                 SliverToBoxAdapter(
                   child: MaxWidth(
                     child: EntryRoom(
@@ -1454,13 +1467,27 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                          _fieldsCard(context),
+                          _kept.part('fields', [
+                            _draft.title,
+                            _draft.gymId,
+                            _gymLabel,
+                            _draft.startTime,
+                            dateTimeLabel(_draft.startTime),
+                            _draft.endTime,
+                            _endLabel,
+                            widget.session,
+                            context.theme,
+                          ], () => _fieldsCard(context)),
                           ..._exercises(context),
                           Align(
                             alignment: AlignmentDirectional.centerStart,
-                            child: _AddButton(
-                              label: 'Add exercise',
-                              onPress: _addExercise,
+                            child: _kept.part(
+                              'add exercise',
+                              const [],
+                              () => _AddButton(
+                                label: 'Add exercise',
+                                onPress: _addExercise,
+                              ),
                             ),
                           ),
                           // Room to scroll clear of the save bar, opening
@@ -1588,6 +1615,9 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   List<Widget> _exercises(BuildContext context) {
     final theme = context.theme;
+    final inView =
+        (MediaQuery.sizeOf(context).height - _overRows) ~/ _rowHeight;
+    var place = 0;
     final groups = <int, List<int>>{};
     for (final (i, set) in _draft.sets.indexed) {
       (groups[set.exerciseId] ??= <int>[]).add(i);
@@ -1622,20 +1652,42 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
             ],
           ),
         ),
-        for (final index in indices) _setRow(context, index),
+        for (final index in indices)
+          LaterFrame(
+            key: ValueKey('edit-set-${_rowIds[index]}'),
+            frames: _frameOf(place++, inView),
+            child: _setRow(context, index),
+          ),
         Align(
           alignment: AlignmentDirectional.centerStart,
-          child: _AddButton(
-            label: 'Add set',
-            onPress: () {
-              _closeRow();
-              _addSet(exerciseId);
-            },
+          child: _kept.part(
+            ('add set', exerciseId),
+            const [],
+            () => _AddButton(
+              label: 'Add set',
+              onPress: () {
+                _closeRow();
+                _addSet(exerciseId);
+              },
+            ),
           ),
         ),
       ],
     ];
   }
+
+  /// The least room a set's row takes, and what is over the first one.
+  static const double _rowHeight = 52;
+  static const double _overRows = 280;
+
+  /// The frame the row at [place] on the page is built in as the page opens:
+  /// a few in the first, off the screen, what can be in view in the second,
+  /// then the rest.
+  static int _frameOf(int place, int inView) => place < 5
+      ? 0
+      : place <= inView
+      ? 1
+      : 2;
 
   Widget _setRow(BuildContext context, int index) {
     final rowId = _rowIds[index];
@@ -1659,7 +1711,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final tag = set.isNew ? 'New' : (edited ? 'Edited' : null);
     final was = edited ? _wasLine(context, saved, set) : null;
     final row = AnimatedReveal(
-      key: ValueKey('edit-set-$rowId'),
       // A set added here grows in; the others are there from the start.
       appear: set.isNew,
       child: SwipeToDelete(
