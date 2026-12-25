@@ -15,7 +15,7 @@ import 'package:tracker/domain/services/rest_timer.dart';
 
 class SettingsState {
   factory SettingsState.fromJson(Map<String, dynamic> json) {
-    // Hydrated-state schema versioning (PRODUCTION_READINESS.md Phase 1).
+    // Hydrated-state schema versioning.
     // v1 = the original shape; v2 adds set prefill, number entry, the
     // effort scale, the current split and when splits were last picked. Payloads written before versioning have no 'v' key and
     // read as v1. v3 adds the range every graph shows; its graphs each name

@@ -1,5 +1,5 @@
 // Runs alone in its own process: each Isar-backed case gets a fresh libisar
-// native pool (see docs/TESTING_ISAR_CI.md).
+// native pool (see docs/internals/14_isar-tests.md).
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';

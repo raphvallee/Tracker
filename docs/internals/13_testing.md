@@ -1,0 +1,39 @@
+# Testing
+
+Rules for writing tests, and for asking for them in review.
+
+**Before you write a test that opens a real Isar database, read [Isar tests on CI](./14_isar-tests.md).** Each Isar-backed case gets a `*_test.dart` file of its own, or it hangs on the CI runner while passing on your PC.
+
+## What to test
+
+**Proof is not a permanent test.** Every fix needs proof, recorded in the pull request's Verification section: a repro command, a temporary test, a scenario run, a runtime trace, or before and after captures. Delete temporary tests before committing unless they clear the keep bar. Zero new tests is a valid, expected outcome for a narrow fix.
+
+**Keep bar.** Commit a new test (or table row) only when both are true:
+
+1. It catches a realistic regression that Dart's types, lint and the existing tests miss.
+2. Normal users would hit it and we would drop work to hotfix it, or it guards a high-consequence area: data loss or corruption, a lost or stuck workout, migrations (Isar, hydrated payloads), protocol correctness (backups, shared splits), security, or a documented perf guard.
+
+**Leave out** what types already guarantee, trivial logic, smoke runs, mock-call mirrors, callback wiring, static text and props, exotic edges, cosmetic, copy, ordering, threshold, focus, scroll and animation tweaks, one-off typo or null guards, dev and CI tooling, and redundant rows that take the same branch as a kept one.
+
+- Changes to main flows of persistence, workout logging, migrations, backup or split sharing ship with focused tests.
+- **Extend before you add.** When a test covers the behavior, add a row or an assertion there. Almost never create a new test file for a single bug fix. An Isar-backed case that clears the bar is the exception: it needs its own file.
+- **Test at one layer**, the lowest one that fails on `main`. When a shared helper fixes several call sites, test one representative caller.
+- **Widget tests are expensive**, Isar-backed ones most of all. Add one only when the behavior clears the bar and needs real widgets. Logic a widget calls gets a unit test in `test/domain/` or a cubit test. Visual, layout and focus polish gets before and after captures as proof, and no test.
+- **In review**, a request for a test must name the realistic regression and why existing checks miss it. Never request tests for exotic edges, cosmetic tweaks or optional nits. Flag any new test that breaks these rules and name the fix: delete it, fold it into an existing case, keep one layer, or move pure logic out of a widget test.
+
+## Where tests go
+
+`tracker/test/` mirrors `tracker/lib/`:
+
+| Folder | Holds | Cost |
+| --- | --- | --- |
+| `test/domain/`, `test/utils/` | pure Dart, no database, no widgets | milliseconds |
+| `test/data/` | repositories and services on a real Isar | a process per file |
+| `test/ui/<feature>/` | cubits and widgets | seconds |
+| `test/ui/visual_screenshots/` | the sweep that renders every page | the slowest |
+
+Helpers live in `tracker/testing/`, never in a test file that another one imports. `tracker/integration_test/` captures the real app and `tracker/benchmark/` measures it on a device. `flutter test` runs neither.
+
+## The screenshot sweep
+
+The sweep opens every page and sheet with real fonts, and fails on any render exception, overflow included. CI runs it at 375x667 only; the other sizes are run by hand. A new page or sheet gets a `visit()` line in it. [Screenshots and video](../operations/01_screenshots-and-video.md) explains how to run and read it.

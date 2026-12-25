@@ -5,7 +5,7 @@ import 'package:tracker/ui/core/ui/motion.dart';
 /// is replaced rather than changed (another day's plan, another page of
 /// results): the old one fades out over the first 30 % of the swap, the
 /// new one fades in over the last 60 %, and the room they take moves once
-/// from the old height to the new on the same 220 ms (`docs/MOTION.md`, M5).
+/// from the old height to the new on the same 220 ms (`docs/internals/11_motion.md`, M5).
 /// The leaving child takes no taps and reads to no one. With reduced motion
 /// the new child is there at once.
 class AnimatedSwap extends StatelessWidget {

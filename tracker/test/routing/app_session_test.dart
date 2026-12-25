@@ -1,5 +1,5 @@
 // Test mode switching. One Isar-backed case per file
-// (docs/TESTING_ISAR_CI.md).
+// (docs/internals/14_isar-tests.md).
 import 'dart:async';
 import 'dart:io';
 

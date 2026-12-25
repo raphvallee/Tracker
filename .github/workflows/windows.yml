@@ -34,7 +34,7 @@ jobs:
       uses: subosito/flutter-action@v2
       with:
         channel: stable
-        flutter-version-file: tracker/pubspec.yaml
+        flutter-version-file: .fvmrc
         architecture: X64
         # Nothing is cached: a tag can only read caches made on main or by
         # itself, and main has none for Windows (dart.yml runs on Linux). It

@@ -1,5 +1,5 @@
 #Builds the Tracker iOS app and installs it on a plugged-in iPhone from this
-#Windows PC. See docs/IOS_DEVICE.md for the setup, the traps and the fixes.
+#Windows PC. See docs/operations/04_iphone-from-windows.md for the setup, the traps and the fixes.
 #Windows only (usbipd and WSL), and for a physical iPhone, not a simulator.
 #
 #GitHub Actions (ios.yml, a macOS runner) builds an unsigned IPA of the
@@ -179,7 +179,7 @@ $keepAlive = $null
 function Install-Tracker([string]$Sha, [string]$Branch) {
     Write-Step 'Checking the tools'
     foreach ($tool in 'git', 'gh', 'wsl', 'usbipd') {
-        if (-not (Get-Command $tool -ErrorAction Ignore)) { Stop-Script "$tool is not installed (docs/IOS_DEVICE.md, One-time setup)." }
+        if (-not (Get-Command $tool -ErrorAction Ignore)) { Stop-Script "$tool is not installed (docs/operations/04_iphone-from-windows.md, One-time setup)." }
     }
     # WSL stops a few seconds after its last command and takes the iPhone's
     # USB connection with it: this holds it up for an hour.
@@ -189,7 +189,7 @@ function Install-Tracker([string]$Sha, [string]$Branch) {
     $auth = Invoke-Wsl xtool auth status
     if ("$auth" -notmatch 'Logged in') { Stop-Script "xtool is not logged in to an Apple ID in $Distro. The user has to run: wsl -d $Distro -u root xtool auth login" 2 }
     if ("$(Invoke-Wsl systemctl cat usbmuxd)" -notmatch '(?m)ExecStart=\S*/src/usbmuxd/src/usbmuxd') {
-        Stop-Script 'The patched usbmuxd is not set up: installing would hang (docs/IOS_DEVICE.md, One-time setup).'
+        Stop-Script 'The patched usbmuxd is not set up: installing would hang (docs/operations/04_iphone-from-windows.md, One-time setup).'
     }
 
     $app = Get-AppCommit $Sha
@@ -244,9 +244,9 @@ function Install-Tracker([string]$Sha, [string]$Branch) {
         Write-Step 'Apple does not know the iPhone yet, trying again in 20 seconds'
         Start-Sleep 20
     }
-    if ($code -eq 124) { Stop-Script 'xtool hung for 15 minutes (docs/IOS_DEVICE.md, Failures).' }
+    if ($code -eq 124) { Stop-Script 'xtool hung for 15 minutes (docs/operations/04_iphone-from-windows.md, Failures).' }
     if ("$output" -match 'maximum number of installed apps') {
-        Stop-Script 'The iPhone already has the 3 apps a free Apple ID allows (listed above). Ask the user which one to remove: removing an app deletes its data (docs/IOS_DEVICE.md, Failures).' 2
+        Stop-Script 'The iPhone already has the 3 apps a free Apple ID allows (listed above). Ask the user which one to remove: removing an app deletes its data (docs/operations/04_iphone-from-windows.md, Failures).' 2
     }
     if ($code -or "$output" -notmatch 'Successfully installed') { Stop-Script "xtool install failed (exit $code), see its output above." }
 

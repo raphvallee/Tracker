@@ -34,7 +34,7 @@ jobs:
       uses: subosito/flutter-action@v2
       with:
         channel: stable
-        flutter-version-file: tracker/pubspec.yaml
+        flutter-version-file: .fvmrc
         # Also caches pub packages (keyed on pubspec.lock); flutter pub get
         # still runs every time, so a stale cache can only cost a
         # re-download, never produce a wrong build.

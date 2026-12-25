@@ -3,7 +3,7 @@
 // device's own soft keyboard opened on the name field and closed again.
 // Engine FrameTimings, profile mode, on an Android device or emulator. Run
 // from tracker/:
-//   flutter drive --profile -d <device> --driver=benchmark/drive/history_calendar_driver.dart --target=benchmark/keyboard_sheet_device_test.dart
+//   fvm flutter drive --profile -d <device> --driver=benchmark/drive/history_calendar_driver.dart --target=benchmark/keyboard_sheet_device_test.dart
 // ignore_for_file: avoid_print
 
 import 'dart:io';

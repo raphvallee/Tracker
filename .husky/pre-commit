@@ -23,11 +23,19 @@ fi
 
 cd "$TRACKER_PKG"
 
+# The SDK comes from FVM, at the version .fvmrc names. Another one may format or
+# fix the code differently, so do not fall back to the one on the PATH.
+if ! command -v fvm >/dev/null 2>&1; then
+  echo "husky: fvm not found; commit stopped, no Dart code was changed." >&2
+  echo "husky: install it as in docs/operations/00_development.md." >&2
+  exit 1
+fi
+
 # Runs a Flutter SDK command without the variables git sets for hooks (GIT_DIR and
 # friends): with them, flutter takes this repository for its SDK, reads its own
 # version as 0.0.0-unknown and cannot resolve packages.
 sdk() {
-  (unset $(git rev-parse --local-env-vars) && "$@")
+  (unset $(git rev-parse --local-env-vars) && fvm "$@")
 }
 
 # A new worktree or clone has no package config (it is gitignored). Without it no

@@ -1,6 +1,6 @@
 // Settings audit benchmark: the real app (MyApp + Isar), Settings pushed from
 // the Feed tab. Engine FrameTimings, profile mode. Run from tracker/:
-//   flutter drive --profile -d windows --driver=benchmark/drive/history_calendar_driver.dart --target=benchmark/settings_first_open_device_test.dart --dart-define=BENCH_FIRST=settings
+//   fvm flutter drive --profile -d windows --driver=benchmark/drive/history_calendar_driver.dart --target=benchmark/settings_first_open_device_test.dart --dart-define=BENCH_FIRST=settings
 // BENCH_FIRST picks the variant opened first in the process (the cold open).
 // ignore_for_file: avoid_print
 

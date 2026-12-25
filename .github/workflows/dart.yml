@@ -6,6 +6,7 @@ on:
     paths:
       - 'tracker/**'
       - 'tools/tracker_lints/**'
+      - '.fvmrc'
       # Nothing in this workflow reads these (only the release workflows
       # build the platform runners). Exclusions must come after the include.
       - '!tracker/docs/**'
@@ -24,6 +25,7 @@ on:
     paths:
       - 'tracker/**'
       - 'tools/tracker_lints/**'
+      - '.fvmrc'
       # Keep in step with the push list above.
       - '!tracker/docs/**'
       - '!tracker/**/*.md'
@@ -124,7 +126,7 @@ jobs:
       run: dart run dependency_validator
 
   # The test files split across parallel runners. Each file still runs in
-  # its own process (docs/TESTING_ISAR_CI.md), so splitting by file changes
+  # its own process (docs/internals/14_isar-tests.md), so splitting by file changes
   # nothing for a test. flutter test --total-shards is not used: it splits
   # by test case, so every shard would compile every file.
   test:

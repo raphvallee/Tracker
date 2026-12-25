@@ -10,7 +10,7 @@
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
-.fvm/flutter_sdk
+.fvm/
 .packages
 .pub-cache/
 .pub/

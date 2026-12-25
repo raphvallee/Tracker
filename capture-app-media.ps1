@@ -1,5 +1,5 @@
 #Captures a screenshot or a video of the running Tracker app window using
-#ffmpeg gdigrab (window capture by title). See docs/CAPTURING_MEDIA.md for the
+#ffmpeg gdigrab (window capture by title). See docs/operations/01_screenshots-and-video.md for the
 #full agent procedure.
 #
 #The desktop window title is "Tracker" - set at runtime by lib/main.dart
@@ -14,8 +14,8 @@
 #  pwsh ./capture-app-media.ps1 -Mode video -Test tracker/integration_test/capture_workout_flow_test.dart
 #  pwsh ./capture-app-media.ps1 -Mode video -Seconds 30 -Out path.mp4
 #
-#-Test runs `flutter test -d windows <file>` and records the window from the
-#moment it appears until the test exits - that is how an agent records a
+#-Test runs `fvm flutter test -d windows <file>` and records the window from
+#the moment it appears until the test exits - that is how an agent records a
 #scripted UI flow. Handshake: the script signals "capture finished" by
 #creating tracker/build/captures/.capture-done; the test (see the template)
 #keeps the window open until that file appears, so the capture never races
@@ -43,7 +43,7 @@ param(
     # Integration test file (relative to repo root) to run while recording.
     [string]$Test = '',
 
-    # Launch `flutter run -d windows` before capturing and close the app
+    # Launch `fvm flutter run -d windows` before capturing and close the app
     # afterwards. Without this, the app window must already be running.
     [switch]$RunApp,
 
@@ -101,11 +101,11 @@ function Wait-AppWindow {
     return $null
 }
 
-# Launch flutter run -d windows in the background if requested.
+# Launch fvm flutter run -d windows in the background if requested.
 $runProc = $null
 if ($RunApp) {
-    Write-Host "Launching 'flutter run -d windows' (first build can take minutes)..."
-    $runProc = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', 'flutter run -d windows' `
+    Write-Host "Launching 'fvm flutter run -d windows' (first build can take minutes)..."
+    $runProc = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', 'fvm flutter run -d windows' `
         -WorkingDirectory $tracker -PassThru -WindowStyle Hidden
 }
 
@@ -116,9 +116,9 @@ try {
         if (-not (Test-Path -LiteralPath $testPath)) { throw "Test file not found: $testPath" }
         $logOut = Join-Path $captureDir "test_$stamp.out.log"
         $logErr = Join-Path $captureDir "test_$stamp.err.log"
-        Write-Host "Running integration test: flutter test -d windows $Test"
+        Write-Host "Running integration test: fvm flutter test -d windows $Test"
         $testProc = Start-Process -FilePath 'cmd.exe' `
-            -ArgumentList '/c', "flutter test -d windows `"$testPath`"" `
+            -ArgumentList '/c', "fvm flutter test -d windows `"$testPath`"" `
             -WorkingDirectory $tracker -PassThru `
             -RedirectStandardOutput $logOut -RedirectStandardError $logErr
 
@@ -191,7 +191,7 @@ try {
     } else {
         # --- Window-already-running capture ---------------------------------
         $win = Wait-AppWindow $Title ([Math]::Max($WindowTimeoutSec, 15)) $runProc
-        if (-not $win) { throw "No window titled '$Title' found. Start the app (flutter run -d windows) or pass -RunApp." }
+        if (-not $win) { throw "No window titled '$Title' found. Start the app (fvm flutter run -d windows) or pass -RunApp." }
         $winTitle = $win.MainWindowTitle
         Write-Host "Window found (PID $($win.Id), title '$winTitle'). Settling ${Settle}s..."
         Start-Sleep -Seconds $Settle

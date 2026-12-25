@@ -98,10 +98,11 @@ After the split, `act` with a 4-CPU container passed 130 tests.
 
 ## How to reproduce in WSL (fastest)
 
-With a Linux Flutter and a clone of the branch inside WSL:
+With FVM ([install](../operations/00_development.md#install-fvm)) and a clone of the
+branch inside WSL:
 
 ```bash
-timeout 40 taskset -c 0-3 flutter test test/ui/splits/split_day_rest_test.dart
+timeout 40 taskset -c 0-3 fvm flutter test test/ui/splits/split_day_rest_test.dart
 ```
 
 - `taskset` limits the CPUs `libisar` sees, so the pool gets as many workers.

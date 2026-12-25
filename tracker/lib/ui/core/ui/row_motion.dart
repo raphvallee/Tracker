@@ -24,7 +24,7 @@ class RowMotionValues {
 }
 
 /// Moves a row between a folded and an open look over 220 ms
-/// (`docs/MOTION.md`). Folding mirrors opening (the same curve, backwards),
+/// (`docs/internals/11_motion.md`). Folding mirrors opening (the same curve, backwards),
 /// so when one row folds as another opens, what one gives up the other
 /// takes at every frame and the rows below stay put. Each look's own parts
 /// fade out early and in late, so it reads as one row closing, then the

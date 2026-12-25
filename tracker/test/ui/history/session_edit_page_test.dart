@@ -2,7 +2,7 @@
 // (session_edit_persist_test.dart, session_delete_persist_test.dart,
 // session_edit_gym_*_test.dart): libisar's
 // native worker pool is sized to the CPU count, so one process per Isar-heavy
-// case keeps CI's 4-vCPU runners from wedging. See docs/TESTING_ISAR_CI.md.
+// case keeps CI's 4-vCPU runners from wedging. See docs/internals/14_isar-tests.md.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';

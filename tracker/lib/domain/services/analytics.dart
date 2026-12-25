@@ -86,7 +86,7 @@ double effectiveRepsOf(double reps, double? rpe) => rpe == null
 /// published formulas disagree by 25% at 15, rating accuracy falls as reps
 /// rise and loads drop, and validation studies support linear prediction only
 /// through about 15 valid reps. Such a set is left out of a 1RM, never
-/// shortened. The evidence is in `docs/ONE_REP_MAX.md`.
+/// shortened. The evidence is in `docs/internals/08_one-rep-max.md`.
 const double maxOneRmReps = 15;
 
 /// [weight] lifted [reps] times, rated [rpe], as an estimated 1RM

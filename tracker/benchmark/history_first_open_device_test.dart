@@ -1,7 +1,7 @@
 // Shell-level History benchmark: the real app (MyApp + Isar) from the
 // bottom-nav tap to the workout list on screen, plus the History interactions
 // that must not regress (the calendar sheet and a jump to a day). Engine FrameTimings, profile mode. Run from tracker/:
-//   flutter drive --profile -d windows --driver=benchmark/drive/history_calendar_driver.dart --target=benchmark/history_first_open_device_test.dart
+//   fvm flutter drive --profile -d windows --driver=benchmark/drive/history_calendar_driver.dart --target=benchmark/history_first_open_device_test.dart
 // Prints one `BENCH history_shell | ...` line per scenario.
 // ignore_for_file: avoid_print
 

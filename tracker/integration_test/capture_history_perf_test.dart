@@ -1,11 +1,11 @@
 // Records the History first open (and the calendar sheet with a jump to a
 // day) with an on-screen frame HUD, for before/after performance videos. Run in profile
 // mode so the window shows release-like speed:
-//   flutter drive --profile -d windows --dart-define=CAPTURE_LABEL=AFTER \
+//   fvm flutter drive --profile -d windows --dart-define=CAPTURE_LABEL=AFTER \
 //     --driver=benchmark/drive/history_calendar_driver.dart \
 //     --target=integration_test/capture_history_perf_test.dart
 // then record the window with `pwsh ./capture-app-media.ps1 -Mode video`
-// (see docs/CAPTURING_MEDIA.md). Create build/captures/.capture-done to end.
+// (see docs/operations/01_screenshots-and-video.md). Create build/captures/.capture-done to end.
 
 import 'dart:async';
 import 'dart:io';

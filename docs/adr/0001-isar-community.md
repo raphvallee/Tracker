@@ -1,7 +1,6 @@
 # ADR 0001 - Stay on isar_community through v1.0
 
 - **Status:** Accepted (decision made 2026-09-02, recorded 2026-09-03)
-- **Context phase:** PRODUCTION_READINESS.md Phase 1
 
 ## Context
 
@@ -35,11 +34,11 @@ Migration path to `drift`/SQLite: all persistence access already flows through
 the repository layer (`TrackerRepository` + per-entity repositories in
 `tracker/lib/data/repositories/`); pages and cubits never touch Isar directly.
 Migration therefore means (1) add the Phase 2 export feature as canonical JSON
-of all collections, (2) implement a `drift` schema mirroring
-`docs/ISAR_SCHEMA.md`, (3) swap repository implementations to drift behind the
-unchanged facade, (4) on first launch, import the Isar export into drift, then
-rename the old `.isar` files aside (never silently delete). The schema
-reference page doubles as the drift schema source of truth.
+of all collections, (2) implement a `drift` schema mirroring the model classes
+in `tracker/lib/domain/models/`, (3) swap repository implementations to drift
+behind the unchanged facade, (4) on first launch, import the Isar export into
+drift, then rename the old `.isar` files aside (never silently delete). The
+model classes are the source of truth for the drift schema.
 
 ## Revisit triggers
 
@@ -52,5 +51,6 @@ reference page doubles as the drift schema source of truth.
 ## Consequences
 
 - No schema/tooling migration work before 1.0 (Phase 2 explicitly defers it).
-- The freeze rules in `docs/ISAR_SCHEMA.md` keep the eventual migration surface
-  small and documented.
+- The change policy in
+  [State and persistence](../internals/02_state-and-persistence.md#change-policy)
+  keeps the eventual migration surface small and documented.

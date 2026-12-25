@@ -1,7 +1,7 @@
 #Measures frame times of this checkout against another commit, on the Android
 #emulator, and prints what got slower, what got faster and what is still over
-#the target. docs/FRAME_AUDIT.md says what the numbers mean and holds the last
-#full table.
+#the target. docs/operations/02_frame-times.md says how to use it and what spoils
+#the numbers, 03_frame-audit.md beside it holds the last full table.
 #
 #Usage:
 #  pwsh ./compare-frame-times.ps1 -Areas 'splits','day editor'
@@ -45,10 +45,6 @@ param(
     [string[]]$Trace = @(),
 
     [string]$Device = 'emulator-5554',
-
-    # The Flutter to build with, when the one on the PATH is not the version
-    # pubspec.yaml asks for.
-    [string]$Flutter = 'flutter',
 
     # Processors the emulator may use while measuring. Windows otherwise moves
     # it to the slow cores of a hybrid CPU as it likes, which changes every
@@ -116,7 +112,11 @@ function Build-Copy([string]$Name, [string]$Tree) {
     }
     New-Item -ItemType Directory -Force $copy | Out-Null
     $tar = Join-Path $out "$Name.tar"
-    Invoke-Git archive --format=tar -o $tar $Tree tracker
+    # With its own .fvmrc, so that a new Flutter can be measured against the old
+    # one. A commit from before FVM has none and takes this checkout's.
+    Remove-Item -LiteralPath (Join-Path $copy '.fvmrc') -Force -ErrorAction Ignore
+    $paths = @(Invoke-Git ls-tree --name-only $Tree tracker .fvmrc)
+    Invoke-Git archive --format=tar -o $tar $Tree @paths
     # By relative path: the tar of Git for Windows reads "D:" as a host.
     Push-Location $copy
     try { tar -xf "../$Name.tar" }
@@ -140,7 +140,7 @@ function Build-Copy([string]$Name, [string]$Tree) {
     $log = Join-Path $out "$Name-build.log"
     Push-Location $app
     try {
-        & $Flutter build apk --profile --target-platform $platform --target=benchmark/frame_audit_device_test.dart *> $log
+        fvm flutter build apk --profile --target-platform $platform --target=benchmark/frame_audit_device_test.dart *> $log
         $code = $LASTEXITCODE
     }
     finally { Pop-Location }
@@ -173,7 +173,7 @@ function Invoke-Launch([string]$Name, [string]$Label, [hashtable]$Config, [strin
     Remove-Item -LiteralPath $result -Force -ErrorAction Ignore
     Push-Location $app
     try {
-        & $Flutter drive @Flags --profile -d $Device --use-application-binary=build/app/outputs/flutter-apk/app-profile.apk --driver=benchmark/drive/frame_audit_driver.dart --target=benchmark/frame_audit_device_test.dart *> $log
+        fvm flutter drive @Flags --profile -d $Device --use-application-binary=build/app/outputs/flutter-apk/app-profile.apk --driver=benchmark/drive/frame_audit_driver.dart --target=benchmark/frame_audit_device_test.dart *> $log
         $code = $LASTEXITCODE
     }
     finally { Pop-Location }

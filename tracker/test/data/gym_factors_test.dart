@@ -1,5 +1,5 @@
 // Gym factors worked out from the database. One Isar-backed case per file
-// (docs/TESTING_ISAR_CI.md).
+// (docs/internals/14_isar-tests.md).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/gym_factors.dart';

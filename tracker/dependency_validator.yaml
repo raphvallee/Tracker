@@ -5,6 +5,5 @@ ignore:
   - forui_lucide
   # Platform plugin that ships the Isar native libs on mobile/desktop.
   - isar_community_flutter_libs
-  # Reserved for the Phase 3 integration-test money paths
-  # (PRODUCTION_READINESS.md); kept out of the "unused" count until then.
+  # Used by integration_test/ and benchmark/ only.
   - integration_test

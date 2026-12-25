@@ -1,5 +1,5 @@
 // Widget-only: no Isar. The restore and persistence flows that need a real
-// database each live in their own file (docs/TESTING_ISAR_CI.md).
+// database each live in their own file (docs/internals/14_isar-tests.md).
 
 import 'dart:async';
 

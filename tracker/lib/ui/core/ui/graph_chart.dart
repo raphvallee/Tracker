@@ -47,7 +47,7 @@ enum GraphInput {
 /// average volume, as a dashed line, and the graph of every workout has the
 /// block shaded and its best ringed.
 ///
-/// A new range, or leading with the other reading, moves the chart there on one clock (`docs/MOTION.md`): the
+/// A new range, or leading with the other reading, moves the chart there on one clock (`docs/internals/11_motion.md`): the
 /// time window and the value scale travel together, what both ranges show
 /// slides to its new place, what only the new one shows comes in with the
 /// room it fills, and labels fade out early and in late.
