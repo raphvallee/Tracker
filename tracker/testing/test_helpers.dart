@@ -48,7 +48,7 @@ Future<Isar> openTestIsar(
 /// `tester.runAsync(() => repo...)`: an Isar transaction holds one of libisar's
 /// workers (one per CPU) until Dart commits it, and the app's transactions only
 /// get there between pumps. With every worker held, a call awaited inside
-/// `runAsync` waits for pumps that cannot come (docs/TESTING_ISAR_CI.md).
+/// `runAsync` waits for pumps that cannot come (docs/internals/14_isar-tests.md).
 Future<T> runWithApp<T>(WidgetTester tester, Future<T> Function() io) async {
   Future<T>? result;
   var done = false;

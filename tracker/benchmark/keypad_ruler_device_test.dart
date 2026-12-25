@@ -4,7 +4,7 @@
 // History's Edit workout with 24 sets. Engine
 // FrameTimings, profile mode, on an Android device or emulator. Run from
 // tracker/:
-//   flutter drive --profile -d <device> --driver=benchmark/drive/history_calendar_driver.dart --target=benchmark/keypad_ruler_device_test.dart
+//   fvm flutter drive --profile -d <device> --driver=benchmark/drive/history_calendar_driver.dart --target=benchmark/keypad_ruler_device_test.dart
 // With --no-dds --dart-define=BENCH_TRACE=true it also records a timeline.
 // ignore_for_file: avoid_print
 

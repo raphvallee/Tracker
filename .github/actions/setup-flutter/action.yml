@@ -1,6 +1,6 @@
 name: Set up Flutter
 description: >
-  Flutter from tracker/pubspec.yaml, restored from a slimmed SDK cache, with
+  The Flutter version of .fvmrc, restored from a slimmed SDK cache, with
   the pub cache.
 
 runs:
@@ -11,7 +11,7 @@ runs:
     uses: subosito/flutter-action@v2
     with:
       channel: stable
-      flutter-version-file: tracker/pubspec.yaml
+      flutter-version-file: .fvmrc
       architecture: X64
       # Also caches pub packages (keyed on pubspec.lock); flutter pub get
       # still runs every time, so a stale cache can only cost a

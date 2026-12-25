@@ -39,7 +39,7 @@ jobs:
       uses: subosito/flutter-action@v2
       with:
         channel: stable
-        flutter-version-file: tracker/pubspec.yaml
+        flutter-version-file: .fvmrc
         architecture: X64
         # Only the pub packages, which dart.yml keeps cached on main under the
         # same key. The SDK and Gradle are not cached: a tag can only read

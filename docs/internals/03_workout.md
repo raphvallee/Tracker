@@ -1,0 +1,65 @@
+# Running a workout
+
+The Workout tab starts and runs workouts, nothing else. Planning is the Splits tab's, the past is History's.
+
+[`WorkoutCubit`](../../tracker/lib/ui/workout/view_models/workout_cubit.dart) owns the running workout and saves it after every change, so it survives a restart. The pages draw it and keep nothing the cubit should know.
+
+## One next step
+
+Every workout screen docks its one next step at the bottom (Start, Continue, Log, Next, Finish workout), so it is always in the same place. A feature may put something beside it, like the rest clock, but never a second button of equal weight.
+
+## Logging
+
+- **Only Log logs.** That is the dock's button or the keypad's. Leaving a field, tapping another row or closing the keypad never logs a set. What was typed waits in its row, also after leaving the page or a restart (`setTyped`).
+- **A logged set is edited in place.** Leaving its row saves the edit.
+- **Logging keeps the flow going.** The keypad stays up and moves to the next set that is due.
+- Unlikely values (a negative or very heavy weight, very many reps) ask first. The answer that means "change it" goes back to that field.
+
+## The plan is the workout's own copy
+
+Starting a day copies it. Adding or deleting a set, swapping an exercise, taking a superset apart or choosing an exercise for a movement change this workout only, never the split. So every count reads the workout's plan (`setPlannedSets`), never the split's.
+
+- **Open rows.** A movement with no exercise yet has a negative stand-in `exerciseId`, unique in the plan. Every read of a plan's ids must expect one, and it never reaches the saved session.
+- **Swapping and choosing stop at the first logged set** of that exercise. An exercise can be in a workout once.
+- **"Not at this gym" belongs to the gym**, not to the split or the workout. The gym remembers it, and the split stays as it is.
+- When rows are added, moved or switched to a warm-up, `PlanExercise.lastOrder` keeps which of last time's sets each row stands beside. Comparing by row number instead would hold a set against the wrong one.
+
+## What a row suggests
+
+A pending row shows last time's values in grey, or the plan's target. Last time means last time in the current training block, else the block's carry-over ([training blocks](./07_training-blocks.md)), converted when the machine was used at another gym ([gym factors](./06_gym-factors.md)). A machine that is not measured at both gyms suggests nothing: no number is better than a wrong one.
+
+Once a working set is logged at another weight than last time's, the rows after it continue from there. The rules are in [`set_prefill.dart`](../../tracker/lib/domain/services/set_prefill.dart).
+
+## Supersets
+
+A superset is not an object. It is a run of rows next to each other, each linked to the next by `supersetWithNext`. Every edit of a plan, in a split or in a workout, goes through the `SupersetRows` helpers in [`superset.dart`](../../tracker/lib/domain/models/superset.dart), which keep the other supersets whole. Moving or removing rows by hand breaks them.
+
+- Sets are done warm-ups first, then round after round. Rest starts only when a round is done, and lasts as long as the superset's **first** exercise plans.
+- All its exercises share one page, as a list or as tabs. Both layouts are the same rows, so a change to one must be checked in the other.
+
+## Timed exercises
+
+A plank's sets are held, not counted: `reps` holds the seconds. Everything that adds up or compares weight times reps across exercises must leave them out (`withoutTimedSets`).
+
+The clock of a hold is part of the saved workout, so leaving the page or restarting the app never stops it. Stopping a hold does not log it. The person sees the time first, then logs it or does it again.
+
+## Rest
+
+The rest clock counts from the last logged set (`lastSetAt`), so deleting that set ends the rest. Its two alarms (rest over, hold at its target) sit around `WorkoutPage`, which lives as long as the app does, so they work on any screen. A rest that ran out while the app slept does not buzz late.
+
+## PRs
+
+The rules are in [`personal_best.dart`](../../tracker/lib/domain/services/personal_best.dart), and every screen uses them:
+
+- Strictly more weight than every working set before it, or a longer hold. More reps at the same weight is no PR, and neither is a first time.
+- Training blocks do not matter: a PR is over the whole history.
+- One set of a workout holds the PR. A heavier one logged later takes it over.
+- A PR stays one after a later workout beats it.
+- A machine at another gym counts converted, or not at all when it is not measured.
+
+## Finishing
+
+- With nothing logged there is nothing to decide: the workout ends at once, and the start screen offers Undo.
+- With anything logged a sheet always asks. Discarding is not on it, only in the overview's menu.
+- If saving fails, the workout stays the running one and says so. The gym factors are worked out again after the save, and a failure there never undoes it.
+- A saved or discarded workout can be brought back from History. Restoring takes the saved session out of History first, so saving it again cannot make a second one.

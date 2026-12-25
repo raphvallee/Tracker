@@ -61,7 +61,7 @@ class ExerciseItem {
   int? restSeconds;
 
   /// Done as a superset with the next row: straight into it, without rest.
-  /// The rest of a superset is its last row's.
+  /// The rest of a superset is its first row's.
   bool supersetWithNext;
   List<PlannedSet> sets;
 }

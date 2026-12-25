@@ -1,0 +1,34 @@
+# Splits, sharing and backup
+
+The Splits tab plans only. It has no button that starts a workout.
+
+## Drafts
+
+Every edit lands at once in a draft ([`SplitDraftsCubit`](../../tracker/lib/ui/splits/view_models/split_drafts_cubit.dart)) that survives a restart. The saved split changes only on Save, which writes the whole split. An edit that brings the draft back to its base removes the draft, so there is never an unsaved mark over nothing.
+
+- The last edit can be undone until the next one. The undo itself is not saved. Typing has none.
+- Days and rows remember their place in the saved split (`origin`) and whether they were dragged. [`split_diff.dart`](../../tracker/lib/domain/services/split_diff.dart) needs both to name the row that was moved, and not the neighbor it passed.
+- Every change the diff can find is worded for people, since the review sheet lists it before Save. A new field of a plan needs a line there, or it is saved without being shown.
+
+## Sharing a split
+
+Splits go from phone to phone without a server: as a `.tracksplit` file, a QR code, or text in a chat message. All three carry the same JSON ([`split_share.dart`](../../tracker/lib/domain/services/split_share.dart)).
+
+- **Only the plan travels.** Names, days, exercises, targets and instructions. Weights, workouts and gyms never do.
+- **Exercises travel by name**, not by id, and are matched by name in the other library. Missing ones are created.
+- **The format has a version**, the digit in `TRK2.`. Older ones must stay readable: a code in someone's chat does not update. A newer one is refused with words that say to update the app.
+- **What comes in is not trusted.** Payloads are size-capped, inflating included, and an unreadable one says why in plain words.
+- **Nothing is written until Import**, and then in one transaction.
+- A link longer than a QR code holds greys the code out and says so. File and text still work.
+
+On iOS and Android the platform side keeps an opened file or link until Dart takes it, so one that launched the app is not lost.
+
+## Backup
+
+The export is a zip of `backup.json` (everything, ids kept), `sets.csv` (a row per set, for spreadsheets) and `backup.schema.json` (for reading the JSON in any language). The code is in [`backup.dart`](../../tracker/lib/domain/services/backup.dart) and [`data_transfer.dart`](../../tracker/lib/data/services/data_transfer.dart).
+
+- **Replace** puts back everything with its ids, settings included, and drops split drafts, which may point at splits that are gone. It asks first, and is refused while a workout runs.
+- **Add** matches what is already there (exercises and gyms by name, splits by name and plan, workouts by start time) and gives new records fresh ids with every reference remapped. Settings stay as they are.
+- A backup always holds everything, whatever training block is in view.
+
+A new stored field that is missing here is silently lost on the next restore. Add it to `backup.json` and its schema, and to `sets.csv` when it is about a set.

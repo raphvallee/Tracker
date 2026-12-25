@@ -28,7 +28,7 @@ Push-Location (Join-Path $PSScriptRoot 'tracker')
 try {
     # One file per size (one Isar-backed case per process); run them one at a
     # time so each process can merge its entries into manifest.json.
-    flutter test --concurrency=1 test/ui/visual_screenshots
+    fvm flutter test --concurrency=1 test/ui/visual_screenshots
     $code = $LASTEXITCODE
 }
 finally {

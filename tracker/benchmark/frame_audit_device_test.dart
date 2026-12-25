@@ -1,7 +1,7 @@
 // Frame audit: every page and every animation of the real app, on test mode's
 // sample data. Collects how long each frame took, never asserts. Profile mode,
 // on an Android device or emulator, run by compare-frame-times.ps1 at the
-// repository root (docs/FRAME_AUDIT.md). frame_audit_support.dart says what the
+// repository root (docs/operations/02_frame-times.md). frame_audit_support.dart says what the
 // script can ask for: a few areas only, fewer times, or a trace of what builds,
 // lays out and paints in an action's heaviest frames.
 // ignore_for_file: avoid_print

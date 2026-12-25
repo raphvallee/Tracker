@@ -1,4 +1,4 @@
-// One Isar-backed case per file: see docs/TESTING_ISAR_CI.md.
+// One Isar-backed case per file: see docs/internals/14_isar-tests.md.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';

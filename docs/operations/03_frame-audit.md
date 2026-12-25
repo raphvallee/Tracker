@@ -2,6 +2,8 @@
 
 The worst UI frame of every page and animation of the app, before and after the work of #172 to #176 to bring them to 4 ms, then what brought the last six rows over 6 ms to about 3.
 
+How to measure is in [measuring frame times](./02_frame-times.md), and what was learned from it in [performance](../internals/12_performance.md).
+
 | Of 449 rows | Before | After |
 |---|---|---|
 | Over 6 ms | 59 | 6 |
@@ -30,25 +32,6 @@ The same session measured 324 rows of 13 areas: 22 were over 4 ms before and 7 a
 
 **The launch's frames are shorter, the launch is not.** From the tap to the first screen took 1.39 s before and 1.38 s after (medians of 25 pairs of cold starts). The same work is spread out: some of it runs while the files open, and the rest over three frames behind the launch screen.
 
-## Measuring a change
-
-The worst frame in a typical run should take 4 ms or less. That is a target, not a gate: a row that cannot get there without changing how the page looks or behaves is reported, not worked around.
-
-```bash
-# Every action of these areas, this checkout (uncommitted changes included) against origin/main
-pwsh ./compare-frame-times.ps1 -Areas 'splits','day editor'
-# What takes the time in one action's heaviest frames
-pwsh ./compare-frame-times.ps1 -Areas exercises -Trace 'to the Equipment view'
-```
-
-The script builds both sides, launches them in turns three times each, and lists what is slower, faster and over 4 ms, with a table in `tracker/build/frame_times/table.md`. The Area column below holds the names `-Areas` takes. Only one instance runs at a time on a PC, others wait. Do not build or run tests meanwhile, and start it from PowerShell: another shell hands `-Areas` over as one name, which measures the launch alone. An emulator that has run for hours can get slow by itself; restart it when the control does not come down. After each launch the script reads the control and stops with exit code 1 when it is over 3 ms: the PC was busy, or something shows or records the emulator's screen. T3 Code's Device panel does, and took the control from 2 to 5 ms; measure on another emulator then, with `-Device`.
-
-The copies it builds, `tracker/build/frame_times/base` and `new`, can hold paths too long for `dart format`, which then stops the commit hook: delete both before committing.
-
-While working on a change, measure only the areas it touches, with `-Rounds 1`. Use the default three rounds on a single area whose result is close. When the Flutter on the PATH is not the version in `tracker/pubspec.yaml`, pass the right one with `-Flutter`.
-
-The test is `tracker/benchmark/frame_audit_device_test.dart`. When a change adds a page or an animation, or renames what the test taps, update it in the same pull request. Run it through the script: a bare `flutter drive` uninstalls the app when it ends, with the data of a Tracker you use on that device.
-
 ## Still over 4 ms, and why
 
 - **A page opens** (exercise, superset, Edit workout, import, choose exercise): the frame that builds what is in view is the first one seen. The day editor stays off the screen for two more frames instead (`pushTo(offScreen:)`), which starts its slide 33 ms later; the others were not moved to that.
@@ -58,36 +41,6 @@ The test is `tracker/benchmark/frame_audit_device_test.dart`. When a change adds
 - **Not looked into**: menus closing, the first frame of the number keypad as it slides in, the date picker, the checkbox rows of the exercise forms.
 
 The pull requests hold what was tried and measured for each page: #172 (shared code, Settings, Feed), #173 (Workout), #174 (Splits), #175 (Exercises, History), #176 (the slowest rows left).
-
-## What made the difference
-
-- **Read `MediaQuery` low in the tree.** A page that reads the keyboard's height builds again on every frame of it moving, and a callback that calls `MediaQuery.of` signs its page up for that. Use the widgets of `keyboard_inset.dart` and `mediaNow`.
-- **A field tells when only its caret moved.** An `onChange` that calls `setState` builds the page when the field is focused: do it only when the text changed.
-- **Pages nobody sees build too.** `HeldLook` keeps theme and display setting changes from them. A page that listens to a whole cubit still builds, hidden or not: select what it shows.
-- **`SliverLayoutBuilder` builds its sliver on every frame of a scroll.**
-- **A page or sheet is off the screen in its first frame** (`OpeningFrames`), so a page's list is built over two frames and nothing is painted in the first. Whatever is one big widget, not a list, still builds in one frame.
-- **One big widget can build itself in steps.** The exercise page asks `OpeningFrames.isFirst`, then builds what is around the rows, the rows with plain text for their numbers, and the text fields a row a frame. The text stands exactly where the field's does, so nothing is seen to change.
-- **Data that arrives while a page opens can undo that.** Last time's sets brought five rows at once, all their fields in one frame.
-- **A page under another one builds too.** Every logged set built the workout overview behind the exercise page. It now waits until the page over it stands still.
-- **An outline that gets thicker lays out everything inside it.** The open row's border grew from 1 to 2 px, so its content got narrower on every frame. Keep the inside's width fixed.
-- **`AnimatedSwitcher` with a `layoutBuilder` that wraps only the page left** moves that page to another place in the tree, and builds it again. Wrap both the same way.
-- **What two states show in the same place in a `Column` shares one element.** A folded row's note took over the open one's, and animated away a line that was already gone.
-- **A page in a hidden tab builds with every edit of what it shows.** Editing a split built the Splits page under the editor and the Workout tab's start page as well. `BuildsWhenSeen` and `WhenSeen` (`when_seen.dart`) make them wait until everything stands still or they are shown.
-- **An edit changes one card, and the page builds them all.** `KeptParts` (`kept_parts.dart`) gives back the widget built last time while nothing it was built from changed. List everything it shows and every value its callbacks hold, or it goes stale; let callbacks read the rest when they are called.
-- **What follows a finger should not be `setState`.** A `ValueNotifier` that only the thing in the hand listens to leaves the grid alone.
-- **Work that needs no widget can start before the page.** The QR code is worked out in an isolate from the moment the share sheet opens.
-- **A letter typed replaces a whole list.** `SteppedRows` (`stepped_rows.dart`) builds the rows over the keyboard in that frame and the others in the next ones, and rows kept by what they show, not by their place, are not built again.
-- **What a crossfade brings in is unseen for its first 88 ms** (`AnimatedSwap`). The tiles of the Exercises tab are built a row a frame in that time (`LaterFrame`, which keeps their room free, so the crossfade moves to the same height).
-- **What a search hides can stay built.** The Exercises tab's tiles were taken down by the first letter and built again by the last one deleted.
-- **A sheet without a layer of its own is painted again on every frame it slides or scrolls.** `SheetSurface` now has one around itself and one around what scrolls.
-- **A `Theme` of its own does not shield a page.** It reads the Cupertino theme and the selection style above it, and hands a new Cupertino theme down whenever they change. `HeldLook` holds both as well.
-- **Two rows that change size need not be laid out on every frame.** A logged set's fields, labels and rating are laid out once, and render objects that read the animation move, clip and fade them (`set_row_motion.dart`). Building and laying them out again took 3.5 to 4.5 ms of every frame.
-- **What a tap changes can come a part a frame.** Log ticks its row in the first frame, and the next row, the keypad, the dock and the waiting rows follow in the frames after. The rows start to move once both are built, 33 to 50 ms later than before.
-- **A theme that changes color by color builds the whole app on each of its frames.** `LookFade` takes the new theme at once under a picture of the old screen and fades the picture out, the same colors at every moment. Under it, each part of the page takes the theme in a frame of its own (`HeldLook`).
-- **The first text in a font costs far more than the ones after.** Loading Inter took 8.3 ms, each further weight about 1, and making the app's themes another 3.3. `warmUpLaunch` does all of it while the files open. The audit calls it too, so its launch row is without them.
-- **What is built in a hidden tab before it is first opened can take its time.** `OpeningFrames.isFirst` is true there, so a `LaterFrame` spreads it as it does on a page that opens.
-- **A setting that is a list is another list after every change.** The Feed's graphs were built again by any setting, until they were compared by their values.
-- **Actions that wait less, not tried further:** ending an action once the app stands still saved 15% of a run, with the same frames caught. Not worth another rule in the test.
 
 ## Every page and animation
 

@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-/// The app's shared timings and curves (`docs/MOTION.md`, M11) and its
+/// The app's shared timings and curves (`docs/internals/11_motion.md`, M11) and its
 /// reduced-motion switch (M12). Two things that answer the same action use
 /// the same row.
 abstract final class Motion {

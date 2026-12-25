@@ -10,7 +10,7 @@ document. Two tiers cover every need; pick from the table and execute.
 | Screenshot of a state that needs interaction (typed text, dialog open, mid-flow) | 2 | integration test + `capture-app-media.ps1 -Mode screenshot -Test ...` |
 | Video of a flow, agent-driven | 2 | integration test + `capture-app-media.ps1 -Mode video -Test ...` |
 | Video of a flow, human-driven (agent records while the user demos) | 2 | `capture-app-media.ps1 -Mode video -Seconds 60` |
-| Before/after screenshots for a GitHub release | 1, or 2 for interaction states | follow `docs/RELEASING.md` |
+| Before/after screenshots for a GitHub release | 1, or 2 for interaction states | follow [Releases](./05_release.md) |
 
 Always verify the result before delivering: PNGs are images, so Read the file
 directly; for videos, extract frames (`ffmpeg -i video.mp4 -vf fps=1 frame%d.png`)
@@ -22,7 +22,7 @@ Output locations (all gitignored under `tracker/build/`):
 - Tier 2: `tracker/build/captures/*` (logs land here too in `-Test` mode)
 
 For release before/after pairs, use the same captures from the previous tag
-and the release commit. `docs/RELEASING.md` has the worktree commands, the
+and the release commit. [Releases](./05_release.md) has the worktree commands, the
 viewport choice and the GitHub release asset workflow.
 
 ---
@@ -35,7 +35,7 @@ Deterministic, no window or device needed, runs anywhere Flutter runs.
 1280x720 with real fonts, writing ~88 PNGs plus a `manifest.json`
 (file -> page/size mapping) to `tracker/build/test_screenshots/`.
 CI runs only the 375x667 sweep; the other sizes are manual (run one with
-`flutter test test/ui/visual_screenshots/visual_screenshots_<size>_test.dart`).
+`fvm flutter test test/ui/visual_screenshots/visual_screenshots_<size>_test.dart`).
 
 For a screenshot of one specific page:
 
@@ -74,7 +74,7 @@ other's capture).
 ### Screenshot of a state that needs interaction
 
 Write a tiny integration test that drives the app to the state, then let the
-script capture when the window is up. `flutter test -d windows` runs a real
+script capture when the window is up. `fvm flutter test -d windows` runs a real
 app window - real async, so `pumpAndSettle` works normally here (unlike the
 widget-test sweep).
 
@@ -174,8 +174,8 @@ removes the race; keep those lines verbatim in every capture test (add
 CI safety: capture tests live in `tracker/integration_test/`, which bare
 `flutter test` (what every CI workflow runs) never scans - only `test/` is
 discovered. They run exclusively via this script's explicit
-`flutter test -d windows <file>` invocation. They must still stay
-analyze-clean (`flutter analyze` covers the whole package).
+`fvm flutter test -d windows <file>` invocation. They must still stay
+analyze-clean (`fvm flutter analyze` covers the whole package).
 
 2. Run (the script waits for the window, settles, captures, reports the test
    result and the file path):
@@ -204,7 +204,7 @@ survives an abrupt stop.
 ### Video while a human demos (or of an already-running app)
 
 ```
-cd tracker && flutter run -d windows      # or: pwsh ./capture-app-media.ps1 -Mode video -RunApp -Seconds 60
+cd tracker && fvm flutter run -d windows      # or: pwsh ./capture-app-media.ps1 -Mode video -RunApp -Seconds 60
 pwsh ./capture-app-media.ps1 -Mode video -Seconds 60
 ```
 

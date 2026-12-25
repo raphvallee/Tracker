@@ -1,5 +1,5 @@
 // Shared body: one visual_screenshots_<size>_test.dart per window size runs
-// it, so each Isar-backed case gets its own process (docs/TESTING_ISAR_CI.md).
+// it, so each Isar-backed case gets its own process (docs/internals/14_isar-tests.md).
 // ignore_for_file: avoid_print
 
 import 'dart:async';

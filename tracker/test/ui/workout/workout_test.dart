@@ -1,5 +1,5 @@
 // No Isar here: the cubit's persistence and the repository-backed flows live
-// one per file in workout_*_test.dart (docs/TESTING_ISAR_CI.md).
+// one per file in workout_*_test.dart (docs/internals/14_isar-tests.md).
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

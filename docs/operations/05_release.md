@@ -135,7 +135,7 @@ caption.
 
 ## 3. Capture before and after
 
-Use Tier 1 from `docs/CAPTURING_MEDIA.md`. It renders deterministically without
+Use Tier 1 from [Screenshots and video](./01_screenshots-and-video.md). It renders deterministically without
 a window. The default release viewport is 800x600. Add 320x568 and 1280x720
 when the PR changes responsive layout, text scaling, overflow, or a
 small-screen-only state (CI runs only the 375x667 iPhone SE sweep; the other
@@ -151,15 +151,21 @@ New-Item -ItemType Directory -Force "$stage\before", "$stage\after", "$stage\upl
 ### Before: previous release tag
 
 Use a worktree so the working tree is untouched. `tracker/test/assets` carries
-the Isar native libraries, so the worktree needs only `flutter pub get`.
+the Isar native libraries, so the worktree needs only its packages. A tag from
+before FVM has no `.fvmrc`: `fvm use` gives it the version its `pubspec.yaml`
+names, and `fvm exec` puts that version on the PATH for its older scripts.
 
 ```powershell
 git worktree add "..\tracker-release-before-$tag" $prev
-Push-Location "..\tracker-release-before-$tag\tracker"
-flutter pub get
-Pop-Location
 Push-Location "..\tracker-release-before-$tag"
-pwsh .\run-visual-tests.ps1
+if (-not (Test-Path .fvmrc)) {
+  $flutter = (Select-String '^  flutter: (\d\S*)' tracker\pubspec.yaml).Matches[0].Groups[1].Value
+  fvm use $flutter --force --skip-pub-get
+}
+Push-Location tracker
+fvm flutter pub get
+Pop-Location
+fvm exec pwsh .\run-visual-tests.ps1
 Pop-Location
 Copy-Item "..\tracker-release-before-$tag\tracker\build\test_screenshots\*.png" "$stage\before\"
 Copy-Item "..\tracker-release-before-$tag\tracker\build\test_screenshots\manifest.json" "$stage\before\"
@@ -214,7 +220,7 @@ Copy-Item $after.FullName "$stage\upload\after-$slug-800x600.png"
 ```
 
 For interaction states or platform UI the sweep cannot reach, use Tier 2 from
-`docs/CAPTURING_MEDIA.md` and run it from both worktrees the same way.
+[Screenshots and video](./01_screenshots-and-video.md) and run it from both worktrees the same way.
 
 Do not commit the PNGs. `tracker/build/` is gitignored; the images belong in
 the release assets.

@@ -63,7 +63,7 @@ jobs:
       with:
         merge-multiple: true
     - name: Attach to the draft release
-      # Uses the draft made for this tag (docs/RELEASING.md), or makes one.
+      # Uses the draft made for this tag (docs/operations/05_release.md), or makes one.
       # draft: true keeps it a draft: without it the action would publish it,
       # with or without its screenshots and notes. A release that is already
       # public stays public.

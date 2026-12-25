@@ -804,7 +804,7 @@ class WorkoutState {
        _sets = List.unmodifiable(sets);
 
   factory WorkoutState.fromJson(Map<String, dynamic> json) {
-    // Hydrated-state schema versioning (PRODUCTION_READINESS.md Phase 1).
+    // Hydrated-state schema versioning.
     // v1 = the original shape; v2 adds the restorable last-saved snapshot;
     // v3 adds the split link, the split title, set ratings (`rpe`) and
     // planned warm-ups (`warmup`); v4 adds the gym picked for the next
@@ -1651,7 +1651,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         sets: [for (final set in s.sets) set.toWorkoutSet()],
       );
 
-      // Error-surfacing contract for writes (PRODUCTION_READINESS.md Phase 1):
+      // Error-surfacing contract for writes:
       // if the Isar write fails, the in-progress workout must NOT be discarded
       // from HydratedStorage. Surface the failure and keep the session alive
       // so the user can retry.

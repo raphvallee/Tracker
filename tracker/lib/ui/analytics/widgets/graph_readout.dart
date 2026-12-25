@@ -281,7 +281,7 @@ class GraphHeadlineView extends StatelessWidget {
   /// What the headline stands for, such as the range shown: when it
   /// changes, a line whose words change with it crossfades, on the clock the
   /// chart moves on. Reading a point changes the words in place
-  /// (`docs/MOTION.md`, M7). Null never animates.
+  /// (`docs/internals/11_motion.md`, M7). Null never animates.
   final Object? step;
 
   @override
