@@ -116,8 +116,8 @@ Shared-file notes:
 
 - `tracker/lib/ui/core/ui/rest_picker.dart` reaches `Rest sheet` and
   `Rest settings page (timer)`.
-- `tracker/lib/ui/core/ui/segmented.dart` reaches every graph's range control,
-  `Rest sheet` and the settings pages.
+- `tracker/lib/ui/core/ui/segmented_control.dart` reaches every graph's
+  range control, `Rest sheet` and the settings pages.
 - `tracker/lib/ui/workout/widgets/rest_time.dart` reaches
   `Exercise page (rest timer)` and both `Rest settings page` captures.
 - `tracker/lib/ui/settings/widgets/settings_list.dart` reaches

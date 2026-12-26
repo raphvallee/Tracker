@@ -5,8 +5,8 @@ import 'package:forui/forui.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
-/// One choice of a [Segmented]: its value, what it is called and, when that
-/// is short for something, what a screen reader says.
+/// One choice of a [SegmentedControl]: its value, what it is called and,
+/// when that is short for something, what a screen reader says.
 class Segment<T> {
   const Segment(this.value, this.label, {this.semantics});
 
@@ -22,19 +22,29 @@ class Segment<T> {
 /// A finger can also slide the raised one along, as on iOS: it follows, and
 /// the choice is made on letting go. The slide is the control's own, so it
 /// never swipes the page back.
-class Segmented<T> extends StatefulWidget {
-  const Segmented({
+///
+/// Content a finger drags elsewhere can drive the raised one instead, with
+/// [position]: it follows that drag 1:1, settling onto [value] when the
+/// drag lands.
+class SegmentedControl<T> extends StatefulWidget {
+  const SegmentedControl({
     super.key,
     required this.segments,
     required this.value,
     required this.onChange,
     this.height = minTarget,
     this.minLabelScale,
+    this.position,
   });
 
   final List<Segment<T>> segments;
   final T value;
   final ValueChanged<T> onChange;
+
+  /// Where the raised one sits, as a segment index (2.4 is between the
+  /// third and fourth), while something else is dragged. Null lets [value]
+  /// place it, sliding as usual.
+  final double? position;
 
   /// How tall the track looks. A shorter one still answers on [minTarget].
   final double height;
@@ -48,15 +58,15 @@ class Segmented<T> extends StatefulWidget {
   static const double minTarget = 44;
 
   @override
-  State<Segmented<T>> createState() => _SegmentedState<T>();
+  State<SegmentedControl<T>> createState() => _SegmentedControlState<T>();
 }
 
-class _SegmentedState<T> extends State<Segmented<T>> {
+class _SegmentedControlState<T> extends State<SegmentedControl<T>> {
   static const double _inset = 3;
 
-  /// Where the raised one sits; it fades out in place when nothing is
-  /// picked.
-  int _at = 0;
+  /// Where the raised one sits, as a segment index; it fades out in place
+  /// when nothing is picked.
+  double _at = 0;
 
   /// The segment under the finger while it slides.
   int? _sliding;
@@ -122,9 +132,19 @@ class _SegmentedState<T> extends State<Segmented<T>> {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final segments = widget.segments;
-    final picked = _sliding ?? _picked;
-    if (picked >= 0) _at = picked;
-    final duration = Motion.of(context, Motion.state);
+    final position = widget.position;
+    final picked =
+        _sliding ??
+        (position != null
+            ? position.round().clamp(0, segments.length - 1)
+            : _picked);
+    _at =
+        position?.clamp(0.0, (segments.length - 1).toDouble()) ??
+        (picked >= 0 ? picked.toDouble() : _at);
+    // Driven by a drag: no slide of its own, it is already following.
+    final duration = position != null
+        ? Duration.zero
+        : Motion.of(context, Motion.state);
     return GestureDetector(
       onHorizontalDragStart: (details) => _slideTo(details.localPosition),
       onHorizontalDragUpdate: (details) => _slideTo(details.localPosition),
@@ -133,7 +153,7 @@ class _SegmentedState<T> extends State<Segmented<T>> {
         if (_sliding != null) setState(() => _sliding = null);
       },
       child: SizedBox(
-        height: math.max(widget.height, Segmented.minTarget),
+        height: math.max(widget.height, SegmentedControl.minTarget),
         child: Stack(
           alignment: Alignment.center,
           children: <Widget>[
