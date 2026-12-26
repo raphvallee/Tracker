@@ -17,10 +17,9 @@ import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/app_menu.dart';
-import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
-import 'package:tracker/ui/core/ui/draft_undo.dart';
+import 'package:tracker/ui/core/ui/draft_save_bar.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
@@ -67,9 +66,6 @@ class SplitDayEditorPage extends StatefulWidget {
 }
 
 class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
-  /// The room the save bar takes at the bottom of the page.
-  static const _saveBarRoom = 76.0;
-
   final List<StreamSubscription<Object?>> _subscriptions = [];
   WorkoutSplit? _saved;
   Map<int, String> _names = const {};
@@ -432,26 +428,43 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     );
   }
 
-  Future<void> _deleteDay() async {
+  /// Asks nothing: the day only leaves the draft, and the Splits page this
+  /// goes back to offers it again.
+  void _deleteDay() {
     final day = _day;
     if (day == null) return;
-    final confirmed = await showConfirmSheet(
-      context,
-      title: 'Delete ${day.title.isEmpty ? 'this day' : day.title}?',
-      message:
-          'It leaves the split when you save your changes, and can be '
-          'restored until then.',
-      confirmLabel: 'Delete day',
-      cancelLabel: 'Keep day',
-      tone: ConfirmTone.destructive,
-    );
-    if (!confirmed || !mounted) return;
     _closing = true;
     _edit(
       (draft) => draft.removeDay(widget.dayIndex),
       note: SplitEditNote('Day removed', day.title),
     );
     Navigator.of(context).maybePop();
+  }
+
+  /// Drops every unsaved change of the split, other days' included, as
+  /// [_save] keeps them all.
+  Future<void> _discard() async {
+    final drafts = context.read<SplitDraftsCubit>();
+    final saved = _saved;
+    final entry = drafts.state.entries[widget.splitId];
+    if (saved == null || entry == null || _saving) return;
+    // A field that has the focus keeps what is typed in it.
+    FocusScope.of(context).unfocus();
+    final confirmed = await confirmDiscardDraft(
+      context,
+      title: saved.title,
+      entry: entry,
+      nameOf: _nameOf,
+      timed: _timed,
+      dayIndex: widget.dayIndex,
+    );
+    if (!confirmed || !mounted) return;
+    // The saved split has another day in this place, or none.
+    if (_day?.origin != widget.dayIndex) {
+      _closing = true;
+      Navigator.of(context).maybePop();
+    }
+    drafts.discard(widget.splitId);
   }
 
   /// Saves every unsaved change of the split, other days' included.
@@ -503,6 +516,10 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _shown = true);
     }
     return BlocConsumer<SplitDraftsCubit, SplitDraftsState>(
+      // A page on its way out keeps showing its day, not the one that takes
+      // its place.
+      listenWhen: (_, _) => !_closing,
+      buildWhen: (_, _) => !_closing,
       listener: (context, _) => _syncFields(),
       builder: (context, state) {
         final drafts = context.read<SplitDraftsCubit>();
@@ -552,7 +569,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                               fade: false,
                               child: diff.isEmpty
                                   ? null
-                                  : const SizedBox(height: _saveBarRoom),
+                                  : SizedBox(
+                                      height: DraftSaveBar.roomOf(context),
+                                    ),
                             ),
                           ],
                         ),
@@ -572,10 +591,12 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                 fade: false,
                 child: diff.isEmpty
                     ? null
-                    : _SaveBar(
+                    : DraftSaveBar(
                         count: diff.count,
                         last: note?.day == widget.dayIndex ? note?.label : null,
+                        idle: 'Kept even if the app closes',
                         onUndo: () => drafts.undo(saved.id),
+                        onDiscard: _discard,
                         onSave: _save,
                       ),
               ),
@@ -757,7 +778,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
       ].join('|'),
       child: ReorderList(
         // The save bar, docked over the page.
-        bottomCover: diff.isEmpty ? 0 : _saveBarRoom,
+        bottomCover: diff.isEmpty ? 0 : DraftSaveBar.roomOf(context),
         topRoom: SupersetFrame.labelRoom,
         onReorderItem: (oldIndex, newIndex) {
           final run = runs[oldIndex];
@@ -1553,69 +1574,6 @@ class _EdgeRest extends StatelessWidget {
                   color: color,
                   fontWeight: own || edited ? FontWeight.w600 : FontWeight.w500,
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SaveBar extends StatelessWidget {
-  const _SaveBar({
-    required this.count,
-    required this.onSave,
-    required this.last,
-    required this.onUndo,
-  });
-
-  final int count;
-
-  /// The edit [onUndo] takes back; null while there is none.
-  final String? last;
-  final VoidCallback onUndo;
-  final VoidCallback onSave;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.colors.background,
-        border: Border(top: BorderSide(color: theme.colors.border)),
-      ),
-      child: MaxWidth(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-          child: Row(
-            children: <Widget>[
-              const DraftDot(),
-              const SizedBox(width: 10),
-              Expanded(
-                child: DraftSummary(
-                  count: count,
-                  last: last,
-                  idle: 'Kept even if the app closes',
-                ),
-              ),
-              UndoReveal(
-                shown: last != null,
-                button: FTooltip(
-                  tipBuilder: (_, _) => const Text('Undo'),
-                  child: FButton.icon(
-                    size: .sm,
-                    semanticsTooltip: 'Undo',
-                    onPress: onUndo,
-                    child: const Icon(FLucideIcons.undo2),
-                  ),
-                ),
-              ),
-              FButton(
-                size: .sm,
-                mainAxisSize: .min,
-                onPress: onSave,
-                child: const Text('Save'),
               ),
             ],
           ),

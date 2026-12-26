@@ -28,9 +28,8 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
-import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/draft_tag.dart';
-import 'package:tracker/ui/core/ui/draft_undo.dart';
+import 'package:tracker/ui/core/ui/draft_save_bar.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/effort_sheet.dart';
@@ -38,7 +37,6 @@ import 'package:tracker/ui/core/ui/effort_strip.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/hold_entry.dart';
-import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
@@ -1506,7 +1504,9 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                             fade: false,
                             child: changes == 0
                                 ? null
-                                : const SizedBox(height: 76),
+                                : SizedBox(
+                                    height: DraftSaveBar.roomOf(context),
+                                  ),
                           ),
                         ],
                       ),
@@ -1525,7 +1525,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                 fade: false,
                 child: changes == 0
                     ? null
-                    : _SaveBar(
+                    : DraftSaveBar(
                         key: _barKey,
                         count: changes,
                         busy: _busy,
@@ -2372,90 +2372,6 @@ class _AddButton extends StatelessWidget {
     prefix: const Icon(FLucideIcons.plus),
     child: Text(label),
   );
-}
-
-/// The unsaved edits: how many, Undo for the last one, and Discard or Save,
-/// in the unsaved accent.
-class _SaveBar extends StatelessWidget {
-  const _SaveBar({
-    super.key,
-    required this.count,
-    required this.busy,
-    required this.last,
-    required this.onUndo,
-    required this.onDiscard,
-    required this.onSave,
-  });
-
-  final int count;
-  final bool busy;
-
-  /// The edit [onUndo] takes back; null while there is none.
-  final String? last;
-  final VoidCallback onUndo;
-  final VoidCallback onDiscard;
-  final VoidCallback onSave;
-
-  @override
-  Widget build(BuildContext context) {
-    final accents = TrackerAccents.of(context);
-    final narrow = isNarrowForUndo(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: accents.draftSoft,
-        border: Border(top: BorderSide(color: accents.draftLine)),
-      ),
-      child: MaxWidth(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-          child: Row(
-            children: <Widget>[
-              const DraftDot(),
-              const SizedBox(width: 10),
-              Expanded(
-                child: DraftSummary(
-                  count: count,
-                  last: last,
-                  color: accents.draftInk,
-                  noun: narrow && last != null ? 'change' : 'unsaved change',
-                ),
-              ),
-              UndoReveal(
-                shown: last != null,
-                button: narrow
-                    ? AppIconButton(
-                        icon: FLucideIcons.undo2,
-                        tooltip: 'Undo',
-                        size: .sm,
-                        onPress: busy ? null : onUndo,
-                      )
-                    : FButton(
-                        variant: .outline,
-                        size: .sm,
-                        mainAxisSize: .min,
-                        onPress: busy ? null : onUndo,
-                        child: const Text('Undo'),
-                      ),
-              ),
-              DestructiveButton.quiet(
-                label: 'Discard',
-                size: .sm,
-                mainAxisSize: .min,
-                onPress: busy ? null : onDiscard,
-              ),
-              const SizedBox(width: 6),
-              FButton(
-                size: .sm,
-                mainAxisSize: .min,
-                onPress: busy ? null : onSave,
-                child: const Text('Save'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Renames the workout: one field, Save keeps it.

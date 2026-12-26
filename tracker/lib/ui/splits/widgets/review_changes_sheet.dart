@@ -42,6 +42,72 @@ String? draftProblem(SplitDraft draft) {
   return null;
 }
 
+String _discardLabel(int count) =>
+    count == 1 ? 'Discard change' : 'Discard changes';
+
+/// Asks before the draft of the split called [title] goes, listing what each
+/// change goes back to. A page that shows one day gives its [dayIndex]: the
+/// question then names what else of the split goes with it.
+Future<bool> confirmDiscardDraft(
+  BuildContext context, {
+  required String title,
+  required SplitDraftEntry entry,
+  required String Function(int exerciseId) nameOf,
+  required Set<int> timed,
+  int? dayIndex,
+}) {
+  final SplitDraftEntry(:base, :draft) = entry;
+  final diff = diffSplit(base, draft, nameOf: nameOf, timed: timed);
+  final elsewhere = dayIndex == null
+      ? const <String>[]
+      : [
+          for (final day in diff.changedDays)
+            if (day != dayIndex) _dayName(draft.days[day].title),
+          for (final day in diff.removedDays) _dayName(base.days[day].title),
+          if (base.title != draft.title) "the split's name",
+          if (base.description != draft.description) "the split's description",
+        ];
+  return showConfirmSheet(
+    context,
+    title: 'Discard ${plural('change', diff.count)}?',
+    message: dayIndex == null || elsewhere.isEmpty
+        ? '$title goes back to how it was last saved:'
+        : 'This covers the whole split, not only '
+              '${_dayName(draft.days[dayIndex].title)}. It also discards your '
+              'changes to ${_listed(elsewhere)}:',
+    confirmLabel: _discardLabel(diff.count),
+    cancelLabel: 'Keep editing',
+    tone: ConfirmTone.destructive,
+    child: ConfirmRows([for (final change in diff.changes) _undoneRow(change)]),
+  );
+}
+
+String _dayName(String title) =>
+    title.trim().isEmpty ? 'an untitled day' : title;
+
+/// "A and B", "A, B and C".
+String _listed(List<String> names) => names.length < 2
+    ? names.join()
+    : '${names.take(names.length - 1).join(', ')} and ${names.last}';
+
+/// [change] taken back: the draft's value goes, the saved one stays.
+ConfirmRow _undoneRow(SplitChange change) {
+  final replaced = change.before != null && change.after != null;
+  final where = [?change.group, ?change.detail].join('. ');
+  return ConfirmRow(
+    change.title,
+    detail: where.isEmpty ? null : where,
+    before: replaced ? change.after : null,
+    after: replaced
+        ? change.before
+        : switch (change.kind) {
+            SplitChangeKind.added => 'Removed',
+            SplitChangeKind.removed || SplitChangeKind.changed => 'Restored',
+            SplitChangeKind.moved => 'Moved back',
+          },
+  );
+}
+
 class _ReviewChanges extends StatefulWidget {
   const _ReviewChanges({
     required this.split,
@@ -81,16 +147,13 @@ class _ReviewChangesState extends State<_ReviewChanges> {
     }
   }
 
-  Future<void> _discard(SplitDraftsCubit drafts, int count) async {
-    final confirmed = await showConfirmSheet(
+  Future<void> _discard(SplitDraftsCubit drafts, SplitDraftEntry entry) async {
+    final confirmed = await confirmDiscardDraft(
       context,
-      title: 'Discard ${plural('change', count)}?',
-      message:
-          '${widget.split.title} goes back to how it was last saved. This '
-          'cannot be undone.',
-      confirmLabel: 'Discard changes',
-      cancelLabel: 'Keep editing',
-      tone: ConfirmTone.destructive,
+      title: widget.split.title,
+      entry: entry,
+      nameOf: _nameOf,
+      timed: widget.timed,
     );
     if (!confirmed || !mounted) return;
     drafts.discard(widget.split.id);
@@ -180,12 +243,12 @@ class _ReviewChangesState extends State<_ReviewChanges> {
                 onPress: _saving || problem != null
                     ? null
                     : () => _save(drafts),
-                child: Text('Save ${plural('change', diff.count)}'),
+                child: const Text('Save'),
               ),
               const SizedBox(height: 8),
               DestructiveButton(
-                label: 'Discard changes',
-                onPress: _saving ? null : () => _discard(drafts, diff.count),
+                label: _discardLabel(diff.count),
+                onPress: _saving ? null : () => _discard(drafts, entry),
               ),
             ],
           ),

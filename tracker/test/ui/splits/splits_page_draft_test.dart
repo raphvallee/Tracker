@@ -82,10 +82,10 @@ void main() {
     await tester.tap(find.text('Review'));
     await pumpUntil(tester, find.text('Review changes'));
     await pumpRounds(tester, 3);
-    await tester.tap(find.text('Discard changes'));
+    await tester.tap(find.text('Discard change'));
     await pumpUntil(tester, find.text('Discard 1 change?'));
     await pumpRounds(tester, 3);
-    await tester.tap(find.text('Discard changes').last);
+    await tester.tap(find.text('Discard change').last);
     await pumpWhile(tester, () => app.drafts.state.entries.isNotEmpty);
     await pumpRounds(tester, 6);
     expect(app.drafts.state.entries, isEmpty);

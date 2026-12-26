@@ -15,7 +15,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/ui/history/widgets/session_edit_page.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
+import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
+import 'package:tracker/ui/splits/widgets/split_day_editor_page.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
 import 'package:tracker/ui/workout/widgets/workout_page.dart';
 
@@ -23,6 +27,34 @@ import '../../../testing/capture_harness.dart';
 import '../../../testing/test_helpers.dart';
 
 bool hasText(CaptureSession s, String text) => s.tester.any(find.text(text));
+
+/// Unsaved edits in both days of the split, the last one undoable.
+void editSplit(CaptureSession s, {bool oneChange = false}) {
+  if (!oneChange) {
+    s.drafts.edit(
+      s.fixtures.split,
+      (draft) => draft
+          .updateDay(1, (day) => day.copyWith(title: 'Pull Day'))
+          .addDay('Leg Day'),
+    );
+  }
+  s.drafts.edit(
+    s.fixtures.split,
+    (draft) => draft.updateDay(
+      0,
+      (day) => day.updateExercise(
+        0,
+        (exercise) => exercise.withSet(0, const SetTarget(6, 8)),
+      ),
+    ),
+    note: const SplitEditNote('Set changed', 'Bench Press', day: 0),
+  );
+}
+
+Future<void> openSplitDay(CaptureSession s) => s.openPage(
+  SplitDayEditorPage(splitId: s.fixtures.split.id, dayIndex: 0),
+  dataReady: () => hasText(s, 'Bench Press'),
+);
 
 /// Scenario name -> drive the app. visit()/shot() labels become still file
 /// names; in video mode a shot just marks the interesting frame.
@@ -92,6 +124,74 @@ final Map<String, CaptureScenario> scenarios = {
     if (s.isVideo && hasText(s, 'Undo')) await s.tap(find.text('Undo'));
     await s.hold(const Duration(milliseconds: 1200));
     await s.closePage();
+  },
+
+  'split-unsaved-bar': (s) async {
+    editSplit(s);
+    await openSplitDay(s);
+    await s.shot('Split day editor (unsaved bar)');
+    await s.closePage();
+  },
+
+  'split-unsaved-bar-large-text': (s) async {
+    s.tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(s.tester.platformDispatcher.clearTextScaleFactorTestValue);
+    editSplit(s);
+    await openSplitDay(s);
+    await s.shot('Split day editor (unsaved bar, large text)');
+    await s.closePage();
+  },
+
+  'session-unsaved-bar-large-text': (s) async {
+    s.tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(s.tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await s.openPage(
+      SessionEditPage(session: s.fixtures.session),
+      dataReady: () => hasText(s, 'Bench Press'),
+    );
+    await s.tap(find.textContaining('82.5 kg × 8').last);
+    await s.tap(find.text('9').last);
+    await s.shot('Session edit page (unsaved bar, large text)');
+    await s.tap(find.text('Discard'));
+    await s.tap(find.text('Discard change'));
+    await s.closePage();
+  },
+
+  // Discard in the editor names the other days it covers.
+  'split-editor-discard': (s) async {
+    editSplit(s);
+    await openSplitDay(s);
+    await s.tap(find.text('Discard'));
+    await s.shot('Split day editor (discard)');
+    await s.tap(find.text('Keep editing'));
+    await s.closePage();
+  },
+
+  'split-review': (s) async {
+    editSplit(s, oneChange: true);
+    s.switchTab(3);
+    await s.settleForData(() => hasText(s, 'Review'));
+    await s.tap(find.text('Review'));
+    await s.shot('Review changes sheet');
+  },
+
+  'split-review-discard': (s) async {
+    editSplit(s, oneChange: true);
+    s.switchTab(3);
+    await s.settleForData(() => hasText(s, 'Review'));
+    await s.tap(find.text('Review'));
+    await s.tap(find.textContaining('Discard change'));
+    await s.shot('Discard a split change');
+  },
+
+  // What Delete day in the day's menu leads to.
+  'split-delete-day': (s) async {
+    s.switchTab(3);
+    await s.settle();
+    await openSplitDay(s);
+    await s.tap(fButtonByTooltip('Day options'));
+    await s.tap(find.text('Delete day'));
+    await s.shot('After Delete day');
   },
 
   // A short tour for video: Feed -> History -> Workout -> Feed.

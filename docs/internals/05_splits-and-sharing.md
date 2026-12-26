@@ -7,6 +7,8 @@ The Splits tab plans only. It has no button that starts a workout.
 Every edit lands at once in a draft ([`SplitDraftsCubit`](../../tracker/lib/ui/splits/view_models/split_drafts_cubit.dart)) that survives a restart. The saved split changes only on Save, which writes the whole split. An edit that brings the draft back to its base removes the draft, so there is never an unsaved mark over nothing.
 
 - The last edit can be undone until the next one. The undo itself is not saved. Typing has none.
+- A draft is the whole split. Save and Discard on a day's page cover the other days too, so Discard names them before it goes on.
+- Removing a day, an exercise or a set asks nothing, wherever it is done: it only leaves the draft.
 - Days and rows remember their place in the saved split (`origin`) and whether they were dragged. [`split_diff.dart`](../../tracker/lib/domain/services/split_diff.dart) needs both to name the row that was moved, and not the neighbor it passed.
 - Every change the diff can find is worded for people, since the review sheet lists it before Save. A new field of a plan needs a line there, or it is saved without being shown.
 
