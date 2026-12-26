@@ -52,6 +52,7 @@ jobs:
       run: |
         $date = git log -1 --format=%cI
         flutter build windows --release `
+          --dart-define=APP_ENV=prod `
           --dart-define=APP_VERSION=${{ steps.version.outputs.version }} `
           --dart-define=GIT_COMMIT=${{ github.sha }} `
           --dart-define=GIT_COMMIT_DATE=$date

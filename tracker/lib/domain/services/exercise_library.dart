@@ -284,6 +284,13 @@ class ExerciseLibrary {
               ),
         ],
       ),
+    // Only an exercise from a file can lack one: listed, so it can be given.
+    _group(
+      'muscle-none',
+      'No muscle set',
+      exercises.where((e) => e.primaryMuscle.isEmpty),
+      parts: (_) => const [],
+    ),
   ];
 
   /// A group of [members], broken down by [parts] (by muscle group unless

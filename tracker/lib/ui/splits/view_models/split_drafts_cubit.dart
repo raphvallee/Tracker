@@ -2,6 +2,7 @@ import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/split_share.dart';
 
 /// What an edit did, for offering to undo it: "Set removed" from
 /// "Bench Press".
@@ -184,6 +185,13 @@ class SplitDraftsCubit extends HydratedCubit<SplitDraftsState> {
       final saved = await repo.splits.getById(splitId);
       if (saved != null) {
         entry.draft.writeTo(saved);
+        // Another split may have taken the new name since it was typed.
+        if (entry.draft.title != entry.base.title) {
+          saved.title = freeName(saved.title, {
+            for (final other in await repo.splits.getAll())
+              if (other.id != splitId) normalizedName(other.title),
+          });
+        }
         await repo.splits.put(saved);
         onWritten?.call(saved);
       }

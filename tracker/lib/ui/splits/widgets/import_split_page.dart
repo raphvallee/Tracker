@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -146,31 +147,41 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
                 title: several ? 'Import splits' : 'Import split',
               ),
               if (plan != null)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                  sliver: SliverList.list(
-                    children: <Widget>[
-                      for (final (i, split) in bundle.splits.indexed) ...[
-                        if (i > 0) const SizedBox(height: 24),
-                        MaxWidth(
-                          child: _SplitPreview(
-                            split: split,
-                            title: plan.titles[i],
-                            plan: plan,
+                // As wide as [MaxWidth] lets the rest of the page be.
+                SliverLayoutBuilder(
+                  builder: (context, constraints) {
+                    final side = math.max(
+                      16.0,
+                      (constraints.crossAxisExtent - MaxWidth.defaultMaxWidth) /
+                          2,
+                    );
+                    return SliverPadding(
+                      padding: EdgeInsets.fromLTRB(side, 4, side, 24),
+                      sliver: SliverMainAxisGroup(
+                        slivers: <Widget>[
+                          for (final (i, split) in bundle.splits.indexed)
+                            ..._splitSlivers(
+                              context,
+                              split: split,
+                              title: plan.titles[i],
+                              plan: plan,
+                              first: i == 0,
+                            ),
+                          SliverPadding(
+                            padding: const EdgeInsets.only(top: 16),
+                            sliver: SliverToBoxAdapter(
+                              child: _Summary(
+                                plan: plan,
+                                makeCurrent: several ? null : _makeCurrent,
+                                onMakeCurrent: (value) =>
+                                    setState(() => _makeCurrent = value),
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                      MaxWidth(
-                        child: _Summary(
-                          plan: plan,
-                          makeCurrent: several ? null : _makeCurrent,
-                          onMakeCurrent: (value) =>
-                              setState(() => _makeCurrent = value),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
             ],
           ),
@@ -209,8 +220,58 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
   }
 }
 
-class _SplitPreview extends StatelessWidget {
-  const _SplitPreview({
+/// A split's name over a card of its days. Each day's name and each of its
+/// exercises is built only once it scrolls into view: a short code can hold
+/// thousands.
+List<Widget> _splitSlivers(
+  BuildContext context, {
+  required SharedSplit split,
+  required String title,
+  required SplitImportPlan plan,
+  required bool first,
+}) {
+  // A day's name (no row), then its rows.
+  final entries = [
+    for (final day in split.days) ...[
+      (day: day, row: -1),
+      for (var row = 0; row < day.items.length; row++) (day: day, row: row),
+    ],
+  ];
+  return [
+    SliverPadding(
+      padding: EdgeInsets.only(top: first ? 0 : 24, bottom: 10),
+      sliver: SliverToBoxAdapter(
+        child: _SplitHeading(split: split, title: title, plan: plan),
+      ),
+    ),
+    if (entries.isNotEmpty)
+      DecoratedSliver(
+        decoration: context.theme.cardStyle.decoration,
+        sliver: SliverList.builder(
+          itemCount: entries.length,
+          itemBuilder: (context, i) {
+            final (:day, :row) = entries[i];
+            final last = row == day.items.length - 1;
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                12,
+                // Under a day, the divider sits right below its padding.
+                row >= 0 ? 14 : (i > 0 ? 0 : 10),
+                12,
+                last ? 10 : 0,
+              ),
+              child: row < 0
+                  ? _DayHeading(day: day, divided: i > 0)
+                  : _ItemPreview(item: day.items[row], plan: plan),
+            );
+          },
+        ),
+      ),
+  ];
+}
+
+class _SplitHeading extends StatelessWidget {
+  const _SplitHeading({
     required this.split,
     required this.title,
     required this.plan,
@@ -249,97 +310,102 @@ class _SplitPreview extends StatelessWidget {
           const SizedBox(height: 6),
           Text(split.description, style: theme.typography.body.sm),
         ],
-        const SizedBox(height: 10),
-        if (split.days.isEmpty)
+        if (split.days.isEmpty) ...[
+          const SizedBox(height: 10),
           Text(
             'No days yet.',
             style: theme.typography.body.sm.copyWith(color: muted),
-          )
-        else
-          FCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                for (final (i, day) in split.days.indexed) ...[
-                  if (i > 0) Container(height: 1, color: theme.colors.border),
-                  _DayPreview(day: day, plan: plan),
-                ],
-              ],
-            ),
           ),
+        ],
       ],
     );
   }
 }
 
-class _DayPreview extends StatelessWidget {
-  const _DayPreview({required this.day, required this.plan});
+class _DayHeading extends StatelessWidget {
+  const _DayHeading({required this.day, required this.divided});
 
   final SharedDay day;
-  final SplitImportPlan plan;
+
+  /// Under another day, so ruled off from it.
+  final bool divided;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final muted = theme.colors.mutedForeground;
-    final small = theme.typography.body.xs.copyWith(color: muted);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  day.title,
-                  style: theme.typography.body.sm.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Text(
-                day.items.length == 1
-                    ? '1 exercise'
-                    : '${day.items.length} exercises',
-                style: small,
-              ),
-            ],
-          ),
-          for (final item in day.items) ...[
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Text(
-                  item.movement?.label ?? plan.titleOf(item.exercise!),
-                  style: theme.typography.body.sm.copyWith(
-                    fontWeight: FontWeight.w600,
-                    height: 1.4,
-                  ),
-                ),
-                if (item.movement != null)
-                  FBadge(variant: .outline, child: const Text('Your choice'))
-                else if (plan.isNew(item.exercise!))
-                  FBadge(variant: .outline, child: const Text('New exercise')),
-              ],
-            ),
-            const SizedBox(height: 5),
-            for (final (i, line) in setLines(item.sets).indexed)
-              Padding(
-                padding: EdgeInsets.only(top: i == 0 ? 0 : 3),
-                child: _SetLine(
-                  line: line,
-                  timed:
-                      item.exercise != null &&
-                      plan.bundle.exercises[item.exercise!].timed,
-                ),
-              ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (divided) ...[
+          Container(height: 1, color: theme.colors.border),
+          const SizedBox(height: 10),
         ],
-      ),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                day.title,
+                style: theme.typography.body.sm.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              day.items.length == 1
+                  ? '1 exercise'
+                  : '${day.items.length} exercises',
+              style: theme.typography.body.xs.copyWith(color: muted),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ItemPreview extends StatelessWidget {
+  const _ItemPreview({required this.item, required this.plan});
+
+  final SharedItem item;
+  final SplitImportPlan plan;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            Text(
+              item.movement?.label ?? plan.titleOf(item.exercise!),
+              style: theme.typography.body.sm.copyWith(
+                fontWeight: FontWeight.w600,
+                height: 1.4,
+              ),
+            ),
+            if (item.movement != null)
+              FBadge(variant: .outline, child: const Text('Your choice'))
+            else if (plan.isNew(item.exercise!))
+              FBadge(variant: .outline, child: const Text('New exercise')),
+          ],
+        ),
+        const SizedBox(height: 5),
+        for (final (i, line) in setLines(item.sets).indexed)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : 3),
+            child: _SetLine(
+              line: line,
+              timed:
+                  item.exercise != null &&
+                  plan.bundle.exercises[item.exercise!].timed,
+            ),
+          ),
+      ],
     );
   }
 }

@@ -20,6 +20,7 @@ class TrackerLints extends Plugin {
       RawDestructiveStyle(),
       DestructiveNotRed(),
       RawRetry(),
+      RawDateDialog(),
       HandmadeDate(),
       HandmadeLength(),
       HandmadeVolume(),

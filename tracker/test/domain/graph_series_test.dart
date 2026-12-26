@@ -43,11 +43,11 @@ void main() {
   group('graphRangeStart', () {
     test('counts calendar months back from now, from the start of the day', () {
       expect(
-        graphRangeStart(GraphTimeframe.last30Days, _now),
+        graphRangeStart(GraphTimeframe.lastMonth, _now),
         DateTime(2026, 10, 11),
       );
       expect(
-        graphRangeStart(GraphTimeframe.last90Days, _now),
+        graphRangeStart(GraphTimeframe.last3Months, _now),
         DateTime(2026, 8, 11),
       );
       expect(
@@ -55,6 +55,13 @@ void main() {
         DateTime(2025, 11, 11),
       );
       expect(graphRangeStart(GraphTimeframe.all, _now), isNull);
+    });
+
+    test('a day the earlier month lacks becomes its last one', () {
+      expect(
+        graphRangeStart(GraphTimeframe.lastMonth, DateTime(2026, 3, 31)),
+        DateTime(2026, 2, 28),
+      );
     });
   });
 
@@ -126,7 +133,7 @@ void main() {
       final series = _series(
         sessions,
         GraphMetric.record1rm,
-        range: GraphTimeframe.last90Days,
+        range: GraphTimeframe.last3Months,
       );
       expect(series.bestBefore, 100);
       expect(series.sessions, hasLength(4));
@@ -145,7 +152,7 @@ void main() {
           _session(DateTime(2026, 11, 10), [_set(100, 5)]),
         ],
         GraphMetric.volume,
-        range: GraphTimeframe.last90Days,
+        range: GraphTimeframe.last3Months,
       );
       expect(series.period, GraphPeriod.week);
       // 11 Aug 2026 is a Tuesday: the range snaps back to that Monday.
