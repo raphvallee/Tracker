@@ -139,9 +139,16 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
                   _kept.part(
                     'search',
                     const [],
-                    () => FTextField(
-                      hint: 'Search exercises',
-                      control: FTextFieldControl.managed(onChange: _onSearch),
+                    () => Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      onFocusChange: (focused) {
+                        if (focused) _library.prepareSearch();
+                      },
+                      child: FTextField(
+                        hint: 'Search exercises',
+                        control: FTextFieldControl.managed(onChange: _onSearch),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),

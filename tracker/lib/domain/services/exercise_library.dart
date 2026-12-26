@@ -317,29 +317,44 @@ class ExerciseLibrary {
     return total == 0 ? null : LibraryPart(label: label, total: total);
   }
 
-  /// The exercises [text] finds: each typed word must find a word of the
-  /// name, the equipment, a primary or secondary muscle, a primary muscle's
-  /// group or its movements, typos forgiven. Names that match come first;
-  /// each part A to Z.
+  /// The exercises [text] finds. First the names that hold it as typed, then
+  /// the names with a word for each typed word, then the exercises that need
+  /// the equipment, a primary or secondary muscle, a primary muscle's group or
+  /// a movement to match them all. The last two forgive typos; each part is A
+  /// to Z. Text with no letter a to z or digit only finds names that hold it.
   List<Exercise> search(String text) {
-    final query = FuzzyQuery(text);
-    if (query.isEmpty) return exercises;
+    final typed = text.trim().toLowerCase();
+    if (typed.isEmpty) return exercises;
+    final query = FuzzyQuery(typed);
+    final asTyped = <Exercise>[];
     final byName = <Exercise>[];
     final byOther = <Exercise>[];
     for (final exercise in exercises) {
-      final (name, all) = _words[exercise.id] ??= _wordsOf(exercise);
+      if (exercise.title.toLowerCase().contains(typed)) {
+        asTyped.add(exercise);
+        continue;
+      }
+      if (query.isEmpty) continue;
+      final (name, all) = _wordsFor(exercise);
       if (query.findsAll(name)) {
         byName.add(exercise);
       } else if (query.findsAll(all)) {
         byOther.add(exercise);
       }
     }
-    return [...byName, ...byOther];
+    return [...asTyped, ...byName, ...byOther];
   }
 
-  /// The words of each exercise searched so far, by id: its name's, and all
-  /// it is found by.
+  /// Splits every exercise into its words now, so the first letter typed does
+  /// not pay for it: call when a search field gets focus.
+  void prepareSearch() => exercises.forEach(_wordsFor);
+
+  /// The words of each exercise split so far, by id: its name's, and all it
+  /// is found by.
   final Map<int, (List<String>, List<String>)> _words = {};
+
+  (List<String>, List<String>) _wordsFor(Exercise exercise) =>
+      _words[exercise.id] ??= _wordsOf(exercise);
 
   static (List<String>, List<String>) _wordsOf(Exercise exercise) {
     final name = searchWords(exercise.title);

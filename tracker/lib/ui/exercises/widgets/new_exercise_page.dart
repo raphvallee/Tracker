@@ -18,6 +18,7 @@ import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
+import 'package:tracker/domain/services/split_share.dart' show normalizedName;
 import 'package:tracker/utils/form_validators.dart';
 
 class NewExercisePage extends StatefulWidget {
@@ -85,10 +86,15 @@ class _NewExercisePageState extends State<NewExercisePage> {
 
     final repo = RepositoryScope.maybeOf(context);
     final name = _title.text.trim();
-    final duplicate = await repo?.exercises.getByTitle(
-      name,
-      excludeId: widget.exercise?.id,
-    );
+    // A name left as it was is not checked: two stored exercises may already
+    // share it, and editing either must still save.
+    final old = widget.exercise?.title;
+    final duplicate = old != null && normalizedName(old) == normalizedName(name)
+        ? null
+        : await repo?.exercises.getByTitle(
+            name,
+            excludeId: widget.exercise?.id,
+          );
     if (duplicate != null) {
       setState(() => _duplicateError = '"${duplicate.title}" already exists.');
       _formKey.currentState!.validate();

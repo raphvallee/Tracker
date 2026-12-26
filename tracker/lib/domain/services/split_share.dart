@@ -532,6 +532,7 @@ class SplitImportPlan {
     required this.titles,
     required this.existing,
     required this.newExercises,
+    this.repeats = const {},
   });
 
   final SplitBundle bundle;
@@ -546,6 +547,10 @@ class SplitImportPlan {
   /// The places of the shared exercises this library does not have yet.
   final List<int> newExercises;
 
+  /// A new shared exercise (by place) named like an earlier one -> the place
+  /// of that one, which is the only one added.
+  final Map<int, int> repeats;
+
   bool isNew(int exercise) => !existing.containsKey(exercise);
 
   /// [split]'s days for saving, with ids from [existing] and, for the new
@@ -559,7 +564,8 @@ class SplitImportPlan {
         exercises: [
           for (final (j, item) in day.items.indexed)
             if ((
-                  existing[item.exercise] ?? created[item.exercise],
+                  existing[item.exercise] ??
+                      created[repeats[item.exercise] ?? item.exercise],
                   item.movement,
                 )
                 case (final id, final movement)
@@ -601,12 +607,17 @@ SplitImportPlan planSplitImport(
   }
   final existing = <int, int>{};
   final newExercises = <int>[];
+  final repeats = <int, int>{};
+  final newByName = <String, int>{};
   for (final (i, exercise) in bundle.exercises.indexed) {
-    final id = byName[normalizedName(exercise.title)];
-    if (id == null) {
-      newExercises.add(i);
-    } else {
+    final name = normalizedName(exercise.title);
+    if (byName[name] case final id?) {
       existing[i] = id;
+    } else if (newByName[name] case final first?) {
+      repeats[i] = first;
+    } else {
+      newByName[name] = i;
+      newExercises.add(i);
     }
   }
   final taken = {for (final title in splitTitles) normalizedName(title)};
@@ -621,6 +632,7 @@ SplitImportPlan planSplitImport(
     titles: titles,
     existing: existing,
     newExercises: newExercises,
+    repeats: repeats,
   );
 }
 

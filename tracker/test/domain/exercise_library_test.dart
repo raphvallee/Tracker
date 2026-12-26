@@ -146,5 +146,23 @@ void main() {
       expect(lib.search('cable abs'), [crunch]);
       expect(lib.search('zzz'), isEmpty);
     });
+
+    test('search puts names holding the text as typed first', () {
+      Exercise named(int id, String title) => _exercise(id, title, [
+        Muscle.adductors,
+      ], movement: MovementPattern.hipHinge);
+      final abduction = named(1, 'Hip Abduction');
+      final adduction = named(2, 'Hip Adduction');
+      final pulldown = named(3, 'Lat Pulldown');
+      final cyrillic = named(4, 'Жим лёжа');
+      final lib = ExerciseLibrary(
+        exercises: [abduction, adduction, pulldown, cyrillic],
+        now: now,
+      );
+
+      expect(lib.search('adduction').take(2), [adduction, abduction]);
+      expect(lib.search('down'), [pulldown]);
+      expect(lib.search('жим'), [cyrillic]);
+    });
   });
 }
