@@ -12,5 +12,5 @@ void main() {
   setUpAll(initIsarCore);
   testWidgets('capture screens at 375x667 iPhone SE', (tester) async {
     await captureScreensAt(tester, '375x667-se', 375, 667);
-  });
+  }, timeout: screenshotTimeout);
 }
