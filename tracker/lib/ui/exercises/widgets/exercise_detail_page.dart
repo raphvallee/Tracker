@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/gym.dart';
@@ -20,6 +21,7 @@ import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -42,6 +44,8 @@ class ExerciseDetailPage extends StatefulWidget {
 class _ExerciseDetailPageState extends State<ExerciseDetailPage>
     with DataRefresh {
   bool _didLoad = false;
+  bool _failed = false;
+  int _reads = 0;
   final AnalyticsService _analytics = AnalyticsService();
   late Exercise _exercise = widget.exercise;
   AnalyticsSnapshot _snapshot = AnalyticsSnapshot(
@@ -64,6 +68,10 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
   List<Gym> _gyms = const [];
 
   DateTime? _blockStart;
+
+  /// The block the numbers on screen were read for: still the last one when
+  /// reading a new one failed.
+  DateTime? _shownBlockStart;
   StreamSubscription<DateTime?>? _blockSub;
 
   @override
@@ -71,7 +79,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
     super.didChangeDependencies();
     if (!_didLoad) {
       _didLoad = true;
-      _blockStart = blockStartOf(context);
+      _shownBlockStart = _blockStart = blockStartOf(context);
       _blockSub = SettingsCubit.maybeOf(context)?.stream
           .map((state) => state.blockStart)
           .distinct()
@@ -100,41 +108,54 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
   @override
   Future<void> refreshData() => _load();
 
+  /// Reads everything again; a read overtaken by a newer one is dropped,
+  /// failed or not.
   Future<void> _load() async {
-    final repo = RepositoryScope.maybeOf(context);
-    _blockStart ??= blockStartOf(context);
-    final sessionsRepo = repo == null || _blockStart == null
-        ? repo?.sessions
-        : repo.sessions.since(_blockStart);
-    final sessions = await sessionsRepo?.getAll() ?? const <WorkoutSession>[];
-    final allSessions = _blockStart == null
-        ? sessions
-        : await repo?.sessions.getAll() ?? const <WorkoutSession>[];
-    final gyms = await repo?.gyms.getAll() ?? const [];
-    final exercise = await repo?.exercises.getById(_exercise.id);
-    if (!mounted) return;
-    setState(() {
-      _exercise = exercise ?? _exercise;
-      _allSessions = allSessions;
-      _gyms = gyms;
-      final weights = HomeWeights(gyms, [_exercise]);
-      _snapshot = _analytics.snapshot(
-        sessions: sessions,
-        weights: weights,
-        exerciseId: widget.exercise.id,
-        revision: sessions.length,
-      );
-      // Every workout, so a PR of the block only reads as a Block PR.
-      _best1rm = graphSeries(
-        sessions: allSessions,
-        exerciseId: widget.exercise.id,
-        metric: _exercise.timed ? GraphMetric.longestHold : GraphMetric.best1rm,
-        range: GraphTimeframe.all,
-        now: DateTime.now(),
-        notBefore: _blockStart,
-        weights: weights,
-      );
-    });
+    final read = ++_reads;
+    try {
+      final repo = RepositoryScope.maybeOf(context);
+      _blockStart ??= blockStartOf(context);
+      final sessionsRepo = repo == null || _blockStart == null
+          ? repo?.sessions
+          : repo.sessions.since(_blockStart);
+      final sessions = await sessionsRepo?.getAll() ?? const <WorkoutSession>[];
+      final allSessions = _blockStart == null
+          ? sessions
+          : await repo?.sessions.getAll() ?? const <WorkoutSession>[];
+      final gyms = await repo?.gyms.getAll() ?? const [];
+      final exercise = await repo?.exercises.getById(_exercise.id);
+      if (!mounted || read != _reads) return;
+      setState(() {
+        _failed = false;
+        _shownBlockStart = _blockStart;
+        _exercise = exercise ?? _exercise;
+        _allSessions = allSessions;
+        _gyms = gyms;
+        final weights = HomeWeights(gyms, [_exercise]);
+        _snapshot = _analytics.snapshot(
+          sessions: sessions,
+          weights: weights,
+          exerciseId: widget.exercise.id,
+          revision: sessions.length,
+        );
+        // Every workout, so a PR of the block only reads as a Block PR.
+        _best1rm = graphSeries(
+          sessions: allSessions,
+          exerciseId: widget.exercise.id,
+          metric: _exercise.timed
+              ? GraphMetric.longestHold
+              : GraphMetric.best1rm,
+          range: GraphTimeframe.all,
+          now: DateTime.now(),
+          notBefore: _blockStart,
+          weights: weights,
+        );
+      });
+    } catch (error, stackTrace) {
+      AppLog.error('exercise-detail', error, stackTrace);
+      if (!mounted || read != _reads) return;
+      setState(() => _failed = true);
+    }
   }
 
   /// Opens the editor for this exercise. The editor pops the saved exercise,
@@ -166,6 +187,9 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
     final best1rm = _best1rm;
     final summary = _snapshot.summary;
     final records = personalRecordsOf(context).ofExercise(exercise.id);
+    // Without a session on screen, zeros and an empty graph would read as
+    // never done.
+    final unread = _failed && summary.sessionCount == 0;
 
     return CustomScrollView(
       slivers: <Widget>[
@@ -225,7 +249,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (_blockStart case final started?) ...[
+                  if (_shownBlockStart case final started? when !unread) ...[
                     const SizedBox(height: 4),
                     Text(
                       summary.sessionCount == 0
@@ -239,65 +263,78 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                     ),
                   ],
                   const SizedBox(height: 8),
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        if (exercise.timed)
-                          _Stat(
-                            label: 'Longest hold',
-                            value: formatDuration(
-                              best1rm?.sessions
-                                      .map((session) => session.value)
-                                      .fold<double>(0, math.max) ??
-                                  0,
+                  if (_failed) ...[
+                    LoadError(
+                      message: unread
+                          ? 'Could not load your performance.'
+                          : 'Could not refresh your performance.',
+                      onRetry: _load,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (!unread) ...[
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          if (exercise.timed)
+                            _Stat(
+                              label: 'Longest hold',
+                              value: formatDuration(
+                                best1rm?.sessions
+                                        .map((session) => session.value)
+                                        .fold<double>(0, math.max) ??
+                                    0,
+                              ),
+                            )
+                          else ...[
+                            _Stat(
+                              label: 'Best 1RM',
+                              value: summary.best1rm > 0
+                                  ? formatWeight(context, summary.best1rm)
+                                  : '-',
                             ),
-                          )
-                        else ...[
-                          _Stat(
-                            label: 'Best 1RM',
-                            value: summary.best1rm > 0
-                                ? formatWeight(context, summary.best1rm)
-                                : '-',
-                          ),
+                            const SizedBox(width: 8),
+                            _Stat(
+                              label: 'Peak volume',
+                              value: summary.peakVolume != Volume.zero
+                                  ? formatVolume(context, summary.peakVolume)
+                                  : '-',
+                            ),
+                          ],
                           const SizedBox(width: 8),
                           _Stat(
-                            label: 'Peak volume',
-                            value: summary.peakVolume != Volume.zero
-                                ? formatVolume(context, summary.peakVolume)
-                                : '-',
+                            label: 'Sessions',
+                            value: '${summary.sessionCount}',
                           ),
                         ],
-                        const SizedBox(width: 8),
-                        _Stat(
-                          label: 'Sessions',
-                          value: '${summary.sessionCount}',
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (best1rm?.converted ?? false) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      homeWeightsNote,
-                      style: theme.typography.body.xs.copyWith(
-                        color: theme.colors.mutedForeground,
                       ),
                     ),
+                    if (best1rm?.converted ?? false) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        homeWeightsNote,
+                        style: theme.typography.body.xs.copyWith(
+                          color: theme.colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
                   ],
-                  const SizedBox(height: 16),
                   if (records.isNotEmpty) ...[
                     _Records(records: records),
                     const SizedBox(height: 24),
                   ],
-                  Text(
-                    exercise.timed
-                        ? 'Longest hold over time'
-                        : 'Best working-set 1RM over time',
-                    style: theme.typography.body.sm,
-                  ),
-                  const SizedBox(height: 8),
-                  if (best1rm != null) GraphPanel(series: best1rm),
+                  if (!unread) ...[
+                    Text(
+                      exercise.timed
+                          ? 'Longest hold over time'
+                          : 'Best working-set 1RM over time',
+                      style: theme.typography.body.sm,
+                    ),
+                    const SizedBox(height: 8),
+                    if (best1rm != null) GraphPanel(series: best1rm),
+                  ],
                   if (AcrossGyms.showsFor(exercise, _gyms)) ...[
                     const SizedBox(height: 24),
                     AcrossGyms(

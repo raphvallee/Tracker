@@ -11,6 +11,8 @@ class FeedState {
   const FeedState({this.status = FeedStatus.loading, this.sessions = const []});
 
   final FeedStatus status;
+
+  /// With [FeedStatus.error], the ones last read, if any.
   final List<WorkoutSession> sessions;
 }
 
@@ -25,10 +27,15 @@ class FeedCubit extends Cubit<FeedState> {
   /// so [retry] and a block change re-subscribe the same way.
   DateTime? _blockStart;
   int _limit = 3;
+  int _reads = 0;
 
   void load({int limit = 3, DateTime? blockStart}) {
     final repo = repository;
     if (repo == null) return;
+    // Another block's workouts are not the ones asked for.
+    if (blockStart != _blockStart || state.sessions.isEmpty) {
+      emit(const FeedState());
+    }
     _limit = limit;
     _blockStart = blockStart;
     unawaited(_subscribe(repo, limit, blockStart));
@@ -48,9 +55,10 @@ class FeedCubit extends Cubit<FeedState> {
     int limit,
     DateTime? blockStart,
   ) async {
+    final read = ++_reads;
     await _subscription?.cancel();
+    if (isClosed || read != _reads) return;
     _subscription = null;
-    emit(const FeedState());
     try {
       final sessionsRepo = blockStart == null
           ? repo.sessions
@@ -61,12 +69,12 @@ class FeedCubit extends Cubit<FeedState> {
             emit(FeedState(status: FeedStatus.ready, sessions: sessions)),
         onError: (Object error, StackTrace stackTrace) {
           AppLog.error('feed', error, stackTrace);
-          emit(const FeedState(status: FeedStatus.error));
+          emit(FeedState(status: FeedStatus.error, sessions: state.sessions));
         },
       );
     } catch (error, stackTrace) {
       AppLog.error('feed', error, stackTrace);
-      emit(const FeedState(status: FeedStatus.error));
+      emit(FeedState(status: FeedStatus.error, sessions: state.sessions));
     }
   }
 

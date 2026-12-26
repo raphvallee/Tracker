@@ -9,6 +9,7 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
@@ -47,6 +48,7 @@ class _ExercisesPageState extends State<ExercisesPage>
   final _tilesKey = GlobalKey<LibraryTilesState>();
   final List<StreamSubscription<void>> _settingsChanges = [];
   late bool _loaded = widget.initialLibrary != null;
+  bool _failed = false;
   bool _started = false;
   int _reads = 0;
 
@@ -93,7 +95,7 @@ class _ExercisesPageState extends State<ExercisesPage>
   }
 
   /// Reads the library, every workout and the splits again; a read
-  /// overtaken by a newer one is dropped.
+  /// overtaken by a newer one is dropped, failed or not.
   @override
   Future<void> refreshData() async {
     final repo = RepositoryScope.maybeOf(context);
@@ -103,10 +105,14 @@ class _ExercisesPageState extends State<ExercisesPage>
       final library = await readExerciseLibrary(context, repo);
       if (!mounted || read != _reads) return;
       _library.value = library;
-      setState(() => _loaded = true);
+      setState(() {
+        _loaded = true;
+        _failed = false;
+      });
     } catch (error, stack) {
       AppLog.error('exercises', error, stack);
-      if (mounted) setState(() => _loaded = true);
+      if (!mounted || read != _reads) return;
+      setState(() => _failed = true);
     }
   }
 
@@ -139,13 +145,25 @@ class _ExercisesPageState extends State<ExercisesPage>
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           sliver: SliverToBoxAdapter(
             child: MaxWidth(
-              child: !_loaded
+              child: _failed && library.isEmpty
+                  ? LoadError(
+                      message: 'Could not load your exercises.',
+                      onRetry: refreshData,
+                    )
+                  : !_loaded
                   ? const SizedBox.shrink()
                   : library.isEmpty
                   ? const _EmptyLibrary()
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
+                        if (_failed) ...[
+                          LoadError(
+                            message: 'Could not refresh your exercises.',
+                            onRetry: refreshData,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         FTextField(
                           key: const ValueKey<String>('exercise-search'),
                           control: FTextFieldControl.managed(

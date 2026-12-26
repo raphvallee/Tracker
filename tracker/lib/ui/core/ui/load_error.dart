@@ -16,7 +16,8 @@ class LoadError extends StatelessWidget {
         children: <Widget>[
           const Icon(FLucideIcons.circleAlert),
           const SizedBox(width: 12),
-          Expanded(child: Text(message)),
+          // The tabs' own text style has no room between lines.
+          Expanded(child: Text(message, style: const TextStyle(height: 1.3))),
           const SizedBox(width: 12),
           FButton(
             variant: .outline,

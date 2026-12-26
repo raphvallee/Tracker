@@ -57,6 +57,7 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
   static const double _cardHeight = 100;
   bool _didLoad = false;
   Object? _analyticsError;
+  int _analyticsReads = 0;
 
   SettingsCubit? get _settings => SettingsCubit.maybeOf(context);
 
@@ -64,13 +65,15 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
   DateTime? _blockStart;
   StreamSubscription<DateTime?>? _blockSub;
 
+  /// Reads again; a read overtaken by a newer one is dropped, failed or not.
   Future<void> _loadAnalyticsData() async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
+    final read = ++_analyticsReads;
     try {
       // Every workout, not only the block's: the graphs show both.
       final data = await AnalyticsData.load(repo);
-      if (!mounted) return;
+      if (!mounted || read != _analyticsReads) return;
       setState(() {
         _analytics = data;
         _gymNames = data.gymNames;
@@ -82,7 +85,7 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
       );
     } catch (error, stackTrace) {
       AppLog.error('feed-analytics', error, stackTrace);
-      if (!mounted) return;
+      if (!mounted || read != _analyticsReads) return;
       // Without this the graphs silently read "No sessions".
       setState(() => _analyticsError = error);
     }
@@ -109,8 +112,10 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
     settings.addGraph(result);
   }
 
-  Future<void> _openGraph(int index, AnalyticsData data) =>
-      pushTo<void>(context, GraphPage(index: index, data: data));
+  Future<void> _openGraph(int index, AnalyticsData data) => pushTo<void>(
+    context,
+    GraphPage(index: index, data: data, stale: _analyticsError != null),
+  );
 
   Widget _analyticsSection(BuildContext context) {
     final settings = _settings;
@@ -139,7 +144,10 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
         ),
       );
     }
-    final data = _analytics;
+    final failed = _analyticsError != null;
+    final data = failed && (_analytics?.sessions.isEmpty ?? true)
+        ? null
+        : _analytics;
     // Its own builder, so a graph saved, or a range picked, builds only the
     // section again.
     return _column(
@@ -160,12 +168,15 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
                   ),
                 _ => null,
               }),
-              if (_analyticsError != null)
+              if (failed)
                 LoadError(
-                  message: 'Could not load analytics.',
+                  message: data == null
+                      ? 'Could not load analytics.'
+                      : 'Could not refresh analytics.',
                   onRetry: _loadAnalyticsData,
-                )
-              else if (data != null) ...[
+                ),
+              if (failed && data != null) const SizedBox(height: 12),
+              if (data != null) ...[
                 if (state.graphs.isNotEmpty) ...[
                   LaterFrame(
                     arriving: _graphsArriving,
@@ -305,19 +316,23 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
         ),
       ),
     ];
-    switch (state.status) {
-      case FeedStatus.error:
-        slivers.add(
-          SliverToBoxAdapter(
-            child: _column(
-              const EdgeInsets.symmetric(horizontal: 16),
-              LoadError(
-                message: 'Could not load recent activity.',
-                onRetry: () => _cubit?.retry(),
-              ),
+    final failed = state.status == FeedStatus.error;
+    if (failed) {
+      slivers.add(
+        SliverToBoxAdapter(
+          child: _column(
+            EdgeInsets.fromLTRB(16, 0, 16, state.sessions.isEmpty ? 0 : 12),
+            LoadError(
+              message: state.sessions.isEmpty
+                  ? 'Could not load recent activity.'
+                  : 'Could not refresh recent activity.',
+              onRetry: () => _cubit?.retry(),
             ),
           ),
-        );
+        ),
+      );
+    }
+    switch (state.status) {
       case FeedStatus.loading:
         slivers.add(
           const SliverFillRemaining(
@@ -325,17 +340,19 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
             child: Center(child: FCircularProgress()),
           ),
         );
-      case FeedStatus.ready:
+      case FeedStatus.ready || FeedStatus.error:
         final sessions = state.sessions;
         if (sessions.isEmpty) {
-          slivers.add(
-            SliverToBoxAdapter(
-              child: _column(
-                const EdgeInsets.symmetric(horizontal: 16),
-                _FeedEmpty(blockStart: _blockStart),
+          if (!failed) {
+            slivers.add(
+              SliverToBoxAdapter(
+                child: _column(
+                  const EdgeInsets.symmetric(horizontal: 16),
+                  _FeedEmpty(blockStart: _blockStart),
+                ),
               ),
-            ),
-          );
+            );
+          }
         } else {
           final arriving = _workoutsArriving;
           if (arriving) {
