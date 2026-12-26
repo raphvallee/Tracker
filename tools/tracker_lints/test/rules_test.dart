@@ -19,6 +19,7 @@ void main() {
     defineReflectiveTests(RawDestructiveStyleTest);
     defineReflectiveTests(DestructiveNotRedTest);
     defineReflectiveTests(RawRetryTest);
+    defineReflectiveTests(RawDateDialogTest);
     defineReflectiveTests(HandmadeDateTest);
     defineReflectiveTests(HandmadeLengthTest);
     defineReflectiveTests(HandmadeVolumeTest);
@@ -45,6 +46,10 @@ enum FButtonVariant { primary, destructive }
 class FButton {
   const FButton({Object? child, FButtonVariant? variant});
 }
+''');
+    newPackage('material_ui').addFile('lib/material_ui.dart', '''
+void showDatePicker() {}
+void showDateRangePicker() {}
 ''');
     super.setUp();
     // The stub dart:core has neither class's numbers.
@@ -91,6 +96,7 @@ extension type const Volume(double kilograms) {}
   static const _imports = '''
 // ignore_for_file: unused_import
 import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:test/ui/core/ui/relative_dates.dart';
 import 'package:test/ui/core/ui/shared.dart';
 ''';
@@ -196,6 +202,20 @@ class RawRetryTest extends UiRuleTest {
   Future<void> test_page() => check(_retry, marked: ["'Retry'"]);
 
   Future<void> test_home() => check(_retry, file: 'ui/core/ui/load_error.dart');
+}
+
+@reflectiveTest
+class RawDateDialogTest extends UiRuleTest {
+  @override
+  UiRule createRule() => RawDateDialog();
+
+  Future<void> test_day() =>
+      check('void pick() => showDatePicker();', marked: ['showDatePicker']);
+
+  Future<void> test_range() => check(
+    'void pick() => showDateRangePicker();',
+    marked: ['showDateRangePicker'],
+  );
 }
 
 @reflectiveTest
