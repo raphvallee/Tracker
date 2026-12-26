@@ -448,7 +448,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
                 opacity: held ? 0 : 1,
                 child: _SetTile(
                   target: widget.sets[index],
-                  setNumber: index + 1,
+                  name: setNameAt(widget.sets, index),
                   timed: widget.timed,
                   changed: widget.changed(index),
                   onPress: () => widget.onSet(index),
@@ -524,7 +524,6 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
             },
             child: _SetTile(
               target: _heldSet,
-              setNumber: _to + 1,
               timed: widget.timed,
               changed: _heldChanged,
             ),
@@ -540,14 +539,17 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
 class _SetTile extends StatelessWidget {
   const _SetTile({
     required this.target,
-    required this.setNumber,
+    this.name = '',
     required this.changed,
     this.timed = false,
     this.onPress,
   });
 
   final SetTarget target;
-  final int setNumber;
+
+  /// "set 2", or "warm-up" (see [setNameAt]). The held tile is drawn
+  /// outside the semantics and has none.
+  final String name;
 
   /// [target] is seconds held: "0:45" over "hold".
   final bool timed;
@@ -620,7 +622,8 @@ class _SetTile extends StatelessWidget {
     );
     return FTappable(
       semanticsLabel:
-          'Set $setNumber, ${target.describe(timed: timed)}'
+          '${_sentence(name)}, '
+          '${target.withWarmup(false).describe(timed: timed)}'
           '${target.instructions.isEmpty ? '' : ', has instructions'}',
       onPress: onPress,
       child: warmup
@@ -635,6 +638,9 @@ class _SetTile extends StatelessWidget {
     );
   }
 }
+
+String _sentence(String text) =>
+    text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
 
 /// The tile after the sets: adds one, or the bin while a set is held, red
 /// all over once letting go deletes.

@@ -96,7 +96,7 @@ void main() {
       expect(bundle.exercises, hasLength(3));
       expect(split.days.last.items.last.movement, MovementPattern.bicepsCurl);
       expect(split.exerciseCount, 4);
-      expect(split.setCount, 5);
+      expect(split.workingSetCount + split.warmupCount, 5);
     });
   });
 

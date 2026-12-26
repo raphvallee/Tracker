@@ -37,7 +37,7 @@ List<(SplitChangeKind, String?, String, String?, String?, String?)> _rows(
 
 void main() {
   test('an untouched draft has no changes', () {
-    final diff = diffSplit(_base, _base, nameOf: _nameOf);
+    final diff = diffSplit(_base, _base, nameOf: _nameOf, timed: const {});
     expect(diff.isEmpty, isTrue);
     expect(diff.changedDays, isEmpty);
   });
@@ -49,7 +49,7 @@ void main() {
           .updateExercise(0, (e) => e.withRest(180))
           .updateExercise(1, (e) => e.withRest(0)),
     );
-    final diff = diffSplit(_base, draft, nameOf: _nameOf);
+    final diff = diffSplit(_base, draft, nameOf: _nameOf, timed: const {});
     expect(_rows(diff), [
       (
         SplitChangeKind.changed,
@@ -69,7 +69,7 @@ void main() {
       reason: 'its sets are as saved',
     );
 
-    final saved = diffSplit(draft, _base, nameOf: _nameOf);
+    final saved = diffSplit(draft, _base, nameOf: _nameOf, timed: const {});
     expect(_rows(saved).single.$4, '3:00');
     expect(_rows(saved).single.$5, 'Default');
 
@@ -77,13 +77,16 @@ void main() {
       0,
       (day) => day.updateExercise(0, (e) => e.withRest(null)),
     );
-    expect(diffSplit(_base, back, nameOf: _nameOf).isEmpty, isTrue);
+    expect(
+      diffSplit(_base, back, nameOf: _nameOf, timed: const {}).isEmpty,
+      isTrue,
+    );
     expect(back, _base, reason: 'the draft is the saved split again');
   });
 
   test('a superset made, grown and taken apart', () {
     final made = _base.updateDay(0, (day) => day.joinSuperset(2, 0));
-    expect(_rows(diffSplit(_base, made, nameOf: _nameOf)), [
+    expect(_rows(diffSplit(_base, made, nameOf: _nameOf, timed: const {})), [
       (
         SplitChangeKind.added,
         'Push',
@@ -96,7 +99,7 @@ void main() {
 
     final saved = _base.updateDay(0, (day) => day.supersetWithNext(0));
     final grown = saved.updateDay(0, (day) => day.supersetWithNext(1));
-    expect(_rows(diffSplit(saved, grown, nameOf: _nameOf)), [
+    expect(_rows(diffSplit(saved, grown, nameOf: _nameOf, timed: const {})), [
       (
         SplitChangeKind.changed,
         'Push',
@@ -108,7 +111,7 @@ void main() {
     ]);
 
     final apart = saved.updateDay(0, (day) => day.leaveSuperset(0));
-    expect(_rows(diffSplit(saved, apart, nameOf: _nameOf)), [
+    expect(_rows(diffSplit(saved, apart, nameOf: _nameOf, timed: const {})), [
       (
         SplitChangeKind.removed,
         'Push',
@@ -134,12 +137,12 @@ void main() {
       0,
       (day) => day.updateExercise(0, (e) => e.removeSet(0)),
     );
-    final diff = diffSplit(base, draft, nameOf: _nameOf);
+    final diff = diffSplit(base, draft, nameOf: _nameOf, timed: const {});
     expect(_rows(diff), [
       (
         SplitChangeKind.removed,
         'Push',
-        'Bench Press, removed set 1',
+        'Bench Press, removed warm-up',
         null,
         null,
         'It was 10 warm-up reps',
@@ -147,6 +150,9 @@ void main() {
     ]);
     expect(diff.isChangedSet(0, 0, 0), isFalse);
     expect(diff.isChangedExercise(0, 0), isTrue);
+
+    final held = diffSplit(base, draft, nameOf: _nameOf, timed: const {1});
+    expect(_rows(held).single.$6, 'It was 0:10 warm-up');
   });
 
   test('changed instructions alone are one change of that set', () {
@@ -157,7 +163,7 @@ void main() {
         (e) => e.withSet(1, e.sets[1].withInstructions('Elbows in')),
       ),
     );
-    final diff = diffSplit(_base, draft, nameOf: _nameOf);
+    final diff = diffSplit(_base, draft, nameOf: _nameOf, timed: const {});
     expect(_rows(diff), [
       (
         SplitChangeKind.changed,
@@ -185,7 +191,7 @@ void main() {
         .updateDay(1, (day) => day.copyWith(title: 'Pull'))
         .removeDay(2)
         .addDay('Arms');
-    final diff = diffSplit(_base, draft, nameOf: _nameOf);
+    final diff = diffSplit(_base, draft, nameOf: _nameOf, timed: const {});
     expect(_rows(diff), [
       (
         SplitChangeKind.changed,

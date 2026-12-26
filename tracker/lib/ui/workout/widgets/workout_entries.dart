@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:tracker/domain/models/superset.dart';
+import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/superset_order.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
@@ -79,6 +80,12 @@ List<WorkoutEntry> workoutEntries(WorkoutState state) {
     done += math.min(entry.workingLogged, entry.planned);
   }
   return (done: done, total: total);
+}
+
+/// Logged [sets] counted as every page counts them (see [setCountsLabel]).
+String loggedCountsLabel(List<ActiveSet> sets, {String joiner = ', '}) {
+  final working = sets.where((set) => !set.isWarmup).length;
+  return setCountsLabel(working, sets.length - working, joiner: joiner);
 }
 
 /// The supersets among [entries], and the exercises alone.
