@@ -3436,7 +3436,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       fontWeight: FontWeight.w700,
       color: accents.live,
     );
-    Widget legend(Widget child) => _legend(context, child);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       // A folded row is a target as a whole: a tap anywhere makes it the set
@@ -3464,10 +3463,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                       () => RepaintBoundary(
                         child: LayoutBuilder(
                           builder: (context, room) {
-                            // On a small screen the exercise's name needs the words'
-                            // room more than they do.
+                            // On a small screen or in large text the set's name
+                            // needs the words' room more than they do.
                             final short =
-                                named &&
                                 !logged &&
                                 goal != null &&
                                 _widthOf(context, who, label) +
@@ -3490,7 +3488,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                     child: GestureDetector(
                                       behavior: HitTestBehavior.opaque,
                                       onTap: () => _toggleWarmup(row),
-                                      child: legend(
+                                      child: _legend(
                                         named
                                             ? Row(
                                                 mainAxisSize: MainAxisSize.min,
@@ -3518,7 +3516,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                   ),
                                 ),
                                 if (aim != null)
-                                  legend(
+                                  _legend(
                                     Text(
                                       short ? goal : aim,
                                       maxLines: 1,
@@ -3542,7 +3540,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                       () => RepaintBoundary(
                         child: Center(
                           child: IntrinsicWidth(
-                            child: legend(
+                            child: _legend(
                               ValueListenableBuilder(
                                 valueListenable: row.comparison,
                                 builder: (context, comparison, _) => Text(
@@ -3573,6 +3571,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                     motion: motion,
                     color: _threadColor(context),
                     lit: accents.liveForeground.withValues(alpha: 0.65),
+                    labelRoom: SetFrame.labelHeight(context) / 2,
                     above: tiedAbove,
                     below: tiedBelow,
                   ),
@@ -4307,12 +4306,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   /// A label sitting on the open row's outline.
-  Widget _legend(BuildContext context, Widget child) => Container(
-    height: 16,
-    color: context.theme.colors.background,
-    padding: const EdgeInsets.symmetric(horizontal: 6),
-    // As wide as its words, however much room there is.
-    child: Center(widthFactor: 1, child: child),
+  Widget _legend(Widget child) => Builder(
+    builder: (context) => Container(
+      height: SetFrame.labelHeight(context),
+      color: context.theme.colors.background,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      // As wide as its words, however much room there is.
+      child: Center(widthFactor: 1, child: child),
+    ),
   );
 
   /// [color] on a row filled in for a PR, [lit] of the way.
@@ -4886,11 +4887,15 @@ class _ThreadPainter extends CustomPainter {
     required this.motion,
     required this.color,
     required this.lit,
+    required this.labelRoom,
     required this.above,
     required this.below,
   }) : super(repaint: motion);
 
   final SetMotion motion;
+
+  /// How far an open row's labels stand out over its outline.
+  final double labelRoom;
 
   /// On the page, and on a row filled in for a PR.
   final Color color;
@@ -4906,13 +4911,19 @@ class _ThreadPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final open = motion.open;
     final color = Color.lerp(this.color, lit, motion.litAt(0.06))!;
-    if (above) _paintThread(canvas, color, 0, _lerp(_badgeTop, 8, open));
+    if (above) {
+      _paintThread(canvas, color, 0, _lerp(_badgeTop, labelRoom, open));
+    }
     if (below) {
       _paintThread(
         canvas,
         color,
         // The outline ends above the comparison's midline.
-        _lerp(_badgeBottom, size.height - 8 * open * motion.compare, open),
+        _lerp(
+          _badgeBottom,
+          size.height - labelRoom * open * motion.compare,
+          open,
+        ),
         size.height,
       );
     }
@@ -4923,6 +4934,7 @@ class _ThreadPainter extends CustomPainter {
       !identical(motion, old.motion) ||
       color != old.color ||
       lit != old.lit ||
+      labelRoom != old.labelRoom ||
       above != old.above ||
       below != old.below;
 }
