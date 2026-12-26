@@ -110,7 +110,9 @@ The most common defect is a change that works for the set you tried and is wrong
 
 ## Commits and pull requests
 
-Follow [CONTRIBUTING.md](CONTRIBUTING.md). In short: [Conventional Commits](https://www.conventionalcommits.org/) (`fix(workout): keep the rest clock after a swap`), one problem per pull request, before and after images for a visible change, and a line on stored data: whether the change needs a reinstall or a data reset.
+Follow [CONTRIBUTING.md](CONTRIBUTING.md). In short: [Conventional Commits](https://www.conventionalcommits.org/) (`fix(workout): keep the rest clock after a swap`), one problem per pull request, and a line on stored data: whether the change needs a reinstall or a data reset.
+
+**Every visible change needs a before and an after in its pull request: images for what stands still, videos for what moves.** Capture them before you open it ([how](docs/operations/01_screenshots-and-video.md#before-and-after-for-a-pull-request)). If you cannot, open it as a draft and say what is missing. With nothing visible changed, write "No visible change".
 
 ## Documentation
 

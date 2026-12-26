@@ -368,17 +368,9 @@ publishing.
 body to the uploaded URL. Release assets do not rewrite references, so use the
 full `https://github.com/.../releases/download/...` URL.
 
-For a PR body, the native image path is:
-
-```powershell
-gh pr create --body-file "$stage\pr-body.md" `
-  --attach "$stage\upload\before-settings-page-800x600.png#Settings page before" `
-  --attach "$stage\upload\after-settings-page-800x600.png#Settings page after"
-```
-
-That uploads the images to GitHub's attachment storage and rewrites the
-matching `![...](./file.png)` references in the body. It does not put the
-images into a release.
+For a pull request, follow
+[Before and after for a pull request](./01_screenshots-and-video.md#before-and-after-for-a-pull-request).
+Its attachments go to GitHub's attachment storage, not into a release.
 
 ## Troubleshooting
 

@@ -10,6 +10,7 @@ document. Two tiers cover every need; pick from the table and execute.
 | Screenshot of a state that needs interaction (typed text, dialog open, mid-flow) | 2 | integration test + `capture-app-media.ps1 -Mode screenshot -Test ...` |
 | Video of a flow, agent-driven | 2 | integration test + `capture-app-media.ps1 -Mode video -Test ...` |
 | Video of a flow, human-driven (agent records while the user demos) | 2 | `capture-app-media.ps1 -Mode video -Seconds 60` |
+| Before/after images or videos for a pull request | 1 for images, 2 for videos and interaction states | follow [Before and after for a pull request](#before-and-after-for-a-pull-request) |
 | Before/after screenshots for a GitHub release | 1, or 2 for interaction states | follow [Releases](./05_release.md) |
 
 Always verify the result before delivering: PNGs are images, so Read the file
@@ -24,6 +25,68 @@ Output locations (all gitignored under `tracker/build/`):
 For release before/after pairs, use the same captures from the previous tag
 and the release commit. [Releases](./05_release.md) has the worktree commands, the
 viewport choice and the GitHub release asset workflow.
+
+---
+
+## Before and after for a pull request
+
+[CONTRIBUTING.md](../../CONTRIBUTING.md#before-and-after) says when a pull
+request needs them: images for what stands still, videos for what moves.
+
+1. Check out the commit your branch started from in a worktree of its own. Do
+   not fake a before by reverting files in your tree.
+
+   ```bash
+   git fetch origin main
+   git worktree add --detach ../tracker-before "$(git merge-base HEAD origin/main)"
+   cd ../tracker-before/tracker && fvm flutter pub get
+   ```
+
+2. Capture both checkouts the same way, on the same day: the sample data uses
+   relative dates.
+   - **Images:** Tier 1, or Tier 2 for a state that needs interaction. One size
+     is enough unless the layout depends on it:
+     `fvm flutter test test/ui/visual_screenshots/visual_screenshots_375x667_test.dart`
+     from `tracker/`. Match the two PNGs by their label in `manifest.json`, the
+     number in the file name can differ.
+   - **Videos:** Tier 2, which needs Windows. Copy the same capture test into
+     both checkouts, and run one after the other with the same `-Seconds`.
+     On another system, any recording of the real app on sample data will do.
+3. Put the files and a `pr-body.md` in `tracker/build/pr/`, which is gitignored.
+   Do not commit them.
+4. Reference them in the body. Images go side by side in a table. A video plays
+   only when it is **alone in its paragraph**; in a table it becomes a link.
+
+   ```markdown
+   ## Before and after
+
+   | Before | After |
+   | --- | --- |
+   | ![Settings page before](./before-settings.png) | ![Settings page after](./after-settings.png) |
+
+   Before, opening a set:
+
+   ![](./before-open-set.mp4)
+
+   After, opening a set:
+
+   ![](./after-open-set.mp4)
+   ```
+
+5. Attach every file, from the repository root. `gh` uploads them and rewrites
+   the references (`gh pr edit <number>` takes the same flags):
+
+   ```bash
+   gh pr create --title "..." --body-file tracker/build/pr/pr-body.md \
+     --attach tracker/build/pr/before-settings.png \
+     --attach tracker/build/pr/after-settings.png \
+     --attach tracker/build/pr/before-open-set.mp4 \
+     --attach tracker/build/pr/after-open-set.mp4
+   ```
+
+6. Open the pull request and check that every image shows and every video plays.
+   Then remove the worktree: `git worktree remove --force ../tracker-before`. It
+   needs `--force` when a capture test was copied into it.
 
 ---
 
