@@ -1,5 +1,6 @@
 import 'package:isar_community/isar.dart';
 
+import 'package:tracker/data/repositories/record_ids.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 
@@ -17,12 +18,22 @@ class GymRepository {
   Future<Gym?> getPrimary() =>
       _isar.gyms.filter().isPrimaryEqualTo(true).findFirst();
 
-  Future<int> put(Gym gym) => _isar.writeTxn(() => _isar.gyms.put(gym));
+  Future<int> put(Gym gym) => _isar.writeTxn(() async {
+    await RecordIds(_isar).assign(gyms: [gym]);
+    return _isar.gyms.put(gym);
+  });
 
-  Future<void> putAll(List<Gym> gyms) =>
-      _isar.writeTxn(() => _isar.gyms.putAll(gyms));
+  Future<void> putAll(List<Gym> gyms) => _isar.writeTxn(() async {
+    await RecordIds(_isar).assign(gyms: gyms);
+    await _isar.gyms.putAll(gyms);
+  });
 
-  Future<bool> delete(int id) => _isar.writeTxn(() => _isar.gyms.delete(id));
+  /// Its factors and setups go with it. Workouts logged there keep its id,
+  /// so their weights are never read as another gym's.
+  Future<bool> delete(int id) => _isar.writeTxn(() async {
+    await RecordIds(_isar).keep(gym: id);
+    return _isar.gyms.delete(id);
+  });
 
   /// Sets [exerciseId]'s factor at gym [gymId] by hand.
   Future<void> setExerciseFactor(int gymId, int exerciseId, double factor) =>

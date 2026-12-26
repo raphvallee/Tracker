@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/id_mark.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/main.dart';
@@ -253,7 +254,13 @@ Future<void> main() async {
     HydratedBloc.storage = InMemoryStorage();
     final dir = Directory.systemTemp.createTempSync('bench_settings');
     final isar = await Isar.open(
-      [ExerciseSchema, GymSchema, WorkoutSplitSchema, WorkoutSessionSchema],
+      [
+        ExerciseSchema,
+        GymSchema,
+        WorkoutSplitSchema,
+        WorkoutSessionSchema,
+        IdMarkSchema,
+      ],
       directory: dir.path,
       name: 'bench_settings',
     );

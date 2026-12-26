@@ -1,6 +1,8 @@
 import 'package:isar_community/isar.dart';
 
+import 'package:tracker/data/repositories/record_ids.dart';
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/services/split_share.dart' show normalizedName;
 
 class ExerciseRepository {
@@ -44,21 +46,59 @@ class ExerciseRepository {
     return null;
   }
 
-  Future<int> put(Exercise exercise) =>
-      _isar.writeTxn(() => _isar.exercises.put(exercise));
+  Future<int> put(Exercise exercise) => _isar.writeTxn(() async {
+    await RecordIds(_isar).assign(exercises: [exercise]);
+    return _isar.exercises.put(exercise);
+  });
 
   Future<void> putAll(List<Exercise> exercises) =>
-      _isar.writeTxn(() => _isar.exercises.putAll(exercises));
+      _isar.writeTxn(() => _add(exercises));
 
-  Future<bool> delete(int id) =>
-      _isar.writeTxn(() => _isar.exercises.delete(id));
+  Future<void> _add(List<Exercise> exercises) async {
+    await RecordIds(_isar).assign(exercises: exercises);
+    await _isar.exercises.putAll(exercises);
+  }
+
+  /// Also drops what the gyms stored about it: its factor, setup and
+  /// unavailable mark.
+  Future<bool> delete(int id) => _isar.writeTxn(() async {
+    await RecordIds(_isar).keep(exercise: id);
+    final changed = <Gym>[];
+    for (final gym in await _isar.gyms.where().findAll()) {
+      final factors = [
+        for (final row in gym.perExerciseMultipliers)
+          if (row.exerciseId != id) row,
+      ];
+      final setups = [
+        for (final row in gym.machineSetups)
+          if (row.exerciseId != id) row,
+      ];
+      final unavailable = [
+        for (final other in gym.unavailableExercises)
+          if (other != id) other,
+      ];
+      if (factors.length == gym.perExerciseMultipliers.length &&
+          setups.length == gym.machineSetups.length &&
+          unavailable.length == gym.unavailableExercises.length) {
+        continue;
+      }
+      changed.add(
+        gym
+          ..perExerciseMultipliers = factors
+          ..machineSetups = setups
+          ..unavailableExercises = unavailable,
+      );
+    }
+    await _isar.gyms.putAll(changed);
+    return _isar.exercises.delete(id);
+  });
 
   Future<int> count() => _isar.exercises.count();
 
   Future<void> putAllIfEmpty(List<Exercise> exercises) =>
       _isar.writeTxn(() async {
         if (await _isar.exercises.count() != 0) return;
-        await _isar.exercises.putAll(exercises);
+        await _add(exercises);
       });
 
   /// Adds the [exercises] whose name the library does not have yet.
@@ -68,7 +108,7 @@ class ExerciseRepository {
           for (final exercise in await _isar.exercises.where().findAll())
             normalizedName(exercise.title),
         };
-        await _isar.exercises.putAll([
+        await _add([
           for (final exercise in exercises)
             if (!titles.contains(normalizedName(exercise.title))) exercise,
         ]);

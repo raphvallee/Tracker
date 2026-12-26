@@ -4,6 +4,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/id_mark.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_session_legacy.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -18,6 +19,7 @@ class DbInstance {
       WorkoutSplitSchema,
       GymSchema,
       WorkoutSessionSchema,
+      IdMarkSchema,
     ], directory: dir.path);
   }
 

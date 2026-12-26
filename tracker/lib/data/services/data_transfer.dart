@@ -112,7 +112,11 @@ Future<BackupMerge> restoreByAdding(
   TrackerRepository repo,
   Backup backup,
 ) async {
-  final merge = planBackupMerge(backup, await readBackup(repo));
+  final merge = planBackupMerge(
+    backup,
+    await readBackup(repo),
+    free: await repo.freeIds(),
+  );
   if (!merge.isEmpty) {
     await repo.putEverything(
       exercises: merge.exercises,
@@ -151,14 +155,13 @@ Future<List<int>> importSplits(
     repo.exercises.getAll(),
     repo.splits.getAll(),
   ).wait;
-  var exerciseId = library.map((e) => e.id).fold(0, math.max) + 1;
+  var (exercise: exerciseId, gym: _, split: splitId) = await repo.freeIds();
   final created = <int, int>{};
   final exercises = [
     for (final index in plan.newExercises)
       plan.bundle.exercises[index].toExercise()
         ..id = created[index] = exerciseId++,
   ];
-  var splitId = splits.map((s) => s.id).fold(0, math.max) + 1;
   var order = splits.isEmpty
       ? 0
       : splits.map((s) => s.order).reduce(math.max) + 1;
