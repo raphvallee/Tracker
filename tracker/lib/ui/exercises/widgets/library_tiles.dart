@@ -130,7 +130,7 @@ class LibraryTilesState extends State<LibraryTiles>
   /// How far the finger goes before a neighbor starts coming in.
   static const double _slop = 18;
 
-  /// The padding between two views in the strip, with a separator in it.
+  /// The padding between two views in the strip.
   static const double _gap = 24;
 
   /// How far apart two neighboring views sit: a width and the gap.
@@ -359,36 +359,9 @@ class LibraryTilesState extends State<LibraryTiles>
             ),
             builder: (context, child) {
               final room = _roomHeight(_dragged.value);
-              // A separator in the padding between the two views, as tall
-              // as the room between them.
-              final strip = _revealed == null
-                  ? child
-                  : Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.topLeft,
-                      children: <Widget>[
-                        child!,
-                        Positioned(
-                          left: _neighborSide > 0
-                              ? _dragWidth + _gap / 2 - 1
-                              : -_gap / 2 - 1,
-                          top: 0,
-                          height: room ?? _currentHeight,
-                          width: 2,
-                          child: IgnorePointer(
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: context.theme.colors.border,
-                                borderRadius: BorderRadius.circular(1),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
               final move = Transform.translate(
                 offset: Offset(_effective(_dragged.value), 0),
-                child: strip,
+                child: child,
               );
               if (room == null) return move;
               // The room stays put and the strip moves inside it, like a
