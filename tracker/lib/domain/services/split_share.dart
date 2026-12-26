@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 
 /// Splits travel between phones with no server: as a `.tracksplit` file
@@ -35,13 +36,7 @@ const maxQrLinkLength = 2953;
 /// Limits that keep a malformed or hostile payload from flooding the app.
 const _maxInflatedBytes = 2 * 1024 * 1024;
 const _maxCodeLength = 512 * 1024;
-const _maxSplits = 50;
-const _maxDays = 30;
-const _maxItems = 60;
-const _maxSets = 50;
 const _maxExercises = 1000;
-const _maxText = 200;
-const _maxReps = 2000;
 
 /// What reading a shared split went wrong on, worded for the person.
 class SplitShareException implements Exception {
@@ -111,15 +106,23 @@ class SharedExercise {
 
   static SharedExercise fromJson(Object? json) {
     final map = _map(json);
+    final movements = _enums(map['movements'], MovementPattern.values);
+    final secondary = _enums(map['secondaryMuscles'], Muscle.values);
+    final muscles = exerciseMuscles(
+      _enums(map['primaryMuscles'], Muscle.values),
+      secondary,
+      movements,
+    );
+    final equipment = _enums(map['equipment'], Equipment.values);
     return SharedExercise(
       title: _text(map['title'], required: true),
       description: map['description'] == null
           ? null
-          : _text(map['description'], max: 2000),
-      primaryMuscles: _enums(map['primaryMuscles'], Muscle.values),
-      secondaryMuscles: _enums(map['secondaryMuscles'], Muscle.values),
-      equipment: _enums(map['equipment'], Equipment.values),
-      movements: _enums(map['movements'], MovementPattern.values),
+          : _text(map['description'], max: maxDescriptionLength),
+      primaryMuscles: muscles.primary,
+      secondaryMuscles: muscles.secondary,
+      equipment: exerciseEquipment(equipment),
+      movements: movements,
       timed: map['timed'] == true,
     );
   }
@@ -149,10 +152,12 @@ class SharedSet {
 
   static SharedSet fromJson(Object? json) {
     final map = _map(json);
-    final reps = _int(map['reps'], min: 0, max: _maxReps);
+    // Reps or seconds held: the longer limit covers both, since an exercise
+    // can change between the two after its split was planned.
+    final reps = _int(map['reps'], min: 1, max: maxHoldTarget);
     final maxReps = map['maxReps'] == null
         ? null
-        : _int(map['maxReps'], min: reps, max: _maxReps);
+        : _int(map['maxReps'], min: reps, max: maxHoldTarget);
     final warmup = map['warmup'];
     if (warmup != null && warmup is! bool) throw _malformed;
     return SharedSet(
@@ -196,8 +201,12 @@ class SharedItem {
 
   static SharedItem fromJson(Object? json, int exerciseCount) {
     final map = _map(json);
-    final sets = _list(map['sets'], _maxSets).map(SharedSet.fromJson).toList();
-    final planned = sets.isEmpty ? const [SharedSet(reps: 8)] : sets;
+    // A row without sets stays so: the editor and the workout give it the
+    // default target, as they do for one restored from a backup.
+    final planned = _list(
+      map['sets'],
+      maxRowSets,
+    ).map(SharedSet.fromJson).toList();
     final supersetWithNext = map['supersetWithNext'] == true;
     if (map['movement'] != null) {
       final movement = _enum(map['movement'], MovementPattern.values);
@@ -237,9 +246,9 @@ class SharedDay {
     final map = _map(json);
     return SharedDay(
       title: _text(map['title'], required: true),
-      description: _text(map['description'], max: 2000),
+      description: _text(map['description'], max: maxDescriptionLength),
       items: [
-        for (final item in _list(map['exercises'], _maxItems))
+        for (final item in _list(map['exercises'], maxDayRows))
           SharedItem.fromJson(item, exerciseCount),
       ],
     );
@@ -280,9 +289,9 @@ class SharedSplit {
     final map = _map(json);
     return SharedSplit(
       title: _text(map['title'], required: true),
-      description: _text(map['description'], max: 2000),
+      description: _text(map['description'], max: maxDescriptionLength),
       days: [
-        for (final day in _list(map['days'], _maxDays))
+        for (final day in _list(map['days'], maxPlanDays))
           SharedDay.fromJson(day, exerciseCount),
       ],
     );
@@ -381,7 +390,7 @@ class SplitBundle {
           SharedExercise.fromJson(e),
       ];
       final splits = [
-        for (final s in _list(json['splits'], _maxSplits))
+        for (final s in _list(json['splits'], maxSharedSplits))
           SharedSplit.fromJson(s, exercises.length),
       ];
       if (splits.isEmpty) throw _malformed;
@@ -412,6 +421,11 @@ class SplitBundle {
   /// Whether [toLink] fits in one QR code. Compresses the whole bundle, so
   /// ask once rather than on every build.
   bool get fitsQrCode => toLink().length <= maxQrLinkLength;
+
+  /// Whether [toCode] is small enough to be read back. A file always is.
+  bool get fitsCode =>
+      utf8.encode(jsonEncode(toJson())).length <= _maxInflatedBytes &&
+      toCode().length - splitCodePrefix.length <= _maxCodeLength;
 
   /// A chat message carrying the code, with how to open it.
   String toMessage() {
@@ -624,15 +638,44 @@ SplitImportPlan planSplitImport(
   );
 }
 
+/// The muscles an exercise from a file works: its own, or without a primary
+/// one those of its [movements], or else its secondary ones. With none of
+/// those it has none, and is never refused for it: the library lists it as
+/// such, and its editor asks for one.
+({List<Muscle> primary, List<Muscle> secondary}) exerciseMuscles(
+  List<Muscle> primary,
+  List<Muscle> secondary,
+  List<MovementPattern> movements,
+) {
+  if (primary.isNotEmpty) return (primary: primary, secondary: secondary);
+  final worked = musclesWorkedBy(movements);
+  if (worked.primary.isEmpty) return (primary: secondary, secondary: const []);
+  return (
+    primary: [...worked.primary],
+    secondary: [
+      for (final muscle in secondary)
+        if (!worked.primary.contains(muscle)) muscle,
+    ],
+  );
+}
+
+/// An exercise without equipment is a bodyweight one, as in the editor.
+List<Equipment> exerciseEquipment(List<Equipment> equipment) =>
+    equipment.isEmpty ? [Equipment.bodyweight] : equipment;
+
 /// A name compared without case or extra spaces.
 String normalizedName(String name) =>
     name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
-/// [name], or [name] numbered from 2 when [taken] (normalized) has it.
+/// [name], or [name] numbered from 2 when [taken] (normalized) has it. Never
+/// longer than [maxNameLength].
 String freeName(String name, Set<String> taken) {
-  if (!taken.contains(normalizedName(name))) return name;
+  final short = clipText(name, maxNameLength).trim();
+  if (!taken.contains(normalizedName(short))) return short;
   for (var n = 2; ; n++) {
-    final candidate = '$name $n';
+    final number = ' $n';
+    final base = clipText(short, maxNameLength - number.length).trim();
+    final candidate = '$base$number';
     if (!taken.contains(normalizedName(candidate))) return candidate;
   }
 }
@@ -661,12 +704,12 @@ List<Object?> _list(Object? json, int max) {
   return json;
 }
 
-String _text(Object? json, {bool required = false, int max = _maxText}) {
+String _text(Object? json, {bool required = false, int max = maxNameLength}) {
   if (json == null && !required) return '';
   if (json is! String) throw _malformed;
   final text = json.trim();
   if (required && text.isEmpty) throw _malformed;
-  return text.length > max ? text.substring(0, max) : text;
+  return clipText(text, max).trim();
 }
 
 int _int(Object? json, {required int min, required int max}) {
