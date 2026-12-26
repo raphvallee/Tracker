@@ -107,7 +107,7 @@ List<Exercise> seedExercises() => [
   Exercise(
     title: 'Deadlift',
     primaryMuscle: [Muscle.lowerBack, Muscle.glutes],
-    secondaryMuscle: [Muscle.hamstrings, Muscle.lats],
+    secondaryMuscle: [Muscle.hamstrings, Muscle.lats, Muscle.traps],
     equipment: [Equipment.barbell],
     movementPatterns: [MovementPattern.hipHinge],
   ),
@@ -376,6 +376,7 @@ List<Exercise> seedExercises() => [
   Exercise(
     title: 'EZ Bar Preacher Curl',
     primaryMuscle: [Muscle.biceps],
+    secondaryMuscle: [Muscle.forearms],
     equipment: [Equipment.barbell],
     movementPatterns: [MovementPattern.bicepsCurl],
   ),
@@ -586,6 +587,7 @@ List<Exercise> seedExercises() => [
   Exercise(
     title: 'Incline Dumbbell Curl',
     primaryMuscle: [Muscle.biceps],
+    secondaryMuscle: [Muscle.forearms],
     equipment: [Equipment.dumbbell],
     movementPatterns: [MovementPattern.bicepsCurl],
   ),
@@ -599,12 +601,14 @@ List<Exercise> seedExercises() => [
   Exercise(
     title: 'Concentration Curl',
     primaryMuscle: [Muscle.biceps],
+    secondaryMuscle: [Muscle.forearms],
     equipment: [Equipment.dumbbell],
     movementPatterns: [MovementPattern.bicepsCurl],
   ),
   Exercise(
     title: 'Bayesian Cable Curl',
     primaryMuscle: [Muscle.biceps],
+    secondaryMuscle: [Muscle.forearms],
     equipment: [Equipment.cable],
     movementPatterns: [MovementPattern.bicepsCurl],
   ),
@@ -629,7 +633,7 @@ List<Exercise> seedExercises() => [
   ),
   Exercise(
     title: 'Machine Dip',
-    primaryMuscle: [Muscle.chest, Muscle.triceps],
+    primaryMuscle: [Muscle.triceps, Muscle.chest],
     equipment: [Equipment.machine],
     movementPatterns: [MovementPattern.chestPress],
   ),
@@ -823,6 +827,7 @@ List<Exercise> _version1() => [
   Exercise(
     title: 'Machine Preacher Curl',
     primaryMuscle: [Muscle.biceps],
+    secondaryMuscle: [Muscle.forearms],
     equipment: [Equipment.machine],
     movementPatterns: [MovementPattern.bicepsCurl],
   ),

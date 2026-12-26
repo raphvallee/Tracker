@@ -59,9 +59,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
       _movements = exercise.movementPatterns;
       _timed = exercise.timed;
       _primary.addAll(exercise.primaryMuscle);
-      _secondary
-        ..addAll(exercise.secondaryMuscle ?? const [])
-        ..removeAll(_primary);
+      _secondary.addAll(exercise.secondaryMuscle ?? const []);
       _equipment
         ..clear()
         ..addAll(exercise.equipment);
@@ -77,6 +75,10 @@ class _NewExercisePageState extends State<NewExercisePage> {
     _description.dispose();
     super.dispose();
   }
+
+  /// The secondary muscles that count. One that is also primary stays in
+  /// [_secondary], so unticking it as primary brings it back.
+  Set<Muscle> get _shownSecondary => _secondary.difference(_primary);
 
   Future<void> _save() async {
     setState(() {
@@ -107,7 +109,9 @@ class _NewExercisePageState extends State<NewExercisePage> {
           ? null
           : _description.text.trim()
       ..primaryMuscle = _primary.toList()
-      ..secondaryMuscle = _secondary.isEmpty ? null : _secondary.toList()
+      ..secondaryMuscle = _shownSecondary.isEmpty
+          ? null
+          : _shownSecondary.toList()
       ..equipment = _equipment.isEmpty
           ? [Equipment.bodyweight]
           : _equipment.toList()
@@ -170,8 +174,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
       ..addAll(worked.primary.difference(_ownPrimary));
     _secondary
       ..removeWhere((m) => !_ownSecondary.contains(m))
-      ..addAll(worked.secondary.difference(_ownSecondary))
-      ..removeAll(_primary);
+      ..addAll(worked.secondary.difference(_ownSecondary).difference(_primary));
   }
 
   /// "From Chest press: pectoralis major": what the movements filled in of
@@ -243,7 +246,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
     final primaryNote = _filledNote(worked.primary, _primary, _ownPrimary);
     final secondaryNote = _filledNote(
       worked.secondary,
-      _secondary,
+      _shownSecondary,
       _ownSecondary,
     );
     return CustomScrollView(
@@ -334,7 +337,6 @@ class _NewExercisePageState extends State<NewExercisePage> {
                               _primary
                                 ..clear()
                                 ..addAll(sel);
-                              _secondary.removeAll(_primary);
                             });
                             if (_saveAttempted) {
                               _formKey.currentState?.validate();
@@ -347,16 +349,22 @@ class _NewExercisePageState extends State<NewExercisePage> {
                       frames: 2,
                       child: _kept.part(
                         'secondary',
-                        [secondaryNote, _ticked(_secondary), _ticked(_primary)],
+                        [
+                          secondaryNote,
+                          _ticked(_shownSecondary),
+                          _ticked(_primary),
+                        ],
                         () => _MuscleSelectGroup(
                           label: 'Secondary muscles (optional)',
                           note: secondaryNote,
-                          selected: _secondary,
+                          selected: _shownSecondary,
                           taken: _primary,
                           onChange: (sel) => setState(() {
-                            _ownSecondary.addAll(_changed(_secondary, sel));
+                            _ownSecondary.addAll(
+                              _changed(_shownSecondary, sel),
+                            );
                             _secondary
-                              ..clear()
+                              ..removeWhere((m) => !_primary.contains(m))
                               ..addAll(sel);
                           }),
                         ),
@@ -456,6 +464,9 @@ class _MuscleSelectGroup extends StatelessWidget {
           FSelectGroupItemMixin.checkbox(
             value: m,
             label: Text(m.scientificName),
+            description: taken.contains(m)
+                ? const Text('Already primary')
+                : null,
             enabled: !taken.contains(m),
           ),
       ],
