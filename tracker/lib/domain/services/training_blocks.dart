@@ -37,9 +37,9 @@ PreviousPerformance carriedOver(
 }
 
 /// Whether coming back after the latest workout should prompt for a new
-/// block: [now] is at least 42 calendar days past [lastWorkout], the gap is not
-/// already inside the current block (its start, [blockStart], is not after
-/// that workout) and the prompt was not dismissed for this gap
+/// block: [now] is at least 42 calendar days past [lastWorkout], the gap is
+/// not already inside the current block (its start, [blockStart], is not
+/// after that workout) and the prompt was not dismissed for this gap
 /// ([dismissedAt] is not after that workout).
 bool suggestsNewBlock({
   DateTime? lastWorkout,

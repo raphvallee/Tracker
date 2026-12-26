@@ -56,8 +56,9 @@ class HistoryCalendar extends StatefulWidget {
 class _HistoryCalendarState extends State<HistoryCalendar> with NewDay {
   static const _weekdayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
-  /// The page of the month the calendar opened on. The months are pages of a carousel that runs
-  /// both ways from it, each one made only when it comes into view.
+  /// The page of the month the calendar opened on. The months are pages of a
+  /// carousel that runs both ways from it, each one made only when it comes
+  /// into view.
   static const int _openedPage = 10000;
 
   /// Each page is this much wider than the carousel, the extra a gap on both
