@@ -24,9 +24,14 @@ void main() {
         _set(1, 80, 8),
         _set(1, 80, 9),
         _set(1, 75, 12),
-      ]);
+      ], timed: false);
       expect(top?.weight, 80);
       expect(top?.reps, 9);
+    });
+
+    test('picks a timed exercise\'s longest hold, whatever the weight', () {
+      final top = topSetOf([_set(1, 10, 30), _set(1, 0, 60)], timed: true);
+      expect(top?.reps, 60);
     });
   });
 

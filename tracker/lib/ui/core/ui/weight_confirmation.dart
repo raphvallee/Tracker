@@ -20,18 +20,21 @@ enum EntryAnswer {
 
 /// Asks about a weight that is negative (an assisted machine) or very heavy.
 /// [displayed] is in the shown unit. The sheet names the whole set with
-/// [reps] and, for a heavy one, holds it against [reference]. [live] logs a
-/// set of the running workout.
+/// [reps] (the seconds of a [timed] set) and, for a heavy one, holds it
+/// against [reference]. [live] logs a set of the running workout.
 Future<EntryAnswer> confirmWeightEntry(
   BuildContext context,
   double displayed, {
   required double reps,
+  required bool timed,
   ConfirmValue? reference,
   bool live = false,
 }) async {
   final unit = weightUnitOf(context);
-  final set =
-      '${formatDecimal(displayed)} ${unit.symbol} × ${formatReps(reps)}';
+  final weight = '${formatDecimal(displayed)} ${unit.symbol}';
+  final set = timed
+      ? '${formatDuration(reps)} with $weight'
+      : '$weight × ${formatReps(reps)}';
   final action = '${live ? 'Log' : 'Use'} $set';
   final tone = live ? ConfirmTone.live : ConfirmTone.plain;
 

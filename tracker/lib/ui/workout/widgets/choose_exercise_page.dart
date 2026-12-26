@@ -142,7 +142,12 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
   void _choose(Exercise exercise) {
     if (_leaving) return;
     _leaving = true;
-    if (!swapTo(context, widget.slotId, exercise)) {
+    if (!swapTo(
+      context,
+      widget.slotId,
+      exercise,
+      fromTimed: _loaded?.exercise?.timed ?? false,
+    )) {
       _leaving = false;
       return;
     }
@@ -224,6 +229,7 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
                             if (pattern != null || loaded != null)
                               _Movement(
                                 row: row,
+                                timed: loaded?.exercise?.timed ?? false,
                                 pattern:
                                     pattern ??
                                     loaded
@@ -312,10 +318,17 @@ class _NotHere extends StatelessWidget {
 /// What to choose for: the movement's figure and name ([pattern], null when
 /// the exercise to replace has none), what it replaces and what is planned.
 class _Movement extends StatelessWidget {
-  const _Movement({required this.row, required this.pattern});
+  const _Movement({
+    required this.row,
+    required this.pattern,
+    required this.timed,
+  });
 
   final PlanExercise row;
   final MovementPattern? pattern;
+
+  /// The exercise it replaces is held for a time.
+  final bool timed;
 
   @override
   Widget build(BuildContext context) => SwapHeader(
@@ -324,7 +337,9 @@ class _Movement extends StatelessWidget {
     details: [
       if (row.pattern == null && pattern != null) 'Replaces ${row.name}',
       if (row.sets.isNotEmpty)
-        setsSummary([for (final set in row.sets) SetTarget.fromPlanned(set)]),
+        setsSummary([
+          for (final set in row.sets) SetTarget.fromPlanned(set),
+        ], timed: timed),
     ],
   );
 }

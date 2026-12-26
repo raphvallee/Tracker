@@ -134,6 +134,21 @@ class SplitDraftsCubit extends HydratedCubit<SplitDraftsState> {
     emit(SplitDraftsState(entries));
   }
 
+  /// Gives [exerciseId]'s planned sets [target] in every draft, as the saved
+  /// splits just got: its targets changed between reps and seconds.
+  void retarget(int exerciseId, SetTarget target) {
+    if (state.entries.isEmpty) return;
+    final entries = <int, SplitDraftEntry>{};
+    for (final MapEntry(:key, :value) in state.entries.entries) {
+      final base = value.base.retargeted(exerciseId, target);
+      final draft = value.draft.retargeted(exerciseId, target);
+      if (draft != base) {
+        entries[key] = SplitDraftEntry(base: base, draft: draft);
+      }
+    }
+    emit(SplitDraftsState(entries));
+  }
+
   /// Writes [splitId]'s draft to the database and drops it. A failed write
   /// throws and keeps the draft. [onWritten] gets the split as written just
   /// before the draft goes, so a page showing the draft never falls back to

@@ -272,6 +272,30 @@ void main() {
       );
     });
 
+    test('never matches a timed exercise to a counted one', () {
+      final timed = SplitBundle.of(
+        [_split()],
+        {
+          for (final e in _library.values)
+            e.id: _exercise(e.id, e.title, timed: e.title == 'Bench press'),
+        },
+      );
+      final bench = timed.exercises.indexWhere((e) => e.title == 'Bench press');
+      SplitImportPlan into(List<Exercise> library) =>
+          planSplitImport(timed, library: library, splitTitles: const []);
+
+      final first = into([_exercise(40, 'Bench press')]);
+      expect(first.isNew(bench), isTrue);
+      expect(first.titleOf(bench), 'Bench press 2');
+
+      // Imported again, it finds the one it added.
+      final again = into([
+        _exercise(40, 'Bench press'),
+        _exercise(41, 'Bench press 2', timed: true),
+      ]);
+      expect(again.existing[bench], 41);
+    });
+
     test('numbers a split whose name is taken', () {
       final plan = planSplitImport(
         SplitBundle.of([_split(), _split()], _library),

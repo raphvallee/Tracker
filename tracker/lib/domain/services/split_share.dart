@@ -526,6 +526,7 @@ class SplitImportPlan {
     required this.titles,
     required this.existing,
     required this.newExercises,
+    this.newTitles = const {},
   });
 
   final SplitBundle bundle;
@@ -539,6 +540,13 @@ class SplitImportPlan {
 
   /// The places of the shared exercises this library does not have yet.
   final List<int> newExercises;
+
+  /// The name each new exercise is added under, by place: its own, or
+  /// numbered when this library has one of that name of the other kind.
+  final Map<int, String> newTitles;
+
+  String titleOf(int exercise) =>
+      newTitles[exercise] ?? bundle.exercises[exercise].title;
 
   bool isNew(int exercise) => !existing.containsKey(exercise);
 
@@ -589,18 +597,23 @@ SplitImportPlan planSplitImport(
   required List<Exercise> library,
   required Iterable<String> splitTitles,
 }) {
-  final byName = <String, int>{};
-  for (final exercise in library) {
-    byName.putIfAbsent(normalizedName(exercise.title), () => exercise.id);
+  final byName = <String, ({int id, bool timed})>{};
+  for (final e in library) {
+    byName.putIfAbsent(
+      normalizedName(e.title),
+      () => (id: e.id, timed: e.timed),
+    );
   }
   final existing = <int, int>{};
   final newExercises = <int>[];
+  final newTitles = <int, String>{};
   for (final (i, exercise) in bundle.exercises.indexed) {
-    final id = byName[normalizedName(exercise.title)];
-    if (id == null) {
-      newExercises.add(i);
-    } else {
+    final match = matchExercise(exercise.title, exercise.timed, byName);
+    if (match.id case final id?) {
       existing[i] = id;
+    } else {
+      newExercises.add(i);
+      newTitles[i] = match.title;
     }
   }
   final taken = {for (final title in splitTitles) normalizedName(title)};
@@ -615,7 +628,26 @@ SplitImportPlan planSplitImport(
     titles: titles,
     existing: existing,
     newExercises: newExercises,
+    newTitles: newTitles,
   );
+}
+
+/// The exercise of [byName] (by [normalizedName]) called [title] and held or
+/// counted as [timed] says, trying [title] numbered from 2 too. Without one,
+/// a null id and the first of those names that is free: a set's number means
+/// seconds or reps by its exercise, so the other kind never stands in.
+({int? id, String title}) matchExercise(
+  String title,
+  bool timed,
+  Map<String, ({int id, bool timed})> byName,
+) {
+  var candidate = title;
+  for (var n = 2; ; n++) {
+    final found = byName[normalizedName(candidate)];
+    if (found == null) return (id: null, title: candidate);
+    if (found.timed == timed) return (id: found.id, title: candidate);
+    candidate = '$title $n';
+  }
 }
 
 /// A name compared without case or extra spaces.

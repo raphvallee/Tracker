@@ -13,7 +13,7 @@ class ExerciseSets {
   int get warmupCount => sets.length - workingCount;
 
   /// The set that stands for the exercise in one line (see [topSetOf]).
-  WorkoutSet? get topSet => topSetOf(sets);
+  WorkoutSet? topSet({required bool timed}) => topSetOf(sets, timed: timed);
 }
 
 /// [sets] grouped under their exercise, in the order the exercises were
@@ -29,25 +29,29 @@ List<ExerciseSets> groupByExercise(Iterable<WorkoutSet> sets) {
   ];
 }
 
-/// The heaviest working set, the one with more reps among equals. When only
-/// warm-ups were logged, the heaviest of those. Null for no sets.
-WorkoutSet? topSetOf(Iterable<WorkoutSet> sets) {
+/// The best working set (see [outranks]). When only warm-ups were logged, the
+/// best of those. Null for no sets.
+WorkoutSet? topSetOf(Iterable<WorkoutSet> sets, {required bool timed}) {
   WorkoutSet? top;
   WorkoutSet? topWarmup;
   for (final set in sets) {
     if (set.isWarmup) {
-      if (_heavier(set, topWarmup)) topWarmup = set;
-    } else if (_heavier(set, top)) {
+      if (outranks(set, topWarmup, timed: timed)) topWarmup = set;
+    } else if (outranks(set, top, timed: timed)) {
       top = set;
     }
   }
   return top ?? topWarmup;
 }
 
-bool _heavier(WorkoutSet set, WorkoutSet? than) =>
-    than == null ||
-    set.weight > than.weight ||
-    (set.weight == than.weight && set.reps > than.reps);
+/// Whether [set] is the better one: heavier, with more reps among equals. A
+/// [timed] one is held longer, with more weight among equals.
+bool outranks(WorkoutSet set, WorkoutSet? than, {required bool timed}) {
+  if (than == null) return true;
+  final (a, b) = timed ? (set.reps, than.reps) : (set.weight, than.weight);
+  final (c, d) = timed ? (set.weight, than.weight) : (set.reps, than.reps);
+  return a > b || (a == b && c > d);
+}
 
 /// Sets that count: warm-ups left out.
 int workingSetCount(Iterable<WorkoutSet> sets) =>

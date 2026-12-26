@@ -422,7 +422,7 @@ class _ExerciseBlock extends StatelessWidget {
     // while it still beats what it was held against.
     final beaten = record?.beaten;
     final place = beaten?.recordIn(group.sets);
-    final best = place == null ? group.topSet : group.sets[place];
+    final best = place == null ? group.topSet(timed: timed) : group.sets[place];
     var working = 0;
     final rows = <Widget>[
       for (final (i, set) in group.sets.indexed)
@@ -507,7 +507,7 @@ class _ExerciseBlock extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        timed && best != null
+                        timed && group.workingCount > 0
                             ? '${setCountsLabel(group.workingCount, group.warmupCount)}, '
                                   'longest ${formatDuration(_longest)}'
                             : setCountsLabel(

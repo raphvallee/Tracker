@@ -156,6 +156,7 @@ Future<List<int>> importSplits(
   final exercises = [
     for (final index in plan.newExercises)
       plan.bundle.exercises[index].toExercise()
+        ..title = plan.titleOf(index)
         ..id = created[index] = exerciseId++,
   ];
   var splitId = splits.map((s) => s.id).fold(0, math.max) + 1;

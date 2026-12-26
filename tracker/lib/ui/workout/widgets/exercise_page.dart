@@ -70,6 +70,7 @@ import 'rest_time.dart';
 import 'set_comparison.dart';
 import 'set_row_motion.dart';
 import 'slide_track.dart';
+import 'start_workout.dart';
 import 'swap_exercise.dart';
 import 'swap_parts.dart';
 import 'workout_dock.dart';
@@ -1773,6 +1774,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       context,
       weightDisplay,
       reps: reps,
+      timed: lane.timed,
       reference: reference,
       live: live,
     );
@@ -2205,10 +2207,18 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         duration: const Duration(seconds: 3),
       );
     }
+    final back = await RepositoryScope.maybeOf(context)?.exercises
+        .getById(planned.id);
+    if (!mounted) return;
     final swapped = _cubit.swapExercise(
       lane.exerciseId,
       exerciseId: planned.id,
       name: planned.name,
+      target: retargetFor(
+        context,
+        from: lane.timed,
+        to: back?.timed ?? lane.timed,
+      ),
     );
     if (swapped) widget.onTurnInto(planned.id);
   }
@@ -2613,7 +2623,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final atGym = lane.atGym;
     final conversion = atGym?.conversion;
     final logged = atGym?.logged;
-    final top = logged?.topSet;
+    final top = logged?.topSet(timed: lane.timed);
     if (atGym == null ||
         atGym.gym == null ||
         !atGym.isMachine ||

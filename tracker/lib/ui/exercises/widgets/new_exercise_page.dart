@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
@@ -17,7 +19,9 @@ import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
+import 'package:tracker/ui/workout/widgets/start_workout.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 class NewExercisePage extends StatefulWidget {
@@ -45,6 +49,10 @@ class _NewExercisePageState extends State<NewExercisePage> {
   final Set<Equipment> _equipment = {Equipment.bodyweight};
   bool _timed = false;
 
+  /// It has logged sets, whose numbers are seconds or reps by [_timed].
+  bool _timedLocked = false;
+  bool _didCheck = false;
+
   String? _duplicateError;
   bool _saving = false;
   bool _saveAttempted = false;
@@ -67,6 +75,27 @@ class _NewExercisePageState extends State<NewExercisePage> {
     _title.addListener(() {
       if (_duplicateError != null) setState(() => _duplicateError = null);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didCheck) return;
+    _didCheck = true;
+    _checkLogged();
+  }
+
+  Future<bool> _checkLogged() async {
+    final exercise = widget.exercise;
+    final repo = RepositoryScope.maybeOf(context);
+    if (exercise == null) return false;
+    final training = context.read<WorkoutCubit?>()?.state;
+    final logged =
+        (training?.hasLogged(exercise.id) ?? false) ||
+        (repo != null &&
+            await repo.sessions.countLoggingSessions(exercise.id) > 0);
+    if (logged && mounted) setState(() => _timedLocked = true);
+    return logged;
   }
 
   @override
@@ -95,7 +124,17 @@ class _NewExercisePageState extends State<NewExercisePage> {
       return;
     }
 
+    final wasTimed = widget.exercise?.timed;
+    final flipped = wasTimed != null && wasTimed != _timed;
+    // A set can have been logged since the page opened.
+    if (flipped && await _checkLogged()) {
+      if (mounted) setState(() => _timed = wasTimed);
+      return;
+    }
+    if (!mounted) return;
+
     setState(() => _saving = true);
+    final target = retargetFor(context, from: wasTimed ?? _timed, to: _timed);
     final exercise =
         widget.exercise ??
         Exercise(title: name, primaryMuscle: const [], equipment: const []);
@@ -117,10 +156,26 @@ class _NewExercisePageState extends State<NewExercisePage> {
     // reset and the form would be stuck.
     try {
       if (repo != null) {
-        final id = await repo.exercises.put(exercise);
-        exercise.id = id;
+        if (target == null) {
+          exercise.id = await repo.exercises.put(exercise);
+        } else {
+          // With it, in one write: the splits that planned it in the other
+          // unit.
+          await repo.putEverything(
+            exercises: [exercise],
+            splits: _retargeted(
+              await repo.splits.getAll(),
+              exercise.id,
+              target,
+            ),
+          );
+        }
       }
       if (!mounted) return;
+      if (target != null) {
+        context.read<SplitDraftsCubit?>()?.retarget(exercise.id, target);
+        context.read<WorkoutCubit?>()?.retarget(exercise.id, target);
+      }
       Navigator.of(context).pop(exercise);
     } catch (error, stackTrace) {
       AppLog.error('exercise-editor', error, stackTrace);
@@ -132,6 +187,27 @@ class _NewExercisePageState extends State<NewExercisePage> {
         duration: const Duration(seconds: 4),
       );
     }
+  }
+
+  /// The splits of [splits] that plan [exerciseId], asking for [target].
+  static List<WorkoutSplit> _retargeted(
+    List<WorkoutSplit> splits,
+    int exerciseId,
+    SetTarget target,
+  ) {
+    final changed = <WorkoutSplit>[];
+    for (final split in splits) {
+      var uses = false;
+      for (final day in split.splitDays) {
+        for (final item in day.exercises) {
+          if (item.exerciseId != exerciseId) continue;
+          item.sets = retargeted(item.sets, target);
+          uses = true;
+        }
+      }
+      if (uses) changed.add(split);
+    }
+    return changed;
   }
 
   Future<void> _pickMovements() async {
@@ -300,14 +376,20 @@ class _NewExercisePageState extends State<NewExercisePage> {
                         FItem(
                           title: const Text('Timed'),
                           subtitle: wrappingText(
-                            'Each set is held for a time, like a plank, '
-                            'with a weight if you add one',
+                            _timedLocked
+                                ? 'Cannot be changed: its logged sets '
+                                      'would be read wrong'
+                                : 'Each set is held for a time, like a '
+                                      'plank, with a weight if you add one',
                           ),
                           suffix: FSwitch(
                             value: _timed,
+                            enabled: !_timedLocked,
                             onChange: (value) => setState(() => _timed = value),
                           ),
-                          onPress: () => setState(() => _timed = !_timed),
+                          onPress: _timedLocked
+                              ? null
+                              : () => setState(() => _timed = !_timed),
                         ),
                       ],
                     ),

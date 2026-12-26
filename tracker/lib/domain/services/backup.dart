@@ -8,7 +8,7 @@ import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/split_share.dart'
-    show freeName, normalizedName;
+    show freeName, matchExercise, normalizedName;
 
 /// A full copy of the app's data: every exercise, gym, split and workout,
 /// plus the settings. Written as `backup.json` (described by
@@ -249,19 +249,24 @@ BackupMerge planBackupMerge(Backup incoming, Backup current) {
   // Exercises.
   var exerciseId = nextId(current.exercises.map((e) => e.id));
   final exerciseByName = {
-    for (final e in current.exercises) normalizedName(e.title): e.id,
+    for (final e in current.exercises)
+      normalizedName(e.title): (id: e.id, timed: e.timed),
   };
   final exerciseMap = <int, int>{};
   final newExercises = <Exercise>[];
   for (final exercise in incoming.exercises) {
-    final name = normalizedName(exercise.title);
-    final found = exerciseByName[name];
-    if (found != null) {
+    final match = matchExercise(exercise.title, exercise.timed, exerciseByName);
+    if (match.id case final found?) {
       exerciseMap[exercise.id] = found;
       continue;
     }
-    final copy = _copyExercise(exercise)..id = exerciseId++;
-    exerciseByName[name] = copy.id;
+    final copy = _copyExercise(exercise)
+      ..id = exerciseId++
+      ..title = match.title;
+    exerciseByName[normalizedName(match.title)] = (
+      id: copy.id,
+      timed: copy.timed,
+    );
     exerciseMap[exercise.id] = copy.id;
     newExercises.add(copy);
   }

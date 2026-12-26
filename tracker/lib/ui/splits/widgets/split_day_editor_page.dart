@@ -250,7 +250,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     if (exercise == null || !mounted) return;
     // A timed exercise starts on half a minute held.
     final targets = exercise.timed
-        ? const [SetTarget(30)]
+        ? const [timedSetTarget]
         : [defaultSetTargetOf(context)];
     _editDay(
       'Exercise added',
@@ -494,7 +494,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           return const SizedBox.shrink();
         }
         final base = drafts.baseOf(saved, fallback: fallback);
-        final diff = diffSplit(base, draft, nameOf: _nameOf);
+        final diff = diffSplit(base, draft, nameOf: _nameOf, timed: _timed);
         final day = draft.days[widget.dayIndex];
         final note = state.entries[saved.id]?.undo?.note;
         final page = Stack(
@@ -873,7 +873,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
             'Set added',
             exercise,
             k,
-            (item) => item.addSet(defaultSetTargetOf(this.context)),
+            (item) => item.addSet(
+              timed ? timedSetTarget : defaultSetTargetOf(this.context),
+            ),
           ),
           onRemove: () => _removeExercise(exercise, k),
           onRemoveSet: (set) => _editExercise(

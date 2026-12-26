@@ -9,6 +9,7 @@ import 'package:tracker/domain/models/active_hold.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/set_note.dart';
+import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -1069,6 +1070,13 @@ class WorkoutState {
           ) ||
           setsByExercise.containsKey(exerciseId));
 
+  /// Whether a set of [exerciseId] is logged in the running workout, or in a
+  /// discarded one that can still come back.
+  bool hasLogged(int exerciseId) =>
+      (isInProgress && setsByExercise.containsKey(exerciseId)) ||
+      (discardedSnapshot?.sets.any((set) => set.exerciseId == exerciseId) ??
+          false);
+
   /// Whether [other] differs from this only in what is typed, not logged.
   bool sameButTyped(WorkoutState other) {
     WorkoutState bare(WorkoutState state) => state.copyWith(
@@ -1350,6 +1358,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     int fromId, {
     required int exerciseId,
     required String name,
+    SetTarget? target,
   }) {
     final row = state.plan.where((e) => e.exerciseId == fromId).firstOrNull;
     if (row == null || state.setsByExercise.containsKey(fromId)) return false;
@@ -1364,15 +1373,44 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
           for (final e in state.plan)
             if (e.exerciseId != fromId)
               e
-            else if (e.pattern != null)
-              e.withExercise(exerciseId, name)
             else
-              e.swappedWith(exerciseId, name),
+              _asking(
+                e.pattern != null
+                    ? e.withExercise(exerciseId, name)
+                    : e.swappedWith(exerciseId, name),
+                target,
+              ),
         ],
         hold: _holdWithout(fromId),
       ),
     );
     return true;
+  }
+
+  /// [row] with every planned set asking for [target], when there is one:
+  /// its targets no longer fit its exercise (reps and seconds).
+  static PlanExercise _asking(PlanExercise row, SetTarget? target) =>
+      target == null
+      ? row
+      : row.withSets(retargeted(row.sets, target), row.lastOrder ?? const []);
+
+  /// The running plan's rows of [exerciseId] asking for [target] from now on.
+  void retarget(int exerciseId, SetTarget target) {
+    if (!state.isInProgress ||
+        !state.plan.any((e) => e.exerciseId == exerciseId)) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        plan: [
+          for (final e in state.plan)
+            e.exerciseId == exerciseId
+                ? _asking(e, target).withTyped(const [])
+                : e,
+        ],
+        hold: _holdWithout(exerciseId),
+      ),
+    );
   }
 
   /// Remove an exercise card and every set logged for it.

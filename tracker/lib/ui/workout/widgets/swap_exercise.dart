@@ -14,6 +14,7 @@ import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'block_previous.dart';
 import 'exercise_at_gym.dart';
+import 'start_workout.dart';
 import 'swap_parts.dart';
 
 /// What can be done in an exercise's place.
@@ -92,12 +93,19 @@ Future<void> setExerciseAvailable(
 }
 
 /// Does [fromId]'s row of the running workout with [to]; says so when it is
-/// in the workout already. True when it was done.
-bool swapTo(BuildContext context, int fromId, Exercise to) {
+/// in the workout already. True when it was done. [fromTimed] says whether
+/// the row's planned sets are seconds.
+bool swapTo(
+  BuildContext context,
+  int fromId,
+  Exercise to, {
+  required bool fromTimed,
+}) {
   final swapped = context.read<WorkoutCubit>().swapExercise(
     fromId,
     exerciseId: to.id,
     name: to.title,
+    target: retargetFor(context, from: fromTimed, to: to.timed),
   );
   if (!swapped) {
     showFToast(
@@ -181,7 +189,7 @@ class LastTimeAtGym extends StatelessWidget {
     // A machine not measured at both gyms: nothing to say about it here.
     if (atGym == null || !(atGym.conversion?.isKnown ?? true)) return '';
     final previous = atGym.previous;
-    final top = previous?.topSet;
+    final top = previous?.topSet(timed: atGym.exercise?.timed ?? false);
     if (previous == null || top == null) {
       return currentBlockIn(context) == null
           ? 'Not done yet'

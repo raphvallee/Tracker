@@ -660,7 +660,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
             unit: settings?.unit ?? WeightUnit.kilograms,
           );
     if (!mounted) return;
-    final top = previous?.topSet;
+    final top = previous?.topSet(timed: exercise.timed);
     _addSet(
       exercise.id,
       weight: top?.weight ?? 0,
@@ -721,6 +721,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         context,
         displayed,
         reps: set.reps,
+        timed: timed,
         reference: _referenceOf(set),
       );
       if (!mounted) return false;
@@ -895,6 +896,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
             context,
             next,
             reps: set.reps,
+            timed: _openTimed,
             reference: _referenceOf(set),
           ),
         )) {

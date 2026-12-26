@@ -314,8 +314,7 @@ class _DayPreview extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 Text(
-                  item.movement?.label ??
-                      plan.bundle.exercises[item.exercise!].title,
+                  item.movement?.label ?? plan.titleOf(item.exercise!),
                   style: theme.typography.body.sm.copyWith(
                     fontWeight: FontWeight.w600,
                     height: 1.4,
@@ -412,9 +411,7 @@ class _Summary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final names = [
-      for (final index in plan.newExercises) plan.bundle.exercises[index].title,
-    ];
+    final names = [for (final index in plan.newExercises) plan.titleOf(index)];
     final current = makeCurrent;
     return FCard(
       child: FItemGroup(

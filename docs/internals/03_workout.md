@@ -43,6 +43,8 @@ A plank's sets are held, not counted: `reps` holds the seconds. Everything that 
 
 The clock of a hold is part of the saved workout, so leaving the page or restarting the app never stops it. Stopping a hold does not log it. The person sees the time first, then logs it or does it again.
 
+A number means seconds or reps only by its exercise's flag, so an exercise with logged sets cannot switch. One without can, and its planned sets (splits, drafts, the running plan) then take the default target of the new kind instead of being reread. A swap across kinds does the same in the workout.
+
 ## Rest
 
 The rest clock counts from the last logged set (`lastSetAt`), so deleting that set ends the rest. Its two alarms (rest over, hold at its target) sit around `WorkoutPage`, which lives as long as the app does, so they work on any screen. A rest that ran out while the app slept does not buzz late.

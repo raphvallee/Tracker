@@ -113,9 +113,23 @@ class SetTarget {
   int get hashCode => Object.hash(minReps, maxReps, warmup, instructions);
 }
 
+/// The target a timed exercise starts on: half a minute held.
+const timedSetTarget = SetTarget(30);
+
+/// [sets] asking for [target] instead, warm-ups and instructions kept: for
+/// an exercise whose targets changed between reps and seconds.
+List<PlannedSet> retargeted(List<PlannedSet> sets, SetTarget target) => [
+  for (final set in sets)
+    target
+        .withWarmup(set.isWarmup)
+        .withInstructions(set.instructions ?? '')
+        .toPlanned(set.order),
+];
+
 /// "3 sets of 8-12 reps", or every target in order when they differ; warm-ups
-/// lead: "2 warm-ups, then 3 sets of 8-12 reps".
-String setsSummary(List<SetTarget> sets) {
+/// lead: "2 warm-ups, then 3 sets of 8-12 reps". A [timed] exercise's targets
+/// read as times: "3 sets of 0:45".
+String setsSummary(List<SetTarget> sets, {required bool timed}) {
   if (sets.isEmpty) return 'No sets';
   final warmups = [
     for (final set in sets)
@@ -125,20 +139,25 @@ String setsSummary(List<SetTarget> sets) {
     for (final set in sets)
       if (!set.warmup) set,
   ];
-  if (warmups.isEmpty) return _summary(working, 'set');
-  if (working.isEmpty) return _summary(warmups, 'warm-up');
+  if (warmups.isEmpty) return _summary(working, 'set', timed);
+  if (working.isEmpty) return _summary(warmups, 'warm-up', timed);
   final count = warmups.length == 1
       ? '1 warm-up'
       : '${warmups.length} warm-ups';
-  return '$count, then ${_summary(working, 'set')}';
+  return '$count, then ${_summary(working, 'set', timed)}';
 }
 
-String _summary(List<SetTarget> sets, String noun) {
+String _summary(List<SetTarget> sets, String noun, bool timed) {
   final count = sets.length == 1 ? '1 $noun' : '${sets.length} ${noun}s';
   if (sets.every((set) => set.sameReps(sets.first))) {
-    return '$count of ${sets.first.label} ${sets.first.unit}';
+    final first = sets.first;
+    return timed
+        ? '$count of ${first.timeLabel}'
+        : '$count of ${first.label} ${first.unit}';
   }
-  return '$count: ${sets.map((set) => set.label).join(', ')} reps';
+  return timed
+      ? '$count: ${sets.map((set) => set.timeLabel).join(', ')}'
+      : '$count: ${sets.map((set) => set.label).join(', ')} reps';
 }
 
 /// One row of a [DayDraft]: a fixed exercise, or a movement whose exercise
@@ -619,6 +638,29 @@ class SplitDraft {
     if (index < 0 || index >= days.length) return this;
     return copyWith(days: [...days]..[index] = change(days[index]));
   }
+
+  /// Every set planned for [exerciseId] asking for [target] instead, warm-ups
+  /// and instructions kept: its targets changed between reps and seconds.
+  SplitDraft retargeted(int exerciseId, SetTarget target) => copyWith(
+    days: [
+      for (final day in days)
+        day.copyWith(
+          exercises: [
+            for (final row in day.exercises)
+              row.exerciseId != exerciseId
+                  ? row
+                  : row.copyWith(
+                      sets: [
+                        for (final set in row.sets)
+                          target
+                              .withWarmup(set.warmup)
+                              .withInstructions(set.instructions),
+                      ],
+                    ),
+          ],
+        ),
+    ],
+  );
 
   /// Writes this draft's content into [split], keeping its id and order.
   void writeTo(WorkoutSplit split) {
