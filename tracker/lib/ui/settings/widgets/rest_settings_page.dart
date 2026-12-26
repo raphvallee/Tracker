@@ -8,7 +8,7 @@ import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/rest_picker.dart';
-import 'package:tracker/ui/core/ui/segmented.dart';
+import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/logging_preview.dart';
@@ -53,7 +53,7 @@ class RestSettingsPage extends StatelessWidget {
             footer: clock == RestClock.timer
                 ? 'Counts down from your rest, buzzes at 0:00, then counts up.'
                 : 'Counts up from the set you just logged.',
-            child: Segmented<RestClock>(
+            child: SegmentedControl<RestClock>(
               segments: _clockSegments,
               value: clock,
               onChange: cubit.setRestClock,
