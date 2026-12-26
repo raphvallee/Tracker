@@ -161,6 +161,33 @@ class SplitDraftsCubit extends HydratedCubit<SplitDraftsState> {
     emit(SplitDraftsState({...state.entries}..remove(splitId)));
   }
 
+  /// Whether an unsaved edit has the exercise [exerciseId]; with
+  /// [beyondSaved], only in a split whose saved version does not.
+  bool uses(int exerciseId, {bool beyondSaved = false}) =>
+      state.entries.values.any(
+        (entry) =>
+            _has(entry.draft, exerciseId) &&
+            !(beyondSaved && _has(entry.base, exerciseId)),
+      );
+
+  /// Drops any undo that would bring back the deleted [exerciseId].
+  void forgetExercise(int exerciseId) => emit(
+    SplitDraftsState({
+      for (final MapEntry(:key, :value) in state.entries.entries)
+        key: switch (value.undo) {
+          final undo? when _has(undo.before, exerciseId) => SplitDraftEntry(
+            base: value.base,
+            draft: value.draft,
+          ),
+          _ => value,
+        },
+    }),
+  );
+
+  static bool _has(SplitDraft draft, int exerciseId) => draft.days.any(
+    (day) => day.exercises.any((item) => item.exerciseId == exerciseId),
+  );
+
   /// Drops every draft: the splits they edit are gone (a restore that
   /// replaced everything).
   void discardAll() {

@@ -21,6 +21,7 @@ Future<void> refreshGymFactors(
     for (final exercise in exercises)
       if (convertsAcrossGyms(exercise)) exercise.id,
   ];
+  final existing = {for (final exercise in exercises) exercise.id};
   // The gyms are read in the write itself: a factor set by hand meanwhile
   // is kept.
   await repo.gyms.updateAll((gyms) {
@@ -33,7 +34,12 @@ Future<void> refreshGymFactors(
       for (final gym in gyms)
         if (!gym.isPrimary)
           _refreshed(
-            gym,
+            // Rows left by an exercise deleted earlier are not kept.
+            gym
+              ..perExerciseMultipliers = [
+                for (final row in gym.perExerciseMultipliers)
+                  if (existing.contains(row.exerciseId)) row,
+              ],
             sessions,
             home.id,
             machines,

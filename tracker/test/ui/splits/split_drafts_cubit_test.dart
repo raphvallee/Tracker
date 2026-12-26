@@ -75,6 +75,23 @@ void main() {
     expect(cubit.draftOf(saved).days.single.title, 'Chest');
   });
 
+  test('no undo brings back a deleted exercise', () {
+    final saved = _saved();
+    cubit
+      ..edit(saved, (draft) => draft.addDay('Pull'))
+      ..edit(
+        saved,
+        (draft) => draft.removeDay(0),
+        note: const SplitEditNote('Day removed', 'Push'),
+      );
+    expect(cubit.uses(1), isFalse);
+
+    cubit
+      ..forgetExercise(1)
+      ..undo(3);
+    expect(cubit.uses(1), isFalse);
+  });
+
   test('a draft survives an app restart', () {
     final saved = _saved();
     cubit.edit(

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:isar_community/isar.dart';
+import 'package:tracker/domain/models/id_mark.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/main.dart';
@@ -40,7 +41,7 @@ Future<Isar> openTestIsar(
   String name = 'isar_test',
 }) async {
   final dir = Directory.systemTemp.createTempSync(name);
-  return Isar.open(schemas, directory: dir.path, name: name);
+  return Isar.open([...schemas, IdMarkSchema], directory: dir.path, name: name);
 }
 
 /// Awaits [io], a test's own database call, while the app stays pumped. Use it

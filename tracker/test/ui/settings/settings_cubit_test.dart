@@ -196,6 +196,15 @@ void main() {
     });
   });
 
+  test('a deleted exercise takes its graphs with it', () {
+    HydratedBloc.storage = InMemoryStorage();
+    final cubit = SettingsCubit()
+      ..addGraph(const GraphConfig(exerciseId: 1))
+      ..addGraph(const GraphConfig(exerciseId: 2))
+      ..forgetExercise(1);
+    expect(cubit.state.graphs.map((g) => g.exerciseId), [2]);
+  });
+
   group('training blocks', () {
     setUp(() => HydratedBloc.storage = InMemoryStorage());
 

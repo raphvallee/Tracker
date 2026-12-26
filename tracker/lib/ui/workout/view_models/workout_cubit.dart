@@ -602,6 +602,13 @@ class WorkoutSnapshot {
   final List<PlanExercise> plan;
   final List<ActiveSet> sets;
 
+  bool uses(int exerciseId) =>
+      plan.any(
+        (row) =>
+            row.exerciseId == exerciseId || row.swappedFrom?.id == exerciseId,
+      ) ||
+      sets.any((set) => set.exerciseId == exerciseId);
+
   /// What it is called where it shows on its own.
   String get name => title ?? planTitle ?? 'Free workout';
 
@@ -1153,6 +1160,17 @@ class WorkoutState {
                 row.swappedFrom?.id == exerciseId,
           ) ||
           setsByExercise.containsKey(exerciseId));
+
+  /// Whether a discarded workout, or one ended with nothing logged, that can
+  /// still come back has [exerciseId]. A running workout does not end the
+  /// offer. The last saved workout is in History, so it counts there.
+  bool restorableUses(int exerciseId, {DateTime? now}) {
+    final at = discardedAt;
+    return (at != null &&
+            (now ?? DateTime.now()).difference(at) < discardRestoreWindow &&
+            (discardedSnapshot?.uses(exerciseId) ?? false)) ||
+        (endedEmpty?.workout.uses(exerciseId) ?? false);
+  }
 
   /// Whether [other] differs from this only in what is typed, not logged.
   bool sameButTyped(WorkoutState other) {
