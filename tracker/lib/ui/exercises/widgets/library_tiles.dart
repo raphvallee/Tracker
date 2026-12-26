@@ -148,6 +148,17 @@ class LibraryTilesState extends State<LibraryTiles>
     return next < 0 || next >= _segments.length ? null : next;
   }
 
+  /// Where the segmented control's raised segment sits while a drag moves
+  /// the content: from the current grouping toward the revealed one, as far
+  /// as the drag has got. Null at rest.
+  double? _dragPosition() {
+    final revealed = _revealed;
+    if (revealed == null || _dragWidth <= 0) return null;
+    final at = _segments.indexWhere((s) => s.value == _view);
+    final along = (_dragged.value.abs() / _stride).clamp(0.0, 1.0);
+    return at + (revealed - at) * along;
+  }
+
   /// Where [raw] puts the content: with the finger 1:1, but giving way less
   /// and less past an end where nothing waits.
   double _effective(double raw) {
@@ -301,11 +312,19 @@ class LibraryTilesState extends State<LibraryTiles>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         const SizedBox(height: 8),
-        SegmentedControl<_View>(
-          segments: _segments,
-          value: _animatingTo != null ? _segments[_animatingTo!].value : _view,
-          height: 36,
-          onChange: _show,
+        // Low in the tree: only the control follows the drag's ticks, the
+        // content below is moved by its own builder and not rebuilt.
+        AnimatedBuilder(
+          animation: _dragged,
+          builder: (context, _) => SegmentedControl<_View>(
+            segments: _segments,
+            value: _animatingTo != null
+                ? _segments[_animatingTo!].value
+                : _view,
+            position: _dragPosition(),
+            height: 36,
+            onChange: _show,
+          ),
         ),
         const SizedBox(height: 8),
         GestureDetector(
