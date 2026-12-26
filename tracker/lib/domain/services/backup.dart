@@ -405,34 +405,41 @@ List<WorkoutSplitDay> _remapDays(
       title: day.title,
       description: day.description,
       order: day.order,
-      exercises: [
+      exercises: oneRowPerExercise([
         for (final item in day.exercises)
-          if (item.pattern != null || exerciseMap.containsKey(item.exerciseId))
-            ExerciseItem(
-              exerciseId: exerciseMap[item.exerciseId],
-              pattern: item.pattern,
-              order: item.order,
-              restSeconds: item.restSeconds,
-              supersetWithNext: item.supersetWithNext,
-              sets: [
-                for (final set in item.sets)
-                  PlannedSet(
-                    order: set.order,
-                    minReps: set.minReps,
-                    maxReps: set.maxReps,
-                    isWarmup: set.isWarmup,
-                    instructions: set.instructions,
-                  ),
-              ],
-            ),
-      ],
+          ExerciseItem(
+            // Null for an exercise that is in no library: dropped below.
+            exerciseId: exerciseMap[item.exerciseId],
+            pattern: item.pattern,
+            restSeconds: item.restSeconds,
+            supersetWithNext: item.supersetWithNext,
+            sets: [
+              for (final set in item.sets)
+                PlannedSet(
+                  order: set.order,
+                  minReps: set.minReps,
+                  maxReps: set.maxReps,
+                  isWarmup: set.isWarmup,
+                  instructions: set.instructions,
+                ),
+            ],
+          ),
+      ], keeps: (row) => row.pattern != null || row.exerciseId != null),
     ),
 ];
 
 bool _sameDays(List<WorkoutSplitDay> a, List<WorkoutSplitDay> b) {
   if (a.length != b.length) return false;
-  List<WorkoutSplitDay> sorted(List<WorkoutSplitDay> days) =>
-      [...days]..sort((x, y) => x.order.compareTo(y.order));
+  // Both as they would be added, so a day listing an exercise twice matches.
+  List<WorkoutSplitDay> sorted(List<WorkoutSplitDay> days) => [
+    for (final day in days)
+      WorkoutSplitDay(
+        title: day.title,
+        description: day.description,
+        order: day.order,
+        exercises: oneRowPerExercise(day.exercises),
+      ),
+  ]..sort((x, y) => x.order.compareTo(y.order));
   final left = sorted(a);
   final right = sorted(b);
   for (var i = 0; i < left.length; i++) {
@@ -638,7 +645,9 @@ WorkoutSplit _splitFrom(Object? json) {
                     PlannedSet(
                       order: _intOrNull(set['order']) ?? 0,
                       minReps: _int(set['minReps']),
-                      maxReps: _intOrNull(set['maxReps']),
+                      maxReps: _intOrNull(set['maxReps']) == set['minReps']
+                          ? null
+                          : _intOrNull(set['maxReps']),
                       isWarmup: _bool(set['warmup']),
                       instructions: _stringOrNull(set['instructions']),
                     ),

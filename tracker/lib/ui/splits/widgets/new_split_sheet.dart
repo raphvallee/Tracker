@@ -152,6 +152,7 @@ Future<void> showNewSplitSheet(BuildContext context) async {
   }
   if (choice == null || repo == null || !context.mounted) return;
   final String title;
+  var description = '';
   final List<WorkoutSplitDay> days;
   if (choice is WorkoutSplitTemplate) {
     title = choice.title;
@@ -167,10 +168,11 @@ Future<void> showNewSplitSheet(BuildContext context) async {
     );
     if (named == null || !context.mounted) return;
     title = named.title;
+    description = named.description;
     days = [];
   }
   try {
-    await createSplit(repo, title: title, days: days);
+    await createSplit(repo, title: title, description: description, days: days);
   } catch (error, stackTrace) {
     AppLog.error('new-split', error, stackTrace);
     if (context.mounted) {

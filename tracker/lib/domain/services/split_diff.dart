@@ -183,6 +183,17 @@ SplitDiff diffSplit(
   return diff;
 }
 
+/// A set's reps, with how to do it when it says.
+String _instructed(SetTarget set) => set.instructions.isEmpty
+    ? set.description
+    : '${set.description}: ${set.instructions}';
+
+/// The instructions a row's sets carry, to follow a summary of their reps.
+String _instructionsOf(List<SetTarget> sets) => [
+  for (final (i, set) in sets.indexed)
+    if (set.instructions.isNotEmpty) '. Set ${i + 1}: ${set.instructions}',
+].join();
+
 void _diffDay(
   SplitDiff diff,
   List<SplitChange> changes,
@@ -228,7 +239,9 @@ void _diffDay(
         kind: SplitChangeKind.removed,
         group: group,
         title: 'Removed ${gone.nameWith(nameOf)}',
-        detail: 'It had ${_lowerFirst(setsSummary(gone.sets))}',
+        detail:
+            'It had ${_lowerFirst(setsSummary(gone.sets))}'
+            '${_instructionsOf(gone.sets)}',
       ),
     );
   }
@@ -252,7 +265,9 @@ void _diffDay(
           kind: SplitChangeKind.added,
           group: group,
           title: 'Added $name',
-          detail: '${setsSummary(exercise.sets)}, ${ordinal(k + 1)} in the day',
+          detail:
+              '${setsSummary(exercise.sets)}, ${ordinal(k + 1)} in the day'
+              '${_instructionsOf(exercise.sets)}',
         ),
       );
       continue;
@@ -280,7 +295,7 @@ void _diffDay(
           kind: SplitChangeKind.removed,
           group: group,
           title: '$name, removed set ${s + 1}',
-          detail: 'It was ${saved[s].description}',
+          detail: 'It was ${_instructed(saved[s])}',
         ),
       );
       (diff.changedExercises[dayIndex] ??= {}).add(k);
@@ -295,14 +310,14 @@ void _diffDay(
           kind: SplitChangeKind.added,
           group: group,
           title: '$name, added set ${s + 1}',
-          detail: sets[s].description,
+          detail: _instructed(sets[s]),
         );
       } else if (s >= sets.length) {
         change = SplitChange(
           kind: SplitChangeKind.removed,
           group: group,
           title: '$name, removed set ${s + 1}',
-          detail: 'It was ${saved[s].description}',
+          detail: 'It was ${_instructed(saved[s])}',
         );
       } else if (!saved[s].sameReps(sets[s])) {
         change = SplitChange(
