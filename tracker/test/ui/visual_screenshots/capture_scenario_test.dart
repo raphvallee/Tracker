@@ -13,6 +13,7 @@
 // Fake-async like the sweep: drive with session.settle()/settleForData() and
 // session.hold(), never pumpAndSettle (spinners animate forever here).
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
@@ -59,6 +60,37 @@ final Map<String, CaptureScenario> scenarios = {
       await s.settle();
     }
     await s.shot('Exercise page (keypad and steppers)');
+    await s.closePage();
+  },
+
+  // Tapping Discard workout on a workout with a warm-up and a set logged:
+  // before, the discard sheet; now, straight back to the start screen.
+  'workout-discard': (s) async {
+    await s.openPage(const WorkoutPage());
+    await s.tap(find.byIcon(FLucideIcons.ellipsis).last);
+    await s.tap(find.text('Discard workout'));
+    await s.settle();
+    await s.hold(const Duration(milliseconds: 800));
+    await s.shot('Discard workout');
+    await s.closePage();
+  },
+
+  // A logged set swiped away on the exercise page, then taken back.
+  'exercise-set-deleted': (s) async {
+    await s.openPage(
+      ExercisePage(exerciseId: s.fixtures.benchId),
+      dataReady: () => hasText(s, 'Add note'),
+    );
+    final field = find.byWidgetPredicate(
+      (w) => w is TextField && w.controller?.text == '80',
+    );
+    await s.tester.drag(field.first, const Offset(-300, 0));
+    await s.hold(const Duration(milliseconds: 600));
+    await s.tap(find.text('Delete'));
+    await s.hold(const Duration(milliseconds: 1200));
+    await s.shot('Exercise page (set deleted)');
+    if (s.isVideo && hasText(s, 'Undo')) await s.tap(find.text('Undo'));
+    await s.hold(const Duration(milliseconds: 1200));
     await s.closePage();
   },
 

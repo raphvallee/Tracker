@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
@@ -7,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
+import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/utils/decimal_input.dart';
 import 'package:tracker/utils/duration_input.dart';
@@ -274,7 +273,7 @@ class _UnseenField extends StatelessWidget {
 
 /// The round buttons beside a hold's time: five seconds less or more. A
 /// hold repeats.
-class HoldStepButton extends StatefulWidget {
+class HoldStepButton extends StatelessWidget {
   const HoldStepButton({
     super.key,
     required this.direction,
@@ -287,56 +286,24 @@ class HoldStepButton extends StatefulWidget {
   final ValueChanged<int> onStep;
 
   @override
-  State<HoldStepButton> createState() => _HoldStepButtonState();
-}
-
-class _HoldStepButtonState extends State<HoldStepButton> {
-  Timer? _repeat;
-
-  void _step() => widget.onStep(widget.direction);
-
-  void _stop() {
-    _repeat?.cancel();
-    _repeat = null;
-  }
-
-  @override
-  void dispose() {
-    _stop();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final more = widget.direction > 0;
     final seconds = KeypadSteps.holdStep.toInt();
-    return Semantics(
-      button: true,
-      label: '$seconds seconds ${more ? 'more' : 'less'}',
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _step,
-        onLongPressStart: (_) {
-          _stop();
-          _repeat = Timer.periodic(
-            const Duration(milliseconds: 120),
-            (_) => _step(),
-          );
-        },
-        onLongPressEnd: (_) => _stop(),
-        onLongPressCancel: _stop,
-        child: Container(
-          width: 48,
-          height: 48,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: theme.colors.border),
-          ),
+    return StepPress(
+      what: 'time',
+      direction: direction,
+      onStep: onStep,
+      builder: (context, _) => Container(
+        width: 48,
+        height: 48,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: theme.colors.border),
+        ),
+        child: ExcludeSemantics(
           child: Text(
-            '${more ? '+' : '\u2212'}$seconds s',
+            '${direction > 0 ? '+' : '\u2212'}$seconds s',
             maxLines: 1,
             style: theme.typography.body.xs.copyWith(
               fontWeight: FontWeight.w600,
