@@ -21,6 +21,25 @@ if [ ! -d "$TRACKER_PKG" ]; then
   exit 0
 fi
 
+# Only the staged Dart files are formatted and staged again, so a commit holds
+# what was chosen for it and nothing else from the package.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+git diff --cached --name-only --diff-filter=ACMR -z -- "$TRACKER_PKG/*.dart" >"$work/staged"
+if [ ! -s "$work/staged" ]; then
+  exit 0
+fi
+
+# A file staged only in part is left alone: staging it again would add the parts
+# that were left out.
+git diff --name-only -z -- "$TRACKER_PKG/*.dart" | tr '\0' '\n' | sort >"$work/unstaged"
+tr '\0' '\n' <"$work/staged" | sort >"$work/all"
+comm -23 "$work/all" "$work/unstaged" | tr '\n' '\0' >"$work/whole"
+comm -12 "$work/all" "$work/unstaged" | sed 's/^/husky: staged in part, not formatted: /'
+if [ ! -s "$work/whole" ]; then
+  exit 0
+fi
+
 cd "$TRACKER_PKG"
 
 # The SDK comes from FVM, at the version .fvmrc names. Another one may format or
@@ -49,14 +68,13 @@ if [ ! -f .dart_tool/package_config.json ]; then
   fi
 fi
 
-# Apply quick fixes (formatting / lint markers that Dart can fix on its own).
+# Apply quick fixes (formatting / lint markers that Dart can fix on its own). It
+# takes a single path, and one run per file would be slow, so it covers the
+# package: what it fixes in a file that is not staged stays out of the commit.
 sdk dart fix --apply
 
-# Reflow source to the canonical Dart style.
-sdk dart format .
-
-# Re-stage whatever the formatter touched so the commit includes it.
 cd ..
-git add "$TRACKER_PKG"
 
-exit 0
+# Reflow source to the canonical Dart style, then stage the result.
+xargs -0 sh -c 'unset $(git rev-parse --local-env-vars) && fvm dart format "$@"' sh <"$work/whole"
+xargs -0 git add -- <"$work/whole"

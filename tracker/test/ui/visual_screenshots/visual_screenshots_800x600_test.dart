@@ -11,5 +11,5 @@ void main() {
   setUpAll(initIsarCore);
   testWidgets('capture screens at 800x600-small', (tester) async {
     await captureScreensAt(tester, '800x600-small', 800, 600);
-  });
+  }, timeout: screenshotTimeout);
 }

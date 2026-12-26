@@ -20,7 +20,7 @@ feat(workout): add warmup set toggle
 fix: clamp chart height
 ```
 
-The pre-commit hook formats the code and stages everything under `tracker/`. See [Commit](docs/operations/00_development.md#commit).
+The pre-commit hook formats the Dart files you staged. See [Commit](docs/operations/00_development.md#commit).
 
 ## Pull requests
 

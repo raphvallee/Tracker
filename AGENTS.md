@@ -80,11 +80,13 @@ These procedures are worked out and proven. Follow them; do not research another
 ## Ways to hurt yourself
 
 1. **Two Isar cases in one test file, or a bare awaited database call while the app is on screen.** Both pass on your PC and hang on the 4-core CI runner. One Isar-backed case per file, and `runWithApp` for calls made with the app on screen.
-2. **Committing with unrelated edits in `tracker/`.** The pre-commit hook formats the package and then stages all of `tracker/`, so everything changed there goes into the commit.
+2. **Searching the whole disk.** `find /` walks every drive on Windows and takes 30 minutes or more. `tracker/.dart_tool/package_config.json` names the folder of every package, the SDK and the fonts in `forui` included. Tests load their fonts with `tracker/testing/test_fonts.dart`.
 3. **Running `fvm flutter drive` yourself.** It uninstalls the app when it ends, with the workouts on that device. Use `compare-frame-times.ps1`.
 4. **Running the iPhone script without `'-Loop:$false'`.** The loop never ends. Never remove an app from the iPhone without asking: that deletes its workouts.
 5. **Writing private data here.** The repository is public. No Apple ID, device id, token or real workout data.
 6. **A computed getter on an Isar model class.** The generator stores it as a column. Put it in an extension.
+7. **Relying on the shell's current folder.** It carries over between commands, so a second `cd tracker` fails. Use absolute paths.
+8. **Writing a large file inside a shell command.** Windows refuses a command over about 32,000 characters. Use your file-writing tool.
 
 ## Hit every case
 

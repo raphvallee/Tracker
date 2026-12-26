@@ -16,6 +16,10 @@ import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'fakes/in_memory_storage.dart';
 
+/// The screenshot sweeps and capture scenarios render many frames, so they run
+/// past the limit of `test/flutter_test_config.dart`.
+const screenshotTimeout = Timeout(Duration(minutes: 10));
+
 Future<void> initIsarCore() async {
   await Isar.initializeIsarCore(
     libraries: {
