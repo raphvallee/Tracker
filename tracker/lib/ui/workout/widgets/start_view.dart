@@ -338,7 +338,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     return BlocSelector<WorkoutCubit, WorkoutState, EndedEmpty?>(
       selector: (state) => state.endedEmpty,
       builder: (context, ended) {
-        final title = ended?.workout.name ?? '';
+        final title = ended?.name ?? '';
         return NoticeStrip(
           onDismiss: cubit.forgetEmptyEnd,
           notice: ended == null
