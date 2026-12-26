@@ -9,7 +9,7 @@ import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
-import 'package:tracker/ui/core/ui/segmented.dart';
+import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -382,7 +382,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
             ),
           ),
           const SizedBox(height: 14),
-          Segmented<bool>(
+          SegmentedControl<bool>(
             segments: widget.timed
                 ? const [Segment(false, 'One time'), Segment(true, 'Range')]
                 : const [
