@@ -34,7 +34,8 @@ class TrackerRepository {
   /// Records keep their ids, so a new one must carry one from [freeIds] or
   /// none.
   /// With [clearFirst], everything there was is removed first (a restore
-  /// that replaces).
+  /// that replaces). Without it, an id that is already stored throws and
+  /// nothing is written: it was planned before another record took it.
   Future<void> putEverything({
     List<Exercise> exercises = const [],
     List<Gym> gyms = const [],
@@ -54,6 +55,11 @@ class TrackerRepository {
       await _isar.workoutSplits.clear();
       await _isar.gyms.clear();
       await _isar.exercises.clear();
+    } else {
+      await _refuseTaken(_isar.exercises, exercises.map((e) => e.id));
+      await _refuseTaken(_isar.gyms, gyms.map((g) => g.id));
+      await _refuseTaken(_isar.workoutSplits, splits.map((s) => s.id));
+      await _refuseTaken(_isar.workoutSessions, sessions.map((s) => s.id));
     }
     await ids.keepNamed(
       exercises: exercises,
@@ -67,6 +73,16 @@ class TrackerRepository {
     await _isar.workoutSplits.putAll(splits);
     await _isar.workoutSessions.putAll(sessions);
   });
+
+  static Future<void> _refuseTaken<T>(
+    IsarCollection<T> collection,
+    Iterable<int> ids,
+  ) async {
+    final stored = await collection.getAll(ids.toList());
+    if (stored.any((record) => record != null)) {
+      throw StateError('A new record has the id of a stored one.');
+    }
+  }
 
   Future<bool> close({bool deleteFromDisk = false}) =>
       _isar.close(deleteFromDisk: deleteFromDisk);

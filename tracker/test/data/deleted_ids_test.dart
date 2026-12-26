@@ -11,6 +11,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/id_mark.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/backup.dart';
 import 'package:tracker/domain/services/split_share.dart';
@@ -102,6 +103,42 @@ void main() {
     );
     expect(await repo.splits.put(split('After restore')), 41);
     expect(await repo.gyms.put(Gym(name: 'After restore')), 31);
+
+    // A database from before the mark: only its records name deleted ids.
+    await repo.sessions.put(
+      WorkoutSession(
+        title: 'Old',
+        startTime: DateTime(2026, 2, 1, 9),
+        endTime: DateTime(2026, 2, 1, 10),
+        splitId: 60,
+        gymId: 50,
+        sets: [
+          WorkoutSet(
+            exerciseId: 70,
+            weight: 20,
+            reps: 5,
+            type: SetType.working,
+            order: 0,
+          ),
+        ],
+      ),
+    );
+    expect(await repo.splits.put(split('Later')), 61);
+    expect(await repo.gyms.put(Gym(name: 'Later')), 51);
+    expect(await repo.exercises.put(exercise('Later')), 71);
+    await repo.gyms.put(Gym(name: 'Rows', unavailableExercises: [80]));
+    expect(await repo.exercises.put(exercise('Last')), 81);
+
+    // An id planned before another record took it is not written over.
+    await expectLater(
+      repo.putEverything(
+        exercises: [exercise('New')..id = 100],
+        splits: [split('Stale')..id = 61],
+      ),
+      throwsStateError,
+    );
+    expect((await repo.splits.getById(61))!.title, 'Later');
+    expect(await repo.exercises.getById(100), isNull);
 
     await isar.close(deleteFromDisk: true);
   });

@@ -28,23 +28,45 @@ class RecordIds {
     split: await _freeSplit(),
   );
 
-  Future<int> _freeExercise() async => _next(
-    _exercise,
-    (await _isar.exercises.where(sort: Sort.desc).anyId().findFirst())?.id,
-  );
+  Future<int> _freeExercise() async {
+    final sessions = await _isar.workoutSessions
+        .where()
+        .setsProperty()
+        .findAll();
+    return _next(_exercise, [
+      (await _isar.exercises.where(sort: Sort.desc).anyId().findFirst())?.id,
+      for (final sets in sessions)
+        for (final set in sets) set.exerciseId,
+      ..._rowIds(await _isar.gyms.where().findAll()),
+    ]);
+  }
 
-  Future<int> _freeGym() async => _next(
-    _gym,
+  Future<int> _freeGym() async => _next(_gym, [
     (await _isar.gyms.where(sort: Sort.desc).anyId().findFirst())?.id,
-  );
+    await _isar.workoutSessions.where().gymIdProperty().max(),
+  ]);
 
-  Future<int> _freeSplit() async => _next(
-    _split,
+  Future<int> _freeSplit() async => _next(_split, [
     (await _isar.workoutSplits.where(sort: Sort.desc).anyId().findFirst())?.id,
+    await _isar.workoutSessions.where().splitIdProperty().max(),
+  ]);
+
+  /// Past the mark and every id in [taken]: those stored, and those workouts
+  /// and gym rows still name. A database can name records deleted before
+  /// there was a mark.
+  Future<int> _next(int kind, List<int?> taken) async => math.max(
+    ((await _isar.idMarks.get(kind))?.last ?? 0) + 1,
+    _past(taken.nonNulls),
   );
 
-  Future<int> _next(int kind, int? stored) async =>
-      math.max(stored ?? 0, (await _isar.idMarks.get(kind))?.last ?? 0) + 1;
+  /// The exercises the gyms' factors, setups and unavailable marks name.
+  static Iterable<int> _rowIds(List<Gym> gyms) => [
+    for (final gym in gyms) ...[
+      for (final row in gym.perExerciseMultipliers) row.exerciseId,
+      for (final row in gym.machineSetups) row.exerciseId,
+      ...gym.unavailableExercises,
+    ],
+  ];
 
   /// Gives each record that has no id yet a free one. Call in the write
   /// transaction that puts them.
@@ -101,11 +123,7 @@ class RecordIds {
     exercise:
         _past([
           for (final e in exercises) e.id,
-          for (final g in gyms) ...[
-            for (final row in g.perExerciseMultipliers) row.exerciseId,
-            for (final row in g.machineSetups) row.exerciseId,
-            ...g.unavailableExercises,
-          ],
+          ..._rowIds(gyms),
           for (final s in splits)
             for (final day in s.splitDays)
               for (final item in day.exercises) ?item.exerciseId,

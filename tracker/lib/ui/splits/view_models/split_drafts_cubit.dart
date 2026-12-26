@@ -161,9 +161,14 @@ class SplitDraftsCubit extends HydratedCubit<SplitDraftsState> {
     emit(SplitDraftsState({...state.entries}..remove(splitId)));
   }
 
-  /// Whether an unsaved edit has the exercise [exerciseId].
-  bool uses(int exerciseId) =>
-      state.entries.values.any((entry) => _has(entry.draft, exerciseId));
+  /// Whether an unsaved edit has the exercise [exerciseId]; with
+  /// [beyondSaved], only in a split whose saved version does not.
+  bool uses(int exerciseId, {bool beyondSaved = false}) =>
+      state.entries.values.any(
+        (entry) =>
+            _has(entry.draft, exerciseId) &&
+            !(beyondSaved && _has(entry.base, exerciseId)),
+      );
 
   /// Drops any undo that would bring back the deleted [exerciseId].
   void forgetExercise(int exerciseId) => emit(

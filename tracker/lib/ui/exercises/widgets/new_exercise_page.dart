@@ -206,14 +206,14 @@ class _NewExercisePageState extends State<NewExercisePage> {
     final settings = context.read<SettingsCubit?>();
     final places = [
       if (workout.uses(exercise.id)) 'your current workout',
-      if (workout.restorableUses(exercise.id)) 'a workout you can restore',
       if (splitCount > 0) plural('split', splitCount),
       // A saved split that has it is already counted.
-      if (splitCount == 0 && (drafts?.uses(exercise.id) ?? false))
+      if (drafts?.uses(exercise.id, beyondSaved: splitCount > 0) ?? false)
         'unsaved split changes',
       if (sessionCount > 0) plural('logged workout', sessionCount),
     ];
-    final referenced = places.isNotEmpty;
+    final restorable = workout.restorableUses(exercise.id);
+    final referenced = restorable || places.isNotEmpty;
     final where = places.length < 2
         ? places.join()
         : '${places.sublist(0, places.length - 1).join(', ')} '
@@ -223,9 +223,15 @@ class _NewExercisePageState extends State<NewExercisePage> {
       title: referenced
           ? '${exercise.title} is in use'
           : 'Delete ${exercise.title}?',
-      message: referenced
-          ? 'It is in $where. Remove it from there first to delete it.'
-          : "It leaves your exercises. This can't be undone.",
+      message: !referenced
+          ? "It leaves your exercises. This can't be undone."
+          : [
+              if (places.isNotEmpty)
+                'It is in $where. Remove it from there first to delete it.',
+              if (restorable)
+                'A workout you can still restore has it. You can delete it '
+                    'once the restore offer ends.',
+            ].join(' '),
       confirmLabel: referenced ? null : 'Delete exercise',
       cancelLabel: referenced ? 'Close' : 'Keep exercise',
       tone: ConfirmTone.destructive,

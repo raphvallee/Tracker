@@ -1076,10 +1076,16 @@ class WorkoutState {
           ) ||
           setsByExercise.containsKey(exerciseId));
 
-  /// Whether a workout that can still be restored has [exerciseId].
-  bool restorableUses(int exerciseId, {DateTime? now}) =>
-      (canRestoreSaved(now: now) && savedSnapshot!.uses(exerciseId)) ||
-      (canRestoreDiscarded(now: now) && discardedSnapshot!.uses(exerciseId));
+  /// Whether a discarded workout, or one ended with nothing logged, that can
+  /// still come back has [exerciseId]. A running workout does not end the
+  /// offer. The last saved workout is in History, so it counts there.
+  bool restorableUses(int exerciseId, {DateTime? now}) {
+    final at = discardedAt;
+    return (at != null &&
+            (now ?? DateTime.now()).difference(at) < discardRestoreWindow &&
+            (discardedSnapshot?.uses(exerciseId) ?? false)) ||
+        (endedEmpty?.workout.uses(exerciseId) ?? false);
+  }
 
   /// Whether [other] differs from this only in what is typed, not logged.
   bool sameButTyped(WorkoutState other) {

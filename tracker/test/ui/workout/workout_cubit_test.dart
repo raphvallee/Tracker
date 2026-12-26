@@ -730,6 +730,18 @@ void main() {
       expect(cubit.state.endedEmpty, isNull);
     });
 
+    test('workouts that can come back hold on to their exercises', () async {
+      cubit.startWorkout();
+      cubit.logSet(exerciseId: 1, exerciseName: 'A', weight: 10, reps: 5);
+      await cubit.discardWorkout();
+      cubit.startWorkout();
+      expect(cubit.state.restorableUses(1), isTrue);
+
+      cubit.addExercise(exerciseId: 2, name: 'B');
+      await cubit.discardWorkout();
+      expect(cubit.state.restorableUses(2), isTrue);
+    });
+
     test('restore slots survive starting a later workout', () async {
       cubit.startWorkout();
       cubit.logSet(exerciseId: 1, exerciseName: 'A', weight: 10, reps: 5);
