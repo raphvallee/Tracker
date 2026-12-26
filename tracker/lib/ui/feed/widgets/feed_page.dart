@@ -56,6 +56,9 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
   bool _didLoad = false;
   Object? _analyticsError;
 
+  /// Numbers the analytics reads: only the newest one is shown.
+  int _reads = 0;
+
   SettingsCubit? get _settings => SettingsCubit.maybeOf(context);
 
   /// The block the recent workouts come from; null reads everything.
@@ -65,10 +68,11 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
   Future<void> _loadAnalyticsData() async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
+    final read = ++_reads;
     try {
       // Every workout, not only the block's: the graphs show both.
       final data = await AnalyticsData.load(repo);
-      if (!mounted) return;
+      if (!mounted || read != _reads) return;
       setState(() {
         _analytics = data;
         _gymNames = data.gymNames;
@@ -80,7 +84,7 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
       );
     } catch (error, stackTrace) {
       AppLog.error('feed-analytics', error, stackTrace);
-      if (!mounted) return;
+      if (!mounted || read != _reads) return;
       // Without this the graphs silently read "No sessions".
       setState(() => _analyticsError = error);
     }

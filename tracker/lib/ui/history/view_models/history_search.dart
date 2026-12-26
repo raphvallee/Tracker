@@ -1,4 +1,5 @@
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/history_filter.dart';
@@ -25,6 +26,7 @@ class HistorySearchData {
     required this.gymNames,
     required this.splits,
     required this.hasFreeWorkouts,
+    required this.hasOtherGym,
     required this.exercisesByUse,
     required this.gymsByUse,
   });
@@ -50,6 +52,7 @@ class HistorySearchData {
     final gymUse = <int, int>{};
     final trainedDays = <int, Set<int>>{};
     var hasFree = false;
+    var hasOtherGym = false;
     final entries = <HistoryEntry>[];
     for (final session in sessions) {
       final split = splits[session.splitId];
@@ -63,11 +66,13 @@ class HistorySearchData {
       );
       entries.add(entry);
       for (final id in entry.exerciseIds) {
-        exerciseNames[id] ??= 'Exercise $id';
+        exerciseNames[id] ??= unknownExerciseName;
         exerciseUse[id] = (exerciseUse[id] ?? 0) + 1;
       }
       if (session.gymId case final gym? when gymNames.containsKey(gym)) {
         gymUse[gym] = (gymUse[gym] ?? 0) + 1;
+      } else {
+        hasOtherGym = true;
       }
       if (session.splitId == null) {
         hasFree = true;
@@ -101,6 +106,7 @@ class HistorySearchData {
             ),
       ],
       hasFreeWorkouts: hasFree,
+      hasOtherGym: hasOtherGym,
       exercisesByUse: byUse(exerciseUse, (id) => exerciseNames[id]!),
       gymsByUse: byUse(gymUse, (id) => gymNames[id]!),
     );
@@ -113,6 +119,7 @@ class HistorySearchData {
     gymNames: const {},
     splits: const [],
     hasFreeWorkouts: false,
+    hasOtherGym: false,
     exercisesByUse: const [],
     gymsByUse: const [],
   );
@@ -134,6 +141,9 @@ class HistorySearchData {
 
   /// Whether some workout was started without a split.
   final bool hasFreeWorkouts;
+
+  /// Whether some workout was at no gym on the list ("Other gym").
+  final bool hasOtherGym;
 
   /// Exercises logged, the most often logged first.
   final List<int> exercisesByUse;

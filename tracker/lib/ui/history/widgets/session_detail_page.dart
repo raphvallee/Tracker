@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
@@ -125,8 +126,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
     setState(() => _gymName = gym?.name);
   }
 
-  String _nameOf(int exerciseId) =>
-      _names[exerciseId] ?? 'Exercise $exerciseId';
+  String _nameOf(int exerciseId) => _names[exerciseId] ?? unknownExerciseName;
 
   Future<void> _edit() async {
     final result = await pushTo<SessionEditResult>(

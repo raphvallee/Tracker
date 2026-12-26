@@ -332,8 +332,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   int get _changes => sessionChangeCount(widget.session, _draft);
 
-  String _nameOf(int exerciseId) =>
-      _names[exerciseId] ?? 'Exercise $exerciseId';
+  String _nameOf(int exerciseId) => _names[exerciseId] ?? unknownExerciseName;
 
   bool _isTimed(int exerciseId) => _timed.contains(exerciseId);
 

@@ -240,7 +240,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     (day) => day.updateExercise(index, change),
   );
 
-  String _nameOf(int id) => _names[id] ?? 'Exercise $id';
+  String _nameOf(int id) => _names[id] ?? unknownExerciseName;
 
   Future<void> _addExercise() async {
     final exercise = await pushTo<Exercise>(

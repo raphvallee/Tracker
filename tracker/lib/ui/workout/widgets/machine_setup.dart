@@ -2,6 +2,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/try_write.dart';
 
 /// How a machine is set up at the workout's gym ("Seat 4, back pad 2"),
 /// under the exercise's name: a tap edits it. Without a note, a quiet line
@@ -141,9 +142,17 @@ class _MachineSetupSheetState extends State<MachineSetupSheet> {
   }
 
   Future<void> _save() async {
-    await RepositoryScope.maybeOf(context)?.gyms
-        .setMachineSetup(widget.gymId, widget.exerciseId, _note.text);
-    if (mounted) Navigator.of(context).pop();
+    final repo = RepositoryScope.maybeOf(context);
+    final saved = await tryWrite(
+      context,
+      'machine-setup',
+      () async => repo?.gyms.setMachineSetup(
+        widget.gymId,
+        widget.exerciseId,
+        _note.text,
+      ),
+    );
+    if (saved && mounted) Navigator.of(context).pop();
   }
 
   @override

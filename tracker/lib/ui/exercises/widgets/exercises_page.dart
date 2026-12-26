@@ -11,6 +11,7 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -48,6 +49,7 @@ class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
   final List<StreamSubscription<void>> _settingsChanges = [];
   late bool _loaded = widget.initialLibrary != null;
   bool _started = false;
+  bool _failed = false;
   int _reads = 0;
   ValueListenable<bool>? _tab;
 
@@ -110,10 +112,17 @@ class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
       final library = await readExerciseLibrary(context, repo);
       if (!mounted || read != _reads) return;
       _library.value = library;
-      setState(() => _loaded = true);
+      setState(() {
+        _loaded = true;
+        _failed = false;
+      });
     } catch (error, stack) {
       AppLog.error('exercises', error, stack);
-      if (mounted) setState(() => _loaded = true);
+      if (!mounted || read != _reads) return;
+      setState(() {
+        _loaded = true;
+        _failed = true;
+      });
     }
   }
 
@@ -148,6 +157,12 @@ class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
             child: MaxWidth(
               child: !_loaded
                   ? const SizedBox.shrink()
+                  // A failed read is never shown as an empty library.
+                  : _failed && library.isEmpty
+                  ? LoadError(
+                      message: 'Could not load your exercises.',
+                      onRetry: refreshData,
+                    )
                   : library.isEmpty
                   ? const _EmptyLibrary()
                   : Column(

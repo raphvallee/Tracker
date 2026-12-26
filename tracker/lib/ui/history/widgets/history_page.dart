@@ -9,6 +9,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/fuzzy_search.dart';
 import 'package:tracker/domain/services/history_filter.dart';
@@ -146,7 +147,13 @@ class _HistoryPageState extends State<HistoryPage> {
               onError: _onLoadError,
             ),
           )
-          // Exercises and gyms can be renamed.
+          // Splits, their days, exercises and gyms can be renamed.
+          ..add(
+            repo.splits.watchChanges().listen(
+              (_) => _onDataChanged(),
+              onError: _onLoadError,
+            ),
+          )
           ..add(
             repo.exercises.watchChanges().listen(
               (_) => _onDataChanged(),
@@ -429,7 +436,7 @@ class _HistoryPageState extends State<HistoryPage> {
       if (missing.isNotEmpty) {
         _names.addAll(repo.exercises.getTitlesSync(missing));
         for (final id in missing) {
-          _names[id] ??= 'Exercise $id';
+          _names[id] ??= unknownExerciseName;
         }
       }
       return sessions;
@@ -979,7 +986,7 @@ class _HistoryPageState extends State<HistoryPage> {
   ) {
     final exercises = [
       for (final group in groupByExercise(session.sets))
-        names[group.exerciseId] ?? 'Exercise ${group.exerciseId}',
+        names[group.exerciseId] ?? unknownExerciseName,
     ];
     final found = query == null || query.isEmpty
         ? const <String>{}

@@ -158,6 +158,13 @@ void main() {
     );
     expect(read.settings, {'v': 5, 'unit': 'kilograms'});
     expect(read.toJson()['exportedAt'], '2026-11-14T21:10:00.000Z');
+
+    // Without an end it would be missing from some screens: it ends when
+    // its last set was logged.
+    final json = backup.toJson();
+    ((json['workouts']! as List).first as Map).remove('endTime');
+    final ended = Backup.parse(jsonEncode(json)).sessions.first;
+    expect(ended.endTime, ended.sets.last.loggedAt);
   });
 
   test('a backup refuses what is not one', () {

@@ -166,6 +166,7 @@ List<SummaryPiece> filterSummary(
       joinWords([
         for (final id in data.gymsByUse)
           if (filter.gymIds.contains(id)) data.gymNames[id]!,
+        if (filter.gymIds.contains(null)) 'another gym',
       ], 'or'),
       FilterPart.gym,
     );

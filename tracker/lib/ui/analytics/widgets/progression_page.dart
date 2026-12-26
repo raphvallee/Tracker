@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/workout_session.dart';
@@ -31,6 +32,9 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
   bool _didLoad = false;
   bool _loading = false;
   Object? _loadError;
+
+  /// Numbers the reads: only the newest one is shown.
+  int _reads = 0;
   final AnalyticsService _analytics = AnalyticsService();
   AnalyticsSnapshot _snapshot = AnalyticsSnapshot(
     best1rm: const [],
@@ -91,6 +95,7 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
   Future<void> refreshData() => _load();
 
   Future<void> _load() async {
+    final read = ++_reads;
     if (mounted) {
       setState(() {
         _loading = true;
@@ -110,7 +115,7 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
           : await repo?.sessions.getAll() ?? const <WorkoutSession>[];
       final gyms = await repo?.gyms.getAll() ?? const [];
       final exercises = await repo?.exercises.getAll() ?? const [];
-      if (!mounted) return;
+      if (!mounted || read != _reads) return;
       // A timed exercise's reps are seconds: no volume, no 1RM.
       final timed = {
         for (final exercise in exercises)
@@ -140,8 +145,9 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
         _best1rm = series(GraphMetric.best1rm);
         _loading = false;
       });
-    } catch (error) {
-      if (!mounted) return;
+    } catch (error, stackTrace) {
+      AppLog.error('progression', error, stackTrace);
+      if (!mounted || read != _reads) return;
       setState(() {
         _loading = false;
         _loadError = error;

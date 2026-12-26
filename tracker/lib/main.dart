@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
+import 'package:isar_community/isar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
@@ -23,6 +24,7 @@ import 'package:tracker/routing/home_page.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
 import 'package:tracker/ui/core/ui/held_look.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/test_mode_scope.dart';
@@ -54,18 +56,28 @@ Future<void> main() async {
 Future<void> _bootstrap() async {
   // While the files are opened, which this does not wait for.
   scheduleMicrotask(warmUpLaunch);
-  final documentsPath = (await getApplicationDocumentsDirectory()).path;
+  final String documentsPath;
+  final HydratedStorage storage;
+  final Isar isar;
+  try {
+    documentsPath = (await getApplicationDocumentsDirectory()).path;
+    // First, so that a failed open is in the log file.
+    AppLog.init(documentsPath);
+    storage = await HydratedStorage.build(
+      storageDirectory: HydratedStorageDirectory(documentsPath),
+    );
+    HydratedBloc.storage = storage;
+    isar = await DbInstance.getIsar();
+  } catch (error, stackTrace) {
+    AppLog.error('startup', error, stackTrace);
+    // Nothing is deleted or reset: what cannot be opened stays for later.
+    runApp(const StartupError(onRetry: _bootstrap));
+    return;
+  }
 
-  final storage = await HydratedStorage.build(
-    storageDirectory: HydratedStorageDirectory(documentsPath),
-  );
-  HydratedBloc.storage = storage;
-  AppLog.init(documentsPath);
-
-  // Open the single Isar instance and make the shell available immediately.
+  // Make the shell available immediately.
   // First-run seeding runs after the first frame, so a slow write cannot delay
   // the initial UI or prevent startup when seeding fails.
-  final isar = await DbInstance.getIsar();
   final repository = TrackerRepository(isar);
 
   // Test mode starts every launch on fresh sample data (dev builds only).
@@ -261,6 +273,50 @@ class MyApp extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Shown in place of the app when its data cannot be opened.
+class StartupError extends StatelessWidget {
+  const StartupError({super.key, required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    theme: _platformThemes.materialLight,
+    darkTheme: _platformThemes.materialDark,
+    debugShowCheckedModeBanner: false,
+    home: Builder(
+      builder: (context) {
+        final theme = Theme.brightnessOf(context) == Brightness.light
+            ? _platformThemes.light
+            : _platformThemes.dark;
+        return FTheme(
+          data: theme,
+          child: ColoredBox(
+            color: theme.colors.background,
+            child: SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: LoadError(
+                      message:
+                          'Tracker could not open your data. Nothing was '
+                          'deleted. Try again, or restart your device. '
+                          'Uninstalling the app would erase your workouts.',
+                      onRetry: onRetry,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }
 
 class _ErrorFallback extends StatelessWidget {

@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/gym.dart';
@@ -19,6 +20,7 @@ import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -41,6 +43,14 @@ class ExerciseDetailPage extends StatefulWidget {
 class _ExerciseDetailPageState extends State<ExerciseDetailPage>
     with DataRefresh {
   bool _didLoad = false;
+
+  /// Whether the history shown was read; until then a failed read says so
+  /// instead of showing zeros.
+  bool _hasHistory = false;
+  bool _failed = false;
+
+  /// Numbers the reads: only the newest one is shown.
+  int _reads = 0;
   final AnalyticsService _analytics = AnalyticsService();
   late Exercise _exercise = widget.exercise;
   AnalyticsSnapshot _snapshot = AnalyticsSnapshot(
@@ -77,6 +87,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
           .listen((start) {
             if (start == _blockStart) return;
             _blockStart = start;
+            _hasHistory = false;
             unawaited(_load());
           });
       _load();
@@ -100,6 +111,17 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
   Future<void> refreshData() => _load();
 
   Future<void> _load() async {
+    final read = ++_reads;
+    try {
+      await _read(read);
+    } catch (error, stackTrace) {
+      AppLog.error('exercise-detail', error, stackTrace);
+      // A failed refresh keeps what the page already shows.
+      if (mounted && read == _reads) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _read(int read) async {
     final repo = RepositoryScope.maybeOf(context);
     _blockStart ??= blockStartOf(context);
     final sessionsRepo = repo == null || _blockStart == null
@@ -111,8 +133,10 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
         : await repo?.sessions.getAll() ?? const <WorkoutSession>[];
     final gyms = await repo?.gyms.getAll() ?? const [];
     final exercise = await repo?.exercises.getById(_exercise.id);
-    if (!mounted) return;
+    if (!mounted || read != _reads) return;
     setState(() {
+      _hasHistory = true;
+      _failed = false;
       _exercise = exercise ?? _exercise;
       _allSessions = allSessions;
       _gyms = gyms;
@@ -219,80 +243,87 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                   const SizedBox(height: 16),
                   const FDivider(),
                   const SizedBox(height: 16),
-                  Text(
-                    'Performance history',
-                    style: theme.typography.body.md.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (_blockStart case final started?) ...[
-                    const SizedBox(height: 4),
+                  if (_failed && !_hasHistory)
+                    LoadError(
+                      message: 'Could not load the history.',
+                      onRetry: _load,
+                    )
+                  else ...[
                     Text(
-                      summary.sessionCount == 0
-                          ? 'No workouts in this block yet. This block '
-                                'started ${shortDateLabel(started)}.'
-                          : 'Since this block started '
-                                '${shortDateLabel(started)}.',
-                      style: theme.typography.body.xs.copyWith(
-                        color: theme.colors.mutedForeground,
+                      'Performance history',
+                      style: theme.typography.body.md.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ],
-                  const SizedBox(height: 8),
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        if (exercise.timed)
-                          _Stat(
-                            label: 'Longest hold',
-                            value: formatDuration(
-                              best1rm?.sessions
-                                      .map((session) => session.value)
-                                      .fold<double>(0, math.max) ??
-                                  0,
+                    if (_blockStart case final started?) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        summary.sessionCount == 0
+                            ? 'No workouts in this block yet. This block '
+                                  'started ${shortDateLabel(started)}.'
+                            : 'Since this block started '
+                                  '${shortDateLabel(started)}.',
+                        style: theme.typography.body.xs.copyWith(
+                          color: theme.colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          if (exercise.timed)
+                            _Stat(
+                              label: 'Longest hold',
+                              value: formatDuration(
+                                best1rm?.sessions
+                                        .map((session) => session.value)
+                                        .fold<double>(0, math.max) ??
+                                    0,
+                              ),
+                            )
+                          else ...[
+                            _Stat(
+                              label: 'Best 1RM',
+                              value: formatWeight(context, summary.best1rm),
                             ),
-                          )
-                        else ...[
-                          _Stat(
-                            label: 'Best 1RM',
-                            value: formatWeight(context, summary.best1rm),
-                          ),
+                            const SizedBox(width: 8),
+                            _Stat(
+                              label: 'Peak volume',
+                              value: formatVolume(context, summary.peakVolume),
+                            ),
+                          ],
                           const SizedBox(width: 8),
                           _Stat(
-                            label: 'Peak volume',
-                            value: formatVolume(context, summary.peakVolume),
+                            label: 'Sessions',
+                            value: '${summary.sessionCount}',
                           ),
                         ],
-                        const SizedBox(width: 8),
-                        _Stat(
-                          label: 'Sessions',
-                          value: '${summary.sessionCount}',
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (records.isNotEmpty) ...[
-                    _Records(records: records),
-                    const SizedBox(height: 24),
-                  ],
-                  Text(
-                    exercise.timed
-                        ? 'Longest hold over time'
-                        : 'Best working-set 1RM over time',
-                    style: theme.typography.body.sm,
-                  ),
-                  const SizedBox(height: 8),
-                  if (best1rm != null) GraphPanel(series: best1rm),
-                  if (AcrossGyms.showsFor(exercise, _gyms)) ...[
-                    const SizedBox(height: 24),
-                    AcrossGyms(
-                      exercise: exercise,
-                      sessions: _allSessions,
-                      gyms: _gyms,
-                      onChanged: _load,
+                    const SizedBox(height: 16),
+                    if (records.isNotEmpty) ...[
+                      _Records(records: records),
+                      const SizedBox(height: 24),
+                    ],
+                    Text(
+                      exercise.timed
+                          ? 'Longest hold over time'
+                          : 'Best working-set 1RM over time',
+                      style: theme.typography.body.sm,
                     ),
+                    const SizedBox(height: 8),
+                    if (best1rm != null) GraphPanel(series: best1rm),
+                    if (AcrossGyms.showsFor(exercise, _gyms)) ...[
+                      const SizedBox(height: 24),
+                      AcrossGyms(
+                        exercise: exercise,
+                        sessions: _allSessions,
+                        gyms: _gyms,
+                        onChanged: _load,
+                      ),
+                    ],
                   ],
                 ],
               ),

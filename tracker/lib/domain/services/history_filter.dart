@@ -37,7 +37,7 @@ class HistoryEntry {
       title: session.title,
       splitId: session.splitId,
       dayIndex: session.splitId == null ? null : session.splitDayIndex,
-      gymId: session.gymId,
+      gymId: gymName == null ? null : session.gymId,
       exerciseIds: exerciseIds,
       workingSets: workingSetCount(session.sets),
       words: {
@@ -121,7 +121,9 @@ class HistoryFilter {
 
   /// Exercises a workout must all hold.
   final Set<int> exerciseIds;
-  final Set<int> gymIds;
+
+  /// Gyms to show; null stands for workouts at no gym on the list.
+  final Set<int?> gymIds;
 
   static const HistoryFilter none = HistoryFilter();
 
@@ -218,7 +220,7 @@ class HistoryFilter {
     Object? from = _keep,
     Object? to = _keep,
     Set<int>? exerciseIds,
-    Set<int>? gymIds,
+    Set<int?>? gymIds,
   }) => HistoryFilter(
     splitIds: splitIds ?? this.splitIds,
     days: days ?? this.days,

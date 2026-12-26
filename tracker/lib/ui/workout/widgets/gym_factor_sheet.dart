@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/utils/decimal_input.dart';
 
@@ -118,15 +119,30 @@ class _GymFactorSheetState extends State<GymFactorSheet> {
       );
       return;
     }
-    await RepositoryScope.maybeOf(context)?.gyms
-        .setExerciseFactor(_conversion.basisGym.id, widget.exerciseId, factor);
-    if (mounted) Navigator.of(context).pop();
+    final repo = RepositoryScope.maybeOf(context);
+    final saved = await tryWrite(
+      context,
+      'gym-factor',
+      () async => repo?.gyms.setExerciseFactor(
+        _conversion.basisGym.id,
+        widget.exerciseId,
+        factor,
+      ),
+    );
+    if (saved && mounted) Navigator.of(context).pop();
   }
 
   Future<void> _useEstimate() async {
-    await RepositoryScope.maybeOf(context)?.gyms
-        .clearExerciseFactor(_conversion.basisGym.id, widget.exerciseId);
-    if (mounted) Navigator.of(context).pop();
+    final repo = RepositoryScope.maybeOf(context);
+    final saved = await tryWrite(
+      context,
+      'gym-factor',
+      () async => repo?.gyms.clearExerciseFactor(
+        _conversion.basisGym.id,
+        widget.exerciseId,
+      ),
+    );
+    if (saved && mounted) Navigator.of(context).pop();
   }
 
   @override

@@ -65,7 +65,7 @@ class AnalyticsData {
     for (final exercise in exercises) exercise.id: exercise.title,
   };
 
-  String exerciseName(int id) => _exerciseNames[id] ?? 'Exercise';
+  String exerciseName(int id) => _exerciseNames[id] ?? unknownExerciseName;
 
   WorkoutSession? session(int id) {
     for (final session in sessions) {

@@ -16,6 +16,7 @@ import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/form_validators.dart';
@@ -85,12 +86,17 @@ class _NewExercisePageState extends State<NewExercisePage> {
 
     final repo = RepositoryScope.maybeOf(context);
     final name = _title.text.trim();
-    final duplicate = await repo?.exercises.getByTitle(
-      name,
-      excludeId: widget.exercise?.id,
-    );
+    Exercise? duplicate;
+    final checked = await tryWrite(context, 'exercise-editor', () async {
+      duplicate = await repo?.exercises.getByTitle(
+        name,
+        excludeId: widget.exercise?.id,
+      );
+    });
+    if (!checked || !mounted) return;
     if (duplicate != null) {
-      setState(() => _duplicateError = '"${duplicate.title}" already exists.');
+      final title = duplicate!.title;
+      setState(() => _duplicateError = '"$title" already exists.');
       _formKey.currentState!.validate();
       return;
     }
@@ -221,10 +227,14 @@ class _NewExercisePageState extends State<NewExercisePage> {
       cancelLabel: referenced ? 'Close' : 'Keep exercise',
       tone: ConfirmTone.destructive,
     );
-    if (confirmed == true) {
-      await repo.exercises.delete(exercise.id);
-      if (mounted) Navigator.of(context).pop();
-    }
+    if (confirmed != true || !mounted) return;
+    final deleted = await tryWrite(
+      context,
+      'exercise-delete',
+      () => repo.exercises.delete(exercise.id),
+      message: 'Could not delete the exercise.',
+    );
+    if (deleted && mounted) Navigator.of(context).pop();
   }
 
   /// The lists of muscles and equipment, as last built.

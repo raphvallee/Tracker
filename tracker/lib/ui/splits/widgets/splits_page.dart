@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/split_diff.dart';
@@ -19,6 +20,7 @@ import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/peek.dart';
@@ -28,6 +30,7 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/sliding_column.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
+import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/when_seen.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -75,6 +78,10 @@ class _SplitsPageState extends State<SplitsPage>
   /// Null until first loaded: they order the list, which would otherwise
   /// slide into place on every open.
   List<SplitDayVisit>? _visits;
+  bool _visitsFailed = false;
+
+  /// Numbers the visit reads: only the newest one is shown.
+  int _visitReads = 0;
   Map<int, String> _names = const {};
   bool _didLoad = false;
 
@@ -133,9 +140,19 @@ class _SplitsPageState extends State<SplitsPage>
     final sessionsRepo = blockStart == null
         ? repo.sessions
         : repo.sessions.since(blockStart);
-    final visits = await sessionsRepo.getSplitVisits();
-    if (!mounted) return;
-    setWhenSeen(() => _visits = visits);
+    final read = ++_visitReads;
+    try {
+      final visits = await sessionsRepo.getSplitVisits();
+      if (!mounted || read != _visitReads) return;
+      setWhenSeen(() {
+        _visits = visits;
+        _visitsFailed = false;
+      });
+    } catch (error, stackTrace) {
+      AppLog.error('split-visits', error, stackTrace);
+      if (!mounted || read != _visitReads) return;
+      setWhenSeen(() => _visitsFailed = true);
+    }
   }
 
   @override
@@ -237,7 +254,12 @@ class _SplitsPageState extends State<SplitsPage>
           child: MaxWidth(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-              child: splits == null || visits == null
+              child: _visitsFailed && visits == null
+                  ? LoadError(
+                      message: 'Could not load your splits.',
+                      onRetry: _loadVisits,
+                    )
+                  : splits == null || visits == null
                   ? const SizedBox.shrink()
                   : splits.isEmpty
                   ? const _NoSplits()
@@ -440,7 +462,7 @@ class _SplitSectionState extends State<_SplitSection> {
 
   WorkoutSplit get split => widget.split;
 
-  String _nameOf(int id) => widget.names[id] ?? 'Exercise $id';
+  String _nameOf(int id) => widget.names[id] ?? unknownExerciseName;
 
   @override
   Widget build(BuildContext context) {
@@ -639,8 +661,14 @@ class _SplitSectionState extends State<_SplitSection> {
           cancelLabel: 'Keep split',
           tone: ConfirmTone.destructive,
         );
-        if (!confirmed || repo == null) return;
-        await repo.splits.delete(split.id);
+        if (!confirmed || repo == null || !context.mounted) return;
+        final deleted = await tryWrite(
+          context,
+          'split-delete',
+          () => repo.splits.delete(split.id),
+          message: 'Could not delete the split.',
+        );
+        if (!deleted) return;
         drafts.discard(split.id);
         settings?.forgetSplit(split.id);
     }
@@ -1240,7 +1268,9 @@ class _DayPeekCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        exercise.nameWith((id) => names[id] ?? 'Exercise $id'),
+                        exercise.nameWith(
+                          (id) => names[id] ?? unknownExerciseName,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.typography.body.sm.copyWith(

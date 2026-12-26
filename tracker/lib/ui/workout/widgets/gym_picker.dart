@@ -9,6 +9,7 @@ import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 class NoGym {
@@ -129,13 +130,10 @@ Future<Gym?> promptAddGym(BuildContext context, List<Gym> gyms) async {
     title: 'New gym',
     initial: Gym(name: '', order: nextOrder, isPrimary: gyms.isEmpty),
     getExistingGyms: repo?.gyms.getAll,
+    save: repo?.gyms.put,
     nameOnly: true,
   );
-  final created = edit?.gym;
-  if (created != null && repo != null) {
-    await repo.gyms.put(created);
-  }
-  return created;
+  return edit?.gym;
 }
 
 String? _gymNameError(String value) => requiredText(value);
@@ -172,6 +170,7 @@ class EditGymSheet extends StatefulWidget {
     required this.title,
     required this.initial,
     this.getExistingGyms,
+    this.save,
     this.nameOnly = false,
     this.actions = const {},
     this.keepReason,
@@ -181,6 +180,9 @@ class EditGymSheet extends StatefulWidget {
   final String title;
   final Gym initial;
   final Future<List<Gym>> Function()? getExistingGyms;
+
+  /// Writes the gym before the sheet closes: a failed write keeps it open.
+  final Future<void> Function(Gym gym)? save;
 
   /// Asks for the name alone, leaving the description as [initial] has it.
   final bool nameOnly;
@@ -244,19 +246,23 @@ class _EditGymSheetState extends State<EditGymSheet> {
       ],
     )..id = widget.initial.id;
 
-    final existing = await widget.getExistingGyms?.call() ?? const <Gym>[];
-    if (existing.any(
-      (gym) => gym.id != widget.initial.id && sameGymName(gym, candidate),
-    )) {
-      if (mounted) {
-        showFToast(
-          context: context,
-          title: const Text('A gym with this name already exists'),
-        );
-      }
+    var taken = false;
+    final saved = await tryWrite(context, 'gym-save', () async {
+      final existing = await widget.getExistingGyms?.call() ?? const <Gym>[];
+      taken = existing.any(
+        (gym) => gym.id != widget.initial.id && sameGymName(gym, candidate),
+      );
+      if (!taken) await widget.save?.call(candidate);
+    });
+    if (!saved || !mounted) return;
+    if (taken) {
+      showFToast(
+        context: context,
+        title: const Text('A gym with this name already exists'),
+      );
       return;
     }
-    if (mounted) Navigator.of(context).pop(GymEdit(candidate, action));
+    Navigator.of(context).pop(GymEdit(candidate, action));
   }
 
   @override
@@ -373,6 +379,7 @@ Future<GymEdit?> editGymSheet(
   required String title,
   required Gym initial,
   Future<List<Gym>> Function()? getExistingGyms,
+  Future<void> Function(Gym gym)? save,
   bool nameOnly = false,
   Set<GymAction> actions = const {},
   String? keepReason,
@@ -384,6 +391,7 @@ Future<GymEdit?> editGymSheet(
       title: title,
       initial: initial,
       getExistingGyms: getExistingGyms,
+      save: save,
       nameOnly: nameOnly,
       actions: actions,
       keepReason: keepReason,

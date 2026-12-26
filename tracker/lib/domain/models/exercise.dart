@@ -7,6 +7,10 @@ export 'movement_pattern.dart';
 
 part 'exercise.g.dart';
 
+/// What a set or row naming an exercise that is gone is called: its id would
+/// mean nothing to the person.
+const unknownExerciseName = 'Exercise';
+
 @collection
 class Exercise {
   Exercise({
