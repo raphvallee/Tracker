@@ -98,6 +98,13 @@ void main() {
     expect(hotel.value, 200);
     expect(hotel.converted, isTrue);
     expect(_best(leg, sessions, gyms: gyms, gymId: 3)!.value, 300);
+    // A deleted gym and no gym are as unknown as an unmeasured one.
+    final elsewhere = [
+      _session([_set(400, 10)], gymId: 9),
+      _session([_set(500, 10)]),
+    ];
+    expect(_best(leg, elsewhere, gyms: gyms, gymId: 1), isNull);
+    expect(_best(leg, elsewhere, gymId: null)!.value, 500);
     // Plates weigh the same everywhere.
     expect(_best(_exercise(), sessions, gyms: gyms, gymId: 2)!.value, 300);
   });

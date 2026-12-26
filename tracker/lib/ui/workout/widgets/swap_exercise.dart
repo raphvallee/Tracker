@@ -178,8 +178,8 @@ class LastTimeAtGym extends StatelessWidget {
   );
 
   static String _lastTime(BuildContext context, ExerciseAtGym? atGym) {
-    // A machine not measured at both gyms: nothing to say about it here.
-    if (atGym == null || !(atGym.conversion?.isKnown ?? true)) return '';
+    // A machine that cannot be compared: nothing to say about it here.
+    if (atGym == null || atGym.incomparable) return '';
     final previous = atGym.previous;
     final top = previous?.topSet;
     if (previous == null || top == null) {

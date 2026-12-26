@@ -1,6 +1,7 @@
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/analytics.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 
 /// Where [range] starts: the start of the day that many calendar months
 /// before [now]; null for all time.
@@ -260,8 +261,8 @@ class GraphSeries {
 }
 
 /// The graph of [metric] for [exerciseId] (every exercise when null) over
-/// [range] up to [now]. Warm-ups are left out and weights are normalized by
-/// each gym's multiplier.
+/// [range] up to [now]. Warm-ups are left out, weights count as [weights]
+/// brings them home, and what it refuses is left out.
 ///
 /// [notBefore], when given, is a training block's start: sessions before it
 /// are left out, so records and bests restart there (a record that beats
@@ -275,16 +276,14 @@ GraphSeries graphSeries({
   required GraphTimeframe range,
   required DateTime now,
   DateTime? notBefore,
-  Map<int, double> multipliers = const {},
-  PerGymExerciseMultipliers exerciseMultipliers = const {},
+  HomeWeights weights = const HomeWeights.asLogged(),
 }) {
   final all = _measured(
     sessions: sessions,
     exerciseId: exerciseId,
     metric: metric,
     notBefore: notBefore,
-    multipliers: multipliers,
-    exerciseMultipliers: exerciseMultipliers,
+    weights: weights,
   );
 
   final period = metric == GraphMetric.volume ? graphPeriodOf(range) : null;
@@ -326,13 +325,13 @@ GraphOverall? graphOverall({
   required GraphMetric metric,
   required GraphPeriod period,
   required DateTime now,
-  PerGymExerciseMultipliers exerciseMultipliers = const {},
+  HomeWeights weights = const HomeWeights.asLogged(),
 }) {
   final all = _measured(
     sessions: sessions,
     exerciseId: exerciseId,
     metric: metric,
-    exerciseMultipliers: exerciseMultipliers,
+    weights: weights,
   );
   if (all.isEmpty) return null;
   if (metric != GraphMetric.volume) {
@@ -363,8 +362,7 @@ List<GraphSession> _measured({
   required int? exerciseId,
   required GraphMetric metric,
   DateTime? notBefore,
-  Map<int, double> multipliers = const {},
-  PerGymExerciseMultipliers exerciseMultipliers = const {},
+  HomeWeights weights = const HomeWeights.asLogged(),
 }) {
   final ordered = [...sessions]
     ..sort((a, b) => a.startTime.compareTo(b.startTime));
@@ -372,13 +370,7 @@ List<GraphSession> _measured({
   var best = double.negativeInfinity;
   var bestEver = double.negativeInfinity;
   for (final session in ordered) {
-    final measured = _measure(
-      session,
-      exerciseId,
-      metric,
-      multipliers,
-      exerciseMultipliers,
-    );
+    final measured = _measure(session, exerciseId, metric, weights);
     if (measured == null) continue;
     final isOverallRecord = measured.value > bestEver;
     if (isOverallRecord) bestEver = measured.value;
@@ -406,8 +398,7 @@ List<GraphSession> _measured({
   WorkoutSession session,
   int? exerciseId,
   GraphMetric metric,
-  Map<int, double> multipliers,
-  PerGymExerciseMultipliers exerciseMultipliers,
+  HomeWeights weights,
 ) {
   var count = 0;
   var total = 0.0;
@@ -416,13 +407,12 @@ List<GraphSession> _measured({
   for (final set in session.sets) {
     if (set.isWarmup) continue;
     if (exerciseId != null && set.exerciseId != exerciseId) continue;
-    final weight = normalizedWeight(
+    final weight = weights.of(
       set.weight,
-      multipliers,
-      session.gymId,
-      set.exerciseId,
-      exerciseMultipliers,
+      exerciseId: set.exerciseId,
+      gymId: session.gymId,
     );
+    if (weight == null) continue;
     final value = switch (metric) {
       GraphMetric.volume => weight * set.reps,
       GraphMetric.peakWeight => weight,

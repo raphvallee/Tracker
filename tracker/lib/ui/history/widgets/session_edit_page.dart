@@ -15,6 +15,7 @@ import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/session_changes.dart';
 import 'package:tracker/domain/services/session_summary.dart';
@@ -661,9 +662,27 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           );
     if (!mounted) return;
     final top = previous?.topSet;
+    // Another gym's machine counts only as far as it compares with the one
+    // of this workout.
+    var weight = top?.weight ?? 0;
+    if (repo != null && previous != null && convertsAcrossGyms(exercise)) {
+      final gyms = await repo.gyms.getAll();
+      if (!mounted) return;
+      final ratio = machineRatio(
+        gyms,
+        exercise.id,
+        fromGymId: previous.gymId,
+        toGymId: _draft.gymId,
+      );
+      weight = ratio == null
+          ? 0
+          : ratio == 1
+          ? weight
+          : roundToLoad(weight * ratio, settings?.unit ?? WeightUnit.kilograms);
+    }
     _addSet(
       exercise.id,
-      weight: top?.weight ?? 0,
+      weight: weight,
       reps:
           top?.reps ??
           (exercise.timed ? 30 : (settings?.defaultReps ?? 8).toDouble()),

@@ -116,11 +116,10 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
       _exercise = exercise ?? _exercise;
       _allSessions = allSessions;
       _gyms = gyms;
-      final exerciseMultipliers = machineFactors(gyms, [_exercise]);
+      final weights = HomeWeights(gyms, [_exercise]);
       _snapshot = _analytics.snapshot(
         sessions: sessions,
-        multipliers: const {},
-        exerciseMultipliers: exerciseMultipliers,
+        weights: weights,
         exerciseId: widget.exercise.id,
         revision: sessions.length,
       );
@@ -132,7 +131,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
         range: GraphTimeframe.all,
         now: DateTime.now(),
         notBefore: _blockStart,
-        exerciseMultipliers: exerciseMultipliers,
+        weights: weights,
       );
     });
   }
@@ -256,12 +255,16 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                         else ...[
                           _Stat(
                             label: 'Best 1RM',
-                            value: formatWeight(context, summary.best1rm),
+                            value: summary.best1rm > 0
+                                ? formatWeight(context, summary.best1rm)
+                                : '-',
                           ),
                           const SizedBox(width: 8),
                           _Stat(
                             label: 'Peak volume',
-                            value: formatVolume(context, summary.peakVolume),
+                            value: summary.peakVolume != Volume.zero
+                                ? formatVolume(context, summary.peakVolume)
+                                : '-',
                           ),
                         ],
                         const SizedBox(width: 8),
