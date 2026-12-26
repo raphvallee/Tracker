@@ -39,6 +39,7 @@ import 'search/history_filter_sheet.dart';
 import 'session_detail_page.dart';
 
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/workout/widgets/workout_entries.dart';
 
 /// Every finished workout, newest first, under its month. Rows are built
 /// and read lazily: the first frame reads the ids and start times only, and
@@ -1343,7 +1344,7 @@ class _RestoreSlotState extends State<_RestoreSlot> {
                   child: RestoreStrip(
                     title: snapshot.name,
                     discardedAt: state.discardedAt!,
-                    sets: snapshot.sets.length,
+                    sets: loggedCountsLabel(snapshot.sets),
                     onRestore: () {
                       cubit.restoreDiscardedWorkout();
                       HomePageSingleton().changeTab(TabName.currentWorkout);

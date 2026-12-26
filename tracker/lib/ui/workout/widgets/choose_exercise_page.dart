@@ -13,6 +13,7 @@ import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'exercise_page.dart';
@@ -324,7 +325,9 @@ class _Movement extends StatelessWidget {
     details: [
       if (row.pattern == null && pattern != null) 'Replaces ${row.name}',
       if (row.sets.isNotEmpty)
-        setsSummary([for (final set in row.sets) SetTarget.fromPlanned(set)]),
+        setsSummary([
+          for (final set in row.sets) SetTarget.fromPlanned(set),
+        ], timed: isTimedExercise(context, row.exerciseId)),
     ],
   );
 }
