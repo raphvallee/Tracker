@@ -64,14 +64,28 @@ String setLabel(
   double weight,
   double reps, {
   bool timed = false,
+}) => shownSetLabel(
+  context,
+  displayWeightOf(context, weight),
+  reps,
+  timed: timed,
+);
+
+/// [setLabel] for a [weight] already in the unit shown, as it was typed.
+String shownSetLabel(
+  BuildContext context,
+  double weight,
+  double reps, {
+  required bool timed,
 }) {
+  final load = '${formatDecimal(weight)} ${weightUnitOf(context).symbol}';
   if (timed) {
     return weight == 0
         ? formatDuration(reps)
-        : '${formatDuration(reps)} with ${formatWeight(context, weight)}';
+        : '${formatDuration(reps)} with $load';
   }
   if (weight == 0) return reps == 1 ? '1 rep' : '${formatReps(reps)} reps';
-  return '${formatWeight(context, weight)} × ${formatReps(reps)}';
+  return '$load × ${formatReps(reps)}';
 }
 
 /// The weight added to a hold: "+10 kg", or "-10 kg" of help.

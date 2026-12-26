@@ -1630,7 +1630,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (weight == null || reps == null) {
       return badges[index] == 'W' ? 'Log warm-up' : 'Log set ${badges[index]}';
     }
-    return 'Log ${_setText(lane, weight: weight, reps: reps)}';
+    return 'Log ${shownSetLabel(context, weight, reps, timed: lane.timed)}';
   }
 
   Future<void> _logRow(_Row row) async {
@@ -1773,6 +1773,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       context,
       weightDisplay,
       reps: reps,
+      timed: lane.timed,
       reference: reference,
       live: live,
     );
@@ -2147,8 +2148,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       title: 'Remove ${lane.name}?',
       message: sets.isEmpty
           ? 'This will remove it from this workout.'
-          : 'This will delete its ${plural('set', sets.length)} from this '
-                'workout.',
+          : 'This will delete its ${loggedCountsLabel(sets, joiner: ' and ')} '
+                'from this workout.',
       confirmLabel: 'Remove exercise',
       cancelLabel: 'Keep exercise',
       tone: ConfirmTone.destructive,
@@ -3682,24 +3683,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (index < 0) return '';
     final (:weight, :reps) = _valuesAt(lane, index, _ghostAt(lane, index));
     if (weight != null && reps != null) {
-      return _setText(lane, weight: weight, reps: reps);
+      return shownSetLabel(context, weight, reps, timed: lane.timed);
     }
     if (lane.plannedAt(index) case final planned?) {
       final target = SetTarget.fromPlanned(planned);
       return lane.timed ? target.timeLabel : '${target.label} ${target.unit}';
     }
     return '${weightUnitOf(context).symbol} × reps';
-  }
-
-  /// A set in words, its [weight] in the unit shown.
-  String _setText(_Lane lane, {required double weight, required double reps}) {
-    final unit = weightUnitOf(context).symbol;
-    if (!lane.timed) {
-      return '${formatDecimal(weight)} $unit × ${formatDecimal(reps)}';
-    }
-    return weight == 0
-        ? formatDuration(reps)
-        : '${formatDuration(reps)} with ${formatDecimal(weight)} $unit';
   }
 
   /// How to do the open set, over its numbers.
