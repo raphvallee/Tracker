@@ -1053,7 +1053,7 @@ Future<void> _hold(Audit a) async {
       pushTo<void>(a.tabContext(2), ExercisePage(exerciseId: plank.id)),
     );
     await Audit.wait(900);
-    await a.tap('Hold: a 5 second step', a.sem('5 seconds more'), settle: 400);
+    await a.tap('Hold: a 5 second step', a.sem('Increase time'), settle: 400);
     await a.tap(
       'Hold: Add weight, the keypad comes in',
       a.field('set weight'),
