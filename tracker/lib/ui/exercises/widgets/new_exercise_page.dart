@@ -80,6 +80,10 @@ class _NewExercisePageState extends State<NewExercisePage> {
     super.dispose();
   }
 
+  /// The secondary muscles that count. One that is also primary stays in
+  /// [_secondary], so unticking it as primary brings it back.
+  Set<Muscle> get _shownSecondary => _secondary.difference(_primary);
+
   Future<void> _save() async {
     setState(() {
       _duplicateError = null;
@@ -109,7 +113,9 @@ class _NewExercisePageState extends State<NewExercisePage> {
           ? null
           : _description.text.trim()
       ..primaryMuscle = _primary.toList()
-      ..secondaryMuscle = _secondary.isEmpty ? null : _secondary.toList()
+      ..secondaryMuscle = _shownSecondary.isEmpty
+          ? null
+          : _shownSecondary.toList()
       ..equipment = _equipment.isEmpty
           ? [Equipment.bodyweight]
           : _equipment.toList()
@@ -259,7 +265,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
     final primaryNote = _filledNote(worked.primary, _primary, _ownPrimary);
     final secondaryNote = _filledNote(
       worked.secondary,
-      _secondary,
+      _shownSecondary,
       _ownSecondary,
     );
     return CustomScrollView(
@@ -368,15 +374,22 @@ class _NewExercisePageState extends State<NewExercisePage> {
                       frames: 2,
                       child: _kept.part(
                         'secondary',
-                        [secondaryNote, _ticked(_secondary)],
+                        [
+                          secondaryNote,
+                          _ticked(_shownSecondary),
+                          _ticked(_primary),
+                        ],
                         () => _MuscleSelectGroup(
                           label: 'Secondary muscles (optional)',
                           note: secondaryNote,
-                          selected: _secondary,
+                          selected: _shownSecondary,
+                          taken: _primary,
                           onChange: (sel) => setState(() {
-                            _ownSecondary.addAll(_changed(_secondary, sel));
+                            _ownSecondary.addAll(
+                              _changed(_shownSecondary, sel),
+                            );
                             _secondary
-                              ..clear()
+                              ..removeWhere((m) => !_primary.contains(m))
                               ..addAll(sel);
                           }),
                         ),
@@ -430,6 +443,7 @@ class _MuscleSelectGroup extends StatelessWidget {
     required this.onChange,
     this.note,
     this.validator,
+    this.taken = const {},
   });
 
   final String label;
@@ -439,6 +453,9 @@ class _MuscleSelectGroup extends StatelessWidget {
   final Set<Muscle> selected;
   final ValueChanged<Set<Muscle>> onChange;
   final FormFieldValidator<Set<Muscle>>? validator;
+
+  /// Ticked in the other list: a muscle is primary or secondary, not both.
+  final Set<Muscle> taken;
 
   @override
   Widget build(BuildContext context) {
@@ -472,6 +489,10 @@ class _MuscleSelectGroup extends StatelessWidget {
           FSelectGroupItemMixin.checkbox(
             value: m,
             label: Text(m.scientificName),
+            description: taken.contains(m)
+                ? const Text('Already primary')
+                : null,
+            enabled: !taken.contains(m),
           ),
       ],
     );
