@@ -4,7 +4,7 @@ import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/superset_layout.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
-import 'package:tracker/ui/core/ui/segmented.dart';
+import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/logging_preview.dart';
@@ -80,7 +80,7 @@ class LoggingSettingsPage extends StatelessWidget {
           builder: (_, entry) => SettingsBlock(
             title: 'Number entry',
             footer: _entryNote(entry),
-            child: Segmented<NumberEntry>(
+            child: SegmentedControl<NumberEntry>(
               segments: _entrySegments,
               value: entry,
               onChange: cubit.setNumberEntry,

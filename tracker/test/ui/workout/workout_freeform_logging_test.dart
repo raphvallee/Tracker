@@ -152,7 +152,11 @@ void main() {
     // Logged rows show today's values alone, without last time's under them.
     expect(find.text('40'), findsOneWidget);
     await tester.tap(find.text('Back to workout'));
-    await pumpUntil(find.text('2 sets logged'));
-    expect(find.text('2 sets'), findsOneWidget, reason: 'free workout header');
+    await pumpUntil(find.text('1 set, 1 warm-up logged'));
+    expect(
+      find.text('1 set, 1 warm-up'),
+      findsOneWidget,
+      reason: 'free workout header',
+    );
   });
 }
