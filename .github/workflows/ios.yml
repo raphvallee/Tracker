@@ -53,6 +53,7 @@ jobs:
       # (lib/data/services/build_info.dart): Settings shows which build it is.
       run: >-
         flutter build ios --release --no-codesign
+        --dart-define=APP_ENV=prod
         --dart-define=APP_VERSION=${{ steps.version.outputs.version }}
         --dart-define=GIT_COMMIT=${{ github.sha }}
         --dart-define=GIT_COMMIT_DATE="$(git log -1 --format=%cI)"
