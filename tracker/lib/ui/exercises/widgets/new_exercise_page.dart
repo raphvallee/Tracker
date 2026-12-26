@@ -18,6 +18,8 @@ import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/form_validators.dart';
 
@@ -205,24 +207,37 @@ class _NewExercisePageState extends State<NewExercisePage> {
     if (!mounted) return;
 
     // The running workout is in no saved session yet.
-    final training = context.read<WorkoutCubit>().state.uses(exercise.id);
-    final referenced = training || splitCount + sessionCount > 0;
+    final workout = context.read<WorkoutCubit>().state;
+    final drafts = context.read<SplitDraftsCubit?>();
+    final settings = context.read<SettingsCubit?>();
     final places = [
-      if (training) 'your current workout',
+      if (workout.uses(exercise.id)) 'your current workout',
       if (splitCount > 0) plural('split', splitCount),
+      // A saved split that has it is already counted.
+      if (drafts?.uses(exercise.id, beyondSaved: splitCount > 0) ?? false)
+        'unsaved split changes',
       if (sessionCount > 0) plural('logged workout', sessionCount),
     ];
-    final where = places.length < 3
-        ? places.join(' and ')
-        : '${places[0]}, ${places[1]} and ${places[2]}';
+    final restorable = workout.restorableUses(exercise.id);
+    final referenced = restorable || places.isNotEmpty;
+    final where = places.length < 2
+        ? places.join()
+        : '${places.sublist(0, places.length - 1).join(', ')} '
+              'and ${places.last}';
     final confirmed = await askInSheet(
       context,
       title: referenced
           ? '${exercise.title} is in use'
           : 'Delete ${exercise.title}?',
-      message: referenced
-          ? 'It is in $where. Remove it from there first to delete it.'
-          : "It leaves your exercises. This can't be undone.",
+      message: !referenced
+          ? "It leaves your exercises. This can't be undone."
+          : [
+              if (places.isNotEmpty)
+                'It is in $where. Remove it from there first to delete it.',
+              if (restorable)
+                'A workout you can still restore has it. You can delete it '
+                    'once the restore offer ends.',
+            ].join(' '),
       confirmLabel: referenced ? null : 'Delete exercise',
       cancelLabel: referenced ? 'Close' : 'Keep exercise',
       tone: ConfirmTone.destructive,
@@ -234,7 +249,10 @@ class _NewExercisePageState extends State<NewExercisePage> {
       () => repo.exercises.delete(exercise.id),
       message: 'Could not delete the exercise.',
     );
-    if (deleted && mounted) Navigator.of(context).pop();
+    if (!deleted) return;
+    drafts?.forgetExercise(exercise.id);
+    settings?.forgetExercise(exercise.id);
+    if (mounted) Navigator.of(context).pop();
   }
 
   /// The lists of muscles and equipment, as last built.

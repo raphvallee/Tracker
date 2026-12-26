@@ -38,6 +38,7 @@ class GymsPage extends StatefulWidget {
 class _GymsPageState extends State<GymsPage> {
   StreamSubscription<void>? _subscription;
   List<Gym> _gyms = const [];
+  Set<int> _exerciseIds = const {};
   bool _hasSessions = false;
 
   @override
@@ -48,11 +49,16 @@ class _GymsPageState extends State<GymsPage> {
     if (_subscription != null) return;
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
-    _gyms = repo.gyms.getAllSync();
+    _read(repo);
     _hasSessions = repo.sessions.getStartTimesSync().isNotEmpty;
     _subscription = repo.gyms.watchChanges().listen(
-      (_) => setState(() => _gyms = repo.gyms.getAllSync()),
+      (_) => setState(() => _read(repo)),
     );
+  }
+
+  void _read(TrackerRepository repo) {
+    _gyms = repo.gyms.getAllSync();
+    _exerciseIds = {for (final e in repo.exercises.getAllSync()) e.id};
   }
 
   @override
@@ -216,6 +222,7 @@ class _GymsPageState extends State<GymsPage> {
                   _GymCard(
                     key: ValueKey<int>(gym.id),
                     gym: gym,
+                    exerciseIds: _exerciseIds,
                     onPress: () => _editGym(gym),
                   ),
                   const SizedBox(height: 10),
@@ -249,15 +256,25 @@ class _GymsPageState extends State<GymsPage> {
 /// A gym: whether it is home, how many of its machines are measured
 /// against home, and what it does not have.
 class _GymCard extends StatelessWidget {
-  const _GymCard({super.key, required this.gym, required this.onPress});
+  const _GymCard({
+    super.key,
+    required this.gym,
+    required this.exerciseIds,
+    required this.onPress,
+  });
 
   final Gym gym;
+
+  /// The library: rows of an exercise no longer in it are not counted.
+  final Set<int> exerciseIds;
   final VoidCallback onPress;
 
   @override
   Widget build(BuildContext context) {
-    final measured = gym.perExerciseMultipliers.length;
-    final missing = gym.unavailableExercises.length;
+    final measured = gym.perExerciseMultipliers
+        .where((row) => exerciseIds.contains(row.exerciseId))
+        .length;
+    final missing = gym.unavailableExercises.where(exerciseIds.contains).length;
     return ItemCard(
       divider: .full,
       children: <FItem>[

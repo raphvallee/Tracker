@@ -305,7 +305,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     final timed = _timed.contains(item.exerciseId);
     final result = await showSetTargetSheet(
       context,
-      title: '${item.nameWith(_nameOf)}, set ${set + 1}',
+      title: '${item.nameWith(_nameOf)}, ${setNameAt(item.sets, set)}',
       subtitle: saved == null
           ? '${day.title}. A new set.'
           : '${day.title}. Saved as ${saved.describe(timed: timed)}.',
@@ -494,7 +494,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           return const SizedBox.shrink();
         }
         final base = drafts.baseOf(saved, fallback: fallback);
-        final diff = diffSplit(base, draft, nameOf: _nameOf);
+        final diff = diffSplit(base, draft, nameOf: _nameOf, timed: _timed);
         final day = draft.days[widget.dayIndex];
         final note = state.entries[saved.id]?.undo?.note;
         final page = Stack(

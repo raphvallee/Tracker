@@ -832,6 +832,7 @@ Future<void> captureScreensAt(
       pageContext,
       split: fixtures.split,
       names: names,
+      timed: const {},
     ),
     root: true,
   );

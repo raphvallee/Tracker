@@ -20,6 +20,7 @@ Future<void> showReviewChangesSheet(
   BuildContext context, {
   required WorkoutSplit split,
   required Map<int, String> names,
+  required Set<int> timed,
 }) {
   return showFSheet<void>(
     context: context,
@@ -28,7 +29,7 @@ Future<void> showReviewChangesSheet(
     mainAxisMaxRatio: 0.9,
     builder: (sheetContext) => BlocProvider.value(
       value: context.read<SplitDraftsCubit>(),
-      child: _ReviewChanges(split: split, names: names),
+      child: _ReviewChanges(split: split, names: names, timed: timed),
     ),
   );
 }
@@ -43,10 +44,17 @@ String? draftProblem(SplitDraft draft) {
 }
 
 class _ReviewChanges extends StatefulWidget {
-  const _ReviewChanges({required this.split, required this.names});
+  const _ReviewChanges({
+    required this.split,
+    required this.names,
+    required this.timed,
+  });
 
   final WorkoutSplit split;
   final Map<int, String> names;
+
+  /// The exercises held for a time.
+  final Set<int> timed;
 
   @override
   State<_ReviewChanges> createState() => _ReviewChangesState();
@@ -110,7 +118,12 @@ class _ReviewChangesState extends State<_ReviewChanges> {
             ),
           );
         }
-        final diff = diffSplit(entry.base, entry.draft, nameOf: _nameOf);
+        final diff = diffSplit(
+          entry.base,
+          entry.draft,
+          nameOf: _nameOf,
+          timed: widget.timed,
+        );
         final problem = draftProblem(entry.draft);
         final groups = <String?, List<SplitChange>>{};
         for (final change in diff.changes) {
