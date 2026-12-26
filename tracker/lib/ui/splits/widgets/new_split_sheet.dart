@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -289,7 +290,7 @@ Future<int> createSplit(
   final order = all.isEmpty ? 0 : all.map((s) => s.order).reduce(math.max) + 1;
   return repo.splits.put(
     WorkoutSplit(
-      title: title,
+      title: freeName(title, {for (final s in all) normalizedName(s.title)}),
       description: description,
       splitDays: days,
       order: order,
@@ -371,6 +372,7 @@ class _SplitDetailsSheetState extends State<_SplitDetailsSheet> {
               onChange: (_) => setState(() => _error = null),
             ),
             label: const Text('Split name'),
+            inputFormatters: [LengthLimitingTextInputFormatter(maxNameLength)],
             autofocus: true,
             error: _error == null ? null : Text(_error!),
           ),
@@ -378,6 +380,9 @@ class _SplitDetailsSheetState extends State<_SplitDetailsSheet> {
           FTextField(
             control: FTextFieldControl.managed(controller: _description),
             label: const Text('Description (optional)'),
+            inputFormatters: [
+              LengthLimitingTextInputFormatter(maxDescriptionLength),
+            ],
             minLines: 1,
             maxLines: 3,
           ),

@@ -28,6 +28,7 @@ dependencies:
   mobile_scanner: ^7.5.0
   archive: ^4.7.1
   wakelock_plus: ^1.8.2
+  characters: ^1.4.1
 
 dev_dependencies:
   flutter_test:

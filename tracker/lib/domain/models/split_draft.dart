@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:tracker/domain/models/hold_time.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 
@@ -78,7 +81,7 @@ class SetTarget {
     minReps,
     maxReps,
     warmup: warmup,
-    instructions: instructions.trim(),
+    instructions: clipText(instructions.trim(), maxInstructionsLength).trim(),
   );
 
   /// Whether [other] asks for the same reps and kind of set, whatever its
@@ -277,14 +280,16 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
 
   /// Adds a working set copying the last one's reps ([fallback] when there
   /// is none), without its instructions.
-  ExerciseDraft addSet(SetTarget fallback) => copyWith(
-    sets: [
-      ...sets,
-      (sets.isEmpty ? fallback : sets.last)
-          .withWarmup(false)
-          .withInstructions(''),
-    ],
-  );
+  ExerciseDraft addSet(SetTarget fallback) => sets.length >= maxRowSets
+      ? this
+      : copyWith(
+          sets: [
+            ...sets,
+            (sets.isEmpty ? fallback : sets.last)
+                .withWarmup(false)
+                .withInstructions(''),
+          ],
+        );
 
   ExerciseDraft removeSet(int index) {
     if (index < 0 || index >= sets.length || sets.length <= 1) return this;
@@ -391,12 +396,17 @@ class DayDraft {
     exercises: exercises ?? this.exercises,
   );
 
-  DayDraft addExercise(int exerciseId, List<SetTarget> sets) => copyWith(
-    exercises: [
-      ...exercises,
-      ExerciseDraft(exerciseId: exerciseId, sets: sets),
-    ],
-  );
+  /// Whether no row can be added.
+  bool get isFull => exercises.length >= maxDayRows;
+
+  DayDraft addExercise(int exerciseId, List<SetTarget> sets) => isFull
+      ? this
+      : copyWith(
+          exercises: [
+            ...exercises,
+            ExerciseDraft(exerciseId: exerciseId, sets: sets),
+          ],
+        );
 
   /// Adds a row per movement, each planning [sets].
   DayDraft addMovements(
@@ -405,7 +415,9 @@ class DayDraft {
   ) => copyWith(
     exercises: [
       ...exercises,
-      for (final pattern in patterns)
+      for (final pattern in patterns.take(
+        math.max(0, maxDayRows - exercises.length),
+      ))
         ExerciseDraft.movement(pattern, sets: sets),
     ],
   );
@@ -421,6 +433,7 @@ class DayDraft {
   DayDraft restoreExercise(DayDraft baseDay, int origin) {
     if (origin < 0 || origin >= baseDay.exercises.length) return this;
     if (exercises.any((exercise) => exercise.origin == origin)) return this;
+    if (isFull) return this;
     final at = exercises
         .where((e) => e.origin != null && e.origin! < origin)
         .length;
@@ -509,13 +522,14 @@ class DayDraft {
   bool operator ==(Object other) =>
       other is DayDraft &&
       origin == other.origin &&
-      title == other.title &&
+      // Names are saved trimmed.
+      title.trim() == other.title.trim() &&
       description == other.description &&
       _listEquals(exercises, other.exercises);
 
   @override
   int get hashCode =>
-      Object.hash(origin, title, description, Object.hashAll(exercises));
+      Object.hash(origin, title.trim(), description, Object.hashAll(exercises));
 }
 
 /// An editable copy of a saved split. Days and exercises remember where they
@@ -581,12 +595,17 @@ class SplitDraft {
     days: days ?? this.days,
   );
 
-  SplitDraft addDay(String title) => copyWith(
-    days: [
-      ...days,
-      DayDraft(title: title),
-    ],
-  );
+  /// Whether no day can be added.
+  bool get isFull => days.length >= maxPlanDays;
+
+  SplitDraft addDay(String title) => isFull
+      ? this
+      : copyWith(
+          days: [
+            ...days,
+            DayDraft(title: title),
+          ],
+        );
 
   SplitDraft removeDay(int index) {
     if (index < 0 || index >= days.length) return this;
@@ -598,6 +617,7 @@ class SplitDraft {
   SplitDraft restoreDay(SplitDraft base, int origin) {
     if (origin < 0 || origin >= base.days.length) return this;
     if (days.any((day) => day.origin == origin)) return this;
+    if (isFull) return this;
     final at = days.where((d) => d.origin != null && d.origin! < origin).length;
     final index = _insertionIndex(days.map((d) => d.origin), at);
     return copyWith(days: [...days]..insert(index, base.days[origin]));
@@ -628,7 +648,7 @@ class SplitDraft {
       ..splitDays = [
         for (final (i, day) in days.indexed)
           WorkoutSplitDay(
-            title: day.title,
+            title: day.title.trim(),
             description: day.description,
             order: i,
             exercises: [

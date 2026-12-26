@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -242,7 +244,17 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
 
   String _nameOf(int id) => _names[id] ?? 'Exercise $id';
 
+  /// Says why nothing more can be added.
+  void _full(String what) => showFToast(context: context, title: Text(what));
+
+  bool _dayIsFull() {
+    if (!(_day?.isFull ?? false)) return false;
+    _full('A day holds at most $maxDayRows exercises.');
+    return true;
+  }
+
   Future<void> _addExercise() async {
+    if (_dayIsFull()) return;
     final exercise = await pushTo<Exercise>(
       context,
       const ExercisePickerPage(),
@@ -261,6 +273,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
 
   /// Adds the ticked movements, each with three sets of the default target.
   Future<void> _addMovements() async {
+    if (_dayIsFull()) return;
     final target = defaultSetTargetOf(context);
     final patterns = await pushTo<List<MovementPattern>>(
       context,
@@ -654,6 +667,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                 _type((day) => day.copyWith(title: value.text)),
           ),
           label: const Text('Day name'),
+          inputFormatters: [LengthLimitingTextInputFormatter(maxNameLength)],
           error: named ? null : const Text('Name the day to save it'),
         ),
       ),
@@ -672,6 +686,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                   _type((day) => day.copyWith(description: value.text)),
             ),
             label: const Text('Description (optional)'),
+            inputFormatters: [
+              LengthLimitingTextInputFormatter(maxDescriptionLength),
+            ],
             minLines: 1,
             maxLines: null,
             keyboardType: TextInputType.multiline,
@@ -869,12 +886,14 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
               ? null
               : _supersetAction(k, name, superset),
           onSet: (set) => _editSet(k, set),
-          onAddSet: () => _editExercise(
-            'Set added',
-            exercise,
-            k,
-            (item) => item.addSet(defaultSetTargetOf(this.context)),
-          ),
+          onAddSet: () => exercise.sets.length >= maxRowSets
+              ? _full('An exercise holds at most $maxRowSets sets.')
+              : _editExercise(
+                  'Set added',
+                  exercise,
+                  k,
+                  (item) => item.addSet(defaultSetTargetOf(this.context)),
+                ),
           onRemove: () => _removeExercise(exercise, k),
           onRemoveSet: (set) => _editExercise(
             'Set removed',

@@ -91,9 +91,6 @@ class PlannedSet {
   String? instructions;
 }
 
-/// The longest [PlannedSet.instructions].
-const maxInstructionsLength = 300;
-
 extension PlannedSetX on PlannedSet {
   bool get isRange => maxReps != null;
 
