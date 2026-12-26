@@ -52,4 +52,4 @@ When you add a write, look for every page that shows the data. When you add a pa
 
 ## Test mode
 
-Test mode (dev builds, at the foot of Settings) runs the app on fourteen months of sample data in a throwaway database, with cubits that save to memory. The real data is closed off and untouched. The same day always gives the same data, and it starts over on every launch. A feature that stores something new adds it to [`sample_data.dart`](../../tracker/lib/data/services/sample_data.dart), or nobody will see it there.
+Test mode (a switch at the foot of Settings in dev builds, five taps on the footer in production builds) runs the app on fourteen months of sample data in a throwaway database, with cubits that save to memory. The real data is closed off and untouched. The same day always gives the same data, and it starts over on every launch. A feature that stores something new adds it to [`sample_data.dart`](../../tracker/lib/data/services/sample_data.dart), or nobody will see it there.
