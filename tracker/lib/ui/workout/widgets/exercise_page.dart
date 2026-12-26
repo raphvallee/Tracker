@@ -42,7 +42,7 @@ import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
-import 'package:tracker/ui/core/ui/segmented.dart';
+import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/core/ui/set_note.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
@@ -2281,7 +2281,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                         if (_tabbed && _hasRows) ...[
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                            child: Segmented<int>(
+                            child: SegmentedControl<int>(
                               height: 40,
                               minLabelScale: 0.8,
                               segments: [

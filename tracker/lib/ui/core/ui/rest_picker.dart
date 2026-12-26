@@ -4,7 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
-import 'package:tracker/ui/core/ui/segmented.dart';
+import 'package:tracker/ui/core/ui/segmented_control.dart';
 
 /// Picks a rest: 15 seconds a tap from 0:15 to 10:00 (hold to keep going),
 /// or one of the usual rests in one tap.
@@ -49,7 +49,7 @@ class _RestPickerState extends State<RestPicker> {
           ),
         ),
         const SizedBox(height: 14),
-        Segmented<int>(
+        SegmentedControl<int>(
           value: widget.seconds,
           onChange: widget.onChange,
           segments: [

@@ -5,8 +5,8 @@ import 'package:forui/forui.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
-/// One choice of a [Segmented]: its value, what it is called and, when that
-/// is short for something, what a screen reader says.
+/// One choice of a [SegmentedControl]: its value, what it is called and,
+/// when that is short for something, what a screen reader says.
 class Segment<T> {
   const Segment(this.value, this.label, {this.semantics});
 
@@ -22,8 +22,8 @@ class Segment<T> {
 /// A finger can also slide the raised one along, as on iOS: it follows, and
 /// the choice is made on letting go. The slide is the control's own, so it
 /// never swipes the page back.
-class Segmented<T> extends StatefulWidget {
-  const Segmented({
+class SegmentedControl<T> extends StatefulWidget {
+  const SegmentedControl({
     super.key,
     required this.segments,
     required this.value,
@@ -48,10 +48,10 @@ class Segmented<T> extends StatefulWidget {
   static const double minTarget = 44;
 
   @override
-  State<Segmented<T>> createState() => _SegmentedState<T>();
+  State<SegmentedControl<T>> createState() => _SegmentedControlState<T>();
 }
 
-class _SegmentedState<T> extends State<Segmented<T>> {
+class _SegmentedControlState<T> extends State<SegmentedControl<T>> {
   static const double _inset = 3;
 
   /// Where the raised one sits; it fades out in place when nothing is
@@ -133,7 +133,7 @@ class _SegmentedState<T> extends State<Segmented<T>> {
         if (_sliding != null) setState(() => _sliding = null);
       },
       child: SizedBox(
-        height: math.max(widget.height, Segmented.minTarget),
+        height: math.max(widget.height, SegmentedControl.minTarget),
         child: Stack(
           alignment: Alignment.center,
           children: <Widget>[

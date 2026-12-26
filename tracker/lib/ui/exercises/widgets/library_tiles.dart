@@ -4,10 +4,11 @@ import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
-import 'package:tracker/ui/core/ui/segmented.dart';
+import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_list_page.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 
@@ -62,6 +63,35 @@ class LibraryTilesState extends State<LibraryTiles> {
     _arriving = !Motion.reduced(context);
   });
 
+  /// How fast a swipe across the content has to be flung to pick a view.
+  static const double _swipeSpeed = 300;
+
+  /// How far the finger has dragged across the content.
+  double _swipe = 0;
+
+  /// A swipe to the left picks the next view, to the right the one before;
+  /// in RTL the other way round. The ends stop. A slow drag picks one once it
+  /// has crossed a quarter of the width; a quick flick on its speed alone.
+  void _onSwipeEnd(DragEndDetails details) {
+    final speed = details.velocity.pixelsPerSecond.dx;
+    final width = context.size?.width ?? 0;
+    final travel = speed.abs() >= _swipeSpeed
+        ? speed
+        : _swipe.abs() >= width / 4
+        ? _swipe
+        : 0.0;
+    _swipe = 0;
+    if (travel == 0) return;
+    final leftward = Directionality.of(context) == TextDirection.ltr
+        ? travel < 0
+        : travel > 0;
+    final at = _segments.indexWhere((s) => s.value == _view);
+    final next = at + (leftward ? 1 : -1);
+    if (next < 0 || next >= _segments.length) return;
+    Haptics.tick();
+    _show(_segments[next].value);
+  }
+
   /// The frame of an arriving view its [row] is built in: all of them before
   /// it starts to show, 88 ms into the swap.
   static int _frameOf(int row) => row < 4 ? row : 3;
@@ -74,22 +104,29 @@ class LibraryTilesState extends State<LibraryTiles> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         const SizedBox(height: 8),
-        Segmented<_View>(
+        SegmentedControl<_View>(
           segments: _segments,
           value: _view,
           height: 36,
           onChange: _show,
         ),
         const SizedBox(height: 8),
-        AnimatedSwap(
-          child: KeyedSubtree(
-            key: ValueKey<_View>(_view),
-            child: switch (_view) {
-              _View.muscle => _groups(library, ExerciseGrouping.muscle),
-              _View.movement => _movements(context, library),
-              _View.equipment => _groups(library, ExerciseGrouping.equipment),
-              _View.recent => _recent(context, library),
-            },
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: (_) => _swipe = 0,
+          onHorizontalDragUpdate: (details) => _swipe += details.delta.dx,
+          onHorizontalDragEnd: _onSwipeEnd,
+          onHorizontalDragCancel: () => _swipe = 0,
+          child: AnimatedSwap(
+            child: KeyedSubtree(
+              key: ValueKey<_View>(_view),
+              child: switch (_view) {
+                _View.muscle => _groups(library, ExerciseGrouping.muscle),
+                _View.movement => _movements(context, library),
+                _View.equipment => _groups(library, ExerciseGrouping.equipment),
+                _View.recent => _recent(context, library),
+              },
+            ),
           ),
         ),
       ],
