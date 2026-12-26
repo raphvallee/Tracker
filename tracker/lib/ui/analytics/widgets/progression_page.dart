@@ -47,7 +47,6 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
     revision: null,
   );
   GraphSeries? _volume;
-  GraphSeries? _best1rm;
 
   DateTime? _blockStart;
   StreamSubscription<DateTime?>? _blockSub;
@@ -128,17 +127,15 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
           revision: sessions.length,
         );
         final measured = withoutTimedSets(allSessions, timed);
-        GraphSeries series(GraphMetric metric) => graphSeries(
+        _volume = graphSeries(
           sessions: measured,
           exerciseId: null,
-          metric: metric,
+          metric: GraphMetric.volume,
           range: GraphTimeframe.all,
           now: DateTime.now(),
           notBefore: _blockStart,
           weights: weights,
         );
-        _volume = series(GraphMetric.volume);
-        _best1rm = series(GraphMetric.best1rm);
         _loading = false;
       });
     } catch (error) {
@@ -170,7 +167,6 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
       (sum, point) => sum + point.value,
     );
     final volume = _volume;
-    final best1rm = _best1rm;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -229,13 +225,6 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
         ),
         const SizedBox(height: 8),
         if (volume != null) GraphPanel(series: volume),
-        const SizedBox(height: 24),
-        Text(
-          '${graphMetricLabel(GraphMetric.best1rm)} over time',
-          style: theme.typography.body.md.copyWith(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 8),
-        if (best1rm != null) GraphPanel(series: best1rm),
         const SizedBox(height: 16),
         Text(
           'Warm-up sets are excluded. $homeWeightsNote',
