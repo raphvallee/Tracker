@@ -6,7 +6,7 @@ Rules for writing tests, and for asking for them in review.
 
 ## What to test
 
-**Proof is not a permanent test.** Every fix needs proof, recorded in the pull request's Verification section: a repro command, a temporary test, a scenario run, a runtime trace, or before and after captures. Delete temporary tests before committing unless they clear the keep bar. Zero new tests is a valid, expected outcome for a narrow fix.
+**Proof is not a permanent test.** Every fix needs proof, recorded in the pull request: a repro command, a temporary test, a scenario run, a runtime trace, or before and after captures. Delete temporary tests before committing unless they clear the keep bar. Zero new tests is a valid, expected outcome for a narrow fix.
 
 **Keep bar.** Commit a new test (or table row) only when both are true:
 

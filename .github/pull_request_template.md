@@ -4,7 +4,11 @@
 
 ## Change
 
-<!-- What is different now, and why this way. Before and after images for every visible change. -->
+<!-- What is different now, and why this way. -->
+
+## Before and after
+
+<!-- Required for every visible change: images for what stands still, videos for what moves. Same page, state and size, on sample data. Otherwise write "No visible change". See CONTRIBUTING.md. -->
 
 ## Verification
 

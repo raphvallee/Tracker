@@ -26,10 +26,28 @@ The pre-commit hook formats the code and stages everything under `tracker/`. See
 
 - **One problem per pull request.** The title follows the commit rules.
 - **Describe what changes for the person using the app**, then how. The template asks for the rest.
-- **Before and after images** for every visible change, or a video for a motion. [Screenshots and video](docs/operations/01_screenshots-and-video.md) explains how to make them, on sample data only.
+- **Show every visible change before and after.** This is required, see [below](#before-and-after).
 - **Say how you verified it**, with what you ran and what it said. If you did not check something, write that down.
 - **Say what happens to stored data**: nothing, or that the change needs a reinstall or a data reset.
 - **Tests** only where they clear the [keep bar](docs/internals/13_testing.md#what-to-test).
 - **Docs** only when a decision, a constraint or a procedure changed ([the rules](AGENTS.md#documentation)).
 
-The repository is public. Keep device ids, accounts, tokens and real workout data out of code, images and descriptions.
+The repository is public. Keep device ids, accounts, tokens and real workout data out of code, images, videos and descriptions.
+
+### Before and after
+
+A pull request that changes what a person sees is not merged without them:
+
+| What changed | Required |
+| --- | --- |
+| Something that stands still: a layout, a color, a text, an empty state | An **image** before and an **image** after |
+| Something that moves: an animation, a transition, a gesture | A **video** before and a **video** after |
+| Both | Both |
+
+- **Same page, same state, same size** in both, on sample data only.
+- **One pair for every page that changed.** A shared widget changes every page that uses it: show the ones where it looks different.
+- **Something new** has "Not present" as its before, something removed has "Removed" as its after.
+- **Nothing visible changed?** Write "No visible change" in that section of the template. Do not leave it empty.
+- **You cannot capture one?** Open the pull request as a draft and say which one is missing. Images do not stand in for a video.
+
+[Before and after for a pull request](docs/operations/01_screenshots-and-video.md#before-and-after-for-a-pull-request) has the steps.
