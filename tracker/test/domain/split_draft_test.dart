@@ -125,6 +125,64 @@ void main() {
     }
   });
 
+  test(
+    'superset rows restore in saved order, whatever the order of restores',
+    () {
+      final base = DayDraft(
+        title: 'Day',
+        exercises: [
+          for (var i = 0; i < 6; i++)
+            ExerciseDraft(
+              exerciseId: i,
+              origin: i,
+              supersetWithNext: i >= 1 && i < 4,
+            ),
+        ],
+      );
+      final removed = base.removeExercise(2).removeExercise(2);
+      for (final order in [
+        [2, 3],
+        [3, 2],
+      ]) {
+        var day = removed;
+        for (final origin in order) {
+          day = day.restoreExercise(base, origin);
+        }
+        expect(day, base, reason: '$order');
+      }
+    },
+  );
+
+  test('an exercise listed twice is one row that plans the sets of both', () {
+    ExerciseItem row(int? id, {bool link = false}) => ExerciseItem(
+      exerciseId: id,
+      supersetWithNext: link,
+      sets: [PlannedSet(minReps: 8)],
+    );
+    final rows = oneRowPerExercise([
+      row(1),
+      row(2, link: true),
+      row(1),
+      row(3),
+    ]);
+    expect(rows.map((e) => (e.exerciseId, e.sets.length, e.supersetWithNext)), [
+      (1, 2, false),
+      (2, 1, false),
+      (3, 1, false),
+    ]);
+    final day = SplitDraft.fromSplit(_saved()).days.first;
+    expect(day.addExercise(1, const [SetTarget(8)]), day);
+    expect(
+      day
+          .removeExercise(0)
+          .addExercise(1, const [SetTarget(8)])
+          .restoreExercise(day, 0)
+          .exercises
+          .where((e) => e.exerciseId == 1),
+      hasLength(1),
+    );
+  });
+
   group('warm-ups', () {
     test('a warm-up keeps its type through plans and JSON', () {
       const warmup = SetTarget.warmup(12);

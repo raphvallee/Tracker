@@ -149,7 +149,7 @@ class SharedSet {
 
   static SharedSet fromJson(Object? json) {
     final map = _map(json);
-    final reps = _int(map['reps'], min: 0, max: _maxReps);
+    final reps = _int(map['reps'], min: 1, max: _maxReps);
     final maxReps = map['maxReps'] == null
         ? null
         : _int(map['maxReps'], min: reps, max: _maxReps);
@@ -157,7 +157,7 @@ class SharedSet {
     if (warmup != null && warmup is! bool) throw _malformed;
     return SharedSet(
       reps: reps,
-      maxReps: maxReps,
+      maxReps: maxReps == reps ? null : maxReps,
       warmup: warmup == true,
       instructions: _text(map['instructions'], max: maxInstructionsLength),
     );
@@ -550,7 +550,7 @@ class SplitImportPlan {
         title: day.title,
         description: day.description,
         order: i,
-        exercises: [
+        exercises: oneRowPerExercise([
           for (final (j, item) in day.items.indexed)
             if ((
                   existing[item.exercise] ?? created[item.exercise],
@@ -577,7 +577,7 @@ class SplitImportPlan {
                     ),
                 ],
               ),
-        ],
+        ]),
       ),
   ];
 }

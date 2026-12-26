@@ -247,7 +247,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
       context,
       const ExercisePickerPage(),
     );
-    if (exercise == null || !mounted) return;
+    if (exercise == null || !mounted || _refuses(exercise.id, exercise.title)) {
+      return;
+    }
     // A timed exercise starts on half a minute held.
     final targets = exercise.timed
         ? const [SetTarget(30)]
@@ -257,6 +259,17 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
       exercise.title,
       (day) => day.addExercise(exercise.id, targets),
     );
+  }
+
+  /// Says so when the day does [exerciseId] already.
+  bool _refuses(int exerciseId, String name) {
+    if (!(_day?.has(exerciseId) ?? false)) return false;
+    showFToast(
+      context: context,
+      title: Text('$name is already in this day'),
+      duration: const Duration(seconds: 3),
+    );
+    return true;
   }
 
   /// Adds the ticked movements, each with three sets of the default target.
@@ -627,11 +640,17 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                 child: RemovedRow(
                   boxed: true,
                   label: baseDay.exercises[origin].nameWith(_nameOf),
-                  onRestore: () => _editDay(
-                    '${_kind(baseDay.exercises[origin])} restored',
-                    baseDay.exercises[origin].nameWith(_nameOf),
-                    (day) => day.restoreExercise(baseDay, origin),
-                  ),
+                  onRestore: () {
+                    final gone = baseDay.exercises[origin];
+                    final name = gone.nameWith(_nameOf);
+                    final id = gone.exerciseId;
+                    if (id != null && _refuses(id, name)) return;
+                    _editDay(
+                      '${_kind(gone)} restored',
+                      name,
+                      (day) => day.restoreExercise(baseDay, origin),
+                    );
+                  },
                 ),
               ),
             ),

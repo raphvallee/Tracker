@@ -17,6 +17,7 @@ import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/form_validators.dart';
 
@@ -200,10 +201,18 @@ class _NewExercisePageState extends State<NewExercisePage> {
 
     // The running workout is in no saved session yet.
     final training = context.read<WorkoutCubit>().state.uses(exercise.id);
-    final referenced = training || splitCount + sessionCount > 0;
+    // An unsaved split edit would save a row of a deleted exercise.
+    final drafted =
+        splitCount == 0 &&
+        (context.read<SplitDraftsCubit?>()?.state.entries.values.any(
+              (entry) => entry.draft.days.any((day) => day.has(exercise.id)),
+            ) ??
+            false);
+    final referenced = training || drafted || splitCount + sessionCount > 0;
     final places = [
       if (training) 'your current workout',
       if (splitCount > 0) plural('split', splitCount),
+      if (drafted) 'an unsaved split edit',
       if (sessionCount > 0) plural('logged workout', sessionCount),
     ];
     final where = places.length < 3

@@ -102,6 +102,51 @@ extension PlannedSetX on PlannedSet {
   String get repsUnit => !isRange && minReps == 1 ? 'rep' : 'reps';
 }
 
+/// A day's rows as a workout can follow them: it counts logged sets by
+/// exercise, so a later row of the same exercise gives its sets to the first.
+/// A row [keeps] rejects is dropped. A superset ends where a dropped last row
+/// of it was. [rows] stay untouched.
+List<ExerciseItem> oneRowPerExercise(
+  List<ExerciseItem> rows, {
+  bool Function(ExerciseItem row)? keeps,
+}) {
+  final kept = <ExerciseItem>[];
+  final byExercise = <int, ExerciseItem>{};
+  for (final row in rows) {
+    final id = row.exerciseId;
+    final first = byExercise[id];
+    if (first == null && (keeps?.call(row) ?? true)) {
+      final copy = ExerciseItem(
+        exerciseId: id,
+        pattern: row.pattern,
+        order: kept.length,
+        restSeconds: row.restSeconds,
+        supersetWithNext: row.supersetWithNext,
+        sets: row.sets,
+      );
+      kept.add(copy);
+      if (id != null) byExercise[id] = copy;
+      continue;
+    }
+    if (first != null) {
+      first.sets = [
+        for (final (i, set) in [...first.sets, ...row.sets].indexed)
+          PlannedSet(
+            order: i,
+            minReps: set.minReps,
+            maxReps: set.maxReps,
+            isWarmup: set.isWarmup,
+            instructions: set.instructions,
+          ),
+      ];
+    }
+    if (!row.supersetWithNext && kept.isNotEmpty) {
+      kept.last.supersetWithNext = false;
+    }
+  }
+  return kept;
+}
+
 bool exercisePlanEquals(List<ExerciseItem> a, List<ExerciseItem> b) {
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
