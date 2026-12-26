@@ -59,7 +59,9 @@ class _NewExercisePageState extends State<NewExercisePage> {
       _movements = exercise.movementPatterns;
       _timed = exercise.timed;
       _primary.addAll(exercise.primaryMuscle);
-      _secondary.addAll(exercise.secondaryMuscle ?? const []);
+      _secondary
+        ..addAll(exercise.secondaryMuscle ?? const [])
+        ..removeAll(_primary);
       _equipment
         ..clear()
         ..addAll(exercise.equipment);
@@ -168,7 +170,8 @@ class _NewExercisePageState extends State<NewExercisePage> {
       ..addAll(worked.primary.difference(_ownPrimary));
     _secondary
       ..removeWhere((m) => !_ownSecondary.contains(m))
-      ..addAll(worked.secondary.difference(_ownSecondary).difference(_primary));
+      ..addAll(worked.secondary.difference(_ownSecondary))
+      ..removeAll(_primary);
   }
 
   /// "From Chest press: pectoralis major": what the movements filled in of
@@ -331,6 +334,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
                               _primary
                                 ..clear()
                                 ..addAll(sel);
+                              _secondary.removeAll(_primary);
                             });
                             if (_saveAttempted) {
                               _formKey.currentState?.validate();
@@ -343,11 +347,12 @@ class _NewExercisePageState extends State<NewExercisePage> {
                       frames: 2,
                       child: _kept.part(
                         'secondary',
-                        [secondaryNote, _ticked(_secondary)],
+                        [secondaryNote, _ticked(_secondary), _ticked(_primary)],
                         () => _MuscleSelectGroup(
                           label: 'Secondary muscles (optional)',
                           note: secondaryNote,
                           selected: _secondary,
+                          taken: _primary,
                           onChange: (sel) => setState(() {
                             _ownSecondary.addAll(_changed(_secondary, sel));
                             _secondary
@@ -405,6 +410,7 @@ class _MuscleSelectGroup extends StatelessWidget {
     required this.onChange,
     this.note,
     this.validator,
+    this.taken = const {},
   });
 
   final String label;
@@ -414,6 +420,9 @@ class _MuscleSelectGroup extends StatelessWidget {
   final Set<Muscle> selected;
   final ValueChanged<Set<Muscle>> onChange;
   final FormFieldValidator<Set<Muscle>>? validator;
+
+  /// Ticked in the other list: a muscle is primary or secondary, not both.
+  final Set<Muscle> taken;
 
   @override
   Widget build(BuildContext context) {
@@ -447,6 +456,7 @@ class _MuscleSelectGroup extends StatelessWidget {
           FSelectGroupItemMixin.checkbox(
             value: m,
             label: Text(m.scientificName),
+            enabled: !taken.contains(m),
           ),
       ],
     );
