@@ -96,11 +96,12 @@ String _lowerFirst(String text) =>
     text.isEmpty ? text : '${text[0].toLowerCase()}${text.substring(1)}';
 
 /// Compares [draft] with the saved split it was made from ([base]).
-/// [nameOf] names an exercise by id.
+/// [nameOf] names an exercise by id; [timed] holds the ones held for a time.
 SplitDiff diffSplit(
   SplitDraft base,
   SplitDraft draft, {
   required String Function(int exerciseId) nameOf,
+  required Set<int> timed,
 }) {
   final changes = <SplitChange>[];
   final diff = SplitDiff._(changes);
@@ -176,7 +177,7 @@ SplitDiff diffSplit(
       );
     }
     final before = dayChanges.length;
-    _diffDay(diff, dayChanges, i, base.days[origin], day, nameOf);
+    _diffDay(diff, dayChanges, i, base.days[origin], day, nameOf, timed);
     if (dayChanges.length > before) diff.changedDays.add(i);
   }
   changes.addAll(dayChanges);
@@ -190,6 +191,7 @@ void _diffDay(
   DayDraft baseDay,
   DayDraft day,
   String Function(int exerciseId) nameOf,
+  Set<int> timedIds,
 ) {
   final group = day.title;
   if (baseDay.title != day.title) {
@@ -228,7 +230,8 @@ void _diffDay(
         kind: SplitChangeKind.removed,
         group: group,
         title: 'Removed ${gone.nameWith(nameOf)}',
-        detail: 'It had ${_lowerFirst(setsSummary(gone.sets))}',
+        detail:
+            'It had ${_lowerFirst(setsSummary(gone.sets, timed: timedIds.contains(gone.exerciseId)))}',
       ),
     );
   }
@@ -244,6 +247,7 @@ void _diffDay(
   for (var k = 0; k < day.exercises.length; k++) {
     final exercise = day.exercises[k];
     final name = exercise.nameWith(nameOf);
+    final timed = timedIds.contains(exercise.exerciseId);
     final origin = exercise.origin;
     if (origin == null || origin >= baseDay.exercises.length) {
       (diff.newExercises[dayIndex] ??= {}).add(k);
@@ -252,7 +256,9 @@ void _diffDay(
           kind: SplitChangeKind.added,
           group: group,
           title: 'Added $name',
-          detail: '${setsSummary(exercise.sets)}, ${ordinal(k + 1)} in the day',
+          detail:
+              '${setsSummary(exercise.sets, timed: timed)}, '
+              '${ordinal(k + 1)} in the day',
         ),
       );
       continue;
@@ -279,8 +285,8 @@ void _diffDay(
         SplitChange(
           kind: SplitChangeKind.removed,
           group: group,
-          title: '$name, removed set ${s + 1}',
-          detail: 'It was ${saved[s].description}',
+          title: '$name, removed ${setNameAt(saved, s)}',
+          detail: 'It was ${saved[s].describe(timed: timed)}',
         ),
       );
       (diff.changedExercises[dayIndex] ??= {}).add(k);
@@ -294,23 +300,23 @@ void _diffDay(
         change = SplitChange(
           kind: SplitChangeKind.added,
           group: group,
-          title: '$name, added set ${s + 1}',
-          detail: sets[s].description,
+          title: '$name, added ${setNameAt(sets, s)}',
+          detail: sets[s].describe(timed: timed),
         );
       } else if (s >= sets.length) {
         change = SplitChange(
           kind: SplitChangeKind.removed,
           group: group,
-          title: '$name, removed set ${s + 1}',
-          detail: 'It was ${saved[s].description}',
+          title: '$name, removed ${setNameAt(saved, s)}',
+          detail: 'It was ${saved[s].describe(timed: timed)}',
         );
       } else if (!saved[s].sameReps(sets[s])) {
         change = SplitChange(
           kind: SplitChangeKind.changed,
           group: group,
-          title: '$name, set ${s + 1}',
-          before: saved[s].description,
-          after: sets[s].description,
+          title: '$name, ${setNameAt(sets, s)}',
+          before: saved[s].describe(timed: timed),
+          after: sets[s].describe(timed: timed),
         );
       } else {
         continue;
@@ -331,7 +337,7 @@ void _diffDay(
         SplitChange(
           kind: SplitChangeKind.changed,
           group: group,
-          title: '$name, set ${s + 1} instructions',
+          title: '$name, ${setNameAt(sets, s)} instructions',
           before: _orNone(saved[s].instructions),
           after: _orNone(sets[s].instructions),
         ),

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/split_share.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -32,7 +33,7 @@ String bundleSummary(SplitBundle bundle) {
   final split = bundle.splits.single;
   return '${_count(split.days.length, 'day')}, '
       '${_count(split.exerciseCount, 'exercise')}, '
-      '${_count(split.setCount, 'set')}';
+      '${setCountsLabel(split.workingSetCount, split.warmupCount)}';
 }
 
 String _count(int n, String noun) => '$n ${n == 1 ? noun : '${noun}s'}';

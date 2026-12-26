@@ -45,7 +45,7 @@ void main() {
       expect(find.text('Legs was discarded'), findsOneWidget);
       expect(find.text('Today at '), findsNothing);
       expect(find.textContaining('Today at '), findsOneWidget);
-      expect(find.textContaining('3 sets logged'), findsOneWidget);
+      expect(find.textContaining('2 sets, 1 warm-up logged'), findsOneWidget);
 
       await tester.tap(find.text('Restore'));
       await tester.pumpAndSettle();
