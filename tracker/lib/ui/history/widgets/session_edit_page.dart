@@ -53,6 +53,7 @@ import 'package:tracker/ui/core/ui/set_badge.dart';
 import 'package:tracker/ui/core/ui/set_note.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
+import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -143,8 +144,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   bool _hadRepsFocus = false;
   String? _weightError;
   String? _repsError;
-
-  Timer? _repeat;
 
   /// Asking whether to discard: a value still being typed is neither saved
   /// nor asked about meanwhile.
@@ -312,7 +311,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   @override
   void dispose() {
-    _repeat?.cancel();
     _removeOverlay();
     _weight.dispose();
     _reps.dispose();
@@ -587,7 +585,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       title: label == 'W' ? 'Note for the warm-up' : 'Note for set $label',
       description:
           '${_nameOf(set.exerciseId)}, '
-          '${_setLabel(set.weight, set.reps, timed: _isTimed(set.exerciseId))}',
+          '${setLabel(context, set.weight, set.reps, timed: _isTimed(set.exerciseId))}',
       note: set.note,
       recent:
           RepositoryScope.maybeOf(context)?.sessions.getRecentNotesSync() ??
@@ -721,6 +719,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         context,
         displayed,
         reps: set.reps,
+        timed: timed,
         reference: _referenceOf(set),
       );
       if (!mounted) return false;
@@ -761,14 +760,14 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   /// The set as it is before the value asked about.
   ConfirmValue _referenceOf(SetDraft set) => (
-    value: _setLabel(set.weight, set.reps, timed: _isTimed(set.exerciseId)),
+    value: setLabel(
+      context,
+      set.weight,
+      set.reps,
+      timed: _isTimed(set.exerciseId),
+    ),
     label: 'before',
   );
-
-  String _setLabel(double kilograms, double reps, {required bool timed}) =>
-      timed
-      ? setLabel(context, kilograms, reps, timed: true)
-      : '${formatWeight(context, kilograms)} × ${formatReps(reps)}';
 
   /// A value that was not used: the set's own is back in its field, which
   /// opens to type another when that was the answer.
@@ -886,7 +885,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       final threshold = unit.heavyWeightThreshold;
       if ((current >= 0 && next < 0) ||
           (current <= threshold && next > threshold)) {
-        _stopRepeat();
         final set = _draft.sets[index];
         if (!await _confirmStep(
           field,
@@ -895,6 +893,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
             context,
             next,
             reps: set.reps,
+            timed: _openTimed,
             reference: _referenceOf(set),
           ),
         )) {
@@ -924,7 +923,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           .clamp(math.min(1.0, math.max(current, minimumReps)), maximumReps)
           .toDouble();
       if (current <= highRepsThreshold && next > highRepsThreshold) {
-        _stopRepeat();
         final set = _draft.sets[index];
         if (!await _confirmStep(
           field,
@@ -955,19 +953,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final before = controller.text;
     unawaited(_step(field, direction));
     if (controller.text != before) Haptics.tick();
-  }
-
-  void _startRepeat(_Field field, int direction) {
-    _repeat?.cancel();
-    _repeat = Timer.periodic(
-      const Duration(milliseconds: 120),
-      (_) => _pressStep(field, direction),
-    );
-  }
-
-  void _stopRepeat() {
-    _repeat?.cancel();
-    _repeat = null;
   }
 
   // Focus and number entry ------------------------------------------------
@@ -1133,7 +1118,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         if (field == _Field.weight) {
           _repsFocus.requestFocus();
         } else {
-          _unfocus();
+          unawaited(_nextSet());
         }
       case KeypadKey.hide:
         _unfocus();
@@ -1154,6 +1139,28 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         setState(() {});
         _overlay?.markNeedsBuild();
     }
+  }
+
+  /// Next on the reps: on to the same exercise's next set, as in a workout,
+  /// or done after its last. A value that is not valid, or turned down, stays
+  /// to be put right.
+  Future<void> _nextSet() async {
+    final open = _openId;
+    final index = _openIndex;
+    if (open == null || index == null) return;
+    final exerciseId = _draft.sets[index].exerciseId;
+    final after = _draft.sets.indexWhere(
+      (set) => set.exerciseId == exerciseId,
+      index + 1,
+    );
+    if (after < 0) {
+      _unfocus();
+      return;
+    }
+    final next = _rowIds[after];
+    if (!await _commitOpen() || !mounted || _openId != open) return;
+    _openRow(next);
+    (_isTimed(exerciseId) ? _repsFocus : _weightFocus).requestFocus();
   }
 
   void _unfocus() => FocusManager.instance.primaryFocus?.unfocus();
@@ -1278,7 +1285,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           SetNote? note,
           SetNote? other,
         ) => [
-          _setLabel(kilograms, reps, timed: _isTimed(exerciseId)),
+          setLabel(context, kilograms, reps, timed: _isTimed(exerciseId)),
           if (rated)
             rpe == null
                 ? 'not rated'
@@ -1764,7 +1771,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         children: <InlineSpan>[
           const TextSpan(text: 'Was '),
           TextSpan(
-            text: _setLabel(
+            text: setLabel(
+              context,
               saved.weight,
               saved.reps,
               timed: _isTimed(saved.exerciseId),
@@ -1870,6 +1878,9 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                 text: '   ${addedWeightLabel(context, set.weight)}',
                 style: quiet,
               ),
+          ] else if (set.weight == 0) ...[
+            TextSpan(text: formatReps(set.reps), style: number),
+            TextSpan(text: set.reps == 1 ? ' rep' : ' reps', style: quiet),
           ] else ...[
             TextSpan(text: _displayWeight(set.weight), style: number),
             TextSpan(text: ' $unit × ', style: quiet),
@@ -2234,8 +2245,35 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final focused = live && _focusOf(field).hasFocus;
     // With the steppers in the keypad the box is the number alone.
     final bare = _entry.usesKeypad;
+    final value = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        SizedBox(
+          height: 30,
+          child: live
+              ? _valueField(context, field)
+              : Center(
+                  child: Text(
+                    field == _Field.weight
+                        ? _displayWeight(set.weight)
+                        : formatReps(set.reps),
+                    maxLines: 1,
+                    style: _valueStyle(context),
+                  ),
+                ),
+        ),
+        Text(
+          caption,
+          maxLines: 1,
+          style: theme.typography.body.xs3.copyWith(
+            color: theme.colors.mutedForeground,
+            height: 1.2,
+          ),
+        ),
+      ],
+    );
     final group = Container(
-      padding: const EdgeInsets.all(3),
+      padding: bare ? const EdgeInsets.all(3) : null,
       decoration: BoxDecoration(
         color: theme.colors.background,
         borderRadius: BorderRadius.circular(10),
@@ -2247,41 +2285,13 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
               : theme.colors.border,
         ),
       ),
-      child: Row(
-        children: <Widget>[
-          if (!bare) _stepButton(context, field, -1),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                SizedBox(
-                  height: 30,
-                  child: live
-                      ? _valueField(context, field)
-                      : Center(
-                          child: Text(
-                            field == _Field.weight
-                                ? _displayWeight(set.weight)
-                                : formatReps(set.reps),
-                            maxLines: 1,
-                            style: _valueStyle(context),
-                          ),
-                        ),
-                ),
-                Text(
-                  caption,
-                  maxLines: 1,
-                  style: theme.typography.body.xs3.copyWith(
-                    color: theme.colors.mutedForeground,
-                    height: 1.2,
-                  ),
-                ),
-              ],
+      child: bare
+          ? value
+          : StepRow(
+              what: field == _Field.weight ? 'weight' : 'reps',
+              onStep: (direction) => _pressStep(field, direction),
+              child: value,
             ),
-          ),
-          if (!bare) _stepButton(context, field, 1),
-        ],
-      ),
     );
     if (!bare || !live) return group;
     return GestureDetector(
@@ -2299,36 +2309,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         color: context.theme.colors.foreground,
         fontFeatures: const [FontFeature.tabularFigures()],
       );
-
-  Widget _stepButton(BuildContext context, _Field field, int direction) {
-    final theme = context.theme;
-    final what = field == _Field.weight ? 'weight' : 'reps';
-    return Semantics(
-      button: true,
-      label: direction > 0 ? 'Increase $what' : 'Decrease $what',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _pressStep(field, direction),
-        onLongPressStart: (_) => _startRepeat(field, direction),
-        onLongPressEnd: (_) => _stopRepeat(),
-        onLongPressCancel: _stopRepeat,
-        child: Container(
-          width: 34,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: theme.colors.muted,
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: Icon(
-            direction > 0 ? FLucideIcons.plus : FLucideIcons.minus,
-            size: 18,
-            color: theme.colors.foreground,
-          ),
-        ),
-      ),
-    );
-  }
 
   Widget _valueField(BuildContext context, _Field field) {
     final theme = context.theme;

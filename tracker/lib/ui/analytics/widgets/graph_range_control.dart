@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
-import 'package:tracker/ui/core/ui/segmented.dart';
+import 'package:tracker/ui/core/ui/segmented_control.dart';
 
 /// The range every graph shows: 1M, 3M, 1Y, All.
 class GraphRangeControl extends StatelessWidget {
@@ -17,7 +17,7 @@ class GraphRangeControl extends StatelessWidget {
   final ValueChanged<GraphTimeframe> onChange;
 
   @override
-  Widget build(BuildContext context) => Segmented<GraphTimeframe>(
+  Widget build(BuildContext context) => SegmentedControl<GraphTimeframe>(
     height: height,
     value: value,
     onChange: (range) {

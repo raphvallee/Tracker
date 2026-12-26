@@ -37,16 +37,18 @@ import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/notice_strip.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
-import 'package:tracker/ui/core/ui/segmented.dart';
+import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/core/ui/set_note.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
+import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -575,12 +577,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// The panel is the app's own keypad, not the bar over the phone's.
   bool _panelIsKeypad = false;
-  Timer? _repeat;
 
   /// The field to lift above the keypad once the page has made room.
   GlobalKey? _pendingReveal;
 
-  /// The dock: an opening row keeps clear of it.
+  /// The logged set just deleted, while it can be taken back.
+  ({_Lane lane, RemovedSet removed, String title, String detail})? _deleted;
+
+  /// The dock, and the notice on it: an opening row keeps clear of them.
   final _dockKey = GlobalKey(debugLabel: 'exercise dock');
 
   /// How the values are typed: a timed set always on the keypad, whose keys
@@ -882,7 +886,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   @override
   void dispose() {
-    _repeat?.cancel();
     if (_typing?.isActive ?? false) _keepTyped();
     _removeOverlay();
     for (final row in _allRows) {
@@ -1320,6 +1323,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     return size.height;
   }
 
+  /// About the height of [_undoStrip].
+  static const _undoStripHeight = 70.0;
+
   /// About the height of the bar on top of the phone keyboard.
   static const _keyboardBarHeight = 56.0;
 
@@ -1630,7 +1636,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (weight == null || reps == null) {
       return badges[index] == 'W' ? 'Log warm-up' : 'Log set ${badges[index]}';
     }
-    return 'Log ${_setText(lane, weight: weight, reps: reps)}';
+    return 'Log ${shownSetLabel(context, weight, reps, timed: lane.timed)}';
   }
 
   Future<void> _logRow(_Row row) async {
@@ -1702,6 +1708,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     var weightText = row.weight.text.trim();
     var repsText = row.reps.text.trim();
     if (mapped != null && weightText.isEmpty && repsText.isEmpty) {
+      // The page closes on it, with nowhere left to offer Undo: it stays.
+      if (!(ModalRoute.of(context)?.isActive ?? true)) return;
       row.weightError = null;
       row.repsError = null;
       _removeLoggedSet(lane, index, sets, mapped);
@@ -1773,6 +1781,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       context,
       weightDisplay,
       reps: reps,
+      timed: lane.timed,
       reference: reference,
       live: live,
     );
@@ -1864,20 +1873,86 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// later set up one row. Clear the rows from [index] on, so the next
   /// reconcile refills them from the shifted sets instead of leaving the
   /// last one behind as a stale copy of the set it held. Its planned set is
-  /// the next one to do.
+  /// the next one to do. A strip over the dock offers it back.
   void _removeLoggedSet(
     _Lane lane,
     int index,
     List<ActiveSet> sets,
     ActiveSet mapped,
   ) {
+    final who = _whoOf(lane.rows[index]);
     for (var j = index; j < sets.length && j < lane.rows.length; j++) {
       lane.rows[j].clear();
     }
-    _cubit.removeSet(mapped.order);
+    final planBefore = _cubit.state.plan
+        .where((e) => e.exerciseId == lane.exerciseId)
+        .firstOrNull;
     _movePlanned(lane, index, sets.length - 1);
+    final removed = _cubit.removeSet(mapped.order, planBefore: planBefore);
     _keepTyped();
-    setState(() {});
+    setState(() {
+      _deleted = removed == null
+          ? null
+          : (
+              lane: lane,
+              removed: removed,
+              title: '${who[0].toUpperCase()}${who.substring(1)} deleted',
+              detail:
+                  '${lane.name}, '
+                  '${setLabel(context, mapped.weight, mapped.reps, timed: lane.timed)}',
+            );
+    });
+  }
+
+  /// Puts the set just deleted back. The rows follow by hand, as in
+  /// [_removeLoggedSet]: a blank one moves up to its place, so what is typed
+  /// in the others stays theirs.
+  void _undoDelete() {
+    final deleted = _deleted;
+    if (deleted == null) return;
+    setState(() => _deleted = null);
+    final (:lane, :removed, title: _, detail: _) = deleted;
+    final logged = lane.liveSets.length;
+    final place = _cubit.restoreSet(removed);
+    if (place == null) return;
+    final blank = lane.rows.indexWhere(
+      (row) =>
+          !row.hasText &&
+          _typedIn(row, 0) == null &&
+          !identical(row, lane.holdRow),
+      math.min(logged, lane.rows.length),
+    );
+    final _Row row;
+    if (blank >= 0) {
+      row = lane.rows.removeAt(blank);
+    } else {
+      // Counted as an extra row, unless the set itself makes room for it.
+      if (lane.rowCountFor(logged + 1) <= lane.rows.length) lane.extraRows++;
+      row = _newRow(lane);
+    }
+    lane.rows.insert(math.min(place, lane.rows.length), row);
+    if (identical(_selected, row)) _selected = null;
+    _keepTyped();
+  }
+
+  /// Offers the set just deleted back, right above the dock. The offer and
+  /// its time wait while the keypad covers both, or another tab shows.
+  Widget _undoStrip() {
+    final seen = _focused == null && TabVisibilityScope.isActiveOf(context);
+    final deleted = seen ? _deleted : null;
+    return NoticeStrip(
+      onDismiss: () => setState(() => _deleted = null),
+      notice: deleted == null
+          ? null
+          : Notice(
+              id: deleted.removed,
+              title: deleted.title,
+              detail: deleted.detail,
+              actionLabel: 'Undo',
+              actionSemantics: 'Undo, put the set back',
+              onAction: _undoDelete,
+            ),
+    );
   }
 
   // Row actions ---------------------------------------------------------
@@ -2122,19 +2197,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (controller.text != before) Haptics.tick();
   }
 
-  void _startRepeat(_Row row, _Kind kind, int direction) {
-    _repeat?.cancel();
-    _repeat = Timer.periodic(
-      const Duration(milliseconds: 120),
-      (_) => _pressStep(row, kind, direction),
-    );
-  }
-
-  void _stopRepeat() {
-    _repeat?.cancel();
-    _repeat = null;
-  }
-
   void _select(_Row row) {
     if (identical(_selected, row)) return;
     setState(() => _show(row));
@@ -2147,8 +2209,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       title: 'Remove ${lane.name}?',
       message: sets.isEmpty
           ? 'This will remove it from this workout.'
-          : 'This will delete its ${plural('set', sets.length)} from this '
-                'workout.',
+          : 'This will delete its ${loggedCountsLabel(sets, joiner: ' and ')} '
+                'from this workout.',
       confirmLabel: 'Remove exercise',
       cancelLabel: 'Keep exercise',
       tone: ConfirmTone.destructive,
@@ -2263,7 +2325,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 child: MaxWidth(
                   child: EntryRoom(
                     gap: 80,
-                    atRest: 96,
+                    atRest: _deleted == null ? 96 : 96 + _undoStripHeight,
                     keypad: keypadOpen
                         ? NumberKeypad.heightOf(entryMode!)
                         : null,
@@ -2281,7 +2343,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                         if (_tabbed && _hasRows) ...[
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                            child: Segmented<int>(
+                            child: SegmentedControl<int>(
                               height: 40,
                               minLabelScale: 0.8,
                               segments: [
@@ -2337,9 +2399,24 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             bottom: 0,
             child: KeyedSubtree(
               key: _dockKey,
-              child: _justFolded != null && _logStep < 4 && _keptDock != null
-                  ? _keptDock!
-                  : _keptDock = _dock(context, current, views[_lanes[_at]]!),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  // Rows scroll under it, and would show around the card.
+                  ColoredBox(
+                    color: context.theme.colors.background,
+                    child: _undoStrip(),
+                  ),
+                  _justFolded != null && _logStep < 4 && _keptDock != null
+                      ? _keptDock!
+                      : _keptDock = _dock(
+                          context,
+                          current,
+                          views[_lanes[_at]]!,
+                        ),
+                ],
+              ),
             ),
           ),
         ],
@@ -3682,24 +3759,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (index < 0) return '';
     final (:weight, :reps) = _valuesAt(lane, index, _ghostAt(lane, index));
     if (weight != null && reps != null) {
-      return _setText(lane, weight: weight, reps: reps);
+      return shownSetLabel(context, weight, reps, timed: lane.timed);
     }
     if (lane.plannedAt(index) case final planned?) {
       final target = SetTarget.fromPlanned(planned);
       return lane.timed ? target.timeLabel : '${target.label} ${target.unit}';
     }
     return '${weightUnitOf(context).symbol} × reps';
-  }
-
-  /// A set in words, its [weight] in the unit shown.
-  String _setText(_Lane lane, {required double weight, required double reps}) {
-    final unit = weightUnitOf(context).symbol;
-    if (!lane.timed) {
-      return '${formatDecimal(weight)} $unit × ${formatDecimal(reps)}';
-    }
-    return weight == 0
-        ? formatDuration(reps)
-        : '${formatDuration(reps)} with ${formatDecimal(weight)} $unit';
   }
 
   /// How to do the open set, over its numbers.
@@ -4321,9 +4387,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             kept.part(
               ('step', kind, direction),
               const [],
-              () => RepaintBoundary(
-                child: _stepButton(context, row, kind, direction),
-              ),
+              () => RepaintBoundary(child: _stepButton(row, kind, direction)),
             ),
           );
     return GestureDetector(
@@ -4380,40 +4444,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   double get _foldedSize => context.theme.typography.body.sm.fontSize ?? 14;
   static const _openSize = 22.0;
 
-  Widget _stepButton(
-    BuildContext context,
-    _Row row,
-    _Kind kind,
-    int direction,
-  ) {
-    final theme = context.theme;
-    final what = kind == _Kind.weight ? 'weight' : 'reps';
-    return Semantics(
-      button: true,
-      label: direction > 0 ? 'Increase $what' : 'Decrease $what',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _pressStep(row, kind, direction),
-        onLongPressStart: (_) => _startRepeat(row, kind, direction),
-        onLongPressEnd: (_) => _stopRepeat(),
-        onLongPressCancel: _stopRepeat,
-        child: Container(
-          width: 34,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: theme.colors.muted,
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: Icon(
-            direction > 0 ? FLucideIcons.plus : FLucideIcons.minus,
-            size: 18,
-            color: theme.colors.foreground,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _stepButton(_Row row, _Kind kind, int direction) => StepButton(
+    what: kind == _Kind.weight ? 'weight' : 'reps',
+    direction: direction,
+    onStep: (direction) => _pressStep(row, kind, direction),
+  );
 
   /// What an empty [kind] field shows: its placeholder, else what goes there.
   String _hint(_Lane lane, _Kind kind, SetGhost ghost) => kind == _Kind.weight
@@ -4466,7 +4501,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         focusNode: row.focusOf(kind),
         keyboardType: keypad
             ? TextInputType.none
-            : TextInputType.numberWithOptions(decimal: true),
+            : TextInputType.numberWithOptions(decimal: true, signed: isWeight),
         inputFormatters: [DecimalInputFormatter(allowNegative: isWeight)],
         textAlign: TextAlign.center,
         textAlignVertical: TextAlignVertical.center,
