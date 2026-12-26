@@ -61,15 +61,6 @@ class WorkoutSessionRepository {
         .watch(fireImmediately: true);
   }
 
-  Future<List<WorkoutSession>> getForDate(DateTime date) {
-    final start = DateTime(date.year, date.month, date.day);
-    final end = start.add(const Duration(days: 1));
-    return _filtered()
-        .startTimeBetween(start, end, includeUpper: false)
-        .sortByStartTimeDesc()
-        .findAll();
-  }
-
   Future<List<WorkoutSession>> getBetween(DateTime start, DateTime end) {
     if (end.isBefore(start)) {
       throw ArgumentError.value(end, 'end', 'must not be before start');

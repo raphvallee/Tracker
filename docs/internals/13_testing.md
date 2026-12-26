@@ -32,6 +32,8 @@ Rules for writing tests, and for asking for them in review.
 | `test/ui/<feature>/` | cubits and widgets | seconds |
 | `test/ui/visual_screenshots/` | the sweep that renders every page | the slowest |
 
+A widget test fails after 60 seconds (`test/flutter_test_config.dart`). One that reaches that limit is almost always waiting for real IO, such as fonts, files, `toImage` or Isar, outside `tester.runAsync`: fix that instead of raising the limit.
+
 Helpers live in `tracker/testing/`, never in a test file that another one imports. One-off captures live in `capture_scenario_test.dart` next to the sweep; `tracker/integration_test/` holds the legacy real-window captures and `tracker/benchmark/` measures on a device. `flutter test` runs neither integration folder.
 
 ## The screenshot sweep

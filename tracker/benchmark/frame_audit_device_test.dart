@@ -418,11 +418,9 @@ Future<void> _history(Audit a) async {
     );
     await a.openTab(2);
     await a.quiet(a.tip('Workout options'));
-    await a.quiet(a.text('Discard workout'));
     await a.tap(
-      'Discard workout: confirmed, back to Start',
+      'Discard workout: back to Start',
       a.text('Discard workout'),
-      last: true,
       settle: 1000,
     );
     await a.tap(
@@ -786,13 +784,6 @@ Future<void> _overview(Audit a) async {
       shows: a.text('Save workout'),
     );
     await a.tap('Finish sheet: close', a.text('Keep going'));
-    await a.quiet(options);
-    await a.tap(
-      'Discard workout sheet: open',
-      a.text('Discard workout'),
-      shows: a.text('Keep going'),
-    );
-    await a.tap('Discard workout sheet: close', a.text('Keep going'));
     await a.quiet(a.text('Finish'));
     await a.tap(
       'Save workout: back to Start',
@@ -1053,7 +1044,7 @@ Future<void> _hold(Audit a) async {
       pushTo<void>(a.tabContext(2), ExercisePage(exerciseId: plank.id)),
     );
     await Audit.wait(900);
-    await a.tap('Hold: a 5 second step', a.sem('5 seconds more'), settle: 400);
+    await a.tap('Hold: a 5 second step', a.sem('Increase time'), settle: 400);
     await a.tap(
       'Hold: Add weight, the keypad comes in',
       a.field('set weight'),

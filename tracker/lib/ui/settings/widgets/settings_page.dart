@@ -11,6 +11,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
+import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -49,7 +50,11 @@ class SettingsPage extends StatefulWidget {
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+class _SettingsPageState extends State<SettingsPage> with NewDay {
+  /// The block tile counts weeks up to today.
+  @override
+  void onNewDay() => setState(() {});
+
   StreamSubscription<void>? _gymsSubscription;
   List<Gym> _gyms = const [];
 
@@ -209,25 +214,25 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
         ),
-        if (!isProd)
-          if (TestModeScope.maybeOf(context) case final testMode?)
-            SettingsSection(
-              title: 'Testing',
-              children: [
-                SettingsSwitchItem(
-                  title: 'Test mode',
-                  value: testMode.enabled,
-                  onChanged: (on) => unawaited(testMode.setEnabled(on)),
+        if (TestModeScope.maybeOf(context) case final testMode?
+            when !isProd || testMode.enabled)
+          SettingsSection(
+            title: 'Testing',
+            children: [
+              SettingsSwitchItem(
+                title: 'Test mode',
+                value: testMode.enabled,
+                onChanged: (on) => unawaited(testMode.setEnabled(on)),
+              ),
+              if (testMode.enabled)
+                FItem(
+                  prefix: const Icon(FLucideIcons.rotateCcw),
+                  title: const Text('Reset sample data'),
+                  enabled: !testMode.busy,
+                  onPress: () => unawaited(testMode.reset()),
                 ),
-                if (testMode.enabled)
-                  FItem(
-                    prefix: const Icon(FLucideIcons.rotateCcw),
-                    title: const Text('Reset sample data'),
-                    enabled: !testMode.busy,
-                    onPress: () => unawaited(testMode.reset()),
-                  ),
-              ],
-            ),
+            ],
+          ),
         const _BuildFooter(),
       ],
     );
@@ -235,9 +240,25 @@ class _SettingsPageState extends State<SettingsPage> {
 }
 
 /// Which build this is: the version over the commit it was made from and
-/// when that commit was made. A hold copies the full commit hash.
-class _BuildFooter extends StatelessWidget {
+/// when that commit was made. A hold copies the full commit hash. Five taps
+/// turn test mode on, even in a production build, where its switch stays
+/// hidden until test mode is on.
+class _BuildFooter extends StatefulWidget {
   const _BuildFooter();
+
+  @override
+  State<_BuildFooter> createState() => _BuildFooterState();
+}
+
+class _BuildFooterState extends State<_BuildFooter> {
+  int _taps = 0;
+
+  void _tap(TestModeScope? testMode) {
+    if (testMode == null || testMode.enabled || testMode.busy) return;
+    if (++_taps < 5) return;
+    _taps = 0;
+    unawaited(testMode.setEnabled(true));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -264,18 +285,25 @@ class _BuildFooter extends StatelessWidget {
         Text(source, style: style),
       ],
     );
-    if (commit == null) return footer;
+    final testMode = TestModeScope.maybeOf(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onLongPress: () async {
-        await Clipboard.setData(const ClipboardData(text: gitCommit));
-        if (!context.mounted) return;
-        showFToast(
-          context: context,
-          title: const Text('Copied'),
-          description: const Text('The full commit hash is on the clipboard.'),
-        );
-      },
+      onTap: testMode == null || testMode.enabled || testMode.busy
+          ? null
+          : () => _tap(testMode),
+      onLongPress: commit == null
+          ? null
+          : () async {
+              await Clipboard.setData(const ClipboardData(text: gitCommit));
+              if (!context.mounted) return;
+              showFToast(
+                context: context,
+                title: const Text('Copied'),
+                description: const Text(
+                  'The full commit hash is on the clipboard.',
+                ),
+              );
+            },
       child: footer,
     );
   }
