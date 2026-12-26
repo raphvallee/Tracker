@@ -165,12 +165,10 @@ class LibraryTilesState extends State<LibraryTiles>
   /// becoming the revealed one's as it comes in, so the room below moves
   /// with the finger. Null before both heights are measured.
   double? _roomHeight(double raw) {
-    if (_revealed == null ||
-        _dragWidth <= 0 ||
-        _currentHeight <= 0 ||
-        _revealedHeight <= 0) {
+    if (_revealed == null || _dragWidth <= 0 || _currentHeight <= 0) {
       return null;
     }
+    if (_revealedHeight <= 0) return _currentHeight;
     final along = (raw.abs() / _dragWidth).clamp(0.0, 1.0);
     return _currentHeight + (_revealedHeight - _currentHeight) * along;
   }
@@ -316,6 +314,9 @@ class LibraryTilesState extends State<LibraryTiles>
             child: Stack(
               key: _stackKey,
               alignment: Alignment.topLeft,
+              // The revealed view waits outside these bounds and is clipped
+              // by the fixed room around the moving strip, not here.
+              clipBehavior: Clip.none,
               children: <Widget>[
                 AnimatedSwap(
                   key: ValueKey<int>(_swapRun),
@@ -351,24 +352,27 @@ class LibraryTilesState extends State<LibraryTiles>
               ],
             ),
             builder: (context, child) {
-              final room = _roomHeight(_dragged.value);
-              return Transform.translate(
+              final move = Transform.translate(
                 offset: Offset(_effective(_dragged.value), 0),
-                child: room == null
-                    ? child
-                    : SizedBox(
-                        height: room,
-                        child: ClipRect(
-                          child: Align(
-                            alignment: Alignment.topLeft,
-                            child: OverflowBox(
-                              maxHeight: double.infinity,
-                              alignment: Alignment.topLeft,
-                              child: child,
-                            ),
-                          ),
-                        ),
-                      ),
+                child: child,
+              );
+              final room = _roomHeight(_dragged.value);
+              if (room == null) return move;
+              // The room stays put and the strip moves inside it, like a
+              // carousel: the incoming view is clipped at the edge it
+              // enters from, not carried along outside the room.
+              return SizedBox(
+                height: room,
+                child: ClipRect(
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: OverflowBox(
+                      maxHeight: double.infinity,
+                      alignment: Alignment.topLeft,
+                      child: move,
+                    ),
+                  ),
+                ),
               );
             },
           ),
