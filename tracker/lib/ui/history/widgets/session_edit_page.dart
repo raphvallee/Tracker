@@ -587,7 +587,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       title: label == 'W' ? 'Note for the warm-up' : 'Note for set $label',
       description:
           '${_nameOf(set.exerciseId)}, '
-          '${_setLabel(set.weight, set.reps, timed: _isTimed(set.exerciseId))}',
+          '${setLabel(context, set.weight, set.reps, timed: _isTimed(set.exerciseId))}',
       note: set.note,
       recent:
           RepositoryScope.maybeOf(context)?.sessions.getRecentNotesSync() ??
@@ -721,6 +721,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         context,
         displayed,
         reps: set.reps,
+        timed: timed,
         reference: _referenceOf(set),
       );
       if (!mounted) return false;
@@ -761,14 +762,14 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   /// The set as it is before the value asked about.
   ConfirmValue _referenceOf(SetDraft set) => (
-    value: _setLabel(set.weight, set.reps, timed: _isTimed(set.exerciseId)),
+    value: setLabel(
+      context,
+      set.weight,
+      set.reps,
+      timed: _isTimed(set.exerciseId),
+    ),
     label: 'before',
   );
-
-  String _setLabel(double kilograms, double reps, {required bool timed}) =>
-      timed
-      ? setLabel(context, kilograms, reps, timed: true)
-      : '${formatWeight(context, kilograms)} × ${formatReps(reps)}';
 
   /// A value that was not used: the set's own is back in its field, which
   /// opens to type another when that was the answer.
@@ -895,6 +896,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
             context,
             next,
             reps: set.reps,
+            timed: _openTimed,
             reference: _referenceOf(set),
           ),
         )) {
@@ -1278,7 +1280,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           SetNote? note,
           SetNote? other,
         ) => [
-          _setLabel(kilograms, reps, timed: _isTimed(exerciseId)),
+          setLabel(context, kilograms, reps, timed: _isTimed(exerciseId)),
           if (rated)
             rpe == null
                 ? 'not rated'
@@ -1764,7 +1766,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         children: <InlineSpan>[
           const TextSpan(text: 'Was '),
           TextSpan(
-            text: _setLabel(
+            text: setLabel(
+              context,
               saved.weight,
               saved.reps,
               timed: _isTimed(saved.exerciseId),
@@ -1870,6 +1873,9 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                 text: '   ${addedWeightLabel(context, set.weight)}',
                 style: quiet,
               ),
+          ] else if (set.weight == 0) ...[
+            TextSpan(text: formatReps(set.reps), style: number),
+            TextSpan(text: set.reps == 1 ? ' rep' : ' reps', style: quiet),
           ] else ...[
             TextSpan(text: _displayWeight(set.weight), style: number),
             TextSpan(text: ' $unit × ', style: quiet),
