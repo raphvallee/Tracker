@@ -24,7 +24,7 @@ New built-in exercises go straight into `seedExercises()`. From production on, t
 
 ## Hydrated cubits
 
-`WorkoutCubit`, `SettingsCubit` and `SplitDraftsCubit` are app-wide and saved as JSON after every change. Each payload carries a version, `v`:
+`WorkoutCubit`, `SettingsCubit` and `SplitDraftsCubit` are app-wide and saved after every change. Each payload carries a version, `v`:
 
 - Reading never throws. An unknown version, a missing key or a value of the wrong type falls back to a safe default. Never loosen a cast to make a payload parse.
 - Until production, a new shape needs no parser for the old one, as long as old JSON lands on safe defaults. From then on, each version keeps its own parser.

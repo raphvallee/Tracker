@@ -848,7 +848,7 @@ Future<void> captureScreensAt(
   );
   drafts.discard(fixtures.split.id);
 
-  await guarded('End-workout dialog', () async {
+  await guarded('End-workout sheet', () async {
     unawaited(pushTo<void>(navigator.context, const WorkoutPage()));
     // Two pumps: one frame starts the transition, the second advances
     // the fake clock past it (a bare pump doesn't move the clock).
@@ -863,7 +863,7 @@ Future<void> captureScreensAt(
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await settle();
-    await recorder.capture('End-workout dialog');
+    await recorder.capture('End-workout sheet');
     await tester.tap(find.text('Keep going'));
     // Two pumps: one frame starts the transition, the second advances
     // the fake clock past it (a bare pump doesn't move the clock).

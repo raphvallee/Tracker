@@ -41,7 +41,7 @@ Prefer simple systems. Do the smallest change that makes the right behavior unsu
 
 Dependencies point one way: `ui` to `data` to `domain`. `domain` imports nothing of the app outside itself, and `ui` never imports Isar. The whole picture is in [01_architecture.md](docs/internals/01_architecture.md).
 
-Outside `lib/`: `tracker/test/` mirrors it, `tracker/testing/` holds test helpers, `tracker/integration_test/` captures the real app, `tracker/benchmark/` measures frames, and `tools/tracker_lints/` holds our own lint rules.
+Outside `lib/`: `tracker/test/` mirrors it by file name, `tracker/testing/` holds test helpers, `tracker/integration_test/` captures the real app, `tracker/benchmark/` measures frames, and `tools/tracker_lints/` holds our own lint rules.
 
 ### Internal docs by area
 

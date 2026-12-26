@@ -83,7 +83,7 @@ final Map<String, CaptureScenario> scenarios = {
     await s.tap(find.text('Finish'));
     await s.settleForData(() => hasText(s, 'Keep going'));
     await s.hold(const Duration(milliseconds: 1500));
-    await s.shot('End-workout dialog');
+    await s.shot('End-workout sheet');
     await s.tap(find.text('Keep going'));
     await s.hold(const Duration(milliseconds: 800));
     await s.closePage();

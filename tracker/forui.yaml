@@ -3,10 +3,7 @@ cli:
   snippet-output: lib
 
   # The default file or directory to output generated widget styles.
-  style-output: lib/theme/styles
+  style-output: lib/ui/core/themes/styles
   
   # The default file or directory to output generated themes.
-  theme-output: lib/theme/theme.dart
-
-  # The default directory to download preset font assets into.
-  fonts-output: assets/fonts
+  theme-output: lib/ui/core/themes/theme.dart

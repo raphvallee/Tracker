@@ -60,5 +60,5 @@ The words the code and the UI share. How things behave is in the other pages; th
 | Term | Meaning |
 | --- | --- |
 | Test mode | Runs the app on a throwaway database full of sample data. Dev builds only. |
-| Hydrated state | A cubit's state saved as JSON and read back at launch. |
+| Hydrated state | A cubit's state saved on the device and read back at launch. |
 | Sweep | The test that renders every page to a PNG. |

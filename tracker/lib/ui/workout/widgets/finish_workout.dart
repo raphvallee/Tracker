@@ -46,8 +46,8 @@ Future<void> finishWorkout(
   required ValueChanged<int> openExercise,
 }) async {
   final cubit = context.read<WorkoutCubit>();
-  // Leaving a focused set's row is what commits it: unfocus first, and let
-  // that commit land, so a just-typed row makes the save.
+  // Leaving a logged set's row commits its edit: unfocus first, and let that
+  // commit land, so a just-typed change makes the save. Only Log logs a set.
   FocusManager.instance.primaryFocus?.unfocus();
   await WidgetsBinding.instance.endOfFrame;
   if (!context.mounted || !cubit.state.isInProgress) return;

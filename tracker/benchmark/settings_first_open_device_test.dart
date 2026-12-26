@@ -394,9 +394,7 @@ Future<void> main() async {
         .read<SettingsCubit>();
     for (var i = 0; i < 20; i++) {
       final probe = FrameProbe.start(() => true);
-      settingsCubit.setNotificationsEnabled(
-        !settingsCubit.state.notificationsEnabled,
-      );
+      settingsCubit.setPrefillSets(!settingsCubit.state.prefillSets);
       await probe.done.timeout(const Duration(seconds: 5));
       await Future<void>.delayed(const Duration(milliseconds: 300));
       final t = timings.byFrame[probe.frameNumbers.last];
