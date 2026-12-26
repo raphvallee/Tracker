@@ -32,8 +32,11 @@ class ExercisePickerPage extends StatefulWidget {
 
 class _ExercisePickerPageState extends State<ExercisePickerPage>
     with DataRefresh {
-  /// Every exercise, A to Z.
-  List<Exercise> _all = const [];
+  /// Every exercise, ordered and searched as the Exercises tab does.
+  ExerciseLibrary _library = ExerciseLibrary(
+    exercises: const [],
+    now: DateTime.now(),
+  );
   String _query = '';
   MuscleGroup? _group;
   bool _loaded = false;
@@ -77,15 +80,16 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
   }
 
   void _onSearch(TextEditingValue value) {
-    final query = value.text.trim().toLowerCase();
+    final query = value.text.trim();
     // Also told when only the caret moved.
     if (query != _query) _show(() => _query = query);
   }
 
   /// Read at once, so the page slides in with its list.
-  void _load() =>
-      _all = [...?RepositoryScope.maybeOf(context)?.exercises.getAllSync()]
-        ..sort((a, b) => a.title.compareTo(b.title));
+  void _load() => _library = ExerciseLibrary(
+    exercises: [...?RepositoryScope.maybeOf(context)?.exercises.getAllSync()],
+    now: DateTime.now(),
+  );
 
   @override
   List<Stream<void>> dataChanges(TrackerRepository repo) => [
@@ -103,10 +107,8 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
   Widget build(BuildContext context) {
     final group = _group;
     final shown = [
-      for (final exercise in _all)
-        if ((group == null || _inGroup(exercise, group)) &&
-            exercise.title.toLowerCase().contains(_query))
-          exercise,
+      for (final exercise in _library.search(_query))
+        if (group == null || _inGroup(exercise, group)) exercise,
     ];
     final places = {for (final (i, e) in shown.indexed) e.id: i};
     Widget chip(String label, MuscleGroup? value) => _kept.part(
@@ -149,7 +151,9 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
                     children: <Widget>[
                       chip('All', null),
                       for (final group in muscleGroupOrder)
-                        if (_all.any((exercise) => _inGroup(exercise, group)))
+                        if (_library.exercises.any(
+                          (exercise) => _inGroup(exercise, group),
+                        ))
                           chip(muscleGroupLabel(group), group),
                     ],
                   ),

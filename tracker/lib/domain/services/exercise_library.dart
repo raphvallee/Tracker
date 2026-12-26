@@ -7,6 +7,13 @@ import 'package:tracker/domain/services/fuzzy_search.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
 
+/// How every list orders names: A to Z whatever the case, and names that
+/// differ only in case uppercase first.
+int compareNames(String a, String b) {
+  final folded = a.toLowerCase().compareTo(b.toLowerCase());
+  return folded != 0 ? folded : a.compareTo(b);
+}
+
 /// The muscle groups in the order the library lists them.
 const muscleGroupOrder = <MuscleGroup>[
   MuscleGroup.chest,
@@ -174,7 +181,7 @@ class ExerciseLibrary {
     this.split,
     required this.now,
   }) : exercises = List.unmodifiable(
-         [...exercises]..sort((a, b) => _byTitle(a.title, b.title)),
+         [...exercises]..sort((a, b) => compareNames(a.title, b.title)),
        ),
        _inSplit = {
          for (final day in split?.splitDays ?? const <WorkoutSplitDay>[])
@@ -201,11 +208,6 @@ class ExerciseLibrary {
     now: now,
   );
 
-  static int _byTitle(String a, String b) {
-    final folded = a.toLowerCase().compareTo(b.toLowerCase());
-    return folded != 0 ? folded : a.compareTo(b);
-  }
-
   /// Every exercise, A to Z.
   final List<Exercise> exercises;
 
@@ -227,12 +229,15 @@ class ExerciseLibrary {
   /// Planned on some day of the current split.
   bool inSplit(Exercise exercise) => _inSplit.contains(exercise.id);
 
-  /// The exercises ever trained, the most recently trained first.
+  /// The exercises ever trained, the most recently trained first, the ones
+  /// of one workout A to Z.
   List<Exercise> get recentlyTrained => _recent ??= List.unmodifiable(
-    exercises.where((e) => activity.containsKey(e.id)).toList()..sort(
-      (a, b) =>
-          activity[b.id]!.lastTrained.compareTo(activity[a.id]!.lastTrained),
-    ),
+    exercises.where((e) => activity.containsKey(e.id)).toList()..sort((a, b) {
+      final byDate = activity[b.id]!.lastTrained.compareTo(
+        activity[a.id]!.lastTrained,
+      );
+      return byDate != 0 ? byDate : compareNames(a.title, b.title);
+    }),
   );
 
   /// The library sorted by [grouping], empty groups left out.
@@ -313,28 +318,40 @@ class ExerciseLibrary {
   }
 
   /// The exercises [text] finds: each typed word must find a word of the
-  /// name, the equipment, a target muscle, its group or its movements, typos
-  /// forgiven. Names that match come first; each part A to Z.
+  /// name, the equipment, a primary or secondary muscle, a primary muscle's
+  /// group or its movements, typos forgiven. Names that match come first;
+  /// each part A to Z.
   List<Exercise> search(String text) {
     final query = FuzzyQuery(text);
     if (query.isEmpty) return exercises;
     final byName = <Exercise>[];
     final byOther = <Exercise>[];
     for (final exercise in exercises) {
-      final name = searchWords(exercise.title);
+      final (name, all) = _words[exercise.id] ??= _wordsOf(exercise);
       if (query.findsAll(name)) {
         byName.add(exercise);
-      } else if (query.findsAll([...name, ..._otherWords(exercise)])) {
+      } else if (query.findsAll(all)) {
         byOther.add(exercise);
       }
     }
     return [...byName, ...byOther];
   }
 
+  /// The words of each exercise searched so far, by id: its name's, and all
+  /// it is found by.
+  final Map<int, (List<String>, List<String>)> _words = {};
+
+  static (List<String>, List<String>) _wordsOf(Exercise exercise) {
+    final name = searchWords(exercise.title);
+    return (name, [...name, ..._otherWords(exercise)]);
+  }
+
   static Iterable<String> _otherWords(Exercise exercise) => searchWords(
     [
       for (final equipment in exercise.equipment) equipment.displayName,
       for (final muscle in exercise.primaryMuscle) muscleLabel(muscle),
+      for (final muscle in exercise.secondaryMuscle ?? const <Muscle>[])
+        muscleLabel(muscle),
       for (final group in _groupsOf(exercise)) muscleGroupLabel(group),
       for (final pattern in exercise.movementPatterns) pattern.label,
     ].join(' '),

@@ -248,9 +248,11 @@ BackupMerge planBackupMerge(Backup incoming, Backup current) {
 
   // Exercises.
   var exerciseId = nextId(current.exercises.map((e) => e.id));
-  final exerciseByName = {
-    for (final e in current.exercises) normalizedName(e.title): e.id,
-  };
+  // The first of two with one name, as a split import picks.
+  final exerciseByName = <String, int>{};
+  for (final e in current.exercises) {
+    exerciseByName.putIfAbsent(normalizedName(e.title), () => e.id);
+  }
   final exerciseMap = <int, int>{};
   final newExercises = <Exercise>[];
   for (final exercise in incoming.exercises) {

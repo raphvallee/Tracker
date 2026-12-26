@@ -1,6 +1,7 @@
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/domain/services/history_filter.dart';
 
 /// A split History can be narrowed to, with the days of it that were
@@ -80,7 +81,7 @@ class HistorySearchData {
     List<int> byUse(Map<int, int> use, String Function(int) name) =>
         use.keys.toList()..sort((a, b) {
           final byCount = use[b]!.compareTo(use[a]!);
-          return byCount != 0 ? byCount : name(a).compareTo(name(b));
+          return byCount != 0 ? byCount : compareNames(name(a), name(b));
         });
 
     return HistorySearchData._(
