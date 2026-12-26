@@ -410,19 +410,14 @@ class _ExerciseBlock extends StatelessWidget {
   final bool folded;
   final VoidCallback onToggle;
 
-  /// The longest working hold, with a weight or without.
-  double get _longest => [
-    for (final set in group.sets)
-      if (!set.isWarmup) set.reps,
-  ].fold(0, math.max);
-
   @override
   Widget build(BuildContext context) {
     // Found by the rule itself, so a set just edited keeps the mark only
     // while it still beats what it was held against.
     final beaten = record?.beaten;
     final place = beaten?.recordIn(group.sets);
-    final best = place == null ? group.topSet : group.sets[place];
+    final top = topSetOf(group.sets, timed: timed);
+    final best = place == null ? top : group.sets[place];
     var working = 0;
     final rows = <Widget>[
       for (final (i, set) in group.sets.indexed)
@@ -436,9 +431,15 @@ class _ExerciseBlock extends StatelessWidget {
     return RowMotion(
       open: !folded,
       builder: (context, motion) =>
-          _block(context, rows, best, motion, isRecord: place != null),
+          _block(context, rows, top, best, motion, isRecord: place != null),
     );
   }
+
+  /// [best] as its row words it when the sets show: "0:45 +10 kg".
+  String _bestLabel(BuildContext context, WorkoutSet best) =>
+      timed && best.weight != 0
+      ? '${formatDuration(best.reps)} ${addedWeightLabel(context, best.weight)}'
+      : setLabel(context, best.weight, best.reps, timed: timed);
 
   /// [child] at [factor] of its height, fading with its room; [gone] while
   /// it leaves: no taps, no semantics.
@@ -467,6 +468,7 @@ class _ExerciseBlock extends StatelessWidget {
   Widget _block(
     BuildContext context,
     List<Widget> rows,
+    WorkoutSet? top,
     WorkoutSet? best,
     RowMotionValues motion, {
     required bool isRecord,
@@ -507,9 +509,9 @@ class _ExerciseBlock extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        timed && best != null
+                        timed && top != null
                             ? '${setCountsLabel(group.workingCount, group.warmupCount)}, '
-                                  'longest ${formatDuration(_longest)}'
+                                  'longest ${formatDuration(top.reps)}'
                             : setCountsLabel(
                                 group.workingCount,
                                 group.warmupCount,
@@ -552,8 +554,7 @@ class _ExerciseBlock extends StatelessWidget {
                     children: <Widget>[
                       Flexible(
                         child: Text(
-                          'Best set '
-                          '${setLabel(context, best.weight, best.reps, timed: timed)}',
+                          'Best set ${_bestLabel(context, best)}',
                           style: theme.typography.body.xs.copyWith(
                             color: muted,
                           ),
@@ -674,6 +675,26 @@ class _SetLine extends StatelessWidget {
               if (isRecord) const SizedBox(width: 8),
               Text(addedWeightLabel(context, set.weight), style: quiet),
             ],
+          ] else if (set.weight == 0) ...[
+            // Nothing to show for a weight: the reps keep their column.
+            const SizedBox(width: 56 + 28 + 16),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 72),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text.rich(
+                  TextSpan(
+                    children: <InlineSpan>[
+                      TextSpan(text: formatReps(set.reps), style: number),
+                      TextSpan(
+                        text: set.reps == 1 ? ' rep' : ' reps',
+                        style: quiet,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ] else ...[
             SizedBox(
               width: 56,
