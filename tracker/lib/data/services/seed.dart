@@ -39,7 +39,6 @@ List<Exercise> _exercisesSince(int version) => [
 List<Exercise> seedExercises() => [
   Exercise(
     title: 'Bench Press',
-    description: 'Barbell horizontal push',
     primaryMuscle: [Muscle.chest],
     secondaryMuscle: [Muscle.triceps, Muscle.frontDelts],
     equipment: [Equipment.barbell],
@@ -48,14 +47,14 @@ List<Exercise> seedExercises() => [
   Exercise(
     title: 'Incline Bench Press',
     primaryMuscle: [Muscle.upperChest],
-    secondaryMuscle: [Muscle.chest, Muscle.frontDelts],
+    secondaryMuscle: [Muscle.chest, Muscle.frontDelts, Muscle.triceps],
     equipment: [Equipment.barbell],
     movementPatterns: [MovementPattern.chestPress],
   ),
   Exercise(
     title: 'Dumbbell Bench Press',
     primaryMuscle: [Muscle.chest],
-    secondaryMuscle: [Muscle.triceps],
+    secondaryMuscle: [Muscle.triceps, Muscle.frontDelts],
     equipment: [Equipment.dumbbell],
     movementPatterns: [MovementPattern.chestPress],
   ),
@@ -107,15 +106,15 @@ List<Exercise> seedExercises() => [
   ),
   Exercise(
     title: 'Deadlift',
-    primaryMuscle: [Muscle.lowerBack, Muscle.lats, Muscle.glutes],
-    secondaryMuscle: [Muscle.hamstrings],
+    primaryMuscle: [Muscle.lowerBack, Muscle.glutes],
+    secondaryMuscle: [Muscle.hamstrings, Muscle.lats],
     equipment: [Equipment.barbell],
     movementPatterns: [MovementPattern.hipHinge],
   ),
   Exercise(
     title: 'Barbell Row',
     primaryMuscle: [Muscle.lats],
-    secondaryMuscle: [Muscle.biceps, Muscle.lowerBack],
+    secondaryMuscle: [Muscle.biceps, Muscle.lowerBack, Muscle.rearDelts],
     equipment: [Equipment.barbell],
     movementPatterns: [MovementPattern.row],
   ),
@@ -136,13 +135,14 @@ List<Exercise> seedExercises() => [
   Exercise(
     title: 'Dumbbell Curl',
     primaryMuscle: [Muscle.biceps],
+    secondaryMuscle: [Muscle.forearms],
     equipment: [Equipment.dumbbell],
     movementPatterns: [MovementPattern.bicepsCurl],
   ),
   Exercise(
     title: 'Machine Chest Press',
     primaryMuscle: [Muscle.chest],
-    secondaryMuscle: [Muscle.triceps],
+    secondaryMuscle: [Muscle.triceps, Muscle.frontDelts],
     equipment: [Equipment.machine],
     movementPatterns: [MovementPattern.chestPress],
   ),
@@ -167,14 +167,14 @@ List<Exercise> seedExercises() => [
   Exercise(
     title: 'Seated Cable Row',
     primaryMuscle: [Muscle.lats],
-    secondaryMuscle: [Muscle.biceps],
+    secondaryMuscle: [Muscle.biceps, Muscle.rearDelts],
     equipment: [Equipment.cable],
     movementPatterns: [MovementPattern.row],
   ),
   Exercise(
     title: 'Dumbbell Row',
     primaryMuscle: [Muscle.lats],
-    secondaryMuscle: [Muscle.biceps],
+    secondaryMuscle: [Muscle.biceps, Muscle.rearDelts],
     equipment: [Equipment.dumbbell],
     movementPatterns: [MovementPattern.row],
   ),
@@ -369,6 +369,7 @@ List<Exercise> seedExercises() => [
   Exercise(
     title: 'Cable Curl',
     primaryMuscle: [Muscle.biceps],
+    secondaryMuscle: [Muscle.forearms],
     equipment: [Equipment.cable],
     movementPatterns: [MovementPattern.bicepsCurl],
   ),
@@ -490,7 +491,7 @@ List<Exercise> seedExercises() => [
   Exercise(
     title: 'T-Bar Row',
     primaryMuscle: [Muscle.lats],
-    secondaryMuscle: [Muscle.biceps, Muscle.lowerBack],
+    secondaryMuscle: [Muscle.biceps, Muscle.lowerBack, Muscle.rearDelts],
     equipment: [Equipment.barbell],
     movementPatterns: [MovementPattern.row],
   ),
@@ -504,7 +505,7 @@ List<Exercise> seedExercises() => [
   Exercise(
     title: 'Single-Arm Cable Row',
     primaryMuscle: [Muscle.lats],
-    secondaryMuscle: [Muscle.biceps],
+    secondaryMuscle: [Muscle.biceps, Muscle.rearDelts],
     equipment: [Equipment.cable],
     movementPatterns: [MovementPattern.row],
   ),
@@ -517,8 +518,8 @@ List<Exercise> seedExercises() => [
   ),
   Exercise(
     title: 'Rack Pull',
-    primaryMuscle: [Muscle.lowerBack, Muscle.traps],
-    secondaryMuscle: [Muscle.glutes, Muscle.hamstrings],
+    primaryMuscle: [Muscle.lowerBack, Muscle.traps, Muscle.glutes],
+    secondaryMuscle: [Muscle.hamstrings],
     equipment: [Equipment.barbell],
     movementPatterns: [MovementPattern.hipHinge],
   ),
@@ -621,15 +622,14 @@ List<Exercise> seedExercises() => [
   ),
   Exercise(
     title: 'Close-Grip Bench Press',
-    primaryMuscle: [Muscle.triceps],
-    secondaryMuscle: [Muscle.chest, Muscle.frontDelts],
+    primaryMuscle: [Muscle.triceps, Muscle.chest],
+    secondaryMuscle: [Muscle.frontDelts],
     equipment: [Equipment.barbell],
     movementPatterns: [MovementPattern.chestPress],
   ),
   Exercise(
     title: 'Machine Dip',
-    primaryMuscle: [Muscle.triceps],
-    secondaryMuscle: [Muscle.chest],
+    primaryMuscle: [Muscle.chest, Muscle.triceps],
     equipment: [Equipment.machine],
     movementPatterns: [MovementPattern.chestPress],
   ),
@@ -674,7 +674,7 @@ List<Exercise> seedExercises() => [
   Exercise(
     title: 'Single-Leg Romanian Deadlift',
     primaryMuscle: [Muscle.hamstrings],
-    secondaryMuscle: [Muscle.glutes],
+    secondaryMuscle: [Muscle.glutes, Muscle.lowerBack],
     equipment: [Equipment.dumbbell],
     movementPatterns: [MovementPattern.hipHinge],
   ),
@@ -803,6 +803,7 @@ List<Exercise> seedExercises() => [
   Exercise(
     title: 'Hollow Hold',
     primaryMuscle: [Muscle.abdominals],
+    secondaryMuscle: [Muscle.obliques],
     equipment: [Equipment.bodyweight],
     movementPatterns: [MovementPattern.coreStability],
     timed: true,
@@ -849,7 +850,7 @@ List<Exercise> _version1() => [
   Exercise(
     title: 'Smith Row',
     primaryMuscle: [Muscle.lats],
-    secondaryMuscle: [Muscle.biceps, Muscle.lowerBack],
+    secondaryMuscle: [Muscle.biceps, Muscle.lowerBack, Muscle.rearDelts],
     equipment: [Equipment.machine],
     movementPatterns: [MovementPattern.row],
   ),
