@@ -23,6 +23,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/seed.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/id_mark.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/main.dart';
@@ -58,7 +59,13 @@ Future<void> main() async {
     HydratedBloc.storage = InMemoryStorage();
     final dir = Directory.systemTemp.createTempSync('isar_capture_history');
     final isar = await Isar.open(
-      [ExerciseSchema, GymSchema, WorkoutSplitSchema, WorkoutSessionSchema],
+      [
+        ExerciseSchema,
+        GymSchema,
+        WorkoutSplitSchema,
+        WorkoutSessionSchema,
+        IdMarkSchema,
+      ],
       directory: dir.path,
       name: 'isar_capture_history',
     );

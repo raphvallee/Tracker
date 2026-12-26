@@ -601,6 +601,13 @@ class WorkoutSnapshot {
   final List<PlanExercise> plan;
   final List<ActiveSet> sets;
 
+  bool uses(int exerciseId) =>
+      plan.any(
+        (row) =>
+            row.exerciseId == exerciseId || row.swappedFrom?.id == exerciseId,
+      ) ||
+      sets.any((set) => set.exerciseId == exerciseId);
+
   /// What it is called where it shows on its own.
   String get name => title ?? planTitle ?? 'Free workout';
 
@@ -1068,6 +1075,11 @@ class WorkoutState {
                 row.swappedFrom?.id == exerciseId,
           ) ||
           setsByExercise.containsKey(exerciseId));
+
+  /// Whether a workout that can still be restored has [exerciseId].
+  bool restorableUses(int exerciseId, {DateTime? now}) =>
+      (canRestoreSaved(now: now) && savedSnapshot!.uses(exerciseId)) ||
+      (canRestoreDiscarded(now: now) && discardedSnapshot!.uses(exerciseId));
 
   /// Whether [other] differs from this only in what is typed, not logged.
   bool sameButTyped(WorkoutState other) {

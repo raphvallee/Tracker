@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/id_mark.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -241,13 +242,17 @@ class BackupMerge {
 
 /// Plans adding [incoming] to [current]: exercises match by name, gyms by
 /// name, splits by name and plan, workouts by start time. Settings stay as
-/// they are. New records get ids past the highest in use, so the plan is
-/// written as it is.
-BackupMerge planBackupMerge(Backup incoming, Backup current) {
+/// they are. New exercises, gyms and splits take their ids from [free], so
+/// the plan is written as it is.
+BackupMerge planBackupMerge(
+  Backup incoming,
+  Backup current, {
+  required FreeIds free,
+}) {
   int nextId(Iterable<int> ids) => ids.fold(0, math.max) + 1;
 
   // Exercises.
-  var exerciseId = nextId(current.exercises.map((e) => e.id));
+  var exerciseId = free.exercise;
   final exerciseByName = {
     for (final e in current.exercises) normalizedName(e.title): e.id,
   };
@@ -267,7 +272,7 @@ BackupMerge planBackupMerge(Backup incoming, Backup current) {
   }
 
   // Gyms: a new one never takes over as the primary gym.
-  var gymId = nextId(current.gyms.map((g) => g.id));
+  var gymId = free.gym;
   var gymOrder = nextId(current.gyms.map((g) => g.order));
   final gymByName = {
     for (final g in current.gyms) normalizedName(g.name): g.id,
@@ -313,7 +318,7 @@ BackupMerge planBackupMerge(Backup incoming, Backup current) {
   }
 
   // Splits.
-  var splitId = nextId(current.splits.map((s) => s.id));
+  var splitId = free.split;
   var splitOrder = nextId(current.splits.map((s) => s.order));
   final takenTitles = {for (final s in current.splits) normalizedName(s.title)};
   final splitMap = <int, int>{};
