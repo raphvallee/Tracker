@@ -743,6 +743,9 @@ class _DayList extends StatelessWidget {
                   lastDone: day.origin == null ? null : lastDone[day.origin],
                   names: names,
                   timed: timed,
+                  confirmDelete: losesDay(base, draft, i)
+                      ? () => confirmLoseDay(context, day)
+                      : null,
                   onDelete: () => drafts.edit(
                     split,
                     (current) => current.removeDay(i),
@@ -1032,6 +1035,7 @@ class _DayRow extends StatefulWidget {
     required this.lastDone,
     required this.names,
     required this.timed,
+    required this.confirmDelete,
     required this.onDelete,
   });
 
@@ -1044,6 +1048,9 @@ class _DayRow extends StatefulWidget {
   final DateTime? lastDone;
   final Map<int, String> names;
   final Set<int> timed;
+
+  /// Asks before the day goes; null when it can be brought back.
+  final Future<bool> Function()? confirmDelete;
   final VoidCallback onDelete;
 
   @override
@@ -1107,6 +1114,7 @@ class _DayRowState extends State<_DayRow> {
     final tag = widget.tag;
     return SwipeToDelete(
       canDelete: true,
+      confirm: widget.confirmDelete,
       onDelete: widget.onDelete,
       surface: theme.colors.background,
       // Over the grip, a drag reorders instead.

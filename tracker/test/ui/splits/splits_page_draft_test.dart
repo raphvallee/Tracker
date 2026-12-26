@@ -92,5 +92,37 @@ void main() {
     final saved = await runWithApp(tester, () => repo.splits.getById(splitId));
     expect(saved!.title, 'PPL');
     expect(saved.splitDays.map((d) => d.title), ['Push', 'Pull']);
+
+    // A day that was never saved is the only change: nothing could bring it
+    // back, so its menu and its swipe both ask.
+    app.drafts.edit(
+      saved,
+      (draft) => draft
+          .addDay('Legs')
+          .updateDay(2, (day) => day.copyWith(description: 'Quads')),
+    );
+    await pumpUntil(tester, find.text('Legs'));
+    await pumpRounds(tester, 4);
+    await tester.drag(find.text('Legs'), const Offset(-300, 0));
+    await pumpRounds(tester, 4);
+    await tester.tap(find.text('Delete').hitTestable());
+    await pumpRounds(tester, 6);
+    expect(find.text('Delete Legs?'), findsOneWidget);
+    await tester.tap(find.text('Keep day'));
+    await pumpRounds(tester, 6);
+    expect(app.drafts.state.entries[splitId]!.draft.days, hasLength(3));
+
+    await tester.tap(find.text('Legs'));
+    await pumpUntil(tester, find.text('Day name'));
+    await pumpRounds(tester, 6);
+    await tester.tap(fButtonByTooltip('Day options'));
+    await pumpRounds(tester, 4);
+    await tester.tap(find.text('Delete day'));
+    await pumpRounds(tester, 6);
+    expect(find.text('Delete Legs?'), findsOneWidget);
+    await tester.tap(find.text('Delete day').last);
+    await pumpRounds(tester, 8);
+    expect(app.drafts.state.entries, isEmpty);
+    expect(find.text('Day name'), findsNothing);
   });
 }

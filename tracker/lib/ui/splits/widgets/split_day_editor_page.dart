@@ -428,11 +428,20 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     );
   }
 
-  /// Asks nothing: the day only leaves the draft, and the Splits page this
-  /// goes back to offers it again.
-  void _deleteDay() {
+  /// Asks only when the day would be lost: otherwise it just leaves the
+  /// draft, and the Splits page this goes back to offers it again.
+  Future<void> _deleteDay() async {
+    final draft = _draft;
     final day = _day;
-    if (day == null) return;
+    final saved = _saved;
+    if (draft == null || day == null || saved == null) return;
+    final base = context.read<SplitDraftsCubit>().baseOf(
+      saved,
+      fallback: defaultSetTargetOf(context),
+    );
+    if (losesDay(base, draft, widget.dayIndex)) {
+      if (!await confirmLoseDay(context, day) || !mounted) return;
+    }
     _closing = true;
     _edit(
       (draft) => draft.removeDay(widget.dayIndex),

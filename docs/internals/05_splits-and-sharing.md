@@ -8,7 +8,7 @@ Every edit lands at once in a draft ([`SplitDraftsCubit`](../../tracker/lib/ui/s
 
 - The last edit can be undone until the next one. The undo itself is not saved. Typing has none.
 - A draft is the whole split. Save and Discard on a day's page cover the other days too, so Discard names them before it goes on.
-- Removing a day, an exercise or a set asks nothing, wherever it is done: it only leaves the draft.
+- Removing a day, an exercise or a set asks nothing, wherever it is done: it only leaves the draft. The exception is a day that was never saved and is the only change: the draft goes with it, so nothing could bring it back.
 - Days and rows remember their place in the saved split (`origin`) and whether they were dragged. [`split_diff.dart`](../../tracker/lib/domain/services/split_diff.dart) needs both to name the row that was moved, and not the neighbor it passed.
 - Every change the diff can find is worded for people, since the review sheet lists it before Save. A new field of a plan needs a line there, or it is saved without being shown.
 

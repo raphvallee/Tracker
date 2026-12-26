@@ -194,6 +194,29 @@ final Map<String, CaptureScenario> scenarios = {
     await s.shot('After Delete day');
   },
 
+  // The same for a day that was never saved, the only unsaved change.
+  'split-delete-new-day': (s) async {
+    s.drafts.edit(
+      s.fixtures.split,
+      (draft) => draft
+          .addDay('Leg Day')
+          .updateDay(
+            2,
+            (day) =>
+                day.addExercise(s.fixtures.benchId, const [SetTarget(8, 12)]),
+          ),
+    );
+    await s.openPage(
+      SplitDayEditorPage(splitId: s.fixtures.split.id, dayIndex: 2),
+      dataReady: () => hasText(s, 'Bench Press'),
+    );
+    await s.tap(fButtonByTooltip('Day options'));
+    await s.tap(find.text('Delete day'));
+    await s.shot('After Delete day on a new day');
+    await s.tap(find.text('Keep day'));
+    await s.closePage();
+  },
+
   // A short tour for video: Feed -> History -> Workout -> Feed.
   'feed-tour': (s) async {
     await s.hold(const Duration(seconds: 1));

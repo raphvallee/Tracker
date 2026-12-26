@@ -42,6 +42,26 @@ String? draftProblem(SplitDraft draft) {
   return null;
 }
 
+/// Whether deleting day [index] of [draft] loses it for good: a day that was
+/// never saved, and the only unsaved change. The draft goes with it, and Undo
+/// too. A day with nothing in it is no loss.
+bool losesDay(SplitDraft base, SplitDraft draft, int index) {
+  final day = draft.days[index];
+  return (day.exercises.isNotEmpty || day.description.trim().isNotEmpty) &&
+      draft.removeDay(index) == base;
+}
+
+/// Asks before a day that [losesDay] goes.
+Future<bool> confirmLoseDay(BuildContext context, DayDraft day) =>
+    showConfirmSheet(
+      context,
+      title: 'Delete ${day.title.trim().isEmpty ? 'this day' : day.title}?',
+      message: 'This day was never saved, so it cannot be restored.',
+      confirmLabel: 'Delete day',
+      cancelLabel: 'Keep day',
+      tone: ConfirmTone.destructive,
+    );
+
 String _discardLabel(int count) =>
     count == 1 ? 'Discard change' : 'Discard changes';
 
