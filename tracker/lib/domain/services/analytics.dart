@@ -92,8 +92,9 @@ const double maxOneRmReps = 15;
 /// [weight] lifted [reps] times, rated [rpe], as an estimated 1RM
 /// ([wathen1rm]), or null when the set says too little: above [maxOneRmReps]
 /// effective reps, or without a weight above zero. An assisted (negative)
-/// weight is not the load lifted without the body weight. A rated set counts the reps it had left
-/// ([effectiveRepsOf]), so going easier reads as no heavier.
+/// weight is not the load lifted without the body weight. A rated set counts
+/// the reps it had left ([effectiveRepsOf]), so going easier reads as no
+/// heavier.
 double? oneRmOf({required double weight, required double reps, double? rpe}) {
   final effective = effectiveRepsOf(reps, rpe);
   if (weight <= 0 || effective > maxOneRmReps) return null;

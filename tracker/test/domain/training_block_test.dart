@@ -32,27 +32,20 @@ void main() {
   });
 
   group('carriedOver', () {
-    test('gives an assisted weight more help, never less', () {
+    test('leaves an assisted weight and its date as they were', () {
       final before = PreviousPerformance(
         date: DateTime(2026, 10, 20),
         gymId: 3,
         sets: [
           WorkoutSet(exerciseId: 1, weight: -20, reps: 8, order: 0),
-          // Not a loadable weight: rounding to the nearest would take help.
+          // Not a loadable weight: rounding would take help away.
           WorkoutSet(exerciseId: 1, weight: -21, reps: 8, order: 1),
         ],
       );
-      List<double> at(int percent) => [
-        for (final set in carriedOver(
-          before,
-          percent,
-          unit: WeightUnit.kilograms,
-        ).sets)
-          set.weight,
-      ];
+      final carried = carriedOver(before, 10, unit: WeightUnit.pounds);
 
-      expect(at(80), [-25, -27.5]);
-      expect(at(100), [-20, -21]);
+      expect(carried.sets.map((s) => s.weight), [-20, -21]);
+      expect(carried.carryOverPercent, isNull);
     });
 
     test('scales weights in kg and copies the sets', () {

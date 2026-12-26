@@ -74,20 +74,25 @@ class _NewBlockSheetState extends State<_NewBlockSheet> {
     _StartingWeights.custom => _customPercent,
   };
 
+  static const _assistedStays = 'Assisted weights stay the same.';
+
   String get _startingWeightsDescription => switch (_startingWeights) {
     _StartingWeights.fresh =>
       'No suggested weights. Work back up from your first set.',
     _StartingWeights.p60 =>
-      'Suggested weights are 60% of what you last lifted before this block.',
+      'Suggested weights are 60% of what you last lifted before this block. '
+          '$_assistedStays',
     _StartingWeights.p70 =>
-      'Suggested weights are 70% of what you last lifted before this block.',
+      'Suggested weights are 70% of what you last lifted before this block. '
+          '$_assistedStays',
     _StartingWeights.p80 =>
-      'Suggested weights are 80% of what you last lifted before this block.',
+      'Suggested weights are 80% of what you last lifted before this block. '
+          '$_assistedStays',
     _StartingWeights.custom =>
       _customPercent == null
           ? 'Pick a percentage between 10 and 100.'
           : 'Suggested weights are $_customPercent% of what you last lifted '
-                'before this block.',
+                'before this block. $_assistedStays',
   };
 
   /// The earliest a new block may start: the current block's start, or null

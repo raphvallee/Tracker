@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -8,25 +6,34 @@ import 'package:tracker/domain/services/set_prefill.dart';
 
 /// [before] eased to [percent] percent: each weight scaled down and rounded
 /// to a loadable weight in [unit] ([roundToLoad]: 2.5 kg, or 5 lb). An
-/// assisted (negative) weight is help, so it scales up instead. Reps and
-/// everything else are unchanged, and the copy carries [percent] as its
-/// carry-over, so a screen can say "from your last block at 80%" instead of
-/// a date. The sets are copies: the originals may be Isar objects in use.
+/// assisted (negative) weight is help and stays as it was: without the body
+/// weight, any other amount of help is a guess. Reps and everything else are
+/// unchanged.
+///
+/// The copy carries [percent] as its carry-over, so a screen can say "from
+/// your last block at 80%" instead of a date. It carries none when the sets
+/// are assisted and no weight was scaled. The sets are copies: the originals
+/// may be Isar objects in use.
 PreviousPerformance carriedOver(
   PreviousPerformance before,
   int percent, {
   required WeightUnit unit,
 }) {
   final factor = percent / 100;
+  final unscaled =
+      before.sets.any((set) => set.weight < 0) &&
+      !before.sets.any((set) => set.weight > 0);
   return PreviousPerformance(
     date: before.date,
     gymId: before.gymId,
-    carryOverPercent: percent,
+    carryOverPercent: unscaled ? null : percent,
     sets: [
       for (final set in before.sets)
         WorkoutSet(
           exerciseId: set.exerciseId,
-          weight: _eased(set.weight, factor, unit),
+          weight: set.weight < 0
+              ? set.weight
+              : roundToLoad(set.weight * factor, unit),
           reps: set.reps,
           type: set.type,
           order: set.order,
@@ -36,12 +43,6 @@ PreviousPerformance carriedOver(
         ),
     ],
   );
-}
-
-double _eased(double weight, double factor, WeightUnit unit) {
-  if (weight >= 0 || factor <= 0) return roundToLoad(weight * factor, unit);
-  // Rounding to the nearest load must not take help away.
-  return math.min(weight, roundToLoad(weight / factor, unit));
 }
 
 /// Whether coming back after the latest workout should prompt for a new

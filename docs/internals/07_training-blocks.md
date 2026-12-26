@@ -28,7 +28,7 @@ A new read of sessions has to pick a side. When in doubt it follows the block; a
 
 ## Carry-over
 
-A block starts fresh, with no suggestions, or from a percentage of the last weights. Then an exercise not done yet in the block suggests its last performance before it, scaled and rounded to a weight that can be loaded, reps unchanged. An assisted (negative) weight is help, so it is divided by the percentage and never comes out as less help than before. The first set logged in the block takes over. Where a date would stand, the app says "From your last block at 80%", so a scaled number is never taken for something that was lifted.
+A block starts fresh, with no suggestions, or from a percentage of the last weights. Then an exercise not done yet in the block suggests its last performance before it, scaled and rounded to a weight that can be loaded, reps unchanged. An assisted (negative) weight is help and is not scaled: without the body weight, any other amount of help is a guess. It never comes out as less help than before, and when nothing was scaled it keeps its date instead of the percentage. The first set logged in the block takes over. Where a date would stand, the app says "From your last block at 80%", so a scaled number is never taken for something that was lifted.
 
 ## Asking for one
 
