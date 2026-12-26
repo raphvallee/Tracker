@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
@@ -78,6 +79,7 @@ class _SplitsPageState extends State<SplitsPage>
   /// slide into place on every open.
   List<SplitDayVisit>? _visits;
   Map<int, String> _names = const {};
+  Set<int> _timed = const {};
   bool _didLoad = false;
 
   /// The splits as last built: an edit builds only the one it changed.
@@ -109,11 +111,15 @@ class _SplitsPageState extends State<SplitsPage>
       )
       ..add(
         repo.exercises.watchAll().listen(
-          (exercises) => setWhenSeen(
-            () => _names = {
+          (exercises) => setWhenSeen(() {
+            _names = {
               for (final exercise in exercises) exercise.id: exercise.title,
-            },
-          ),
+            };
+            _timed = {
+              for (final exercise in exercises)
+                if (exercise.timed) exercise.id,
+            };
+          }),
         ),
       )
       ..add(repo.sessions.watchChanges().listen((_) => _loadVisits()));
@@ -326,6 +332,7 @@ class _SplitsPageState extends State<SplitsPage>
         isCurrent,
         trained,
         _names,
+        _timed,
         for (var day = 0; day < split.splitDays.length; day++) lastDone[day],
       ],
       () => _SplitSection(
@@ -340,6 +347,7 @@ class _SplitsPageState extends State<SplitsPage>
         trained: trained,
         lastDone: lastDone,
         names: _names,
+        timed: _timed,
         menuEnd: _menuEnds.putIfAbsent(split.id, GlobalKey.new),
         onMenuShown: _revealMenu,
         onMenuHidden: _releaseRoom,
@@ -408,6 +416,7 @@ class _SplitSection extends StatefulWidget {
     required this.trained,
     required this.lastDone,
     required this.names,
+    required this.timed,
     required this.menuEnd,
     required this.onMenuShown,
     required this.onMenuHidden,
@@ -435,6 +444,7 @@ class _SplitSection extends StatefulWidget {
   /// When each saved day (by position) was last trained.
   final Map<int, DateTime> lastDone;
   final Map<int, String> names;
+  final Set<int> timed;
 
   /// Keys the menu's last row, so the page can scroll it into view.
   final GlobalKey menuEnd;
@@ -461,7 +471,7 @@ class _SplitSectionState extends State<_SplitSection> {
     final draft =
         entry?.draft ?? SplitDraft.fromSplit(split, fallback: fallback);
     final base = entry?.base ?? draft;
-    final diff = diffSplit(base, draft, nameOf: _nameOf);
+    final diff = diffSplit(base, draft, nameOf: _nameOf, timed: widget.timed);
     // Opaque: sections pass over each other while the order slides.
     return ColoredBox(
       color: theme.colors.background,
@@ -520,6 +530,7 @@ class _SplitSectionState extends State<_SplitSection> {
                           context,
                           split: split,
                           names: widget.names,
+                          timed: widget.timed,
                         ),
                       ),
                     ),
@@ -532,6 +543,7 @@ class _SplitSectionState extends State<_SplitSection> {
                 entry,
                 fallback,
                 widget.names,
+                widget.timed,
                 for (var day = 0; day < split.splitDays.length; day++)
                   widget.lastDone[day],
               ],
@@ -545,6 +557,7 @@ class _SplitSectionState extends State<_SplitSection> {
                   fallback: fallback,
                   lastDone: widget.lastDone,
                   names: widget.names,
+                  timed: widget.timed,
                   arriving: widget.arriving,
                 ),
               ),
@@ -669,6 +682,7 @@ class _DayList extends StatelessWidget {
     required this.fallback,
     required this.lastDone,
     required this.names,
+    required this.timed,
     required this.arriving,
   });
 
@@ -683,6 +697,7 @@ class _DayList extends StatelessWidget {
   final SetTarget fallback;
   final Map<int, DateTime> lastDone;
   final Map<int, String> names;
+  final Set<int> timed;
 
   @override
   Widget build(BuildContext context) {
@@ -722,6 +737,7 @@ class _DayList extends StatelessWidget {
                       : null,
                   lastDone: day.origin == null ? null : lastDone[day.origin],
                   names: names,
+                  timed: timed,
                   onDelete: () => drafts.edit(
                     split,
                     (current) => current.removeDay(i),
@@ -1010,6 +1026,7 @@ class _DayRow extends StatefulWidget {
     required this.tag,
     required this.lastDone,
     required this.names,
+    required this.timed,
     required this.onDelete,
   });
 
@@ -1021,6 +1038,7 @@ class _DayRow extends StatefulWidget {
   final String? tag;
   final DateTime? lastDone;
   final Map<int, String> names;
+  final Set<int> timed;
   final VoidCallback onDelete;
 
   @override
@@ -1055,6 +1073,7 @@ class _DayRowState extends State<_DayRow> {
         tag: widget.tag,
         lastDone: widget.lastDone,
         names: widget.names,
+        timed: widget.timed,
       ),
     );
   }
@@ -1134,7 +1153,7 @@ class _DayRowState extends State<_DayRow> {
                               ),
                               Text(
                                 '${plural('exercise', day.exercises.length)}, '
-                                '${plural('set', day.setCount)}',
+                                '${setCountsLabel(day.workingSetCount, day.warmupCount)}',
                                 style: theme.typography.body.xs.copyWith(
                                   color: theme.colors.mutedForeground,
                                 ),
@@ -1176,12 +1195,14 @@ class _DayPeekCard extends StatelessWidget {
     required this.tag,
     required this.lastDone,
     required this.names,
+    required this.timed,
   });
 
   final DayDraft day;
   final String? tag;
   final DateTime? lastDone;
   final Map<int, String> names;
+  final Set<int> timed;
 
   /// Exercises listed before "and N more".
   static const _listed = 6;
@@ -1233,7 +1254,7 @@ class _DayPeekCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               '${plural('exercise', exercises.length)}, '
-              '${plural('set', day.setCount)} · '
+              '${setCountsLabel(day.workingSetCount, day.warmupCount)} · '
               '${last == null ? 'not done yet' : 'last done ${agoLabel(last)}'}',
               style: muted,
             ),
@@ -1270,7 +1291,13 @@ class _DayPeekCard extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      Text(setsSummary(exercise.sets), style: muted),
+                      Text(
+                        setsSummary(
+                          exercise.sets,
+                          timed: timed.contains(exercise.exerciseId),
+                        ),
+                        style: muted,
+                      ),
                     ],
                   ),
                 ),

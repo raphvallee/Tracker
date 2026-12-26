@@ -28,6 +28,11 @@ void main() {
       expect(top?.weight, 80);
       expect(top?.reps, 9);
     });
+
+    test('picks the longest hold of a timed exercise, not the heaviest', () {
+      final top = topSetOf([_set(1, 10, 45), _set(1, 0, 75)], timed: true);
+      expect(top?.reps, 75);
+    });
   });
 
   test('working volume and set count leave warm-ups out', () {

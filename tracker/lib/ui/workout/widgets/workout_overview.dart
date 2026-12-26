@@ -9,6 +9,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/superset.dart';
+import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
@@ -55,7 +56,7 @@ class _Overview {
       startTime = state.startTime ?? DateTime.now(),
       isPlan = state.planTitle != null,
       entries = workoutEntries(state),
-      setCount = state.sets.length;
+      setCounts = loggedCountsLabel(state.sets);
 
   final String title;
   final int? gymId;
@@ -63,7 +64,9 @@ class _Overview {
   final DateTime startTime;
   final bool isPlan;
   final List<WorkoutEntry> entries;
-  final int setCount;
+
+  /// What is logged: "2 sets, 1 warm-up".
+  final String setCounts;
 
   /// The exercises the workout's gym does not have.
   final Set<int> missing;
@@ -357,7 +360,14 @@ class _Header extends StatelessWidget {
                       ),
                       if (progress.total == 0) ...[
                         const SizedBox(width: 12),
-                        Text(plural('set', overview.setCount), style: muted),
+                        Flexible(
+                          child: Text(
+                            overview.setCounts,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: muted,
+                          ),
+                        ),
                       ],
                       if (gymName != null) ...[
                         const SizedBox(width: 12),
@@ -662,8 +672,9 @@ class _ExerciseList extends StatelessWidget {
       title: 'Remove ${entry.exercise.name}?',
       message: entry.sets.isEmpty
           ? 'This will remove it from this workout.'
-          : 'This will delete its ${plural('set', entry.sets.length)} from '
-                'this workout.',
+          : 'This will delete its '
+                '${loggedCountsLabel(entry.sets, joiner: ' and ')} from this '
+                'workout.',
       confirmLabel: 'Remove exercise',
       cancelLabel: 'Keep exercise',
       tone: ConfirmTone.destructive,
@@ -729,13 +740,16 @@ class _EntryTile extends StatelessWidget {
         style: muted.copyWith(color: accents.live, fontWeight: FontWeight.w600),
       );
     } else if (entry.isDone) {
-      final best = _bestSet(entry.sets);
+      final timed = isTimedExercise(context, entry.exercise.exerciseId);
+      final best = topSetOf([
+        for (final set in entry.sets) set.toWorkoutSet(),
+      ], timed: timed);
       final movement = entry.exercise.pattern?.inSentence;
       subtitle = Text(
         best == null
             ? 'Done'
             : '${movement == null ? 'Best set' : 'For $movement, best'} '
-                  '${setLabel(context, best.weight, best.reps, timed: isTimedExercise(context, entry.exercise.exerciseId))}',
+                  '${setLabel(context, best.weight, best.reps, timed: timed)}',
         style: muted,
       );
     } else if (entry.exercise.isOpen) {
@@ -927,7 +941,7 @@ class _EntryTile extends StatelessWidget {
     if (entry.planned == 0) {
       return entry.sets.isEmpty
           ? 'No sets yet'
-          : '${plural('set', entry.sets.length)} logged';
+          : '${loggedCountsLabel(entry.sets)} logged';
     }
     final targets = [
       for (final set in entry.exercise.sets) SetTarget.fromPlanned(set),
@@ -961,19 +975,6 @@ String _typedLabel(BuildContext context, PlanExercise exercise) {
       ? formatWeight(context, weight)
       : plural('set', 1);
   return 'Not logged yet: $what';
-}
-
-ActiveSet? _bestSet(List<ActiveSet> sets) {
-  ActiveSet? best;
-  for (final set in sets) {
-    if (set.isWarmup) continue;
-    if (best == null ||
-        set.weight > best.weight ||
-        (set.weight == best.weight && set.reps > best.reps)) {
-      best = set;
-    }
-  }
-  return best;
 }
 
 /// A finished exercise's tick, or PR when one of its sets is one.
@@ -1073,7 +1074,9 @@ class _NextSet extends StatelessWidget {
             : SetTarget.fromPlanned(planned)
                   .describe(timed: loaded?.exercise?.timed ?? false);
         return Text(
-          target == null ? 'Next: set ${index + 1}' : 'Next set: $target',
+          target == null
+              ? 'Next: set ${entry.workingLogged + 1}'
+              : 'Next set: $target',
           style: style,
         );
       },
