@@ -5,6 +5,7 @@ import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/fuzzy_search.dart';
 import 'package:tracker/domain/services/session_summary.dart';
+import 'package:tracker/domain/services/split_share.dart' show normalizedName;
 import 'package:tracker/domain/services/split_rotation.dart';
 
 /// How every list orders names: A to Z whatever the case, and names that
@@ -330,19 +331,19 @@ class ExerciseLibrary {
   /// a movement to match them all. The last two forgive typos; each part is A
   /// to Z. Text with no letter a to z or digit only finds names that hold it.
   List<Exercise> search(String text) {
-    final typed = text.trim().toLowerCase();
+    final typed = normalizedName(text);
     if (typed.isEmpty) return exercises;
     final query = FuzzyQuery(typed);
     final asTyped = <Exercise>[];
     final byName = <Exercise>[];
     final byOther = <Exercise>[];
     for (final exercise in exercises) {
-      if (exercise.title.toLowerCase().contains(typed)) {
+      final (title, name, all) = _wordsFor(exercise);
+      if (title.contains(typed)) {
         asTyped.add(exercise);
         continue;
       }
       if (query.isEmpty) continue;
-      final (name, all) = _wordsFor(exercise);
       if (query.findsAll(name)) {
         byName.add(exercise);
       } else if (query.findsAll(all)) {
@@ -356,16 +357,20 @@ class ExerciseLibrary {
   /// not pay for it: call when a search field gets focus.
   void prepareSearch() => exercises.forEach(_wordsFor);
 
-  /// The words of each exercise split so far, by id: its name's, and all it
-  /// is found by.
-  final Map<int, (List<String>, List<String>)> _words = {};
+  /// Each exercise prepared for search so far, by id: its [normalizedName],
+  /// the name's words, and all the words it is found by.
+  final Map<int, (String, List<String>, List<String>)> _words = {};
 
-  (List<String>, List<String>) _wordsFor(Exercise exercise) =>
+  (String, List<String>, List<String>) _wordsFor(Exercise exercise) =>
       _words[exercise.id] ??= _wordsOf(exercise);
 
-  static (List<String>, List<String>) _wordsOf(Exercise exercise) {
+  static (String, List<String>, List<String>) _wordsOf(Exercise exercise) {
     final name = searchWords(exercise.title);
-    return (name, [...name, ..._otherWords(exercise)]);
+    return (
+      normalizedName(exercise.title),
+      name,
+      [...name, ..._otherWords(exercise)],
+    );
   }
 
   static Iterable<String> _otherWords(Exercise exercise) => searchWords(

@@ -561,8 +561,8 @@ class SplitImportPlan {
   /// The places of the shared exercises this library does not have yet.
   final List<int> newExercises;
 
-  /// A new shared exercise (by place) named like an earlier one -> the place
-  /// of that one, which is the only one added.
+  /// A new shared exercise (by place) named and timed like an earlier one ->
+  /// the place of that one, which is the only one added.
   final Map<int, int> repeats;
 
   bool isNew(int exercise) => !existing.containsKey(exercise);
@@ -622,15 +622,15 @@ SplitImportPlan planSplitImport(
   final existing = <int, int>{};
   final newExercises = <int>[];
   final repeats = <int, int>{};
-  final newByName = <String, int>{};
+  final newByKind = <(String, bool), int>{};
   for (final (i, exercise) in bundle.exercises.indexed) {
-    final name = normalizedName(exercise.title);
-    if (byName[name] case final id?) {
+    final kind = nameAndKind(exercise.title, exercise.timed);
+    if (byName[kind.$1] case final id?) {
       existing[i] = id;
-    } else if (newByName[name] case final first?) {
+    } else if (newByKind[kind] case final first?) {
       repeats[i] = first;
     } else {
-      newByName[name] = i;
+      newByKind[kind] = i;
       newExercises.add(i);
     }
   }
@@ -678,6 +678,11 @@ List<Equipment> exerciseEquipment(List<Equipment> equipment) =>
 /// A name compared without case or extra spaces.
 String normalizedName(String name) =>
     name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+/// What makes two new exercises one: the name, and whether sets are held for
+/// a time or counted in reps.
+(String, bool) nameAndKind(String name, bool timed) =>
+    (normalizedName(name), timed);
 
 /// [name], or [name] numbered from 2 when [taken] (normalized) has it. Never
 /// longer than [maxNameLength].

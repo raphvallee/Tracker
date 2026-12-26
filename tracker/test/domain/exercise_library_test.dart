@@ -163,6 +163,7 @@ void main() {
       expect(lib.search('adduction').take(2), [adduction, abduction]);
       expect(lib.search('down'), [pulldown]);
       expect(lib.search('жим'), [cyrillic]);
+      expect(lib.search('жим  лёжа'), [cyrillic]);
     });
   });
 }

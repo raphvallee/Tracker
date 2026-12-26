@@ -297,6 +297,25 @@ void main() {
   group('planSplitImport', () {
     final bundle = SplitBundle.of([_split()], _library);
 
+    test('adds a name shared twice once, but once per kind', () {
+      SharedExercise press(String title, {bool timed = false}) =>
+          SharedExercise(title: title, timed: timed);
+      final plan = planSplitImport(
+        SplitBundle(
+          exercises: [
+            press('My Press'),
+            press('My  Press', timed: true),
+            press('my press'),
+          ],
+          splits: const [],
+        ),
+        library: const [],
+        splitTitles: const [],
+      );
+      expect(plan.newExercises, [0, 1]);
+      expect(plan.repeats, {2: 0});
+    });
+
     test('matches exercises by name, ignoring case and spaces', () {
       final plan = planSplitImport(
         bundle,
