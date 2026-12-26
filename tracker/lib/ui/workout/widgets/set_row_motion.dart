@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/step_button.dart';
 
 /// The motion of the exercise page's set rows. Two rows move on every frame
 /// as one set gives way to the next, each with text fields in it, so nothing
@@ -1308,6 +1309,20 @@ class RenderSetNumber extends RenderBox
 
   Rect _captionRoom = Rect.zero;
 
+  /// Where a tap reaches the button in [slot]: from the box's edges to a
+  /// finger's width in, over the number's side. It is drawn smaller than that,
+  /// or two pairs would not fit on a narrow phone.
+  Rect _tapZoneOf(SetNumberSlot slot) {
+    final room = _rooms[slot]!;
+    final width = math.max(StepButton.minTapSize, room.right - room.left);
+    return Rect.fromLTWH(
+      slot == SetNumberSlot.less ? 0 : _box.width - width,
+      0,
+      width,
+      _box.height,
+    );
+  }
+
   @override
   void setupParentData(RenderObject child) {
     if (child.parentData is! BoxParentData) child.parentData = BoxParentData();
@@ -1327,19 +1342,25 @@ class RenderSetNumber extends RenderBox
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    for (final slot in const [
-      SetNumberSlot.less,
-      SetNumberSlot.more,
-      SetNumberSlot.error,
-    ]) {
+    for (final slot in const [SetNumberSlot.less, SetNumberSlot.more]) {
       final child = childForSlot(slot);
-      if (child == null) continue;
-      if (!(_rooms[slot]?.contains(position) ?? true)) continue;
-      final hit = result.addWithPaintOffset(
-        offset: _offsetOf(child),
-        position: position,
+      if (child == null || !_tapZoneOf(slot).contains(position)) continue;
+      // Beside the button counts as on it.
+      final center = child.size.center(Offset.zero);
+      final hit = result.addWithRawTransform(
+        transform: MatrixUtils.forceToPoint(center),
+        position: center,
         hitTest: (result, position) =>
             child.hitTest(result, position: position),
+      );
+      if (hit) return true;
+    }
+    if (childForSlot(SetNumberSlot.error) case final error?) {
+      final hit = result.addWithPaintOffset(
+        offset: _offsetOf(error),
+        position: position,
+        hitTest: (result, position) =>
+            error.hitTest(result, position: position),
       );
       if (hit) return true;
     }

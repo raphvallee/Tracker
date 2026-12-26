@@ -14,7 +14,7 @@ class EffortChoice {
 }
 
 /// Asks how hard a set was on [scale], RPE 0 to 10 or RIR 0 to 5+: one tap
-/// picks and closes. [rpe] is the set's rating so far, marked in the live accent, or
+/// picks and closes, one on the marked value clears it. [rpe] is the set's rating so far, marked in the live accent, or
 /// in ink when not [live] (a past workout's set). Null when dismissed.
 Future<EffortChoice?> showEffortSheet(
   BuildContext context, {
@@ -66,10 +66,17 @@ class _EffortSheet extends StatelessWidget {
       return FTappable(
         semanticsLabel: '${scale.label} $label',
         selected: selected,
-        // Picking the marked value again keeps the rating as stored: an older
-        // RIR 7 reads 5+ and stays 7.
-        onPress: () =>
-            Navigator.of(context).pop(EffortChoice(selected ? rpe : stored)),
+        // Picking the marked value again clears it, as on the strip. The open
+        // one keeps the rating as stored: an older RIR 7 reads 5+ and stays 7.
+        onPress: () => Navigator.of(context).pop(
+          EffortChoice(
+            !selected
+                ? stored
+                : isOpenRir(scale, stored)
+                ? rpe
+                : null,
+          ),
+        ),
         child: Container(
           height: 48,
           alignment: Alignment.center,
