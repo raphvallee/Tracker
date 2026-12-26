@@ -32,7 +32,7 @@ Rules for writing tests, and for asking for them in review.
 | `test/ui/<feature>/` | cubits and widgets | seconds |
 | `test/ui/visual_screenshots/` | the sweep that renders every page | the slowest |
 
-Helpers live in `tracker/testing/`, never in a test file that another one imports. `tracker/integration_test/` captures the real app and `tracker/benchmark/` measures it on a device. `flutter test` runs neither.
+Helpers live in `tracker/testing/`, never in a test file that another one imports. One-off captures live in `capture_scenario_test.dart` next to the sweep; `tracker/integration_test/` holds the legacy real-window captures and `tracker/benchmark/` measures on a device. `flutter test` runs neither integration folder.
 
 ## The screenshot sweep
 

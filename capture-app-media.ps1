@@ -1,6 +1,7 @@
 #Captures a screenshot or a video of the running Tracker app window using
-#ffmpeg gdigrab (window capture by title). See docs/operations/01_screenshots-and-video.md for the
-#full agent procedure.
+#ffmpeg gdigrab (window capture by title). Legacy fallback for human demos
+#only: agent-driven captures use capture.ps1 (headless). See
+#docs/operations/01_screenshots-and-video.md for the full procedure.
 #
 #The desktop window title is "Tracker" - set at runtime by lib/main.dart
 #(setWindowTitle via the window_size plugin); windows/runner/main.cpp only

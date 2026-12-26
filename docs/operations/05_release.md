@@ -135,7 +135,7 @@ caption.
 
 ## 3. Capture before and after
 
-Use Tier 1 from [Screenshots and video](./01_screenshots-and-video.md). It renders deterministically without
+Use the sweep from [Screenshots and video](./01_screenshots-and-video.md). It renders deterministically without
 a window. The default release viewport is 800x600. Add 320x568 and 1280x720
 when the PR changes responsive layout, text scaling, overflow, or a
 small-screen-only state (CI runs only the 375x667 iPhone SE sweep; the other
@@ -219,8 +219,8 @@ Copy-Item $before.FullName "$stage\upload\before-$slug-800x600.png"
 Copy-Item $after.FullName "$stage\upload\after-$slug-800x600.png"
 ```
 
-For interaction states or platform UI the sweep cannot reach, use Tier 2 from
-[Screenshots and video](./01_screenshots-and-video.md) and run it from both worktrees the same way.
+For one-off interaction states, use `capture.ps1 -Ref` from
+[Screenshots and video](./01_screenshots-and-video.md), which captures both worktrees the same way.
 
 Do not commit the PNGs. `tracker/build/` is gitignored; the images belong in
 the release assets.
