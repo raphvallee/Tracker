@@ -192,9 +192,13 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
               _Stat(label: 'Workouts', value: '${summary.sessionCount}'),
               const SizedBox(width: 8),
               _Stat(
-                label: 'Best 1RM',
+                label: bestOneRmLabel,
                 value: summary.best1rm > 0
-                    ? formatWeight(context, summary.best1rm)
+                    ? graphValueLabel(
+                        context,
+                        GraphMetric.best1rm,
+                        summary.best1rm,
+                      )
                     : '-',
               ),
               const SizedBox(width: 8),
@@ -227,7 +231,7 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
         if (volume != null) GraphPanel(series: volume),
         const SizedBox(height: 24),
         Text(
-          'Best estimated 1RM over time',
+          '${graphMetricLabel(GraphMetric.best1rm)} over time',
           style: theme.typography.body.md.copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
@@ -285,6 +289,7 @@ class _Stat extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 label,
+                textAlign: TextAlign.center,
                 style: theme.typography.body.xs.copyWith(
                   color: theme.colors.mutedForeground,
                 ),

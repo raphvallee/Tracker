@@ -508,7 +508,7 @@ class _ExerciseBody extends StatefulWidget {
   /// superset.
   final WorkoutEntry? next;
 
-  /// The day's name ("Free workout" without a plan).
+  /// The day's name ("Empty workout" without a plan).
   final String title;
   final bool isPlan;
   final DateTime startTime;

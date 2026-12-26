@@ -40,6 +40,10 @@ String graphMetricLabel(GraphMetric metric) => switch (metric) {
   GraphMetric.longestHold => 'Longest hold',
 };
 
+/// The highest [GraphMetric.best1rm] of a page, next to a graph whose headline
+/// reads the newest one.
+const String bestOneRmLabel = 'Best estimated 1RM';
+
 String graphMetricShortLabel(GraphMetric metric) => switch (metric) {
   GraphMetric.best1rm => 'Est. 1RM',
   GraphMetric.record1rm => '1RM PR',
@@ -49,11 +53,11 @@ String graphMetricShortLabel(GraphMetric metric) => switch (metric) {
 };
 
 String graphMetricDescription(GraphMetric metric) => switch (metric) {
-  GraphMetric.best1rm => 'Your best set each session, worked out to one rep',
+  GraphMetric.best1rm => 'Your best set each workout, worked out to one rep',
   GraphMetric.record1rm => 'Your best 1RM ever. It only climbs on a new PR',
-  GraphMetric.peakWeight => 'The most weight on the bar each session, any reps',
+  GraphMetric.peakWeight => 'The most weight on the bar each workout, any reps',
   GraphMetric.volume => 'Weight × reps by week or month, in home gym weight',
-  GraphMetric.longestHold => 'Your longest working set each session',
+  GraphMetric.longestHold => 'Your longest working set each workout',
 };
 
 /// How machine weights count, under numbers that other gyms feed.
@@ -144,7 +148,7 @@ class GraphHeadline {
     required this.note,
     this.record,
     this.hold = false,
-    this.empty = 'No sessions',
+    this.empty = 'No workouts',
   });
 
   /// What stands where the value would when there is none.
@@ -236,11 +240,11 @@ GraphHeadline _graphHeadline(
   }
   final latest = series.latest;
   if (latest == null) {
-    // There were sessions: saying otherwise would be false.
+    // There were workouts: saying otherwise would be false.
     if (series.leftOut) {
       return const GraphHeadline(empty: 'Not compared', note: 'with home gym');
     }
-    // Read after "No sessions".
+    // Read after "No workouts".
     return GraphHeadline(
       note: words == 'this block'
           ? 'in this block yet'
@@ -324,7 +328,7 @@ class GraphHeadlineView extends StatelessWidget {
     final value = headline.value;
     final change = headline.change;
     final unit = headline.hold ? '' : ' ${weightUnitOf(context).symbol}';
-    // Without a value the note ends the sentence "No sessions" starts. Only
+    // Without a value the note ends the sentence "No workouts" starts. Only
     // a tile is too narrow to hold it on one line.
     final joined = value == null && size != GraphHeadlineSize.tile;
     return Column(
@@ -368,7 +372,7 @@ class GraphHeadlineView extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   // The line keeps the value's height even when it says
-                  // "No sessions" in smaller type.
+                  // "No workouts" in smaller type.
                   strutStyle: StrutStyle(
                     fontSize: valueSize,
                     height: 1.15,

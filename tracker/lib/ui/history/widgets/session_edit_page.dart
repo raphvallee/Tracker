@@ -1511,7 +1511,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       title: 'Delete ${session.title}?',
       message:
           '${timeRangeLabel(session.startTime, session.endTime)}. This '
-          "can't be undone.",
+          'cannot be undone.',
       confirmLabel: 'Delete workout',
       cancelLabel: 'Keep workout',
       tone: ConfirmTone.destructive,

@@ -29,7 +29,7 @@ void openSharedSplit(BuildContext context, String text) {
   } on SplitShareException catch (error) {
     showFToast(
       context: context,
-      title: const Text("Couldn't open the split"),
+      title: const Text('Could not open the split.'),
       description: Text(error.message),
       duration: const Duration(seconds: 5),
     );
@@ -126,7 +126,7 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
       setState(() => _saving = false);
       showFToast(
         context: context,
-        title: const Text("Couldn't import the split."),
+        title: const Text('Could not import the split.'),
         duration: const Duration(seconds: 4),
       );
     }

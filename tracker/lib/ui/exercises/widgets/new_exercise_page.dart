@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
@@ -181,7 +182,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
       ..addAll(worked.secondary.difference(_ownSecondary).difference(_primary));
   }
 
-  /// "From Chest press: pectoralis major": what the movements filled in of
+  /// "From Chest press: Mid chest": what the movements filled in of
   /// [selected], whose ticks may be off screen. Null when nothing.
   String? _filledNote(
     Set<Muscle> worked,
@@ -192,7 +193,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
     final filled = [
       for (final m in Muscle.muscleToGroup.keys)
         if (worked.contains(m) && selected.contains(m) && !own.contains(m))
-          m.scientificName,
+          muscleLabel(m),
     ];
     if (filled.isEmpty) return null;
     return 'From ${_movements.map((m) => m.label).join(', ')}: '
@@ -232,7 +233,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
           ? '${exercise.title} is in use'
           : 'Delete ${exercise.title}?',
       message: !referenced
-          ? "It leaves your exercises. This can't be undone."
+          ? 'It leaves your exercises. This cannot be undone.'
           : [
               if (places.isNotEmpty)
                 'It is in $where. Remove it from there first to delete it.',
@@ -488,7 +489,7 @@ class _MuscleSelectGroup extends StatelessWidget {
         for (final m in Muscle.muscleToGroup.keys)
           FSelectGroupItemMixin.checkbox(
             value: m,
-            label: Text(m.scientificName),
+            label: Text(muscleLabel(m)),
             description: taken.contains(m)
                 ? const Text('Already primary')
                 : null,

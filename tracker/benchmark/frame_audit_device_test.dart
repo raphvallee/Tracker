@@ -781,13 +781,13 @@ Future<void> _overview(Audit a) async {
     await a.tap(
       'Finish sheet: open',
       a.text('Finish'),
-      shows: a.text('Save workout'),
+      shows: a.text('Finish workout'),
     );
     await a.tap('Finish sheet: close', a.text('Keep going'));
     await a.quiet(a.text('Finish'));
     await a.tap(
       'Save workout: back to Start',
-      a.text('Save workout'),
+      a.text('Finish workout'),
       settle: 1500,
     );
   }, cleanUp: a.dropSaved);
@@ -1296,12 +1296,12 @@ Future<void> _records(Audit a) async {
     await a.tap(
       'Finish sheet with a PR: open',
       a.text('Finish'),
-      shows: a.text('Save workout'),
+      shows: a.text('Finish workout'),
       settle: 900,
     );
     await a.tap(
       'Save workout with a PR: back to Start',
-      a.text('Save workout'),
+      a.text('Finish workout'),
       settle: 1500,
     );
     await a.openTab(1);

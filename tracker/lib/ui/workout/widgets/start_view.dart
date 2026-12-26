@@ -721,7 +721,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
                     ),
                   FItem(
                     key: const ValueKey('train-from-empty'),
-                    title: const Text('Empty workout'),
+                    title: const Text(emptyWorkoutName),
                     subtitle: const Text('Pick exercises as you go'),
                     onPress: () async {
                       Navigator.of(sheetContext).pop();

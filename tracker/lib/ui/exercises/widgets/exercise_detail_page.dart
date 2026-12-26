@@ -11,6 +11,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/analytics.dart';
+import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/personal_best.dart';
@@ -198,17 +199,13 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                   ),
                   _InfoRow(
                     label: 'Primary muscles',
-                    value: exercise.primaryMuscle
-                        .map((m) => m.scientificName)
-                        .join(', '),
+                    value: muscleLabels(exercise.primaryMuscle),
                   ),
                   if (exercise.secondaryMuscle != null &&
                       exercise.secondaryMuscle!.isNotEmpty)
                     _InfoRow(
                       label: 'Secondary muscles',
-                      value: exercise.secondaryMuscle!
-                          .map((m) => m.scientificName)
-                          .join(', '),
+                      value: muscleLabels(exercise.secondaryMuscle!),
                     ),
                   _InfoRow(
                     label: 'Equipment',
@@ -255,9 +252,13 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                           )
                         else ...[
                           _Stat(
-                            label: 'Best 1RM',
+                            label: bestOneRmLabel,
                             value: summary.best1rm > 0
-                                ? formatWeight(context, summary.best1rm)
+                                ? graphValueLabel(
+                                    context,
+                                    GraphMetric.best1rm,
+                                    summary.best1rm,
+                                  )
                                 : '-',
                           ),
                           const SizedBox(width: 8),
@@ -270,7 +271,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                         ],
                         const SizedBox(width: 8),
                         _Stat(
-                          label: 'Sessions',
+                          label: 'Workouts',
                           value: '${summary.sessionCount}',
                         ),
                       ],
@@ -293,7 +294,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                   Text(
                     exercise.timed
                         ? 'Longest hold over time'
-                        : 'Best working-set 1RM over time',
+                        : '${graphMetricLabel(GraphMetric.best1rm)} over time',
                     style: theme.typography.body.sm,
                   ),
                   const SizedBox(height: 8),
@@ -495,6 +496,7 @@ class _Stat extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 label,
+                textAlign: TextAlign.center,
                 style: theme.typography.body.xs.copyWith(
                   color: theme.colors.mutedForeground,
                 ),

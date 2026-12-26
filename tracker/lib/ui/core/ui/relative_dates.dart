@@ -25,7 +25,7 @@ const _weekdays = [
   'Sunday',
 ];
 
-/// "today", "yesterday", a weekday within the last week, else "Mar 3"
+/// "today", "yesterday", a weekday within the last week, else "9 Nov"
 /// (with the year when it is not this year's).
 String dayLabel(DateTime date, {DateTime? now}) {
   final today = now ?? DateTime.now();
@@ -33,8 +33,8 @@ String dayLabel(DateTime date, {DateTime? now}) {
   if (days <= 0) return 'today';
   if (days == 1) return 'yesterday';
   if (days < 7) return _weekdays[date.weekday - 1];
-  final month = '${_months[date.month - 1]} ${date.day}';
-  return date.year == today.year ? month : '$month, ${date.year}';
+  final label = dayMonthLabel(date);
+  return date.year == today.year ? label : '$label ${date.year}';
 }
 
 /// "today", "yesterday", "3 days ago", "2 weeks ago", "5 months ago".

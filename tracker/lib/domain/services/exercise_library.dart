@@ -58,6 +58,10 @@ String muscleLabel(Muscle muscle) => switch (muscle) {
   Muscle.forearms => 'Forearms',
 };
 
+/// "Lats, Rear delts".
+String muscleLabels(Iterable<Muscle> muscles) =>
+    muscles.map(muscleLabel).join(', ');
+
 /// [exercises] under each muscle group their target muscles belong to: an
 /// exercise for two muscles of one group is listed once.
 Map<MuscleGroup, List<Exercise>> groupExercisesByMuscle(

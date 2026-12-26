@@ -116,7 +116,7 @@ class _ShareSheet extends StatelessWidget {
       if (host.mounted) {
         showFToast(
           context: host,
-          title: const Text("Couldn't share the split."),
+          title: const Text('Could not share the split.'),
           description: Text(
             fitsQrCode
                 ? 'Try Show QR code or Copy as text.'

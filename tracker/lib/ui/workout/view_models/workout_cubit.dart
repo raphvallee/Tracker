@@ -18,6 +18,9 @@ import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/superset_order.dart';
 
+/// What a workout started without a plan is called.
+const String emptyWorkoutName = 'Empty workout';
+
 class ActiveSet {
   const ActiveSet({
     required this.exerciseId,
@@ -643,7 +646,7 @@ class WorkoutSnapshot {
       sets.any((set) => set.exerciseId == exerciseId);
 
   /// What it is called where it shows on its own.
-  String get name => title ?? planTitle ?? 'Free workout';
+  String get name => title ?? planTitle ?? emptyWorkoutName;
 
   /// What it is saved to History as.
   String get sessionTitle =>
@@ -1092,7 +1095,7 @@ class WorkoutState {
   final String? planTitle;
 
   /// What the running workout is called.
-  String get name => title ?? planTitle ?? 'Free workout';
+  String get name => title ?? planTitle ?? emptyWorkoutName;
 
   /// Title of the split a plan workout came from; [planTitle] holds the day.
   final String? splitTitle;

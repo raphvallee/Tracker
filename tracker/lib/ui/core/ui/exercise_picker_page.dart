@@ -188,9 +188,7 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
             : null,
         title: Text(exercise.title),
         subtitle: Text(
-          exercise.primaryMuscle
-              .map((muscle) => muscle.scientificName)
-              .join(', '),
+          muscleLabels(exercise.primaryMuscle),
           overflow: TextOverflow.ellipsis,
         ),
         onPress: () => Navigator.of(context).pop(exercise),

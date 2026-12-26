@@ -38,8 +38,8 @@ class _GoTo extends _FinishChoice {
 /// Finish, from the overview or an exercise page. With nothing logged there
 /// is nothing to decide: the workout ends at once and the start screen
 /// offers Undo. With anything logged a sheet says what is left, each open
-/// exercise a tap away through [openExercise], and only Save workout writes
-/// it to history.
+/// exercise a tap away through [openExercise], and only its Finish workout
+/// writes it to history.
 Future<void> finishWorkout(
   BuildContext context, {
   required ValueChanged<int> openExercise,
@@ -134,7 +134,7 @@ class _FinishSheet extends StatelessWidget {
                 flex: 3,
                 child: AccentButton(
                   large: true,
-                  label: 'Save workout',
+                  label: 'Finish workout',
                   onPress: () => close(const _Save()),
                 ),
               ),

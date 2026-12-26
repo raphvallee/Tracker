@@ -264,7 +264,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                       children: <Widget>[
                         Expanded(
                           child: Text(
-                            'Sessions',
+                            'Workouts',
                             style: theme.typography.body.md.copyWith(
                               fontWeight: FontWeight.w600,
                             ),

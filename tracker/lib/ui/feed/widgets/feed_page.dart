@@ -83,7 +83,7 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
     } catch (error, stackTrace) {
       AppLog.error('feed-analytics', error, stackTrace);
       if (!mounted) return;
-      // Without this the graphs silently read "No sessions".
+      // Without this the graphs silently read "No workouts".
       setState(() => _analyticsError = error);
     }
   }

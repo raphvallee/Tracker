@@ -121,13 +121,13 @@ void main() {
     await pumpUntil(find.text('Start empty workout'));
     await tester.tap(find.text('Start empty workout'));
     await pumpUntil(find.text('Add an exercise to start logging sets.'));
-    expect(find.text('Free workout'), findsOneWidget);
+    expect(find.text('Empty workout'), findsOneWidget);
 
     // Adding an exercise opens its page straight away.
     await tester.tap(find.text('Add exercise').last);
     await pumpUntil(find.text('Bench Press').hitTestable());
     await tester.tap(find.text('Bench Press'));
-    await pumpUntil(find.text('Free workout, exercise 1 of 1'));
+    await pumpUntil(find.text('Empty workout, exercise 1 of 1'));
     expect(cubit.state.plan.single.exerciseId, exerciseId);
 
     // Last session's two sets come back as two prefilled rows, warm-up
