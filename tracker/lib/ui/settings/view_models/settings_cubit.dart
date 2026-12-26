@@ -614,6 +614,16 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     emit(state.copyWith(graphs: graphs));
   }
 
+  /// Drops the graphs of a deleted exercise.
+  void forgetExercise(int exerciseId) => emit(
+    state.copyWith(
+      graphs: [
+        for (final graph in state.graphs)
+          if (graph.exerciseId != exerciseId) graph,
+      ],
+    ),
+  );
+
   void setGraphRange(GraphTimeframe range) =>
       emit(state.copyWith(graphRange: range));
 
