@@ -25,7 +25,7 @@ The range goes up to 5 to 1, because pulleys really do differ that much.
 
 A factor can be set by hand, as two weights that feel the same. An estimate never overwrites it: it learns the new estimate beside it, so going back is possible.
 
-Making another gym the home gym measures every factor set by hand against the new one. A machine the new home has no factor for loses the one set by hand, since nothing links the two.
+Making another gym the home gym measures every factor set by hand against the new one. A machine the new home has no factor for loses the one set by hand, since nothing links the two. A backup added from a device with another home gym is converted the same way, and says how many it left out.
 
 ## When it is worked out again
 

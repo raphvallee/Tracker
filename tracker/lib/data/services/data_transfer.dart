@@ -121,6 +121,7 @@ Future<BackupMerge> restoreByAdding(
     await repo.putEverything(
       exercises: merge.exercises,
       gyms: merge.gyms,
+      updatedGyms: merge.updatedGyms,
       splits: merge.splits,
       sessions: merge.sessions,
     );

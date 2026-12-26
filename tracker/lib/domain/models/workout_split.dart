@@ -108,10 +108,13 @@ bool exercisePlanEquals(List<ExerciseItem> a, List<ExerciseItem> b) {
     if (a[i].exerciseId != b[i].exerciseId) return false;
     if (a[i].pattern != b[i].pattern) return false;
     if (a[i].supersetWithNext != b[i].supersetWithNext) return false;
+    // Old splits save the default rest as 0.
+    if ((a[i].restSeconds ?? 0) != (b[i].restSeconds ?? 0)) return false;
     if (a[i].sets.length != b[i].sets.length) return false;
     for (var j = 0; j < a[i].sets.length; j++) {
       if (a[i].sets[j].minReps != b[i].sets[j].minReps ||
           a[i].sets[j].maxReps != b[i].sets[j].maxReps ||
+          a[i].sets[j].isWarmup != b[i].sets[j].isWarmup ||
           (a[i].sets[j].instructions ?? '') !=
               (b[i].sets[j].instructions ?? '')) {
         return false;

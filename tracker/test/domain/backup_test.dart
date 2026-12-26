@@ -241,7 +241,8 @@ void main() {
         ]);
         expect(merge.gyms.first.machineSetups.single.exerciseId, 5);
         expect(merge.gyms.first.unavailableExercises, [6]);
-        expect(merge.gyms.last.perExerciseMultipliers.single.exerciseId, 5);
+        // An estimate against another home gym is worked out again instead.
+        expect(merge.gyms.last.perExerciseMultipliers, isEmpty);
 
         // Same name, other plan (exercise 1 is Squat here): added, renamed.
         expect(merge.splits.single.title, 'Push day 2');
@@ -265,5 +266,173 @@ void main() {
         expect(added.sets.last.loggedAt, isNotNull);
       },
     );
+
+    test('keeps gyms apart unless the records say they are one', () {
+      Backup phone({
+        required List<Gym> gyms,
+        List<WorkoutSession> sessions = const [],
+      }) => Backup(
+        exportedAt: DateTime.utc(2026, 11, 17),
+        exercises: [_exercise(1, 'Chest press')],
+        gyms: gyms,
+        splits: const [],
+        sessions: sessions,
+      );
+      Gym gym(int id, {bool isPrimary = false, double? manual}) => Gym(
+        name: 'Gym',
+        isPrimary: isPrimary,
+        perExerciseMultipliers: [
+          if (manual != null)
+            GymExerciseMultiplier(
+              exerciseId: 1,
+              multiplier: manual,
+              manual: true,
+            ),
+        ],
+      )..id = id;
+      final monday = DateTime.utc(2026, 11, 2, 17);
+      final friday = DateTime.utc(2026, 11, 6, 17);
+
+      // Two of one name here: the workouts say which one.
+      final same = planBackupMerge(
+        phone(
+          gyms: [gym(1)],
+          sessions: [
+            _session(1, monday, 1, gymId: 1),
+            _session(2, friday, 1, gymId: 1),
+          ],
+        ),
+        phone(
+          gyms: [gym(1), gym(2)],
+          sessions: [_session(1, monday, 1, gymId: 1)],
+        ),
+        free: (exercise: 2, gym: 3, split: 1),
+      );
+      expect(same.gyms, isEmpty);
+      expect(same.sessions.single.gymId, 1);
+
+      // Nothing says so: apart, and only once.
+      final theirs = phone(
+        gyms: [gym(1, isPrimary: true), gym(2, manual: 0.5)],
+        sessions: [_session(1, friday, 1, gymId: 1)],
+      );
+      final ours = phone(
+        gyms: [gym(1, isPrimary: true)],
+        sessions: [_session(1, monday, 1, gymId: 1)],
+      );
+      final merge = planBackupMerge(
+        theirs,
+        ours,
+        free: (exercise: 2, gym: 2, split: 1),
+      );
+      expect(merge.gyms.map((g) => g.name), ['Gym 2', 'Gym 3']);
+      expect(merge.sessions.single.gymId, 2);
+      // Nothing links the two homes, so the factor cannot be converted.
+      expect(merge.gyms.last.perExerciseMultipliers, isEmpty);
+      expect(merge.droppedFactors, 1);
+
+      final again = planBackupMerge(
+        theirs,
+        phone(
+          gyms: [...ours.gyms, ...merge.gyms],
+          sessions: [...ours.sessions, ...merge.sessions],
+        ),
+        free: (exercise: 2, gym: 4, split: 1),
+      );
+      expect(again.isEmpty, isTrue);
+    });
+
+    test('turns a factor set by hand onto the home gym here', () {
+      Backup phone(List<Gym> gyms) => Backup(
+        exportedAt: DateTime.utc(2026, 11, 17),
+        exercises: [_exercise(1, 'Chest press')],
+        gyms: gyms,
+        splits: const [],
+        sessions: const [],
+      );
+      Gym gym(String name, {bool isPrimary = false, double? manual}) => Gym(
+        name: name,
+        isPrimary: isPrimary,
+        perExerciseMultipliers: [
+          if (manual != null)
+            GymExerciseMultiplier(
+              exerciseId: 1,
+              multiplier: manual,
+              manual: true,
+            ),
+        ],
+      )..id = name.length;
+
+      // Their home was A; B is home here, and they measured it at 0.8.
+      final merge = planBackupMerge(
+        phone([
+          gym('A', isPrimary: true),
+          gym('Bee', manual: 0.8),
+          gym('Hotel', manual: 0.4),
+        ]),
+        phone([gym('Bee', isPrimary: true)]),
+        free: (exercise: 2, gym: 4, split: 1),
+      );
+      expect(
+        {
+          for (final g in merge.gyms)
+            g.name: g.perExerciseMultipliers.single.multiplier,
+        },
+        {'A': 1 / 0.8, 'Hotel': 0.5},
+      );
+    });
+
+    test('adds a split that differs, and no plan twice', () {
+      Backup phone(List<WorkoutSplit> splits) => Backup(
+        exportedAt: DateTime.utc(2026, 11, 17),
+        exercises: [_exercise(1, 'Chest press')],
+        gyms: const [],
+        splits: splits,
+        sessions: const [],
+      );
+      WorkoutSplit rested(int id, String title) {
+        final split = _split(id, title, 1);
+        split.splitDays.single.exercises.first.restSeconds = 180;
+        return split;
+      }
+
+      List<String> added(Backup from, List<WorkoutSplit> here) => [
+        for (final s in planBackupMerge(
+          from,
+          phone(here),
+          free: (exercise: 2, gym: 1, split: 9),
+        ).splits)
+          s.title,
+      ];
+      final theirs = phone([rested(1, 'Push day'), rested(2, 'Push day')]);
+      expect(added(theirs, [_split(1, 'Push day', 1)]), ['Push day 2']);
+      expect(
+        added(theirs, [_split(1, 'Push day', 1), rested(2, 'Upper')]),
+        isEmpty,
+      );
+    });
+
+    test('never matches a timed exercise with a counted one', () {
+      Backup phone(List<Exercise> exercises) => Backup(
+        exportedAt: DateTime.utc(2026, 11, 17),
+        exercises: exercises,
+        gyms: const [],
+        splits: const [],
+        sessions: const [],
+      );
+      final theirs = phone([_exercise(1, 'Plank', timed: true)]);
+      final merge = planBackupMerge(
+        theirs,
+        phone([_exercise(1, 'Plank')]),
+        free: (exercise: 2, gym: 1, split: 1),
+      );
+      expect(merge.exercises.single.title, 'Plank 2');
+      final again = planBackupMerge(
+        theirs,
+        phone([_exercise(1, 'Plank'), ...merge.exercises]),
+        free: (exercise: 3, gym: 1, split: 1),
+      );
+      expect(again.isEmpty, isTrue);
+    });
   });
 }

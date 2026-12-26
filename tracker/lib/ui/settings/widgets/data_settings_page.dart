@@ -133,6 +133,14 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     final mode = await _askMode(backup);
     if (mode == null || !mounted) return;
     final settings = SettingsCubit.maybeOf(context);
+    // The running workout is not stored yet: neither mode can see it.
+    if (context.read<WorkoutCubit>().state.isInProgress) {
+      _toast(
+        'A workout is running',
+        'Finish or discard it first, then restore.',
+      );
+      return;
+    }
     switch (mode) {
       case _RestoreMode.add:
         final merge = await restoreByAdding(repo, backup);
@@ -150,13 +158,6 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
           _mergeSummary(merge),
         );
       case _RestoreMode.replace:
-        if (context.read<WorkoutCubit>().state.isInProgress) {
-          _toast(
-            'A workout is running',
-            'Finish or discard it first, then restore.',
-          );
-          return;
-        }
         final confirmed = await showConfirmSheet(
           context,
           title: 'Replace everything?',
@@ -310,15 +311,27 @@ String _mergeSummary(BackupMerge merge) {
     if (merge.splits.isNotEmpty) _count(merge.splits.length, 'split'),
     if (merge.exercises.isNotEmpty) _count(merge.exercises.length, 'exercise'),
     if (merge.gyms.isNotEmpty) _count(merge.gyms.length, 'gym'),
+    if (merge.updatedGyms.isNotEmpty)
+      'details to ${_count(merge.updatedGyms.length, 'gym')}',
   ];
+  final dropped = merge.droppedFactors;
+  final leftOut = dropped == 0
+      ? ''
+      : ' ${_count(dropped, 'weight factor')} set by hand left out: '
+            "${dropped == 1 ? "it can't" : "they can't"} be compared with "
+            'your home gym.';
   final skipped = merge.skippedSessions + merge.skippedSplits;
   final already = skipped == 0
       ? ''
       : '${added.isEmpty ? '' : ' '}${_count(skipped, 'item')} already here '
             'left as is.';
-  if (added.isEmpty) return 'Everything in it is already here.';
+  if (added.isEmpty) {
+    return dropped == 0
+        ? 'Everything in it is already here.'
+        : leftOut.trimLeft();
+  }
   final list = added.length == 1
       ? added.single
       : '${added.sublist(0, added.length - 1).join(', ')} and ${added.last}';
-  return 'Added $list.$already';
+  return 'Added $list.$already$leftOut';
 }
