@@ -8,7 +8,7 @@ import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/split_share.dart'
-    show freeName, normalizedName;
+    show exerciseEquipment, exerciseMuscles, freeName, normalizedName;
 
 /// A full copy of the app's data: every exercise, gym, split and workout,
 /// plus the settings. Written as `backup.json` (described by
@@ -507,14 +507,20 @@ Map<String, dynamic> _exerciseJson(Exercise e) => {
 
 Exercise _exerciseFrom(Object? json) {
   final map = _map(json);
-  final secondary = _enums(map['secondaryMuscles'], Muscle.values);
+  final movements = _enums(map['movements'], MovementPattern.values);
+  // Repaired, never refused: logged sets point at it.
+  final muscles = exerciseMuscles(
+    _enums(map['primaryMuscles'], Muscle.values),
+    _enums(map['secondaryMuscles'], Muscle.values),
+    movements,
+  );
   return Exercise(
     title: _string(map['title']),
     description: _stringOrNull(map['description']),
-    primaryMuscle: _enums(map['primaryMuscles'], Muscle.values),
-    secondaryMuscle: secondary.isEmpty ? null : secondary,
-    equipment: _enums(map['equipment'], Equipment.values),
-    movementPatterns: _enums(map['movements'], MovementPattern.values),
+    primaryMuscle: muscles.primary,
+    secondaryMuscle: muscles.secondary.isEmpty ? null : muscles.secondary,
+    equipment: exerciseEquipment(_enums(map['equipment'], Equipment.values)),
+    movementPatterns: movements,
     timed: _bool(map['timed']),
   )..id = _int(map['id']);
 }

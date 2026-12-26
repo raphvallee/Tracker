@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:tracker/domain/services/split_share.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -331,6 +333,10 @@ class _SplitsPageState extends State<SplitsPage>
         entry: entry,
         isCurrent: isCurrent,
         currentId: () => _currentId,
+        takenNames: () => {
+          for (final other in _splits ?? const <WorkoutSplit>[])
+            if (other.id != split.id) normalizedName(other.title),
+        },
         trained: trained,
         lastDone: lastDone,
         names: _names,
@@ -398,6 +404,7 @@ class _SplitSection extends StatefulWidget {
     required this.entry,
     required this.isCurrent,
     required this.currentId,
+    required this.takenNames,
     required this.trained,
     required this.lastDone,
     required this.names,
@@ -418,6 +425,9 @@ class _SplitSection extends StatefulWidget {
 
   /// The current split's id.
   final int Function() currentId;
+
+  /// The other splits' names, normalized.
+  final Set<String> Function() takenNames;
 
   /// "trained 2 days ago".
   final String trained;
@@ -462,12 +472,15 @@ class _SplitSectionState extends State<_SplitSection> {
           children: <Widget>[
             _SplitHeader(
               title: draft.title,
-              onRename: (title) => drafts.edit(
-                split,
-                (current) => current.copyWith(title: title),
-                fallback: fallback,
-                note: SplitEditNote('Split renamed', title),
-              ),
+              onRename: (typed) {
+                final title = freeName(typed, widget.takenNames());
+                drafts.edit(
+                  split,
+                  (current) => current.copyWith(title: title),
+                  fallback: fallback,
+                  note: SplitEditNote('Split renamed', title),
+                );
+              },
               menu: (rename) => _menu(context, draft, rename),
             ),
             Row(
@@ -734,6 +747,13 @@ class _DayList extends StatelessWidget {
             ),
           FTappable(
             onPress: () {
+              if (draft.isFull) {
+                showFToast(
+                  context: context,
+                  title: const Text('A split holds at most $maxPlanDays days.'),
+                );
+                return;
+              }
               final index = draft.days.length;
               drafts.edit(
                 split,
@@ -909,6 +929,9 @@ class _SplitHeaderState extends State<_SplitHeader>
                     child: TextField(
                       controller: _controller,
                       focusNode: _focus,
+                      inputFormatters: [
+                        LengthLimitingTextInputFormatter(maxNameLength),
+                      ],
                       style: style,
                       maxLines: null,
                       keyboardType: TextInputType.text,

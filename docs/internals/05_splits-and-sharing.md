@@ -17,6 +17,7 @@ Splits go from phone to phone without a server: as a `.tracksplit` file, a QR co
 - **Only the plan travels.** Names, days, exercises, targets and instructions. Weights, workouts and gyms never do.
 - **Exercises travel by name**, not by id, and are matched by name in the other library. Missing ones are created.
 - **The format has a version**, the digit in `TRK2.`. Older ones must stay readable: a code in someone's chat does not update. A newer one is refused with words that say to update the app.
+- **What can be made can be shared.** The editor, sharing and backup take their sizes from [`plan_limits.dart`](../../tracker/lib/domain/models/plan_limits.dart). A limit checked in only one of them makes splits that are sent and cannot be read.
 - **What comes in is not trusted.** Payloads are size-capped, inflating included, and an unreadable one says why in plain words.
 - **Nothing is written until Import**, and then in one transaction.
 - A link longer than a QR code holds greys the code out and says so. File and text still work.

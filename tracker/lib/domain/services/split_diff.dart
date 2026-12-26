@@ -192,7 +192,7 @@ void _diffDay(
   String Function(int exerciseId) nameOf,
 ) {
   final group = day.title;
-  if (baseDay.title != day.title) {
+  if (baseDay.title.trim() != day.title.trim()) {
     changes.add(
       SplitChange(
         kind: SplitChangeKind.changed,

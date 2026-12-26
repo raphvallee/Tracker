@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/graph_config.dart';
@@ -102,12 +103,12 @@ class SettingsState {
   static const int initialDefaultRepRangeMax = 12;
 
   static int? _positiveInt(Object? value) =>
-      value is int && value > 0 ? value : null;
+      value is int && value > 0 && value <= maxRepTarget ? value : null;
 
   static (int, int) _repRange(Map<String, dynamic> json) {
     final min = _positiveInt(json['defaultRepRangeMin']);
     final max = _positiveInt(json['defaultRepRangeMax']);
-    if (min == null || max == null || min > max) {
+    if (min == null || max == null || min >= max || max > maxRepTarget) {
       return (initialDefaultRepRangeMin, initialDefaultRepRangeMax);
     }
     return (min, max);
@@ -577,7 +578,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   void setDefaultRepRange({required int min, required int max}) {
-    if (min < 1 || max < min) return;
+    if (min < 1 || max <= min) return;
     emit(state.copyWith(defaultRepRangeMin: min, defaultRepRangeMax: max));
   }
 
@@ -585,7 +586,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   /// range. The other kind keeps its numbers for when it is picked again.
   void setDefaultSetTarget(SetTarget target) {
     final max = target.maxReps;
-    if (target.minReps < 1 || (max != null && max < target.minReps)) return;
+    if (target.minReps < 1 || (max != null && max <= target.minReps)) return;
     emit(
       max == null
           ? state.copyWith(

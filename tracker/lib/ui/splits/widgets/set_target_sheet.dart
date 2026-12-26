@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/number_entry.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/split_draft.dart';
-import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
@@ -134,8 +135,8 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
   /// How far a step goes: a rep, or five seconds.
   int get _stepSize => widget.timed ? KeypadSteps.holdStep.toInt() : 1;
 
-  /// The most a field takes: 999 reps, or three hours.
-  int get _most => widget.timed ? maximumHoldSeconds.toInt() : 999;
+  /// The most a field takes: reps, or seconds held.
+  int get _most => widget.timed ? maxHoldTarget : maxRepTarget;
   final _minFocus = FocusNode();
   final _maxFocus = FocusNode();
   late bool _warmup = widget.target.warmup;
@@ -252,10 +253,13 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
         final next = (min + direction * _stepSize).clamp(1, _most);
         _min.text = _textOf(next);
         // Keep a range a range: the max moves up with the min.
-        if (_range && max <= next) _max.text = _textOf(next + _stepSize);
+        if (_range && max <= next) {
+          _max.text = _textOf(math.min(next + _stepSize, _most));
+        }
       } else {
         _max.text = _textOf(
-          (max + direction * _stepSize).clamp(min + 1, _most),
+          // A min at the limit leaves no room above it.
+          (max + direction * _stepSize).clamp(math.min(min + 1, _most), _most),
         );
       }
     });
@@ -348,7 +352,11 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
       return;
     }
     if (min > _most || (max ?? 0) > _most) {
-      setState(() => _error = 'A hold is at most ${holdLabel(_most)}.');
+      setState(
+        () => _error = widget.timed
+            ? 'A hold is at most ${holdLabel(_most)}.'
+            : 'A set is at most $_most reps.',
+      );
       return;
     }
     Navigator.of(context).pop(_resultOf(min, max));
@@ -585,7 +593,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
           const DurationInputFormatter()
         else ...[
           FilteringTextInputFormatter.digitsOnly,
-          LengthLimitingTextInputFormatter(3),
+          LengthLimitingTextInputFormatter('$_most'.length),
         ],
       ],
       textAlign: TextAlign.center,

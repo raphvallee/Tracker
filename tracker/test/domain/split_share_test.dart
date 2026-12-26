@@ -4,6 +4,7 @@ import 'dart:io' show ZLibEncoder;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/split_share.dart';
 
@@ -174,7 +175,10 @@ void main() {
         'format': splitFormat,
         'version': 1,
         'exercises': [
-          {'title': 'Squat'},
+          {
+            'title': 'Squat',
+            'primaryMuscles': ['quadriceps'],
+          },
         ],
         'splits': [split],
       });
@@ -235,8 +239,40 @@ void main() {
     );
     expect(read.exercises.single.primaryMuscles, [Muscle.traps]);
     expect(read.exercises.single.movements, isEmpty);
-    // Every exercise keeps at least one set.
-    expect(read.splits.single.days.single.items.single.sets, hasLength(1));
+    // A row without sets gets the default target where it is used.
+    expect(read.splits.single.days.single.items.single.sets, isEmpty);
+  });
+
+  test('everything at the plan limits is read back as it was', () {
+    final title = 'a' * (maxNameLength - 1) + '\u{1F4AA}';
+    final bundle = SplitBundle(
+      exercises: const [],
+      splits: [
+        SharedSplit(
+          title: title,
+          days: [
+            for (var d = 0; d < maxPlanDays; d++)
+              SharedDay(
+                title: 'Day',
+                items: [
+                  if (d == 0)
+                    for (var i = 0; i < maxDayRows; i++)
+                      SharedItem.movement(
+                        MovementPattern.bicepsCurl,
+                        sets: [
+                          if (i == 0)
+                            for (var k = 0; k < maxRowSets; k++)
+                              SharedSet(reps: maxHoldTarget),
+                        ],
+                      ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+    final read = parseSharedSplits(bundle.toCode());
+    expect(jsonEncode(read.toJson()), jsonEncode(bundle.toJson()));
   });
 
   group('planSplitImport', () {

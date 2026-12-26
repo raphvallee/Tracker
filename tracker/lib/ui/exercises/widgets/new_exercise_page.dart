@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -262,6 +264,9 @@ class _NewExercisePageState extends State<NewExercisePage> {
                     FTextFormField(
                       control: FTextFieldControl.managed(controller: _title),
                       label: const Text('Name'),
+                      inputFormatters: [
+                        LengthLimitingTextInputFormatter(maxNameLength),
+                      ],
                       validator: (v) => _duplicateError ?? requiredText(v),
                     ),
                     const SizedBox(height: 16),
@@ -270,6 +275,9 @@ class _NewExercisePageState extends State<NewExercisePage> {
                         controller: _description,
                       ),
                       label: const Text('Description (optional)'),
+                      inputFormatters: [
+                        LengthLimitingTextInputFormatter(maxDescriptionLength),
+                      ],
                       minLines: 1,
                       maxLines: null,
                       keyboardType: TextInputType.multiline,
