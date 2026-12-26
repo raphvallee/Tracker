@@ -24,6 +24,7 @@ import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
+import 'package:tracker/ui/core/ui/session_facts_line.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/stepped_rows.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
@@ -936,6 +937,7 @@ class _HistoryPageState extends State<HistoryPage> {
         metrics,
         _SessionRow(
           session: shown,
+          gymName: _gymNameOf(shown),
           exercises: exercises,
           found: found,
           height: metrics.row,
@@ -1077,7 +1079,12 @@ class _Metrics {
     dividerText.dispose();
     double line(TextStyle style, double height) =>
         scaler.scale(style.fontSize ?? 14) * height;
-    final middle = line(type.sm, _rowLine) + 2 + line(type.xs, _rowLine);
+    final middle =
+        line(type.sm, _rowLine) +
+        2 +
+        line(type.xs, _rowLine) +
+        2 +
+        line(type.xs, SessionFactsLine.lineHeight);
     final gutter = line(type.xs2, _rowLine) + line(type.md, _dayLine);
     return _Metrics(
       row: (math.max(math.max(middle, gutter), 40) + 2 * _rowPadding + 1)
@@ -1152,11 +1159,12 @@ class _MonthHeading extends StatelessWidget {
   }
 }
 
-/// One finished workout: the day on the left, what was done in the middle,
-/// how long it took and its working sets on the right.
+/// One finished workout: the day on the left, then what was done and its
+/// facts, the same line as on the Feed.
 class _SessionRow extends StatelessWidget {
   const _SessionRow({
     required this.session,
+    required this.gymName,
     required this.exercises,
     required this.found,
     required this.height,
@@ -1165,6 +1173,7 @@ class _SessionRow extends StatelessWidget {
   });
 
   final WorkoutSession session;
+  final String? gymName;
   final List<String> exercises;
 
   /// The exercises the search shown finds, in bold.
@@ -1181,7 +1190,6 @@ class _SessionRow extends StatelessWidget {
     final type = theme.typography.body;
     final muted = theme.colors.mutedForeground;
     final start = session.startTime;
-    final end = session.endTime;
     const tabular = [FontFeature.tabularFigures()];
     return Semantics(
       button: true,
@@ -1246,35 +1254,10 @@ class _SessionRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: type.xs.copyWith(color: muted, height: _rowLine),
                     ),
+                    const SizedBox(height: 2),
+                    SessionFactsLine(session: session, gymName: gymName),
                   ],
                 ),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: <Widget>[
-                  if (end != null)
-                    Text(
-                      lengthLabel(end.difference(start)),
-                      maxLines: 1,
-                      style: type.xs.copyWith(
-                        fontWeight: FontWeight.w600,
-                        height: _rowLine,
-                        fontFeatures: tabular,
-                      ),
-                    ),
-                  const SizedBox(height: 2),
-                  Text(
-                    plural('set', workingSetCount(session.sets)),
-                    maxLines: 1,
-                    style: type.xs.copyWith(
-                      color: muted,
-                      height: _rowLine,
-                      fontFeatures: tabular,
-                    ),
-                  ),
-                ],
               ),
             ],
           ),

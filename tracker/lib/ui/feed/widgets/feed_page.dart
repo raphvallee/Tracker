@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/workout_session.dart';
-import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/analytics/view_models/analytics_data.dart';
 import 'package:tracker/ui/analytics/widgets/graph_editor.dart';
@@ -25,9 +24,9 @@ import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/session_facts_line.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
-import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/feed/view_models/feed_cubit.dart';
 import 'package:tracker/ui/history/widgets/session_detail_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -425,20 +424,6 @@ class _ActivityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final facts = SessionFacts(
-      sets: session.sets,
-      timed:
-          RepositoryScope.maybeOf(context)?.exercises
-              .getTimedSync(session.sets.map((set) => set.exerciseId)) ??
-          const {},
-      start: session.startTime,
-      end: session.endTime,
-    );
-    final details = [
-      plural('set', facts.workingSets),
-      if (facts.length case final length?) lengthLabel(length),
-      ?liftedLabel(context, facts.volume),
-    ].join(' · ');
     return FItem.raw(
       onPress: () => pushTo(
         context,
@@ -448,21 +433,15 @@ class _ActivityCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            const Icon(FLucideIcons.circleCheck),
-            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   NameWithRecords(name: session.title, sessionId: session.id),
                   const SizedBox(height: 2),
-                  // Each on its own: cut short, one line keeps the next.
-                  Text(
-                    '${shortDateLabel(session.startTime)}'
-                    '${gymName == null ? '' : ' · $gymName'}',
-                  ),
+                  Text(shortDateLabel(session.startTime)),
                   const SizedBox(height: 2),
-                  Text(details),
+                  SessionFactsLine(session: session, gymName: gymName),
                 ],
               ),
             ),
