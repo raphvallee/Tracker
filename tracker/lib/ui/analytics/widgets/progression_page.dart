@@ -14,6 +14,7 @@ import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
+import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
@@ -248,9 +249,11 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
       slivers: <Widget>[
         CustomAppBar(context, title: 'Progression'),
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: _content(context),
+          child: MaxWidth(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: _content(context),
+            ),
           ),
         ),
       ],

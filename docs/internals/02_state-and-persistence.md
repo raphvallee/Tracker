@@ -18,6 +18,7 @@ After changing an annotation or a field, run `fvm dart run build_runner build` i
 - **Plain `@enumerated` stores the position.** New values go at the end, the order never changes, and the field cannot be nullable. `@Enumerated(EnumType.name)` stores the name: the order is free, a rename loses data.
 - **Muscles are stored by position and named in backups and shared splits**: add at the end, rename none.
 - **Weights are kilograms and ratings are RPE**, whatever Settings shows. Convert at the edge of the UI, with [`weight_format.dart`](../../tracker/lib/ui/core/ui/weight_format.dart) and [`effort_format.dart`](../../tracker/lib/ui/core/ui/effort_format.dart).
+- **An exercise, gym or split id is never reused.** Isar's auto increment counts again from what is stored after a restart, and old workouts would become the new record's. [`record_ids.dart`](../../tracker/lib/data/repositories/record_ids.dart) assigns these ids: write them through the repositories, and take `freeIds()` when an id is needed before the write. A test or tool that opens the database needs `IdMarkSchema`.
 - **A write that touches several collections is one transaction** (`TrackerRepository.putEverything`), so a restore or an import lands whole or not at all.
 
 New built-in exercises go straight into `seedExercises()`. From production on, they go in a new batch with `_libraryVersion` raised, so existing libraries get them once.
@@ -45,8 +46,10 @@ Screens read sessions through the current training block (`blockSessions` in [`t
 
 Tabs and their pages stay mounted, so a page that reads once goes stale. Every page that keeps what it read uses [`DataRefresh`](../../tracker/lib/ui/core/ui/data_refresh.dart) or watchers of its own. `DataRefresh` reads again at once while its tab is shown, or when the tab is next shown. A page that reads through the training block also reloads when the block's start moves.
 
+A new day is not a data change. A page that words something relative to today ("yesterday", a streak, the calendar's ring) mixes in [`NewDay`](../../tracker/lib/ui/core/ui/new_day.dart). Days and months are counted on the calendar, never as elapsed time, with [`calendar_dates.dart`](../../tracker/lib/domain/services/calendar_dates.dart): a clock change makes a day 23 or 25 hours long.
+
 When you add a write, look for every page that shows the data. When you add a page, name every change that makes it wrong.
 
 ## Test mode
 
-Test mode (dev builds, at the foot of Settings) runs the app on fourteen months of sample data in a throwaway database, with cubits that save to memory. The real data is closed off and untouched. The same day always gives the same data, and it starts over on every launch. A feature that stores something new adds it to [`sample_data.dart`](../../tracker/lib/data/services/sample_data.dart), or nobody will see it there.
+Test mode (a switch at the foot of Settings in dev builds, five taps on the footer in production builds) runs the app on fourteen months of sample data in a throwaway database, with cubits that save to memory. The real data is closed off and untouched. The same day always gives the same data, and it starts over on every launch. A feature that stores something new adds it to [`sample_data.dart`](../../tracker/lib/data/services/sample_data.dart), or nobody will see it there.

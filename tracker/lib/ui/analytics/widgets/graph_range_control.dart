@@ -29,8 +29,8 @@ class GraphRangeControl extends StatelessWidget {
           range,
           graphRangeLabel(range),
           semantics: switch (range) {
-            GraphTimeframe.last30Days => 'Last month',
-            GraphTimeframe.last90Days => 'Last 3 months',
+            GraphTimeframe.lastMonth => 'Last month',
+            GraphTimeframe.last3Months => 'Last 3 months',
             GraphTimeframe.lastYear => 'Last year',
             GraphTimeframe.all => 'All time',
           },

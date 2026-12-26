@@ -100,7 +100,7 @@ void main() {
       expect(restored.graphs, [
         const GraphConfig(exerciseId: 7, metric: GraphMetric.peakWeight),
       ]);
-      expect(restored.graphRange, GraphTimeframe.last90Days);
+      expect(restored.graphRange, GraphTimeframe.last3Months);
     });
   });
 
@@ -151,6 +151,13 @@ void main() {
       );
       final json = state.toJson();
       expect(json['v'], 13);
+      // A backup restored in another time zone must mean the same instants.
+      expect(json['blockPromptDismissedAt'], endsWith('Z'));
+      expect((json['splitsUsedAt'] as Map)['3'], endsWith('Z'));
+      expect(
+        ((json['trainingBlocks'] as List).single as Map)['start'],
+        endsWith('Z'),
+      );
       final restored = SettingsState.fromJson(json);
       expect(restored, state);
     });
@@ -198,6 +205,15 @@ void main() {
       expect(state.unit, WeightUnit.kilograms);
       expect(state.notificationsEnabled, isTrue);
     });
+  });
+
+  test('a deleted exercise takes its graphs with it', () {
+    HydratedBloc.storage = InMemoryStorage();
+    final cubit = SettingsCubit()
+      ..addGraph(const GraphConfig(exerciseId: 1))
+      ..addGraph(const GraphConfig(exerciseId: 2))
+      ..forgetExercise(1);
+    expect(cubit.state.graphs.map((g) => g.exerciseId), [2]);
   });
 
   group('training blocks', () {
