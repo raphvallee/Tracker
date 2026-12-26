@@ -494,6 +494,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
                       i,
                       plan[i],
                       conversion: conversions[i],
+                      comparable: _comparable(plan[i], gym),
                       line: line,
                       figures: figures,
                     );
@@ -547,11 +548,28 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
         toGymId: gym?.id,
       );
 
+  /// Whether [exercise]'s last weights say anything about [gym]
+  /// ([machineWeight]).
+  bool _comparable(PlanExercise exercise, Gym? gym) {
+    final last = _last[exercise.exerciseId];
+    return last == null ||
+        !_machines.contains(exercise.exerciseId) ||
+        machineWeight(
+              _gyms,
+              exercise.exerciseId,
+              0,
+              fromGymId: last.gymId,
+              toGymId: gym?.id,
+            ) !=
+            null;
+  }
+
   Widget _exerciseRow(
     BuildContext context,
     int index,
     PlanExercise exercise, {
     required GymConversion? conversion,
+    required bool comparable,
     required bool line,
     required bool figures,
   }) {
@@ -620,7 +638,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
                     overflow: TextOverflow.ellipsis,
                     style: muted,
                   ),
-                ] else if (conversion != null) ...[
+                ] else if (!comparable) ...[
                   // Another gym's machine, not measured against this one:
                   // its weight says nothing here, so nothing shows.
                 ] else if (top != null && carried != null) ...[

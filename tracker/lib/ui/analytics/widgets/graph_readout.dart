@@ -52,9 +52,21 @@ String graphMetricDescription(GraphMetric metric) => switch (metric) {
   GraphMetric.best1rm => 'Your best set each session, worked out to one rep',
   GraphMetric.record1rm => 'Your best 1RM ever. It only climbs on a new PR',
   GraphMetric.peakWeight => 'The most weight on the bar each session, any reps',
-  GraphMetric.volume => 'Weight × reps of every working set, by week or month',
+  GraphMetric.volume => 'Weight × reps by week or month, in home gym weight',
   GraphMetric.longestHold => 'Your longest working set each session',
 };
+
+/// How machine weights count, under numbers that other gyms feed.
+const homeWeightsNote =
+    'Machine and cable weights count as at your home gym, and are left out '
+    'where a machine is not measured.';
+
+/// In place of a graph whose every set was left out.
+const allLeftOutNote = "These workouts can't be compared with your home gym.";
+
+/// Under a graph that left some sets out.
+const someLeftOutNote =
+    "Some machine sets can't be compared with your home gym and are left out.";
 
 /// "in 3 months", or "since Oct 2025" for all time.
 String graphRangeWords(GraphSeries series) => switch (series.range) {
@@ -132,7 +144,11 @@ class GraphHeadline {
     required this.note,
     this.record,
     this.hold = false,
+    this.empty = 'No sessions',
   });
+
+  /// What stands where the value would when there is none.
+  final String empty;
 
   /// The number, without its unit; null when there is nothing to show.
   final String? value;
@@ -172,6 +188,7 @@ GraphHeadline graphHeadline(
     note: headline.note,
     record: headline.record,
     hold: true,
+    empty: headline.empty,
   );
 }
 
@@ -219,6 +236,10 @@ GraphHeadline _graphHeadline(
   }
   final latest = series.latest;
   if (latest == null) {
+    // There were sessions: saying otherwise would be false.
+    if (series.leftOut) {
+      return const GraphHeadline(empty: 'Not compared', note: 'with home gym');
+    }
     // Read after "No sessions".
     return GraphHeadline(
       note: words == 'this block'
@@ -320,8 +341,8 @@ class GraphHeadlineView extends StatelessWidget {
                   value == null
                       ? TextSpan(
                           text: joined
-                              ? 'No sessions ${headline.note}'
-                              : 'No sessions',
+                              ? '${headline.empty} ${headline.note}'
+                              : headline.empty,
                           style: valueStyle.copyWith(
                             fontSize: unitSize + 2,
                             fontWeight: FontWeight.w500,
