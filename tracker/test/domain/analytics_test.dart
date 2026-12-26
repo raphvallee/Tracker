@@ -1,7 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/analytics.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 
 WorkoutSet _set(int exerciseId, double weight, double reps, SetType type) =>
     WorkoutSet(exerciseId: exerciseId, weight: weight, reps: reps, type: type);
@@ -42,42 +46,53 @@ void main() {
     });
   });
 
-  group('normalizedWeight (§2.3)', () {
-    test('supports per-exercise override before gym fallback', () {
-      expect(
-        normalizedWeight(
-          100,
-          const {2: 0.9},
-          2,
-          7,
-          const {
-            2: {7: 0.8},
-          },
-        ),
-        closeTo(80, 0.001),
-      );
+  group('HomeWeights', () {
+    final press = Exercise(
+      title: 'Leg press',
+      primaryMuscle: [Muscle.quadriceps],
+      equipment: [Equipment.machine],
+    )..id = 7;
+    final gyms = [
+      Gym(name: 'Home', isPrimary: true)..id = 1,
+      Gym(
+        name: 'Hotel',
+        perExerciseMultipliers: [
+          GymExerciseMultiplier(exerciseId: 7, multiplier: 0.9),
+        ],
+      )..id = 2,
+      Gym(name: 'Unmeasured')..id = 3,
+    ];
+
+    test('brings a machine home, or leaves it out', () {
+      final weights = HomeWeights(gyms, [press]);
+      double? at(int? gymId, {int exerciseId = 7}) =>
+          weights.of(100, exerciseId: exerciseId, gymId: gymId);
+
+      expect(at(1), 100);
+      expect(at(2), closeTo(90, 1e-9));
+      // Not measured, deleted, and no gym once there are gyms.
+      expect([at(3), at(9), at(null)], [null, null, null]);
+      // What is no machine weighs the same anywhere.
+      expect(at(3, exerciseId: 8), 100);
     });
-  });
 
-  group('per-exercise series excludes warmups + normalizes', () {
-    test('unifies the same movement across two gyms (checkpoint)', () {
-      final sessions = [
-        _session(DateTime(2026, 1, 1), 1, [
-          _set(7, 100, 5, SetType.working),
-          _set(7, 60, 8, SetType.warmup),
-        ]),
-        _session(DateTime(2026, 1, 2), 2, [
-          _set(7, 110, 5, SetType.working),
-          _set(7, 70, 8, SetType.warmup),
-        ]),
-      ];
-      const multipliers = {1: 1.0, 2: 0.9};
+    test('keeps everything for who never set up a gym', () {
+      final weights = HomeWeights(const [], [press]);
+      expect(weights.of(100, exerciseId: 7, gymId: null), 100);
+    });
 
-      final series = exerciseBest1rm(sessions, multipliers, 7);
-      expect(series, hasLength(2));
-      expect(series[0].date, DateTime(2026, 1, 1));
-      expect(series[0].value, closeTo(wathen1rm(weight: 100, reps: 5), 0.001));
-      expect(series[1].value, closeTo(wathen1rm(weight: 99, reps: 5), 0.001));
+    test('a snapshot counts the workout it leaves out of the numbers', () {
+      final snapshot = AnalyticsService().compute(
+        sessions: [
+          _session(DateTime(2026), 1, [_set(7, 100, 5, SetType.working)]),
+          _session(DateTime(2026, 2), 3, [_set(7, 200, 5, SetType.working)]),
+        ],
+        weights: HomeWeights(gyms, [press]),
+        exerciseId: 7,
+      );
+      expect(snapshot.peakWeight.map((p) => p.value), [100]);
+      expect(snapshot.volume.map((p) => p.value), [500]);
+      expect(snapshot.summary.sessionCount, 2);
     });
   });
 
@@ -88,18 +103,8 @@ void main() {
         _session(DateTime(2026, 1, 2), 1, [_set(7, 100, 5, SetType.working)]),
       ];
 
-      expect(
-        exerciseBest1rm(sessions, const {}, 7).single.value,
-        closeTo(wathen1rm(weight: 100, reps: 5), 0.001),
-      );
-      expect(
-        exerciseSummary(sessions, const {}, 7).best1rm,
-        closeTo(wathen1rm(weight: 100, reps: 5), 0.001),
-      );
-
       final snapshot = AnalyticsService().compute(
         sessions: sessions,
-        multipliers: const {},
         exerciseId: 7,
       );
       expect(snapshot.best1rm, hasLength(1));
@@ -113,40 +118,15 @@ void main() {
     });
   });
 
-  group('volume trend (§2.1, §2.4)', () {
-    test('excludes warmup sets and normalizes weight', () {
-      final sessions = [
-        _session(DateTime(2026, 1, 1), 2, [
-          _set(1, 100, 5, SetType.working),
-          _set(1, 60, 8, SetType.warmup),
-        ]),
-      ];
-      const multipliers = {2: 0.9};
-      final trend = volumeTrend(sessions, multipliers);
-      expect(trend.single.value, closeTo(450, 0.001));
-    });
-  });
-
   group('AnalyticsService snapshots', () {
-    test('recomputes when revision, filter, or multiplier changes', () {
+    test('recomputes when revision, filter, or weights change', () {
       final sessions = [
         _session(DateTime(2026, 1, 1), 1, [_set(7, 100, 5, SetType.working)]),
       ];
       final service = AnalyticsService();
-      final first = service.compute(
-        sessions: sessions,
-        multipliers: const {1: 1.0},
-        revision: 1,
-      );
+      final first = service.compute(sessions: sessions, revision: 1);
       expect(
-        identical(
-          first,
-          service.compute(
-            sessions: sessions,
-            multipliers: const {1: 1.0},
-            revision: 2,
-          ),
-        ),
+        identical(first, service.compute(sessions: sessions, revision: 2)),
         isFalse,
       );
       expect(
@@ -154,7 +134,9 @@ void main() {
           first,
           service.compute(
             sessions: sessions,
-            multipliers: const {1: 0.9},
+            weights: HomeWeights([
+              Gym(name: 'Home', isPrimary: true)..id = 1,
+            ], const []),
             revision: 1,
           ),
         ),
@@ -163,12 +145,7 @@ void main() {
       expect(
         identical(
           first,
-          service.compute(
-            sessions: sessions,
-            multipliers: const {1: 1.0},
-            exerciseId: 7,
-            revision: 1,
-          ),
+          service.compute(sessions: sessions, exerciseId: 7, revision: 1),
         ),
         isFalse,
       );

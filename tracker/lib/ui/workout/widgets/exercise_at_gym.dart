@@ -41,8 +41,8 @@ class ExerciseAtGym {
   final PreviousPerformance? logged;
 
   /// Last time's sets as they read at [gym]: [logged] converted, else
-  /// [logged] itself. Null for a machine not measured at both gyms: its
-  /// weights say nothing about this one, so nothing is suggested.
+  /// [logged] itself. Null where [machineRatio] refuses them: they say
+  /// nothing about this machine, so nothing is suggested.
   final PreviousPerformance? previous;
 
   /// How [logged] carries from the gym it was done at to [gym]; null at
@@ -62,6 +62,9 @@ class ExerciseAtGym {
           conversion: conversion,
           effectiveReps: effectiveReps,
         );
+
+  /// Whether there is a last time whose weights say nothing about [gym].
+  bool get incomparable => logged != null && previous == null;
 
   /// Whether [previous] is [logged] converted for [gym].
   bool get converted => conversion?.isKnown ?? false;
@@ -299,15 +302,26 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym>
       fromGymId: logged?.gymId,
       toGymId: widget.gymId,
     );
+    final comparable =
+        logged == null ||
+        exercise == null ||
+        !convertsAcrossGyms(exercise) ||
+        machineRatio(
+              gyms,
+              widget.exerciseId,
+              fromGymId: logged.gymId,
+              toGymId: widget.gymId,
+            ) !=
+            null;
     final atGym = ExerciseAtGym(
       exercise: exercise,
       gym: gym,
       home: home,
       logged: logged,
-      previous: logged == null || conversion == null
-          ? logged
-          : !conversion.isKnown
+      previous: !comparable
           ? null
+          : logged == null || conversion == null
+          ? logged
           : logged.withWeights(
               (kilograms) => convertedLoad(conversion, kilograms, unit),
             ),

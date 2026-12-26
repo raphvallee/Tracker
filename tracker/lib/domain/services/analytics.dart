@@ -4,27 +4,7 @@ import 'dart:math' as math;
 
 import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/workout_session.dart';
-import 'package:tracker/domain/models/workout_set.dart';
-
-double normalizedWeight(
-  double raw,
-  Map<int, double> multipliers,
-  int? gymId, [
-  int? exerciseId,
-  Map<int, Map<int, double>> exerciseMultipliers = const {},
-]) {
-  final exercise = gymId == null || exerciseId == null
-      ? null
-      : exerciseMultipliers[gymId]?[exerciseId];
-  return raw * (exercise ?? multipliers[gymId] ?? 1.0);
-}
-
-typedef PerGymExerciseMultipliers = Map<int, Map<int, double>>;
-
-Map<int, double> flattenExerciseMultipliers(
-  int gymId,
-  Map<int, double> values,
-) => {for (final entry in values.entries) entry.key: entry.value};
+import 'package:tracker/domain/services/gym_equivalence.dart';
 
 /// [sessions] without the sets of [timed] exercises (`Exercise.timed`),
 /// whose reps are seconds: for what sums or compares every exercise's
@@ -143,10 +123,9 @@ class AnalyticsService {
 
   AnalyticsSnapshot _computeSnapshot({
     required List<WorkoutSession> sessions,
-    required Map<int, double> multipliers,
+    required HomeWeights weights,
     required int? exerciseId,
     required Object? revision,
-    required PerGymExerciseMultipliers exerciseMultipliers,
   }) {
     final best1rm = <ProgressionPoint>[];
     final peakWeight = <ProgressionPoint>[];
@@ -160,23 +139,26 @@ class AnalyticsService {
       var sessionVolume = 0.0;
       var selectedVolume = 0.0;
       var hasSelectedSets = false;
+      var hasSelectedWeight = false;
       var selectedPeakWeight = 0.0;
       var hasWorkingSets = false;
       var hasSelectedOneRm = false;
 
       for (final set in session.sets) {
         if (set.isWarmup) continue;
-        final weight = normalizedWeight(
+        final selected = exerciseId == null || set.exerciseId == exerciseId;
+        // A workout counts as done even when its weights cannot be compared.
+        if (selected) hasSelectedSets = true;
+        final weight = weights.of(
           set.weight,
-          multipliers,
-          session.gymId,
-          set.exerciseId,
-          exerciseMultipliers,
+          exerciseId: set.exerciseId,
+          gymId: session.gymId,
         );
+        if (weight == null) continue;
         sessionVolume += weight * set.reps;
         hasWorkingSets = true;
-        if (exerciseId != null && set.exerciseId != exerciseId) continue;
-        hasSelectedSets = true;
+        if (!selected) continue;
+        hasSelectedWeight = true;
         selectedVolume += weight * set.reps;
         if (weight > selectedPeakWeight) selectedPeakWeight = weight;
         final oneRm = oneRmOf(weight: weight, reps: set.reps, rpe: set.rpe);
@@ -199,9 +181,11 @@ class AnalyticsService {
         );
         if (sessionBest > best) best = sessionBest;
       }
-      peakWeight.add(
-        ProgressionPoint(date: session.startTime, value: selectedPeakWeight),
-      );
+      if (hasSelectedWeight) {
+        peakWeight.add(
+          ProgressionPoint(date: session.startTime, value: selectedPeakWeight),
+        );
+      }
       if (selectedVolume > peakVolume) peakVolume = selectedVolume;
     }
 
@@ -224,26 +208,21 @@ class AnalyticsService {
 
   AnalyticsSnapshot snapshot({
     required List<WorkoutSession> sessions,
-    required Map<int, double> multipliers,
     int? exerciseId,
     Object? revision,
-    PerGymExerciseMultipliers exerciseMultipliers = const {},
+    HomeWeights weights = const HomeWeights.asLogged(),
   }) {
     final key = _AnalyticsKey(
       _fingerprint(sessions),
-      Object.hash(
-        _mapFingerprint(multipliers),
-        _nestedMapFingerprint(exerciseMultipliers),
-      ),
+      weights.fingerprint,
       exerciseId,
       revision,
     );
     return _cache[key] ??= _computeSnapshot(
       sessions: sessions,
-      multipliers: multipliers,
+      weights: weights,
       exerciseId: exerciseId,
       revision: revision,
-      exerciseMultipliers: exerciseMultipliers,
     );
   }
 
@@ -253,40 +232,38 @@ class AnalyticsService {
 
   AnalyticsSnapshot compute({
     required List<WorkoutSession> sessions,
-    required Map<int, double> multipliers,
     int? exerciseId,
     Object? revision,
-    PerGymExerciseMultipliers exerciseMultipliers = const {},
+    HomeWeights weights = const HomeWeights.asLogged(),
   }) => snapshot(
     sessions: sessions,
-    multipliers: multipliers,
     exerciseId: exerciseId,
     revision: revision,
-    exerciseMultipliers: exerciseMultipliers,
+    weights: weights,
   );
 }
 
 class _AnalyticsKey {
   const _AnalyticsKey(
     this.sessions,
-    this.multipliers,
+    this.weights,
     this.exerciseId,
     this.revision,
   );
 
   final int sessions;
-  final int multipliers;
+  final int weights;
   final int? exerciseId;
   final Object? revision;
 
   @override
-  int get hashCode => Object.hash(sessions, multipliers, exerciseId, revision);
+  int get hashCode => Object.hash(sessions, weights, exerciseId, revision);
 
   @override
   bool operator ==(Object other) =>
       other is _AnalyticsKey &&
       sessions == other.sessions &&
-      multipliers == other.multipliers &&
+      weights == other.weights &&
       exerciseId == other.exerciseId &&
       revision == other.revision;
 }
@@ -313,159 +290,4 @@ int _fingerprint(List<WorkoutSession> sessions) {
     }
   }
   return hash;
-}
-
-int _mapFingerprint(Map<int, double> map) {
-  var hash = 17;
-  final entries = map.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
-  for (final e in entries) {
-    hash = Object.hash(hash, e.key, e.value);
-  }
-  return hash;
-}
-
-int _nestedMapFingerprint(PerGymExerciseMultipliers map) {
-  var hash = 17;
-  final gyms = map.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
-  for (final gym in gyms) {
-    hash = Object.hash(hash, gym.key, _mapFingerprint(gym.value));
-  }
-  return hash;
-}
-
-Iterable<WorkoutSet> _workingSets(WorkoutSession s) =>
-    s.sets.where((set) => !set.isWarmup);
-
-List<ProgressionPoint> exerciseBest1rm(
-  List<WorkoutSession> sessions,
-  Map<int, double> multipliers,
-  int? exerciseId, [
-  PerGymExerciseMultipliers exerciseMultipliers = const {},
-]) {
-  final points = <ProgressionPoint>[];
-  for (final session in sessions) {
-    final sets = _workingSets(session)
-        .where((set) => exerciseId == null || set.exerciseId == exerciseId);
-    double? best;
-    for (final set in sets) {
-      final oneRm = oneRmOf(
-        weight: normalizedWeight(
-          set.weight,
-          multipliers,
-          session.gymId,
-          set.exerciseId,
-          exerciseMultipliers,
-        ),
-        reps: set.reps,
-        rpe: set.rpe,
-      );
-      if (oneRm != null && (best == null || oneRm > best)) best = oneRm;
-    }
-    if (best == null) continue;
-    points.add(ProgressionPoint(date: session.startTime, value: best));
-  }
-  points.sort((a, b) => a.date.compareTo(b.date));
-  return points;
-}
-
-List<ProgressionPoint> exercisePeakWeight(
-  List<WorkoutSession> sessions,
-  Map<int, double> multipliers,
-  int? exerciseId, [
-  PerGymExerciseMultipliers exerciseMultipliers = const {},
-]) {
-  final points = <ProgressionPoint>[];
-  for (final session in sessions) {
-    final sets = _workingSets(session)
-        .where((set) => exerciseId == null || set.exerciseId == exerciseId);
-    if (sets.isEmpty) continue;
-    points.add(
-      ProgressionPoint(
-        date: session.startTime,
-        value: sets
-            .map(
-              (s) => normalizedWeight(
-                s.weight,
-                multipliers,
-                session.gymId,
-                s.exerciseId,
-                exerciseMultipliers,
-              ),
-            )
-            .reduce((a, b) => a > b ? a : b),
-      ),
-    );
-  }
-  points.sort((a, b) => a.date.compareTo(b.date));
-  return points;
-}
-
-List<ProgressionPoint> volumeTrend(
-  List<WorkoutSession> sessions,
-  Map<int, double> multipliers, [
-  int? exerciseId,
-  PerGymExerciseMultipliers exerciseMultipliers = const {},
-]) {
-  final points = <ProgressionPoint>[];
-  for (final session in sessions) {
-    final sets = _workingSets(session)
-        .where((set) => exerciseId == null || set.exerciseId == exerciseId);
-    if (sets.isEmpty) continue;
-    points.add(
-      ProgressionPoint(
-        date: session.startTime,
-        value: sets.fold(
-          0.0,
-          (sum, s) =>
-              sum +
-              normalizedWeight(
-                    s.weight,
-                    multipliers,
-                    session.gymId,
-                    s.exerciseId,
-                    exerciseMultipliers,
-                  ) *
-                  s.reps,
-        ),
-      ),
-    );
-  }
-  points.sort((a, b) => a.date.compareTo(b.date));
-  return points;
-}
-
-ExerciseSummary exerciseSummary(
-  List<WorkoutSession> sessions,
-  Map<int, double> multipliers,
-  int? exerciseId, [
-  PerGymExerciseMultipliers exerciseMultipliers = const {},
-]) {
-  var count = 0;
-  var peak = 0.0;
-  var best = 0.0;
-  for (final session in sessions) {
-    final sets = _workingSets(session)
-        .where((s) => exerciseId == null || s.exerciseId == exerciseId);
-    if (sets.isEmpty) continue;
-    count++;
-    var volume = 0.0;
-    for (final set in sets) {
-      final weight = normalizedWeight(
-        set.weight,
-        multipliers,
-        session.gymId,
-        set.exerciseId,
-        exerciseMultipliers,
-      );
-      volume += weight * set.reps;
-      final oneRm = oneRmOf(weight: weight, reps: set.reps, rpe: set.rpe);
-      if (oneRm != null && oneRm > best) best = oneRm;
-    }
-    if (volume > peak) peak = volume;
-  }
-  return ExerciseSummary(
-    best1rm: best,
-    peakVolume: Volume(peak),
-    sessionCount: count,
-  );
 }

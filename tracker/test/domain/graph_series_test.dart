@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/graph_series.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 
 const _bench = 7;
 const _squat = 8;
@@ -29,14 +30,14 @@ GraphSeries _series(
   List<WorkoutSession> sessions,
   GraphMetric metric, {
   GraphTimeframe range = GraphTimeframe.all,
-  Map<int, double> multipliers = const {},
+  HomeWeights weights = const HomeWeights.asLogged(),
 }) => graphSeries(
   sessions: sessions,
   exerciseId: _bench,
   metric: metric,
   range: range,
   now: _now,
-  multipliers: multipliers,
+  weights: weights,
 );
 
 void main() {

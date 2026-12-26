@@ -10,6 +10,8 @@ A **factor** is home kilograms per kilogram on that machine. At 0.9, 100 kg ther
 
 **A factor belongs to one pair of machines.** There is no factor for a whole gym, because two machines of the same gym share no ratio. A machine that is not measured has no factor, and then nothing converts: no suggestion, no last time, no comparison. Showing the unconverted weight would be a confident wrong number.
 
+A deleted gym is as unknown as an unmeasured one. So is a workout with no gym, once any gym is saved; with none saved there is only one place to compare, and everything counts. This includes workouts logged before the first gym was added. Within one gym a machine always compares with itself. `machineRatio` is the one place that decides this: ask it, never read a missing factor as 1.
+
 ## How it is estimated
 
 Each workout elsewhere is set against the estimated 1RM the person had **at home on that day**, read from the home workouts around it. Getting stronger between two visits is then not mistaken for a lighter machine.
