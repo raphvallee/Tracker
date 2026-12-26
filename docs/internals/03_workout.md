@@ -11,7 +11,7 @@ Every workout screen docks its one next step at the bottom (Start, Continue, Log
 ## Logging
 
 - **Only Log logs.** That is the dock's button or the keypad's. Leaving a field, tapping another row or closing the keypad never logs a set. What was typed waits in its row, also after leaving the page or a restart (`setTyped`).
-- **A logged set is edited in place.** Leaving its row saves the edit.
+- **A logged set is edited in place.** Leaving its row saves the edit. Blanking both fields keeps the set: only the delete control removes one.
 - **Logging keeps the flow going.** The keypad stays up and moves to the next set that is due.
 - Unlikely values (a negative or very heavy weight, very many reps) ask first. The answer that means "change it" goes back to that field.
 
@@ -61,5 +61,6 @@ The rules are in [`personal_best.dart`](../../tracker/lib/domain/services/person
 
 - With nothing logged there is nothing to decide: the workout ends at once, and the start screen offers Undo.
 - With anything logged a sheet always asks. Discarding is not on it, only in the overview's menu.
+- What is logged or corrected while the save runs is saved with it: the workout only goes once the saved copy matches.
 - If saving fails, the workout stays the running one and says so. The gym factors are worked out again after the save, and a failure there never undoes it.
 - A saved or discarded workout can be brought back from History. Restoring takes the saved session out of History first, so saving it again cannot make a second one.
