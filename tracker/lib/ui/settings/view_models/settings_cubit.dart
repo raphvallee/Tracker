@@ -79,7 +79,7 @@ class SettingsState {
     this.showHeavyWeightWarning = true,
     this.heavyWeightConfirmed = false,
     List<GraphConfig> graphs = const [],
-    this.graphRange = GraphTimeframe.last90Days,
+    this.graphRange = GraphTimeframe.last3Months,
     this.graphScope = GraphScope.block,
     this.effectiveReps = false,
     this.restClock = RestClock.stopwatch,
@@ -175,7 +175,7 @@ class SettingsState {
       _fromV2(json).copyWith(
         graphRange:
             GraphTimeframe.values.asNameMap()[json['graphRange']] ??
-            GraphTimeframe.last90Days,
+            GraphTimeframe.last3Months,
       );
 
   static SettingsState _fromV5(Map<String, dynamic> json) => _fromV3(json)
@@ -203,6 +203,7 @@ class SettingsState {
         trainingBlocks: _trainingBlocks(json['trainingBlocks']),
         blockPromptDismissedAt: json['blockPromptDismissedAt'] is String
             ? DateTime.tryParse(json['blockPromptDismissedAt'] as String)
+                  ?.toLocal()
             : null,
       );
 
@@ -245,7 +246,7 @@ class SettingsState {
     return {
       for (final MapEntry(:key, :value) in json.entries)
         if (int.tryParse('$key') case final id?)
-          if (value is String) id: ?DateTime.tryParse(value),
+          if (value is String) id: ?DateTime.tryParse(value)?.toLocal(),
     };
   }
 
@@ -489,7 +490,7 @@ class SettingsState {
     'currentSplitId': currentSplitId,
     'splitsUsedAt': {
       for (final MapEntry(:key, :value) in splitsUsedAt.entries)
-        '$key': value.toIso8601String(),
+        '$key': value.toUtc().toIso8601String(),
     },
     'defaultRepMode': defaultRepMode.name,
     'defaultReps': defaultReps,
@@ -504,7 +505,7 @@ class SettingsState {
     'restClock': restClock.name,
     'defaultRestSeconds': defaultRestSeconds,
     'trainingBlocks': [for (final block in trainingBlocks) block.toJson()],
-    'blockPromptDismissedAt': blockPromptDismissedAt?.toIso8601String(),
+    'blockPromptDismissedAt': blockPromptDismissedAt?.toUtc().toIso8601String(),
     'oneTapExercise': oneTapExercise,
     'theme': theme.name,
     'holdFullScreen': holdFullScreen,
