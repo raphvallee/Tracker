@@ -68,7 +68,10 @@ void main() {
             ),
           ],
           exercises: [
-            SharedExercise(title: 'bench press'),
+            SharedExercise(
+              title: 'bench press',
+              primaryMuscles: [Muscle.chest],
+            ),
             SharedExercise(
               title: 'Cable Y raise',
               primaryMuscles: [Muscle.sideDelts],
