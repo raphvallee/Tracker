@@ -60,6 +60,7 @@ Future<void> showShareSplitSheet(
   if (fitsQrCode) {
     QrGrid.make(link).then((made) => code = made).ignore();
   }
+  final fitsCode = bundle.fitsCode;
   await showFSheet<void>(
     context: context,
     side: .btt,
@@ -68,6 +69,7 @@ Future<void> showShareSplitSheet(
     builder: (sheetContext) => _ShareSheet(
       bundle: bundle,
       fitsQrCode: fitsQrCode,
+      fitsCode: fitsCode,
       code: () => code,
       host: context,
     ),
@@ -78,6 +80,7 @@ class _ShareSheet extends StatelessWidget {
   const _ShareSheet({
     required this.bundle,
     required this.fitsQrCode,
+    required this.fitsCode,
     required this.code,
     required this.host,
   });
@@ -86,6 +89,9 @@ class _ShareSheet extends StatelessWidget {
 
   /// Whether [bundle] fits in a QR code; the row says why not otherwise.
   final bool fitsQrCode;
+
+  /// Whether [bundle] can be shared as text.
+  final bool fitsCode;
 
   /// [bundle]'s QR code, once it is worked out.
   final QrGrid? Function() code;
@@ -114,7 +120,9 @@ class _ShareSheet extends StatelessWidget {
           description: Text(
             fitsQrCode
                 ? 'Try Show QR code or Copy as text.'
-                : 'Try Copy as text.',
+                : fitsCode
+                ? 'Try Copy as text.'
+                : 'Please try again.',
           ),
           duration: const Duration(seconds: 4),
         );
@@ -207,18 +215,29 @@ class _ShareSheet extends StatelessWidget {
                         style: TextStyle(color: muted),
                         child: wrappingText(
                           'Too much to fit in a QR code. Use '
-                          '${canShareFiles ? 'Send' : 'Save as a file'} or '
-                          'Copy as text.',
+                          '${canShareFiles ? 'Send' : 'Save as a file'}'
+                          // Copy is the row's name.
+                          // ignore: tracker_lints/sentence_case
+                          '${fitsCode ? ' or Copy as text' : ''}.',
                         ),
                       ),
                 onPress: () => _showQr(context),
               ),
               FItem(
+                enabled: fitsCode,
                 prefix: const Icon(FLucideIcons.copy),
                 title: const Text('Copy as text'),
-                subtitle: wrappingText(
-                  'Paste it in any chat, they paste it in the app',
-                ),
+                subtitle: fitsCode
+                    ? wrappingText(
+                        'Paste it in any chat, they paste it in the app',
+                      )
+                    : DefaultTextStyle.merge(
+                        style: TextStyle(color: muted),
+                        child: wrappingText(
+                          'Too much to share as text. Use '
+                          '${canShareFiles ? 'Send' : 'Save as a file'}.',
+                        ),
+                      ),
                 onPress: () => _copy(context),
               ),
             ],

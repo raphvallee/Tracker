@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/routing/tab_navigation.dart';
+import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -21,8 +22,17 @@ String _workouts(int count) => '$count ${count == 1 ? 'workout' : 'workouts'}';
 /// its name and its undo, then the ones before it; starting another is
 /// docked under it. A block only filters what is shown, so this page never
 /// deletes anything.
-class TrainingBlockPage extends StatelessWidget {
+class TrainingBlockPage extends StatefulWidget {
   const TrainingBlockPage({super.key});
+
+  @override
+  State<TrainingBlockPage> createState() => _TrainingBlockPageState();
+}
+
+class _TrainingBlockPageState extends State<TrainingBlockPage> with NewDay {
+  /// The current block's week counts up to today.
+  @override
+  void onNewDay() => setState(() {});
 
   Future<void> _rename(BuildContext context, TrainingBlock block) async {
     final cubit = context.read<SettingsCubit>();
