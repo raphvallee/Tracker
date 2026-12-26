@@ -35,7 +35,3 @@ After each launch the script reads a control, a box sliding on an empty page, an
 | The PC was busy | Run it again when nothing else runs |
 | Something shows or records the emulator's screen. T3 Code's Device panel does, and took the control from 2 to 5 ms | Measure on another emulator, with `-Device` |
 | The emulator has run for hours | Restart it |
-
-## Before you commit
-
-The copies it builds, `tracker/build/frame_times/base` and `new`, can hold paths too long for `dart format`, which then stops the commit hook. Delete both.

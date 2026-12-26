@@ -71,7 +71,7 @@ To look at a visible change, `pwsh run-visual-tests.ps1` renders every page, see
 
 ## Commit
 
-The pre-commit hook runs `dart fix --apply` and `dart format .` in `tracker/` through FVM, then **stages everything under `tracker/`**, not only what you had staged. Put unrelated edits aside first, or they go into the commit.
+When Dart files of `tracker/` are staged, the pre-commit hook runs `dart fix --apply` and `dart format` through FVM and stages those files again. Nothing else is added to the commit, so stage new files yourself. A file staged only in part is not formatted: the hook names it.
 
 In a clone or worktree without resolved packages the hook runs `flutter pub get` first. It stops the commit if that fails, or if it does not find `fvm`.
 
