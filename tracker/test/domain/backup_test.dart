@@ -194,13 +194,13 @@ void main() {
     expect(lines[1], contains('"Push, ""heavy"""'));
     expect(
       lines[1],
-      contains(',Hotel,Push day,Push,Chest press,1,warmup,20,10,'),
+      contains(',Hotel,Push day,Push,Chest press,W,warmup,20,10,'),
     );
-    expect(lines[2], contains(',Chest press,2,working,82.5,8,,8,'));
-    expect(lines[2], endsWith(':05:00,150,"Shoulder hurt, stopped at 5"'));
-    expect(lines[3], contains(',Home gym,,,Pec deck,1,'));
+    expect(lines[2], contains(',Chest press,1,working,82.5,8,,8,'));
+    expect(lines[2], endsWith(':05:00,150,"Shoulder hurt, stopped at 5",true'));
+    expect(lines[3], contains(',Home gym,,,Pec deck,W,'));
     // A timed exercise's sets hold seconds, in their own column.
-    expect(lines[4], contains(',Pec deck,2,working,82.5,,8,8,'));
+    expect(lines[4], contains(',Pec deck,1,working,82.5,,8,8,'));
   });
 
   group('planBackupMerge', () {

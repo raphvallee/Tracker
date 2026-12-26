@@ -7,6 +7,9 @@ import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/session_changes.dart'
+    show workingNumbers;
+import 'package:tracker/domain/services/split_rotation.dart' show splitDayOf;
 import 'package:tracker/domain/services/split_share.dart'
     show freeName, normalizedName;
 
@@ -112,7 +115,8 @@ class Backup {
 // -- CSV ----------------------------------------------------------------------
 
 /// Every logged set, one per row, for spreadsheets. Times are local, as
-/// they were lived; weights are kilograms.
+/// they were lived; weights are kilograms. `set` is the number the app
+/// shows: working sets of an exercise count from 1, a warm-up is `W`.
 String backupSetsCsv(Backup backup) {
   final exercises = {for (final e in backup.exercises) e.id: e.title};
   // A timed exercise's reps are seconds held: they go in their own column.
@@ -141,28 +145,19 @@ String backupSetsCsv(Backup backup) {
       'logged_at',
       'rest_before_seconds',
       'note',
+      'note_next_time',
     ],
   ];
   final sessions = [...backup.sessions]
     ..sort((a, b) => a.startTime.compareTo(b.startTime));
   for (final session in sessions) {
     final split = splits[session.splitId];
-    final dayIndex = session.splitDayIndex;
-    final days = split == null
-        ? const <WorkoutSplitDay>[]
-        : ([...split.splitDays]..sort((a, b) => a.order.compareTo(b.order)));
-    final day = dayIndex != null && dayIndex >= 0 && dayIndex < days.length
-        ? days[dayIndex].title
-        : null;
-    final numbers = <int, int>{};
-    for (final set in [
-      ...session.sets,
-    ]..sort((a, b) => a.order.compareTo(b.order))) {
-      final number = numbers.update(
-        set.exerciseId,
-        (n) => n + 1,
-        ifAbsent: () => 1,
-      );
+    final day = splitDayOf(split, session.splitDayIndex)?.title;
+    final sets = [...session.sets]..sort((a, b) => a.order.compareTo(b.order));
+    final numbers = workingNumbers([
+      for (final set in sets) (set.exerciseId, set.isWarmup),
+    ]);
+    for (final (i, set) in sets.indexed) {
       rows.add([
         session.id,
         _localTime(session.startTime),
@@ -172,7 +167,7 @@ String backupSetsCsv(Backup backup) {
         split?.title,
         day,
         exercises[set.exerciseId] ?? 'Exercise ${set.exerciseId}',
-        number,
+        numbers[i] ?? 'W',
         set.type.name,
         _number(set.weight),
         if (timed.contains(set.exerciseId)) ...[
@@ -186,6 +181,7 @@ String backupSetsCsv(Backup backup) {
         set.loggedAt == null ? null : _localTime(set.loggedAt!),
         set.restBeforeSeconds,
         set.note,
+        set.noteNextTime,
       ]);
     }
   }
