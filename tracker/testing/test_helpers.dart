@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:isar_community/isar.dart';
+import 'package:tracker/domain/models/id_mark.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/main.dart';
@@ -15,6 +16,10 @@ import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'fakes/in_memory_storage.dart';
+
+/// The screenshot sweeps and capture scenarios render many frames, so they run
+/// past the limit of `test/flutter_test_config.dart`.
+const screenshotTimeout = Timeout(Duration(minutes: 10));
 
 Future<void> initIsarCore() async {
   await Isar.initializeIsarCore(
@@ -40,7 +45,7 @@ Future<Isar> openTestIsar(
   String name = 'isar_test',
 }) async {
   final dir = Directory.systemTemp.createTempSync(name);
-  return Isar.open(schemas, directory: dir.path, name: name);
+  return Isar.open([...schemas, IdMarkSchema], directory: dir.path, name: name);
 }
 
 /// Awaits [io], a test's own database call, while the app stays pumped. Use it

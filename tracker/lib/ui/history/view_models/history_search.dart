@@ -1,7 +1,7 @@
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/workout_session.dart';
-import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/history_filter.dart';
+import 'package:tracker/domain/services/split_rotation.dart';
 
 /// A split History can be narrowed to, with the days of it that were
 /// trained, in the split's order.
@@ -53,7 +53,7 @@ class HistorySearchData {
     final entries = <HistoryEntry>[];
     for (final session in sessions) {
       final split = splits[session.splitId];
-      final day = _dayOf(split, session.splitDayIndex);
+      final day = splitDayOf(split, session.splitDayIndex);
       final entry = HistoryEntry.of(
         session,
         splitName: split?.title,
@@ -116,12 +116,6 @@ class HistorySearchData {
     exercisesByUse: const [],
     gymsByUse: const [],
   );
-
-  static WorkoutSplitDay? _dayOf(WorkoutSplit? split, int? index) {
-    if (split == null || index == null) return null;
-    if (index < 0 || index >= split.splitDays.length) return null;
-    return split.splitDays[index];
-  }
 
   /// Every workout, newest first.
   final List<HistoryEntry> entries;

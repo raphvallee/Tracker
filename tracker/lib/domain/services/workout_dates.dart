@@ -190,16 +190,6 @@ class CalendarGrid {
   final int month;
 
   late final List<int?> days;
-
-  DateTime dateFor(int index) => DateTime(year, month, days[index] ?? 1);
-}
-
-int currentStreak(Set<DateTime> workoutDays) {
-  final keys = <int>{
-    for (final day in workoutDays) _dayKey(day.year, day.month, day.day),
-  };
-  final now = DateTime.now();
-  return _streakEndingOn(_dayKey(now.year, now.month, now.day), keys.contains);
 }
 
 int _dayKey(int year, int month, int day) => year * 10000 + month * 100 + day;

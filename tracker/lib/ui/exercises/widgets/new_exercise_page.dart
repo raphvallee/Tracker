@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +19,8 @@ import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/form_validators.dart';
 
@@ -76,6 +80,10 @@ class _NewExercisePageState extends State<NewExercisePage> {
     super.dispose();
   }
 
+  /// The secondary muscles that count. One that is also primary stays in
+  /// [_secondary], so unticking it as primary brings it back.
+  Set<Muscle> get _shownSecondary => _secondary.difference(_primary);
+
   Future<void> _save() async {
     setState(() {
       _duplicateError = null;
@@ -105,7 +113,9 @@ class _NewExercisePageState extends State<NewExercisePage> {
           ? null
           : _description.text.trim()
       ..primaryMuscle = _primary.toList()
-      ..secondaryMuscle = _secondary.isEmpty ? null : _secondary.toList()
+      ..secondaryMuscle = _shownSecondary.isEmpty
+          ? null
+          : _shownSecondary.toList()
       ..equipment = _equipment.isEmpty
           ? [Equipment.bodyweight]
           : _equipment.toList()
@@ -199,30 +209,45 @@ class _NewExercisePageState extends State<NewExercisePage> {
     if (!mounted) return;
 
     // The running workout is in no saved session yet.
-    final training = context.read<WorkoutCubit>().state.uses(exercise.id);
-    final referenced = training || splitCount + sessionCount > 0;
+    final workout = context.read<WorkoutCubit>().state;
+    final drafts = context.read<SplitDraftsCubit?>();
+    final settings = context.read<SettingsCubit?>();
     final places = [
-      if (training) 'your current workout',
+      if (workout.uses(exercise.id)) 'your current workout',
       if (splitCount > 0) plural('split', splitCount),
+      // A saved split that has it is already counted.
+      if (drafts?.uses(exercise.id, beyondSaved: splitCount > 0) ?? false)
+        'unsaved split changes',
       if (sessionCount > 0) plural('logged workout', sessionCount),
     ];
-    final where = places.length < 3
-        ? places.join(' and ')
-        : '${places[0]}, ${places[1]} and ${places[2]}';
+    final restorable = workout.restorableUses(exercise.id);
+    final referenced = restorable || places.isNotEmpty;
+    final where = places.length < 2
+        ? places.join()
+        : '${places.sublist(0, places.length - 1).join(', ')} '
+              'and ${places.last}';
     final confirmed = await askInSheet(
       context,
       title: referenced
           ? '${exercise.title} is in use'
           : 'Delete ${exercise.title}?',
-      message: referenced
-          ? 'It is in $where. Remove it from there first to delete it.'
-          : "It leaves your exercises. This can't be undone.",
+      message: !referenced
+          ? "It leaves your exercises. This can't be undone."
+          : [
+              if (places.isNotEmpty)
+                'It is in $where. Remove it from there first to delete it.',
+              if (restorable)
+                'A workout you can still restore has it. You can delete it '
+                    'once the restore offer ends.',
+            ].join(' '),
       confirmLabel: referenced ? null : 'Delete exercise',
       cancelLabel: referenced ? 'Close' : 'Keep exercise',
       tone: ConfirmTone.destructive,
     );
     if (confirmed == true) {
       await repo.exercises.delete(exercise.id);
+      drafts?.forgetExercise(exercise.id);
+      settings?.forgetExercise(exercise.id);
       if (mounted) Navigator.of(context).pop();
     }
   }
@@ -240,7 +265,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
     final primaryNote = _filledNote(worked.primary, _primary, _ownPrimary);
     final secondaryNote = _filledNote(
       worked.secondary,
-      _secondary,
+      _shownSecondary,
       _ownSecondary,
     );
     return CustomScrollView(
@@ -262,6 +287,9 @@ class _NewExercisePageState extends State<NewExercisePage> {
                     FTextFormField(
                       control: FTextFieldControl.managed(controller: _title),
                       label: const Text('Name'),
+                      inputFormatters: [
+                        LengthLimitingTextInputFormatter(maxNameLength),
+                      ],
                       validator: (v) => _duplicateError ?? requiredText(v),
                     ),
                     const SizedBox(height: 16),
@@ -270,6 +298,9 @@ class _NewExercisePageState extends State<NewExercisePage> {
                         controller: _description,
                       ),
                       label: const Text('Description (optional)'),
+                      inputFormatters: [
+                        LengthLimitingTextInputFormatter(maxDescriptionLength),
+                      ],
                       minLines: 1,
                       maxLines: null,
                       keyboardType: TextInputType.multiline,
@@ -343,15 +374,22 @@ class _NewExercisePageState extends State<NewExercisePage> {
                       frames: 2,
                       child: _kept.part(
                         'secondary',
-                        [secondaryNote, _ticked(_secondary)],
+                        [
+                          secondaryNote,
+                          _ticked(_shownSecondary),
+                          _ticked(_primary),
+                        ],
                         () => _MuscleSelectGroup(
                           label: 'Secondary muscles (optional)',
                           note: secondaryNote,
-                          selected: _secondary,
+                          selected: _shownSecondary,
+                          taken: _primary,
                           onChange: (sel) => setState(() {
-                            _ownSecondary.addAll(_changed(_secondary, sel));
+                            _ownSecondary.addAll(
+                              _changed(_shownSecondary, sel),
+                            );
                             _secondary
-                              ..clear()
+                              ..removeWhere((m) => !_primary.contains(m))
                               ..addAll(sel);
                           }),
                         ),
@@ -405,6 +443,7 @@ class _MuscleSelectGroup extends StatelessWidget {
     required this.onChange,
     this.note,
     this.validator,
+    this.taken = const {},
   });
 
   final String label;
@@ -414,6 +453,9 @@ class _MuscleSelectGroup extends StatelessWidget {
   final Set<Muscle> selected;
   final ValueChanged<Set<Muscle>> onChange;
   final FormFieldValidator<Set<Muscle>>? validator;
+
+  /// Ticked in the other list: a muscle is primary or secondary, not both.
+  final Set<Muscle> taken;
 
   @override
   Widget build(BuildContext context) {
@@ -447,6 +489,10 @@ class _MuscleSelectGroup extends StatelessWidget {
           FSelectGroupItemMixin.checkbox(
             value: m,
             label: Text(m.scientificName),
+            description: taken.contains(m)
+                ? const Text('Already primary')
+                : null,
+            enabled: !taken.contains(m),
           ),
       ],
     );

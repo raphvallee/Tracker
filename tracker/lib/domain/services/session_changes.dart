@@ -54,10 +54,10 @@ final class SetChange extends SessionChange {
 /// on its own: the name, the gym, each time, and every set edited, added or
 /// removed. Empty when saving would write [saved] back unchanged.
 List<SessionChange> sessionChanges(WorkoutSession saved, SessionDraft draft) {
-  final savedNumbers = _workingNumbers([
+  final savedNumbers = workingNumbers([
     for (final set in saved.sets) (set.exerciseId, set.isWarmup),
   ]);
-  final draftNumbers = _workingNumbers([
+  final draftNumbers = workingNumbers([
     for (final set in draft.sets) (set.exerciseId, set.warmup),
   ]);
   final changes = <SessionChange>[
@@ -103,7 +103,7 @@ int sessionChangeCount(WorkoutSession saved, SessionDraft draft) =>
     sessionChanges(saved, draft).length;
 
 /// Each set's number among its exercise's working sets, null for a warm-up.
-List<int?> _workingNumbers(List<(int exerciseId, bool warmup)> sets) {
+List<int?> workingNumbers(List<(int exerciseId, bool warmup)> sets) {
   final counts = <int, int>{};
   return [
     for (final (exerciseId, warmup) in sets)

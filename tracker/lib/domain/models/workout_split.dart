@@ -91,9 +91,6 @@ class PlannedSet {
   String? instructions;
 }
 
-/// The longest [PlannedSet.instructions].
-const maxInstructionsLength = 300;
-
 extension PlannedSetX on PlannedSet {
   bool get isRange => maxReps != null;
 
@@ -102,12 +99,14 @@ extension PlannedSetX on PlannedSet {
   String get repsUnit => !isRange && minReps == 1 ? 'rep' : 'reps';
 }
 
-/// The most planned sets a row can have and still be shared.
-const maxRowSets = 50;
+/// The most planned sets a merged row keeps as later rows give it theirs.
+/// Below the plan limit for one row in plan_limits.dart, so merging
+/// duplicates cannot swell a shared row without bound.
+const maxMergedRowSets = 50;
 
 /// A day's rows as a workout can follow them: it counts logged sets by
 /// exercise, so a later row of the same exercise gives its sets to the first,
-/// up to [maxRowSets], and its own rest when the first has none. A merged row
+/// up to [maxMergedRowSets], and its own rest when the first has none. A merged row
 /// without sets counts as the one [emptySet] it is followed with.
 /// A row [keeps] rejects is dropped. A superset ends where a dropped last row
 /// of it was. [rows] stay untouched.
@@ -141,10 +140,12 @@ List<ExerciseItem> oneRowPerExercise(
       final own = planned(first);
       if ((first.restSeconds ?? 0) <= 0) first.restSeconds = row.restSeconds;
       first.sets = [
-        for (final (i, set) in [
-          ...own,
-          ...planned(row),
-        ].take(own.length > maxRowSets ? own.length : maxRowSets).indexed)
+        for (final (i, set)
+            in [...own, ...planned(row)]
+                .take(
+                  own.length > maxMergedRowSets ? own.length : maxMergedRowSets,
+                )
+                .indexed)
           PlannedSet(
             order: i,
             minReps: set.minReps,

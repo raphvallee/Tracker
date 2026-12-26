@@ -36,7 +36,9 @@ class EditSheet extends StatelessWidget {
   final String? description;
   final Widget child;
   final String actionLabel;
-  final VoidCallback onAction;
+
+  /// Null while there is nothing to save yet.
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {

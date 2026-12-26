@@ -3,9 +3,7 @@
 library;
 
 import 'package:flutter/services.dart';
-
-/// The longest hold a set can log: three hours.
-const double maximumHoldSeconds = 3 * 60 * 60;
+import 'package:tracker/domain/models/plan_limits.dart';
 
 /// The digits a time holds: "h:mm:ss".
 const _maximumDigits = 5;
