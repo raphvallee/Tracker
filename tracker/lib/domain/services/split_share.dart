@@ -570,34 +570,30 @@ class SplitImportPlan {
         title: day.title,
         description: day.description,
         order: i,
-        exercises: oneRowPerExercise([
+        exercises: keptExerciseRows([
           for (final (j, item) in day.items.indexed)
-            if ((
-                  existing[item.exercise] ?? created[item.exercise],
-                  item.movement,
-                )
-                case (final id, final movement)
-                when id != null || movement != null)
-              ExerciseItem(
-                exerciseId: id,
-                pattern: movement,
-                order: j,
-                supersetWithNext:
-                    item.supersetWithNext && j < day.items.length - 1,
-                sets: [
-                  for (final (k, set) in item.sets.indexed)
-                    PlannedSet(
-                      order: k,
-                      minReps: set.reps,
-                      maxReps: set.maxReps,
-                      isWarmup: set.warmup,
-                      instructions: set.instructions.isEmpty
-                          ? null
-                          : set.instructions,
-                    ),
-                ],
-              ),
-        ]),
+            ExerciseItem(
+              // Both null for an exercise this library cannot place: the
+              // row is dropped by keptExerciseRows below.
+              exerciseId: existing[item.exercise] ?? created[item.exercise],
+              pattern: item.movement,
+              order: j,
+              supersetWithNext:
+                  item.supersetWithNext && j < day.items.length - 1,
+              sets: [
+                for (final (k, set) in item.sets.indexed)
+                  PlannedSet(
+                    order: k,
+                    minReps: set.reps,
+                    maxReps: set.maxReps,
+                    isWarmup: set.warmup,
+                    instructions: set.instructions.isEmpty
+                        ? null
+                        : set.instructions,
+                  ),
+              ],
+            ),
+        ], keeps: (row) => row.exerciseId != null || row.pattern != null),
       ),
   ];
 }

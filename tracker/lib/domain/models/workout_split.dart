@@ -162,6 +162,36 @@ List<ExerciseItem> oneRowPerExercise(
   return kept;
 }
 
+/// [rows] as copies without the ones [keeps] rejects, renumbered in
+/// [ExerciseItem.order]. An exercise listed twice stays two rows. A superset
+/// ends where a dropped last row of it was, so no kept row links past a
+/// dropped one. [rows] stay untouched.
+List<ExerciseItem> keptExerciseRows(
+  List<ExerciseItem> rows, {
+  bool Function(ExerciseItem row)? keeps,
+}) {
+  final kept = <ExerciseItem>[];
+  for (final row in rows) {
+    if (!(keeps?.call(row) ?? true)) {
+      if (!row.supersetWithNext && kept.isNotEmpty) {
+        kept.last.supersetWithNext = false;
+      }
+      continue;
+    }
+    kept.add(
+      ExerciseItem(
+        exerciseId: row.exerciseId,
+        pattern: row.pattern,
+        order: kept.length,
+        restSeconds: row.restSeconds,
+        supersetWithNext: row.supersetWithNext,
+        sets: row.sets,
+      ),
+    );
+  }
+  return kept;
+}
+
 bool exercisePlanEquals(List<ExerciseItem> a, List<ExerciseItem> b) {
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {

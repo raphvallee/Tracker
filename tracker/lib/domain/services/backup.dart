@@ -407,7 +407,7 @@ List<WorkoutSplitDay> _remapDays(
       title: day.title,
       description: day.description,
       order: day.order,
-      exercises: oneRowPerExercise([
+      exercises: keptExerciseRows([
         for (final item in day.exercises)
           ExerciseItem(
             // Null for an exercise that is in no library: dropped below.
@@ -432,16 +432,8 @@ List<WorkoutSplitDay> _remapDays(
 
 bool _sameDays(List<WorkoutSplitDay> a, List<WorkoutSplitDay> b) {
   if (a.length != b.length) return false;
-  // Both as they would be added, so a day listing an exercise twice matches.
-  List<WorkoutSplitDay> sorted(List<WorkoutSplitDay> days) => [
-    for (final day in days)
-      WorkoutSplitDay(
-        title: day.title,
-        description: day.description,
-        order: day.order,
-        exercises: oneRowPerExercise(day.exercises),
-      ),
-  ]..sort((x, y) => x.order.compareTo(y.order));
+  List<WorkoutSplitDay> sorted(List<WorkoutSplitDay> days) =>
+      [...days]..sort((x, y) => x.order.compareTo(y.order));
   final left = sorted(a);
   final right = sorted(b);
   for (var i = 0; i < left.length; i++) {

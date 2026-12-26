@@ -164,33 +164,35 @@ void main() {
     },
   );
 
-  test('an exercise listed twice is one row that plans the sets of both', () {
-    ExerciseItem row(int? id, {bool link = false}) => ExerciseItem(
+  test('an exercise may be listed twice in a day', () {
+    final day = SplitDraft.fromSplit(_saved()).days.first;
+    final added = day.addExercise(1, const [SetTarget(8)]);
+    expect(added.exercises.map((e) => e.exerciseId), [1, null, 3, 1]);
+    expect(added.exercises.last.sets, const [SetTarget(8)]);
+
+    // Restoring a removed row is not refused for a row added since.
+    final restored = day
+        .removeExercise(0)
+        .addExercise(1, const [SetTarget(8)])
+        .restoreExercise(day, 0);
+    expect(restored.exercises.where((e) => e.exerciseId == 1), hasLength(2));
+    expect(restored.exercises.first.sets, day.exercises.first.sets);
+
+    // Rows a backup or a share keeps stay two rows, renumbered.
+    ExerciseItem row(int id, {bool link = false}) => ExerciseItem(
       exerciseId: id,
       supersetWithNext: link,
       sets: [PlannedSet(minReps: 8)],
     );
-    final rows = oneRowPerExercise([
-      row(1),
-      row(2, link: true),
-      row(1),
-      row(3),
-    ]);
-    expect(rows.map((e) => (e.exerciseId, e.sets.length, e.supersetWithNext)), [
+    final kept = keptExerciseRows([row(1), row(2, link: true), row(1)]);
+    expect(kept.map((e) => (e.exerciseId, e.order, e.supersetWithNext)), [
+      (1, 0, false),
+      (2, 1, true),
       (1, 2, false),
-      (2, 1, false),
-      (3, 1, false),
     ]);
-    // An empty row is one set, the only own rest stays, a range of 8-8 is 8.
-    final merged = oneRowPerExercise([
-      ExerciseItem(exerciseId: 1),
-      ExerciseItem(
-        exerciseId: 1,
-        restSeconds: 90,
-        sets: [PlannedSet(minReps: 8, maxReps: 8)],
-      ),
-    ]);
-    expect((merged.single.sets.length, merged.single.restSeconds), (2, 90));
+  });
+
+  test('a range of one rep count is that count, as a backup is read', () {
     expect(
       exercisePlanEquals(
         [
@@ -201,18 +203,6 @@ void main() {
         ],
       ),
       isTrue,
-    );
-
-    final day = SplitDraft.fromSplit(_saved()).days.first;
-    expect(day.addExercise(1, const [SetTarget(8)]), day);
-    expect(
-      day
-          .removeExercise(0)
-          .addExercise(1, const [SetTarget(8)])
-          .restoreExercise(day, 0)
-          .exercises
-          .where((e) => e.exerciseId == 1),
-      hasLength(1),
     );
   });
 

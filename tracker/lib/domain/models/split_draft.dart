@@ -422,16 +422,12 @@ class DayDraft {
     exercises: exercises ?? this.exercises,
   );
 
-  /// Whether a row already does [exerciseId]. A day holds it once, as a
-  /// workout does.
-  bool has(int exerciseId) =>
-      exercises.any((exercise) => exercise.exerciseId == exerciseId);
-
   /// Whether no row can be added.
   bool get isFull => exercises.length >= maxDayRows;
 
-  DayDraft addExercise(int exerciseId, List<SetTarget> sets) =>
-      has(exerciseId) || isFull
+  /// Adds a row doing [exerciseId], even when the day does it already: a
+  /// day may list an exercise twice.
+  DayDraft addExercise(int exerciseId, List<SetTarget> sets) => isFull
       ? this
       : copyWith(
           exercises: [
@@ -463,15 +459,12 @@ class DayDraft {
 
   /// Puts back the exercise [baseDay] holds at [origin], among the kept
   /// exercises that came before it in the saved day, and back in its saved
-  /// superset when a row of it is beside it. Does nothing when the day has
-  /// the exercise again.
+  /// superset when a row of it is beside it.
   DayDraft restoreExercise(DayDraft baseDay, int origin) {
     if (origin < 0 || origin >= baseDay.exercises.length) return this;
     if (exercises.any((exercise) => exercise.origin == origin)) return this;
     if (isFull) return this;
     final saved = baseDay.exercises;
-    final id = saved[origin].exerciseId;
-    if (id != null && has(id)) return this;
     final at = exercises
         .where((e) => e.origin != null && e.origin! < origin)
         .length;
