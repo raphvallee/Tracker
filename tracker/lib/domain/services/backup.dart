@@ -407,27 +407,26 @@ List<WorkoutSplitDay> _remapDays(
       title: day.title,
       description: day.description,
       order: day.order,
-      exercises: [
+      exercises: keptExerciseRows([
         for (final item in day.exercises)
-          if (item.pattern != null || exerciseMap.containsKey(item.exerciseId))
-            ExerciseItem(
-              exerciseId: exerciseMap[item.exerciseId],
-              pattern: item.pattern,
-              order: item.order,
-              restSeconds: item.restSeconds,
-              supersetWithNext: item.supersetWithNext,
-              sets: [
-                for (final set in item.sets)
-                  PlannedSet(
-                    order: set.order,
-                    minReps: set.minReps,
-                    maxReps: set.maxReps,
-                    isWarmup: set.isWarmup,
-                    instructions: set.instructions,
-                  ),
-              ],
-            ),
-      ],
+          ExerciseItem(
+            // Null for an exercise that is in no library: dropped below.
+            exerciseId: exerciseMap[item.exerciseId],
+            pattern: item.pattern,
+            restSeconds: item.restSeconds,
+            supersetWithNext: item.supersetWithNext,
+            sets: [
+              for (final set in item.sets)
+                PlannedSet(
+                  order: set.order,
+                  minReps: set.minReps,
+                  maxReps: set.maxReps,
+                  isWarmup: set.isWarmup,
+                  instructions: set.instructions,
+                ),
+            ],
+          ),
+      ], keeps: (row) => row.pattern != null || row.exerciseId != null),
     ),
 ];
 
@@ -667,10 +666,12 @@ WorkoutSplit _splitFrom(Object? json) {
 PlannedSet _plannedSetFrom(Map<dynamic, dynamic> set) {
   final min = _int(set['minReps']).clamp(1, maxHoldTarget);
   final instructions = set['instructions'];
+  // A fixed target is stored with no range, as the editor writes it.
+  final max = _intOrNull(set['maxReps'])?.clamp(min, maxHoldTarget);
   return PlannedSet(
     order: _intOrNull(set['order']) ?? 0,
     minReps: min,
-    maxReps: _intOrNull(set['maxReps'])?.clamp(min, maxHoldTarget),
+    maxReps: max == min ? null : max,
     isWarmup: _bool(set['warmup']),
     instructions: instructions == null
         ? null
