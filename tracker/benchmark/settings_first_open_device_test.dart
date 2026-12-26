@@ -401,7 +401,7 @@ Future<void> main() async {
       if (t != null) toggleUi.add(t.buildDuration.inMicroseconds);
     }
     print(
-      'BENCH settings | TOGGLE notifications switch | '
+      'BENCH settings | TOGGLE prefill switch | '
       'ui median=${(([...toggleUi]..sort())[toggleUi.length ~/ 2] / 1000).toStringAsFixed(2)}ms',
     );
 

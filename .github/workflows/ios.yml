@@ -35,9 +35,10 @@ jobs:
       with:
         channel: stable
         flutter-version-file: .fvmrc
-        # Only the pub packages: a tag can only read caches made on main or
-        # by itself, so an SDK cache saved on a release would never be read.
-        pub-cache: true
+        # Also caches pub packages (keyed on pubspec.lock); flutter pub get
+        # still runs every time, so a stale cache can only cost a
+        # re-download, never produce a wrong build.
+        cache: true
     - name: Install Dependencies
       run: flutter pub get
     - name: Extract version
