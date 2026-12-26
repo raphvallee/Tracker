@@ -2,7 +2,6 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
-import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
 /// A discarded workout that can still come back: what it was, when it was
@@ -20,8 +19,8 @@ class RestoreStrip extends StatelessWidget {
   final String title;
   final DateTime discardedAt;
 
-  /// Sets it had logged, warm-ups included.
-  final int sets;
+  /// The sets it had logged, in words: "2 sets, 1 warm-up".
+  final String sets;
   final VoidCallback onRestore;
 
   @override
@@ -56,7 +55,7 @@ class RestoreStrip extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$when, ${plural('set', sets)} logged',
+                  '$when, $sets logged',
                   style: theme.typography.body.xs.copyWith(
                     color: theme.colors.mutedForeground,
                     height: 1.3,
