@@ -6,6 +6,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
+import 'package:tracker/domain/services/fuzzy_search.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
@@ -102,10 +103,11 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
   @override
   Widget build(BuildContext context) {
     final group = _group;
+    final query = aliasedSearchWords(_query).join(' ');
     final shown = [
       for (final exercise in _all)
         if ((group == null || _inGroup(exercise, group)) &&
-            exercise.title.toLowerCase().contains(_query))
+            exercise.title.toLowerCase().contains(query))
           exercise,
     ];
     final places = {for (final (i, e) in shown.indexed) e.id: i};
