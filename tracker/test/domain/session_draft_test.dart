@@ -70,6 +70,13 @@ void main() {
       expect(set.order, 4);
     });
 
+    test('sets are saved numbered as listed, an added one included', () {
+      final saved = _saved();
+      final written = SessionDraft.of(saved).addSet(2).applyTo(saved);
+      expect([for (final s in written.sets) s.exerciseId], [1, 1, 2, 2, 1]);
+      expect([for (final s in written.sets) s.order], [0, 1, 2, 3, 4]);
+    });
+
     test('an exercise not in the workout gets its set at the end', () {
       final draft = SessionDraft.of(_saved());
       expect(draft.addedSetIndex(9), 4);

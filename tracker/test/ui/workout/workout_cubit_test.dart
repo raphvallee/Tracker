@@ -390,12 +390,9 @@ void main() {
         savedSessionId: 7,
       );
 
-      expect(state.canRestoreSaved(), isTrue);
-
       final restored = WorkoutState.fromJson(state.toJson());
       expect(restored.savedSnapshot, saved);
       expect(restored.savedSessionId, 7);
-      expect(restored.canRestoreSaved(), isTrue);
     });
 
     test('canRestoreDiscarded respects the 15 minute window', () {
@@ -430,7 +427,6 @@ void main() {
         discardedSnapshot: WorkoutSnapshot.fromState(inProgress()),
         discardedAt: DateTime.now(),
       );
-      expect(state.canRestoreSaved(), isFalse);
       expect(state.canRestoreDiscarded(), isFalse);
     });
   });

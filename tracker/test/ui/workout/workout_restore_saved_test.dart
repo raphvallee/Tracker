@@ -65,7 +65,7 @@ void main() {
     await cubit.endWorkout();
 
     expect(cubit.state.isInProgress, isFalse);
-    expect(cubit.state.canRestoreSaved(), isTrue);
+    expect(cubit.state.savedSnapshot, isNotNull);
     expect(cubit.state.savedSessionId, isNotNull);
 
     await cubit.restoreSavedWorkout();
@@ -75,12 +75,12 @@ void main() {
     expect(cubit.state.plan.single.name, 'Bench Press');
     expect(cubit.state.sets.single.weight, 100);
     expect(cubit.state.sets.single.reps, 5);
-    expect(cubit.state.canRestoreSaved(), isFalse);
+    expect(cubit.state.savedSnapshot, isNull);
     expect(await repo.sessions.getAll(), isEmpty);
 
     await cubit.endWorkout();
     expect(cubit.state.isInProgress, isFalse);
-    expect(cubit.state.canRestoreSaved(), isTrue);
+    expect(cubit.state.savedSnapshot, isNotNull);
     final sessions = await repo.sessions.getAll();
     expect(sessions, hasLength(1));
     expect(sessions.single.sets, hasLength(1));

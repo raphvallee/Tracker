@@ -551,6 +551,9 @@ class WorkoutSnapshot {
     this.splitDayIndex,
     this.plan = const [],
     this.sets = const [],
+    this.hold,
+    this.lastSetAt,
+    this.restSeconds,
   });
 
   factory WorkoutSnapshot.fromState(WorkoutState state) => WorkoutSnapshot(
@@ -564,6 +567,9 @@ class WorkoutSnapshot {
     splitDayIndex: state.splitDayIndex,
     plan: state.plan,
     sets: state.sets,
+    hold: state.hold,
+    lastSetAt: state.lastSetAt,
+    restSeconds: state.restSeconds,
   );
 
   factory WorkoutSnapshot.fromJson(Map<String, dynamic> json) {
@@ -584,6 +590,11 @@ class WorkoutSnapshot {
       splitDayIndex: WorkoutState._nullableInt(json['splitDayIndex']),
       plan: _parsePlan(json['plan']),
       sets: _parseSets(json['sets']),
+      hold: ActiveHold.tryFromJson(json['hold']),
+      lastSetAt: json['lastSetAt'] is String
+          ? DateTime.tryParse(json['lastSetAt'] as String)
+          : null,
+      restSeconds: WorkoutState._nullableInt(json['restSeconds']),
     );
   }
 
@@ -600,6 +611,11 @@ class WorkoutSnapshot {
   final int? splitDayIndex;
   final List<PlanExercise> plan;
   final List<ActiveSet> sets;
+
+  /// The clocks that ran in it: the hold, and the rest after its last set.
+  final ActiveHold? hold;
+  final DateTime? lastSetAt;
+  final int? restSeconds;
 
   /// What it is called where it shows on its own.
   String get name => title ?? planTitle ?? 'Free workout';
@@ -660,6 +676,10 @@ class WorkoutSnapshot {
         if (!planned.contains(id))
           PlanExercise(exerciseId: id, name: now[id]!.first.exerciseName),
     ];
+    // The rest runs from the last set: not once History changed which that is.
+    final rests =
+        sets.lastOrNull?.loggedAt == this.sets.lastOrNull?.loggedAt &&
+        sets.length == this.sets.length;
     return WorkoutSnapshot(
       startTime: session.startTime,
       gymId: session.gymId,
@@ -671,6 +691,9 @@ class WorkoutSnapshot {
       splitDayIndex: splitDayIndex,
       plan: [for (final (i, row) in rows.indexed) row.withOrder(i)],
       sets: sets,
+      hold: rows.any((row) => row.exerciseId == hold?.exerciseId) ? hold : null,
+      lastSetAt: rests ? lastSetAt : null,
+      restSeconds: rests ? restSeconds : null,
     );
   }
 
@@ -728,6 +751,9 @@ class WorkoutSnapshot {
     splitDayIndex: splitDayIndex,
     plan: plan,
     sets: sets,
+    hold: hold,
+    lastSetAt: lastSetAt,
+    restSeconds: restSeconds,
   );
 
   Map<String, dynamic> toJson() => {
@@ -741,6 +767,9 @@ class WorkoutSnapshot {
     'splitDayIndex': splitDayIndex,
     'plan': plan.map((e) => e.toJson()).toList(),
     'sets': sets.map((s) => s.toJson()).toList(),
+    'hold': hold?.toJson(),
+    'lastSetAt': lastSetAt?.toIso8601String(),
+    'restSeconds': restSeconds,
   };
 
   @override
@@ -754,6 +783,9 @@ class WorkoutSnapshot {
       splitTitle == other.splitTitle &&
       splitId == other.splitId &&
       splitDayIndex == other.splitDayIndex &&
+      hold == other.hold &&
+      lastSetAt == other.lastSetAt &&
+      restSeconds == other.restSeconds &&
       WorkoutState._listEquals(plan, other.plan) &&
       WorkoutState._listEquals(sets, other.sets);
 
@@ -767,14 +799,16 @@ class WorkoutSnapshot {
     splitTitle,
     splitId,
     splitDayIndex,
+    hold,
+    lastSetAt,
+    restSeconds,
     Object.hashAll(plan),
     Object.hashAll(sets),
   );
 }
 
-/// A workout ended with nothing logged: the workout as it was, and the hold
-/// that ran in it.
-typedef EndedEmpty = ({WorkoutSnapshot workout, ActiveHold? hold});
+/// A workout ended with nothing logged, as it was.
+typedef EndedEmpty = WorkoutSnapshot;
 
 class WorkoutState {
   WorkoutState({
@@ -820,7 +854,7 @@ class WorkoutState {
     // Payloads written before versioning have no 'v' key and read as v1.
     // Unknown future versions fall back to a clean idle state instead of
     // crashing.
-    switch (json['v'] as int? ?? 1) {
+    switch (_nullableInt(json['v']) ?? 1) {
       case 1:
         return _fromV1(json);
       case 2:
@@ -972,13 +1006,6 @@ class WorkoutState {
   final EndedEmpty? endedEmpty;
 
   static const Duration discardRestoreWindow = Duration(minutes: 15);
-
-  bool canRestoreSaved({DateTime? now}) {
-    if (isInProgress || savedSnapshot == null) return false;
-    final at = now ?? DateTime.now();
-    if (savedAt == null) return true; // backward compatibility for old payloads
-    return at.difference(savedAt!) < discardRestoreWindow;
-  }
 
   bool canRestoreDiscarded({DateTime? now}) {
     if (isInProgress || discardedSnapshot == null || discardedAt == null) {
@@ -1191,6 +1218,10 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
 
   final DateTime Function() _now;
 
+  /// A save or a restore waits on the database.
+  bool _saving = false;
+  bool _restoring = false;
+
   /// Begin a free-form workout (no split plan) at [startTime] now.
   ///
   /// Restore slots (last saved / last discarded) are carried over: starting a
@@ -1199,7 +1230,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     emit(
       state.copyWith(
         isInProgress: true,
-        startTime: DateTime.now(),
+        startTime: _now(),
         gymId: gym?.id,
         gymName: gym?.name,
         title: null,
@@ -1232,7 +1263,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     emit(
       state.copyWith(
         isInProgress: true,
-        startTime: DateTime.now(),
+        startTime: _now(),
         gymId: gym?.id,
         gymName: gym?.name,
         title: null,
@@ -1353,10 +1384,11 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   }) {
     final row = state.plan.where((e) => e.exerciseId == fromId).firstOrNull;
     if (row == null || state.setsByExercise.containsKey(fromId)) return false;
+    // Chosen again: nothing changes, so what was typed stays.
+    if (exerciseId == fromId) return true;
     final taken =
-        exerciseId != fromId &&
-        (state.plan.any((e) => e.exerciseId == exerciseId) ||
-            state.setsByExercise.containsKey(exerciseId));
+        state.plan.any((e) => e.exerciseId == exerciseId) ||
+        state.setsByExercise.containsKey(exerciseId);
     if (taken) return false;
     emit(
       state.copyWith(
@@ -1601,7 +1633,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   /// discarded workout stays restorable.
   Future<void> discardWorkout() async {
     final s = state;
-    if (!s.isInProgress) return;
+    if (!s.isInProgress || _saving) return;
     final empty = s.sets.isEmpty;
     final snapshot = WorkoutSnapshot.fromState(s);
     emit(
@@ -1623,17 +1655,27 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         sets: const [],
         discardedSnapshot: empty ? s.discardedSnapshot : snapshot,
         discardedAt: empty ? s.discardedAt : _now(),
-        endedEmpty: empty ? (workout: snapshot, hold: s.hold) : null,
+        endedEmpty: empty ? snapshot : null,
       ),
     );
   }
 
   /// Saves the workout and resets to idle. [effectiveReps] is the setting
-  /// the gyms' machine factors are worked out again with.
+  /// the gyms' machine factors are worked out again with. What is logged or
+  /// corrected while the save runs is written too, before the workout goes.
   Future<void> endWorkout({bool effectiveReps = false}) async {
-    final s = state;
-    if (!s.isInProgress) return;
+    if (!state.isInProgress || _saving) return;
+    _saving = true;
+    try {
+      await _endWorkout(effectiveReps: effectiveReps);
+    } finally {
+      _saving = false;
+    }
+  }
 
+  Future<void> _endWorkout({required bool effectiveReps}) async {
+    final endTime = _now();
+    var s = state;
     int? sessionId;
     final repo = repository;
     if (repo != null) {
@@ -1641,45 +1683,59 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
       // reaches listeners as a fresh state change (and re-shows the toast).
       if (s.saveError != null) emit(s.copyWith(saveError: null));
 
-      final completed = WorkoutSession(
-        title: WorkoutSnapshot.fromState(s).sessionTitle,
-        startTime: s.startTime ?? DateTime.now(),
-        endTime: DateTime.now(),
-        gymId: s.gymId,
-        splitId: s.splitId,
-        splitDayIndex: s.splitDayIndex,
-        sets: [for (final set in s.sets) set.toWorkoutSet()],
-      );
-
-      // Error-surfacing contract for writes:
-      // if the Isar write fails, the in-progress workout must NOT be discarded
-      // from HydratedStorage. Surface the failure and keep the session alive
-      // so the user can retry.
-      try {
-        sessionId = await repo.sessions.put(completed);
-      } catch (error, stackTrace) {
-        AppLog.error('workout', error, stackTrace);
-        emit(
-          s.copyWith(
-            saveError:
-                'Could not save the workout. Your session is still active.',
-          ),
+      do {
+        s = state;
+        final completed = WorkoutSession(
+          title: WorkoutSnapshot.fromState(s).sessionTitle,
+          startTime: s.startTime ?? endTime,
+          endTime: endTime,
+          gymId: s.gymId,
+          splitId: s.splitId,
+          splitDayIndex: s.splitDayIndex,
+          sets: [for (final set in s.sets) set.toWorkoutSet()],
         );
-        return;
-      }
+        if (sessionId != null) completed.id = sessionId;
 
-      // Machines and cables learn how this gym compares with home. A
-      // workout at home moves the trend every other gym is measured
-      // against, so every gym is worked out again. Best-effort only: the
-      // session is already persisted, so an estimation failure must neither
-      // lose it nor block the end-workout flow.
-      try {
-        await refreshGymFactors(repo, effectiveReps: effectiveReps);
-      } catch (error, stackTrace) {
-        AppLog.error('workout-multiplier', error, stackTrace);
-      }
+        // Error-surfacing contract for writes:
+        // if the Isar write fails, the in-progress workout must NOT be
+        // discarded from HydratedStorage. Surface the failure and keep the
+        // session alive so the user can retry.
+        try {
+          sessionId = await repo.sessions.put(completed);
+        } catch (error, stackTrace) {
+          AppLog.error('workout', error, stackTrace);
+          // An earlier pass wrote a copy: the retry would add a second one.
+          if (sessionId != null) {
+            try {
+              await repo.sessions.delete(sessionId);
+            } catch (error, stackTrace) {
+              AppLog.error('workout', error, stackTrace);
+            }
+          }
+          emit(
+            state.copyWith(
+              saveError:
+                  'Could not save the workout. Your session is still active.',
+            ),
+          );
+          return;
+        }
+
+        // Machines and cables learn how this gym compares with home. A
+        // workout at home moves the trend every other gym is measured
+        // against, so every gym is worked out again. Best-effort only: the
+        // session is already persisted, so an estimation failure must neither
+        // lose it nor block the end-workout flow.
+        try {
+          await refreshGymFactors(repo, effectiveReps: effectiveReps);
+        } catch (error, stackTrace) {
+          AppLog.error('workout-multiplier', error, stackTrace);
+        }
+      } while (state.gymId != s.gymId ||
+          !WorkoutState._listEquals(state.sets, s.sets));
     }
 
+    s = state;
     emit(
       s.copyWith(
         isInProgress: false,
@@ -1711,13 +1767,17 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   /// aborted rather than risking a duplicate history entry. What History
   /// changed in it since comes back too.
   Future<void> restoreSavedWorkout() async {
-    final s = state;
-    var snapshot = s.savedSnapshot;
-    if (snapshot == null || s.isInProgress) return;
+    var snapshot = state.savedSnapshot;
+    if (snapshot == null || state.isInProgress || _restoring) return;
 
-    final sessionId = s.savedSessionId;
+    final sessionId = state.savedSessionId;
     final repo = repository;
     if (sessionId != null && repo != null) {
+      _restoring = true;
+      // Started, or started and saved, since Restore was tapped: the workout
+      // stays in History.
+      bool overtaken() =>
+          state.isInProgress || state.savedSessionId != sessionId;
       try {
         final session = await repo.sessions.getById(sessionId);
         if (session != null) {
@@ -1733,36 +1793,49 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
                       (gymId == snapshot.gymId ? snapshot.gymName : null),
           );
         }
+        if (overtaken()) return;
         await repo.sessions.delete(sessionId);
+        if (overtaken()) {
+          if (session != null) await repo.sessions.put(session);
+          return;
+        }
       } catch (error, stackTrace) {
         AppLog.error('workout-restore', error, stackTrace);
         emit(
-          s.copyWith(saveError: 'Could not restore the workout. Try again.'),
+          state.copyWith(
+            saveError: 'Could not restore the workout. Try again.',
+          ),
         );
         return;
+      } finally {
+        _restoring = false;
       }
     }
 
     emit(
-      s.copyWith(
-        isInProgress: true,
-        startTime: snapshot.startTime,
-        gymId: snapshot.gymId,
-        gymName: snapshot.gymName,
-        title: snapshot.title,
-        planTitle: snapshot.planTitle,
-        splitTitle: snapshot.splitTitle,
-        splitId: snapshot.splitId,
-        splitDayIndex: snapshot.splitDayIndex,
-        saveError: null,
-        plan: snapshot.plan,
-        sets: snapshot.sets,
-        savedSnapshot: null,
-        savedSessionId: null,
-        savedAt: null,
-      ),
+      _resumed(snapshot)
+          .copyWith(savedSnapshot: null, savedSessionId: null, savedAt: null),
     );
   }
+
+  /// The running workout as [snapshot] left it, clocks included.
+  WorkoutState _resumed(WorkoutSnapshot snapshot) => state.copyWith(
+    isInProgress: true,
+    startTime: snapshot.startTime,
+    gymId: snapshot.gymId,
+    gymName: snapshot.gymName,
+    title: snapshot.title,
+    planTitle: snapshot.planTitle,
+    splitTitle: snapshot.splitTitle,
+    splitId: snapshot.splitId,
+    splitDayIndex: snapshot.splitDayIndex,
+    lastSetAt: snapshot.lastSetAt,
+    restSeconds: snapshot.restSeconds,
+    hold: snapshot.hold,
+    saveError: null,
+    plan: snapshot.plan,
+    sets: snapshot.sets,
+  );
 
   void restoreDiscardedWorkout() {
     final s = state;
@@ -1775,22 +1848,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     }
 
     emit(
-      s.copyWith(
-        isInProgress: true,
-        startTime: snapshot.startTime,
-        gymId: snapshot.gymId,
-        gymName: snapshot.gymName,
-        title: snapshot.title,
-        planTitle: snapshot.planTitle,
-        splitTitle: snapshot.splitTitle,
-        splitId: snapshot.splitId,
-        splitDayIndex: snapshot.splitDayIndex,
-        saveError: null,
-        plan: snapshot.plan,
-        sets: snapshot.sets,
-        discardedSnapshot: null,
-        discardedAt: null,
-      ),
+      _resumed(snapshot).copyWith(discardedSnapshot: null, discardedAt: null),
     );
   }
 
@@ -1803,50 +1861,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     final s = state;
     final ended = s.endedEmpty;
     if (ended == null || s.isInProgress) return;
-    final workout = ended.workout;
-    emit(
-      s.copyWith(
-        isInProgress: true,
-        startTime: workout.startTime,
-        gymId: workout.gymId,
-        gymName: workout.gymName,
-        title: workout.title,
-        planTitle: workout.planTitle,
-        splitTitle: workout.splitTitle,
-        splitId: workout.splitId,
-        splitDayIndex: workout.splitDayIndex,
-        hold: ended.hold,
-        saveError: null,
-        plan: workout.plan,
-        sets: workout.sets,
-        endedEmpty: null,
-      ),
-    );
-  }
-
-  Future<void> restoreLastWorkout() async {
-    final s = state;
-    final now = _now();
-    final savedRestorable =
-        s.savedSnapshot != null &&
-        (s.savedAt == null ||
-            now.difference(s.savedAt!) < WorkoutState.discardRestoreWindow);
-    final discardedRestorable = s.canRestoreDiscarded(now: now);
-    if (savedRestorable && discardedRestorable) {
-      final savedTime = s.savedAt;
-      final discardedTime = s.discardedAt;
-      if (savedTime != null &&
-          discardedTime != null &&
-          savedTime.isAfter(discardedTime)) {
-        await restoreSavedWorkout();
-      } else {
-        restoreDiscardedWorkout();
-      }
-    } else if (savedRestorable) {
-      await restoreSavedWorkout();
-    } else if (discardedRestorable) {
-      restoreDiscardedWorkout();
-    }
+    emit(_resumed(ended).copyWith(endedEmpty: null));
   }
 
   @override

@@ -100,6 +100,18 @@ class SetDraft {
       note != saved.setNote;
 }
 
+/// Whether [a] and [b] hold the same workout, in everything Edit workout
+/// shows.
+bool sameWorkout(WorkoutSession a, WorkoutSession b) =>
+    a.title == b.title &&
+    a.startTime.isAtSameMomentAs(b.startTime) &&
+    a.endTime?.millisecondsSinceEpoch == b.endTime?.millisecondsSinceEpoch &&
+    a.gymId == b.gymId &&
+    a.sets.length == b.sets.length &&
+    a.sets.indexed.every(
+      (set) => !SetDraft.of(set.$2, set.$1).differsFrom(b.sets[set.$1]),
+    );
+
 /// Two stored weights are the same set weight.
 bool sameKilograms(double a, double b) => (a - b).abs() < 1e-9;
 
@@ -185,7 +197,8 @@ class SessionDraft {
   }
 
   /// [saved] with the draft's values. Everything the draft does not edit
-  /// (its id, the split day it was started from) is kept.
+  /// (its id, the split day it was started from) is kept. Sets are numbered
+  /// as listed, so Restore keeps the order History shows.
   WorkoutSession applyTo(WorkoutSession saved) => WorkoutSession(
     title: title.trim(),
     startTime: startTime,
@@ -193,6 +206,6 @@ class SessionDraft {
     gymId: gymId,
     splitId: saved.splitId,
     splitDayIndex: saved.splitDayIndex,
-    sets: [for (final set in sets) set.toSet()],
+    sets: [for (final (i, set) in sets.indexed) set.toSet()..order = i],
   )..id = saved.id;
 }

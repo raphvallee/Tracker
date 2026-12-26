@@ -915,6 +915,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     _typing?.cancel();
     if (_cubit.isClosed || !_cubit.state.isInProgress) return;
     for (final lane in _lanes) {
+      // A time typed over a stopped hold's is the set's now: without this,
+      // reopening the page would write the held one back.
+      if ((lane.followedHold?.held, lane.holdRow) case (final held?, final row?)
+          when lane.parseCount(row.reps.text) != held) {
+        lane.holdRow = null;
+        _cubit.clearHold();
+      }
       final logged = lane.liveSets.length;
       _cubit.setTyped(lane.exerciseId, [
         for (var i = logged; i < lane.rows.length; i++)
@@ -1701,13 +1708,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
     var weightText = row.weight.text.trim();
     var repsText = row.reps.text.trim();
-    if (mapped != null && weightText.isEmpty && repsText.isEmpty) {
-      row.weightError = null;
-      row.repsError = null;
-      _removeLoggedSet(lane, index, sets, mapped);
-      return;
-    }
-
     if (mapped == null) {
       // Blanks take the row's placeholder, as the Log button spells out.
       final ghost = _ghostAt(lane, index);

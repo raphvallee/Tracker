@@ -88,9 +88,7 @@ void main() {
     expect(texts(tester, 3), ['80', '6', '', '', '', '']);
   });
 
-  testWidgets('clearing a logged row leaves no stale copy behind', (
-    tester,
-  ) async {
+  testWidgets('clearing a logged row keeps its set', (tester) async {
     final cubit = await pumpPlan(tester);
     for (final weight in [60.0, 70.0, 80.0]) {
       cubit.logSet(
@@ -105,8 +103,30 @@ void main() {
     await typeSet(tester, 1, weight: '', reps: '');
     await tapOutside(tester);
 
-    expect(cubit.state.sets.map((s) => s.weight).toList(), [60, 80]);
-    expect(texts(tester, 3), ['60', '5', '80', '5', '', '']);
+    expect(cubit.state.sets.map((s) => (s.weight, s.reps)), [
+      (60, 5),
+      (70, 5),
+      (80, 5),
+    ]);
+  });
+
+  testWidgets('a time typed over a held one survives reopening the page', (
+    tester,
+  ) async {
+    final cubit = await pumpPlan(tester);
+    cubit.startHold(1);
+    cubit.emit(cubit.state.copyWith(hold: cubit.state.hold!.stoppedAt(45)));
+    await tester.pumpAndSettle();
+
+    await typeSet(tester, 0, reps: '50');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(cubit.state.hold, isNull);
+
+    Navigator.of(tester.element(weightField(0))).pop();
+    await tester.pumpAndSettle();
+    await openExercise(tester, 'Bench Press');
+    expect(textIn(tester, repsField(0)), '50');
   });
 
   testWidgets('a logged set stays editable: a corrected rep count saves', (
