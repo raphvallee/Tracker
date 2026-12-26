@@ -257,6 +257,115 @@ void main() {
     expect(WorkoutState.fromJson(cubit.state.toJson()), cubit.state);
   });
 
+  group('a deleted set comes back', () {
+    var now = DateTime(2026, 9, 3, 10);
+    late WorkoutCubit cubit;
+    void log(int id, double weight, {SetType type = SetType.working}) {
+      now = now.add(const Duration(seconds: 60));
+      cubit.logSet(
+        exerciseId: id,
+        exerciseName: 'E$id',
+        weight: weight,
+        reps: 45,
+        type: type,
+        rpe: 8,
+        note: (text: 'Slow', nextTime: true),
+      );
+    }
+
+    setUp(() {
+      cubit = WorkoutCubit(now: () => now);
+      addTearDown(cubit.close);
+      cubit.startPlanWorkout(
+        title: 'Push',
+        exercises: [
+          PlanExercise(
+            exerciseId: 1,
+            name: 'E1',
+            restSeconds: 90,
+            supersetWithNext: true,
+            sets: [
+              PlannedSet(minReps: 10, isWarmup: true),
+              PlannedSet(order: 1, minReps: 8),
+              PlannedSet(order: 2, minReps: 6),
+            ],
+          ),
+          PlanExercise(
+            exerciseId: 2,
+            name: 'E2',
+            order: 1,
+            sets: [PlannedSet(minReps: 8)],
+          ),
+        ],
+      );
+      log(1, 40, type: SetType.warmup);
+      log(1, 80);
+      log(2, 20);
+    });
+
+    test('exactly as it was, rest clock included, through a restart', () {
+      for (var order = 0; order < 3; order++) {
+        final before = cubit.state;
+        final removed = cubit.removeSet(order)!;
+        expect(cubit.state, isNot(before));
+        cubit.restoreSet(removed);
+        expect(cubit.state, before, reason: 'set $order');
+      }
+      expect(WorkoutState.fromJson(cubit.state.toJson()), cubit.state);
+    });
+
+    test('among sets logged, edited and deleted since', () {
+      final row = cubit.state.plan.first;
+      // The page hands the deleted warm-up's planned set to the next set.
+      cubit.setPlannedSets(
+        1,
+        [row.sets[1], row.sets[0], row.sets[2]],
+        [1, 0, 2],
+      );
+      final removed = cubit.removeSet(0, planBefore: row)!;
+      cubit
+        ..updateSet(0, weight: 85)
+        ..setPlannedSets(
+          1,
+          [...cubit.state.plan.first.sets, PlannedSet(order: 3, minReps: 5)],
+          [1, 0, 2],
+        );
+      log(1, 90);
+      cubit.removeSet(1);
+      final rest = (cubit.state.lastSetAt, cubit.state.restSeconds);
+
+      expect(cubit.restoreSet(removed), 0);
+      expect(cubit.state.sets.map((s) => s.weight), [40, 85, 90]);
+      expect(cubit.state.sets.map((s) => s.order), [0, 1, 2]);
+      expect(cubit.state.plan.first.sets.map((s) => s.minReps), [10, 8, 6, 5]);
+      expect(cubit.state.plan.first.lastOrder, [0, 1, 2]);
+      expect((cubit.state.lastSetAt, cubit.state.restSeconds), rest);
+    });
+
+    test('ahead of the set logged after it, which rested from it', () {
+      final removed = cubit.removeSet(2)!;
+      log(1, 90);
+      expect(cubit.state.sets.last.restBeforeSeconds, 120);
+      cubit.restoreSet(removed);
+      expect(cubit.state.sets.map((s) => s.weight), [40, 80, 20, 90]);
+      expect(cubit.state.sets.last.restBeforeSeconds, 60);
+      expect(cubit.state.lastSetAt, now);
+    });
+
+    test('never into another workout, or without its exercise', () {
+      final removed = cubit.removeSet(1)!;
+      cubit.removeExercise(1);
+      final without = cubit.state;
+      expect(cubit.restoreSet(removed), isNull);
+      expect(cubit.state, without);
+
+      final other = cubit.removeSet(0)!;
+      cubit.startWorkout();
+      expect(cubit.restoreSet(other), isNull);
+      expect(cubit.state.sets, isEmpty);
+    });
+  });
+
   group('WorkoutState schema versioning', () {
     test('legacy payloads without a version read as v1', () {
       final state = WorkoutState.fromJson({'isInProgress': true, 'gymId': 3});
