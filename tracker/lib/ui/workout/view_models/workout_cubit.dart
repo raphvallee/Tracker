@@ -13,6 +13,7 @@ import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/superset_order.dart';
 import 'package:tracker/utils/duration_input.dart';
@@ -554,6 +555,7 @@ class WorkoutSnapshot {
     this.hold,
     this.lastSetAt,
     this.restSeconds,
+    this.sessionId,
   });
 
   factory WorkoutSnapshot.fromState(WorkoutState state) => WorkoutSnapshot(
@@ -570,6 +572,7 @@ class WorkoutSnapshot {
     hold: state.hold,
     lastSetAt: state.lastSetAt,
     restSeconds: state.restSeconds,
+    sessionId: state.sessionId,
   );
 
   factory WorkoutSnapshot.fromJson(Map<String, dynamic> json) {
@@ -595,6 +598,7 @@ class WorkoutSnapshot {
           ? DateTime.tryParse(json['lastSetAt'] as String)
           : null,
       restSeconds: WorkoutState._nullableInt(json['restSeconds']),
+      sessionId: WorkoutState._nullableInt(json['sessionId']),
     );
   }
 
@@ -617,6 +621,19 @@ class WorkoutSnapshot {
   final DateTime? lastSetAt;
   final int? restSeconds;
 
+  /// The saved session it is a restored copy of; null before its first save.
+  final int? sessionId;
+
+  /// It as left at [now] by a save or a discard: a running hold stops there,
+  /// so it never counts the time away.
+  WorkoutSnapshot leftAt(DateTime now) => switch (hold) {
+    final running? when running.isRunning => _with(
+      plan: plan,
+      hold: _stopped(running, now),
+    ),
+    _ => this,
+  };
+
   /// What it is called where it shows on its own.
   String get name => title ?? planTitle ?? 'Free workout';
 
@@ -630,8 +647,10 @@ class WorkoutSnapshot {
       };
 
   /// The same workout without what was typed and never logged.
-  WorkoutSnapshot withoutTyped() =>
-      _with(plan: [for (final row in plan) row.withTyped(const [])]);
+  WorkoutSnapshot withoutTyped() => _with(
+    plan: [for (final row in plan) row.withTyped(const [])],
+    hold: hold,
+  );
 
   /// This workout as [session], its saved copy, reads now that History may
   /// have changed it. Sets still to do stay to do; an exercise added there
@@ -694,6 +713,7 @@ class WorkoutSnapshot {
       hold: rows.any((row) => row.exerciseId == hold?.exerciseId) ? hold : null,
       lastSetAt: rests ? lastSetAt : null,
       restSeconds: rests ? restSeconds : null,
+      sessionId: session.id,
     );
   }
 
@@ -740,7 +760,10 @@ class WorkoutSnapshot {
     ], row.lastOrder ?? List.generate(rows.length, (i) => i));
   }
 
-  WorkoutSnapshot _with({required List<PlanExercise> plan}) => WorkoutSnapshot(
+  WorkoutSnapshot _with({
+    required List<PlanExercise> plan,
+    required ActiveHold? hold,
+  }) => WorkoutSnapshot(
     startTime: startTime,
     gymId: gymId,
     gymName: gymName,
@@ -754,6 +777,7 @@ class WorkoutSnapshot {
     hold: hold,
     lastSetAt: lastSetAt,
     restSeconds: restSeconds,
+    sessionId: sessionId,
   );
 
   Map<String, dynamic> toJson() => {
@@ -770,6 +794,7 @@ class WorkoutSnapshot {
     'hold': hold?.toJson(),
     'lastSetAt': lastSetAt?.toIso8601String(),
     'restSeconds': restSeconds,
+    'sessionId': sessionId,
   };
 
   @override
@@ -786,6 +811,7 @@ class WorkoutSnapshot {
       hold == other.hold &&
       lastSetAt == other.lastSetAt &&
       restSeconds == other.restSeconds &&
+      sessionId == other.sessionId &&
       WorkoutState._listEquals(plan, other.plan) &&
       WorkoutState._listEquals(sets, other.sets);
 
@@ -801,11 +827,22 @@ class WorkoutSnapshot {
     splitDayIndex,
     hold,
     lastSetAt,
-    restSeconds,
+    Object.hash(restSeconds, sessionId),
     Object.hashAll(plan),
     Object.hashAll(sets),
   );
 }
+
+/// [hold], running, as stopped at [now]; null while it still counted down.
+ActiveHold? _stopped(ActiveHold hold, DateTime now) {
+  final reading = hold.readAt(now);
+  return reading.isCountingDown
+      ? null
+      : hold.stoppedAt(reading.seconds.clamp(1, maximumHoldSeconds.toInt()));
+}
+
+/// What Restore from History came to.
+enum RestoreResult { restored, workoutRunning, failed }
 
 /// A workout ended with nothing logged, as it was.
 typedef EndedEmpty = WorkoutSnapshot;
@@ -825,6 +862,7 @@ class WorkoutState {
     this.lastSetAt,
     this.restSeconds,
     this.hold,
+    this.sessionId,
     this.saveError,
     this.savedSnapshot,
     this.savedSessionId,
@@ -911,8 +949,11 @@ class WorkoutState {
   static WorkoutState _fromV5(Map<String, dynamic> json) =>
       _fromV4(json).copyWith(restSeconds: _nullableInt(json['restSeconds']));
 
-  static WorkoutState _fromV8(Map<String, dynamic> json) =>
-      _fromV5(json).copyWith(hold: ActiveHold.tryFromJson(json['hold']));
+  static WorkoutState _fromV8(Map<String, dynamic> json) => _fromV5(json)
+      .copyWith(
+        hold: ActiveHold.tryFromJson(json['hold']),
+        sessionId: _nullableInt(json['sessionId']),
+      );
 
   static WorkoutState _fromV1(Map<String, dynamic> json) {
     return WorkoutState(
@@ -983,6 +1024,10 @@ class WorkoutState {
   /// The timed set being held, or stopped and not logged yet.
   final ActiveHold? hold;
 
+  /// The stored session the running workout is a copy of, when it is one:
+  /// saving writes over it, so there is never a second one.
+  final int? sessionId;
+
   /// Set when the final Isar write in [WorkoutCubit.endWorkout] failed. Purely
   /// transient UI feedback - deliberately excluded from hydration JSON, so a
   /// restarted app never boots into a stale error banner.
@@ -1006,6 +1051,10 @@ class WorkoutState {
   final EndedEmpty? endedEmpty;
 
   static const Duration discardRestoreWindow = Duration(minutes: 15);
+
+  /// Whether History can restore the last saved workout, at any age.
+  bool canRestoreSaved({DateTime? now}) =>
+      !isInProgress && savedSnapshot != null;
 
   bool canRestoreDiscarded({DateTime? now}) {
     if (isInProgress || discardedSnapshot == null || discardedAt == null) {
@@ -1042,6 +1091,7 @@ class WorkoutState {
       lastSetAt == other.lastSetAt &&
       restSeconds == other.restSeconds &&
       hold == other.hold &&
+      sessionId == other.sessionId &&
       saveError == other.saveError &&
       savedSnapshot == other.savedSnapshot &&
       savedSessionId == other.savedSessionId &&
@@ -1072,7 +1122,7 @@ class WorkoutState {
     savedAt,
     discardedSnapshot,
     // Object.hash takes twenty values at most.
-    Object.hash(discardedAt, endedEmpty),
+    Object.hash(discardedAt, endedEmpty, sessionId),
     Object.hashAll(plan),
     Object.hashAll(sets),
   );
@@ -1121,6 +1171,7 @@ class WorkoutState {
     'lastSetAt': lastSetAt?.toIso8601String(),
     'restSeconds': restSeconds,
     'hold': hold?.toJson(),
+    'sessionId': sessionId,
     'plan': plan.map((e) => e.toJson()).toList(),
     'sets': sets.map((s) => s.toJson()).toList(),
     // Restorable last-saved workout (v2). The discarded snapshot is
@@ -1144,6 +1195,7 @@ class WorkoutState {
     Object? lastSetAt = _unset,
     Object? restSeconds = _unset,
     Object? hold = _unset,
+    Object? sessionId = _unset,
     Object? saveError = _unset,
     Object? savedSnapshot = _unset,
     Object? savedSessionId = _unset,
@@ -1182,6 +1234,9 @@ class WorkoutState {
           ? this.restSeconds
           : restSeconds as int?,
       hold: identical(hold, _unset) ? this.hold : hold as ActiveHold?,
+      sessionId: identical(sessionId, _unset)
+          ? this.sessionId
+          : sessionId as int?,
       saveError: identical(saveError, _unset)
           ? this.saveError
           : saveError as String?,
@@ -1218,9 +1273,9 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
 
   final DateTime Function() _now;
 
-  /// A save or a restore waits on the database.
-  bool _saving = false;
-  bool _restoring = false;
+  /// The save or restore waiting on the database: asking again awaits it.
+  Future<void>? _save;
+  Future<RestoreResult>? _restore;
 
   /// Begin a free-form workout (no split plan) at [startTime] now.
   ///
@@ -1242,6 +1297,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         lastSetAt: null,
         restSeconds: null,
         hold: null,
+        sessionId: null,
         saveError: null,
         plan: const [],
         sets: const [],
@@ -1275,6 +1331,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         lastSetAt: null,
         restSeconds: null,
         hold: null,
+        sessionId: null,
         saveError: null,
         plan: exercises,
         sets: const [],
@@ -1530,19 +1587,18 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   void stopHold() {
     final hold = state.hold;
     if (hold == null || !hold.isRunning) return;
-    final reading = hold.readAt(_now());
-    emit(
-      state.copyWith(
-        hold: reading.isCountingDown
-            ? null
-            : hold.stoppedAt(
-                reading.seconds.clamp(1, maximumHoldSeconds.toInt()),
-              ),
-      ),
-    );
+    emit(state.copyWith(hold: _stopped(hold, _now())));
   }
 
-  /// Drops the hold: its set went, or its time was typed over.
+  /// The time typed over a stopped hold's. The hold stays, so the rest
+  /// before the set still ends where the hold began.
+  void correctHold(int seconds) {
+    final hold = state.hold;
+    if (hold == null || hold.isRunning) return;
+    emit(state.copyWith(hold: hold.stoppedAt(seconds)));
+  }
+
+  /// Drops the hold: its set went, or its time was blanked.
   void clearHold() {
     if (state.hold != null) emit(state.copyWith(hold: null));
   }
@@ -1630,47 +1686,57 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
 
   /// Ends the workout without saving it. With sets logged it can be restored
   /// from History; with none, [undoEmptyEnd] brings it back, and an earlier
-  /// discarded workout stays restorable.
-  Future<void> discardWorkout() async {
+  /// discarded workout stays restorable. False while it is being saved, which
+  /// nothing discards.
+  Future<bool> discardWorkout() async {
+    if (!state.isInProgress) return true;
+    if (_save != null) return false;
+    _end();
+    return true;
+  }
+
+  void _end() {
     final s = state;
-    if (!s.isInProgress || _saving) return;
     final empty = s.sets.isEmpty;
     final snapshot = WorkoutSnapshot.fromState(s);
     emit(
-      s.copyWith(
-        isInProgress: false,
-        startTime: null,
-        lastSetAt: null,
-        restSeconds: null,
-        hold: null,
-        gymId: null,
-        gymName: null,
-        title: null,
-        planTitle: null,
-        splitTitle: null,
-        splitId: null,
-        splitDayIndex: null,
-        saveError: null,
-        plan: const [],
-        sets: const [],
-        discardedSnapshot: empty ? s.discardedSnapshot : snapshot,
+      _idle(s).copyWith(
+        discardedSnapshot: empty
+            ? s.discardedSnapshot
+            : snapshot.leftAt(_now()),
         discardedAt: empty ? s.discardedAt : _now(),
         endedEmpty: empty ? snapshot : null,
       ),
     );
   }
 
+  /// [s] with no workout running.
+  static WorkoutState _idle(WorkoutState s) => s.copyWith(
+    isInProgress: false,
+    startTime: null,
+    lastSetAt: null,
+    restSeconds: null,
+    hold: null,
+    sessionId: null,
+    gymId: null,
+    gymName: null,
+    title: null,
+    planTitle: null,
+    splitTitle: null,
+    splitId: null,
+    splitDayIndex: null,
+    saveError: null,
+    plan: const [],
+    sets: const [],
+  );
+
   /// Saves the workout and resets to idle. [effectiveReps] is the setting
   /// the gyms' machine factors are worked out again with. What is logged or
   /// corrected while the save runs is written too, before the workout goes.
-  Future<void> endWorkout({bool effectiveReps = false}) async {
-    if (!state.isInProgress || _saving) return;
-    _saving = true;
-    try {
-      await _endWorkout(effectiveReps: effectiveReps);
-    } finally {
-      _saving = false;
-    }
+  Future<void> endWorkout({bool effectiveReps = false}) {
+    if (!state.isInProgress) return Future.value();
+    return _save ??= _endWorkout(effectiveReps: effectiveReps)
+        .whenComplete(() => _save = null);
   }
 
   Future<void> _endWorkout({required bool effectiveReps}) async {
@@ -1683,44 +1749,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
       // reaches listeners as a fresh state change (and re-shows the toast).
       if (s.saveError != null) emit(s.copyWith(saveError: null));
 
-      do {
-        s = state;
-        final completed = WorkoutSession(
-          title: WorkoutSnapshot.fromState(s).sessionTitle,
-          startTime: s.startTime ?? endTime,
-          endTime: endTime,
-          gymId: s.gymId,
-          splitId: s.splitId,
-          splitDayIndex: s.splitDayIndex,
-          sets: [for (final set in s.sets) set.toWorkoutSet()],
-        );
-        if (sessionId != null) completed.id = sessionId;
-
-        // Error-surfacing contract for writes:
-        // if the Isar write fails, the in-progress workout must NOT be
-        // discarded from HydratedStorage. Surface the failure and keep the
-        // session alive so the user can retry.
-        try {
-          sessionId = await repo.sessions.put(completed);
-        } catch (error, stackTrace) {
-          AppLog.error('workout', error, stackTrace);
-          // An earlier pass wrote a copy: the retry would add a second one.
-          if (sessionId != null) {
-            try {
-              await repo.sessions.delete(sessionId);
-            } catch (error, stackTrace) {
-              AppLog.error('workout', error, stackTrace);
-            }
-          }
-          emit(
-            state.copyWith(
-              saveError:
-                  'Could not save the workout. Your session is still active.',
-            ),
-          );
-          return;
-        }
-
+      Future<void> refreshFactors() async {
         // Machines and cables learn how this gym compares with home. A
         // workout at home moves the trend every other gym is measured
         // against, so every gym is worked out again. Best-effort only: the
@@ -1731,29 +1760,67 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         } catch (error, stackTrace) {
           AppLog.error('workout-multiplier', error, stackTrace);
         }
+      }
+
+      void fail(Object error, StackTrace stackTrace) {
+        // The in-progress workout must NOT be discarded from HydratedStorage:
+        // surface the failure and keep the session alive for a retry.
+        AppLog.error('workout', error, stackTrace);
+        emit(
+          state.copyWith(
+            saveError:
+                'Could not save the workout. Your session is still active.',
+          ),
+        );
+      }
+
+      var wroteSets = false;
+      do {
+        s = state;
+        // Deleted to the last set during the save: the copy goes, and the
+        // workout ends as an empty one.
+        if (wroteSets && s.sets.isEmpty) {
+          try {
+            await repo.sessions.delete(sessionId!);
+          } catch (error, stackTrace) {
+            return fail(error, stackTrace);
+          }
+          await refreshFactors();
+          if (state.sets.isEmpty) return _end();
+          wroteSets = false;
+          continue;
+        }
+        final completed = WorkoutSession(
+          title: WorkoutSnapshot.fromState(s).sessionTitle,
+          startTime: s.startTime ?? endTime,
+          endTime: endTime,
+          gymId: s.gymId,
+          splitId: s.splitId,
+          splitDayIndex: s.splitDayIndex,
+          sets: [for (final set in s.sets) set.toWorkoutSet()],
+        );
+        // Known before the write, so a save cut short and tried again writes
+        // the same session: the one restored, else one numbered by its start.
+        final id = s.sessionId ?? s.startTime?.microsecondsSinceEpoch;
+        if (id != null) completed.id = id;
+
+        try {
+          sessionId = await repo.sessions.put(completed);
+        } catch (error, stackTrace) {
+          return fail(error, stackTrace);
+        }
+        wroteSets = s.sets.isNotEmpty;
+        await refreshFactors();
       } while (state.gymId != s.gymId ||
           !WorkoutState._listEquals(state.sets, s.sets));
     }
 
     s = state;
     emit(
-      s.copyWith(
-        isInProgress: false,
-        startTime: null,
-        lastSetAt: null,
-        restSeconds: null,
-        hold: null,
-        gymId: null,
-        gymName: null,
-        title: null,
-        planTitle: null,
-        splitTitle: null,
-        splitId: null,
-        splitDayIndex: null,
-        saveError: null,
-        plan: const [],
-        sets: const [],
-        savedSnapshot: WorkoutSnapshot.fromState(s).withoutTyped(),
+      _idle(s).copyWith(
+        savedSnapshot: WorkoutSnapshot.fromState(s)
+            .withoutTyped()
+            .leftAt(_now()),
         savedSessionId: sessionId,
         savedAt: _now(),
         endedEmpty: null,
@@ -1761,23 +1828,24 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     );
   }
 
-  /// Restore the last saved workout as the in-progress session. The saved
-  /// session is taken back out of history (it becomes ongoing again), so
-  /// re-saving cannot duplicate it. If that delete fails, the restore is
-  /// aborted rather than risking a duplicate history entry. What History
-  /// changed in it since comes back too.
-  Future<void> restoreSavedWorkout() async {
+  /// Restore the last saved workout as the in-progress session, as History
+  /// last had it. It runs before its copy leaves History, so it is never in
+  /// neither; saving writes over that copy, so it is never there twice.
+  /// [defaultRest] is the rest of an exercise that plans none.
+  Future<RestoreResult> restoreSavedWorkout({
+    int defaultRest = initialDefaultRestSeconds,
+  }) =>
+      _restore ??= _restoreSaved(defaultRest)
+          .whenComplete(() => _restore = null);
+
+  Future<RestoreResult> _restoreSaved(int defaultRest) async {
     var snapshot = state.savedSnapshot;
-    if (snapshot == null || state.isInProgress || _restoring) return;
+    if (state.isInProgress) return RestoreResult.workoutRunning;
+    if (snapshot == null) return RestoreResult.failed;
 
     final sessionId = state.savedSessionId;
     final repo = repository;
     if (sessionId != null && repo != null) {
-      _restoring = true;
-      // Started, or started and saved, since Restore was tapped: the workout
-      // stays in History.
-      bool overtaken() =>
-          state.isInProgress || state.savedSessionId != sessionId;
       try {
         final session = await repo.sessions.getById(sessionId);
         if (session != null) {
@@ -1793,12 +1861,6 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
                       (gymId == snapshot.gymId ? snapshot.gymName : null),
           );
         }
-        if (overtaken()) return;
-        await repo.sessions.delete(sessionId);
-        if (overtaken()) {
-          if (session != null) await repo.sessions.put(session);
-          return;
-        }
       } catch (error, stackTrace) {
         AppLog.error('workout-restore', error, stackTrace);
         emit(
@@ -1806,38 +1868,62 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
             saveError: 'Could not restore the workout. Try again.',
           ),
         );
-        return;
-      } finally {
-        _restoring = false;
+        return RestoreResult.failed;
+      }
+      // Started, or started and saved, since Restore was tapped.
+      if (state.isInProgress || state.savedSessionId != sessionId) {
+        return RestoreResult.workoutRunning;
       }
     }
 
     emit(
-      _resumed(snapshot)
-          .copyWith(savedSnapshot: null, savedSessionId: null, savedAt: null),
+      _resumed(snapshot, defaultRest).copyWith(
+        sessionId: sessionId,
+        savedSnapshot: null,
+        savedSessionId: null,
+        savedAt: null,
+      ),
+    );
+    if (sessionId != null && repo != null) {
+      try {
+        await repo.sessions.delete(sessionId);
+      } catch (error, stackTrace) {
+        // It stays listed until the save writes over it.
+        AppLog.error('workout-restore', error, stackTrace);
+      }
+    }
+    return RestoreResult.restored;
+  }
+
+  /// The running workout as [snapshot] left it. A rest that ran out since is
+  /// not brought back.
+  WorkoutState _resumed(WorkoutSnapshot snapshot, int defaultRest) {
+    final last = snapshot.lastSetAt;
+    final rests =
+        last != null &&
+        _now().difference(last).inSeconds <
+            (ownRest(snapshot.restSeconds) ?? defaultRest);
+    return state.copyWith(
+      isInProgress: true,
+      startTime: snapshot.startTime,
+      gymId: snapshot.gymId,
+      gymName: snapshot.gymName,
+      title: snapshot.title,
+      planTitle: snapshot.planTitle,
+      splitTitle: snapshot.splitTitle,
+      splitId: snapshot.splitId,
+      splitDayIndex: snapshot.splitDayIndex,
+      lastSetAt: rests ? last : null,
+      restSeconds: rests ? snapshot.restSeconds : null,
+      hold: snapshot.hold,
+      sessionId: snapshot.sessionId,
+      saveError: null,
+      plan: snapshot.plan,
+      sets: snapshot.sets,
     );
   }
 
-  /// The running workout as [snapshot] left it, clocks included.
-  WorkoutState _resumed(WorkoutSnapshot snapshot) => state.copyWith(
-    isInProgress: true,
-    startTime: snapshot.startTime,
-    gymId: snapshot.gymId,
-    gymName: snapshot.gymName,
-    title: snapshot.title,
-    planTitle: snapshot.planTitle,
-    splitTitle: snapshot.splitTitle,
-    splitId: snapshot.splitId,
-    splitDayIndex: snapshot.splitDayIndex,
-    lastSetAt: snapshot.lastSetAt,
-    restSeconds: snapshot.restSeconds,
-    hold: snapshot.hold,
-    saveError: null,
-    plan: snapshot.plan,
-    sets: snapshot.sets,
-  );
-
-  void restoreDiscardedWorkout() {
+  void restoreDiscardedWorkout({int defaultRest = initialDefaultRestSeconds}) {
     final s = state;
     final snapshot = s.discardedSnapshot;
     if (snapshot == null) return;
@@ -1848,7 +1934,10 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     }
 
     emit(
-      _resumed(snapshot).copyWith(discardedSnapshot: null, discardedAt: null),
+      _resumed(
+        snapshot,
+        defaultRest,
+      ).copyWith(discardedSnapshot: null, discardedAt: null),
     );
   }
 
@@ -1861,7 +1950,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     final s = state;
     final ended = s.endedEmpty;
     if (ended == null || s.isInProgress) return;
-    emit(_resumed(ended).copyWith(endedEmpty: null));
+    emit(_resumed(ended, initialDefaultRestSeconds).copyWith(endedEmpty: null));
   }
 
   @override

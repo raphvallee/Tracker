@@ -420,6 +420,25 @@ void main() {
       );
     });
 
+    test('a restore days later counts neither the hold nor the rest', () async {
+      var now = DateTime(2026, 1, 1, 9);
+      final cubit = WorkoutCubit(now: () => now);
+      addTearDown(cubit.close);
+      cubit.startWorkout();
+      cubit.logSet(exerciseId: 1, exerciseName: 'Plank', weight: 0, reps: 30);
+      cubit.startHold(1);
+      now = now.add(const Duration(seconds: 43));
+      await cubit.discardWorkout();
+      final left = cubit.state.discardedSnapshot!;
+      expect(left.hold!.held, 40);
+
+      now = now.add(const Duration(days: 3));
+      cubit.emit(cubit.state.copyWith(discardedAt: now));
+      cubit.restoreDiscardedWorkout();
+      expect(cubit.state.hold!.held, 40);
+      expect(cubit.state.lastSetAt, isNull);
+    });
+
     test('an in-progress workout blocks restoring', () {
       final state = inProgress().copyWith(
         savedSnapshot: WorkoutSnapshot.fromState(inProgress()),

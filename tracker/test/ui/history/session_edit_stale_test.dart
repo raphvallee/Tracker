@@ -34,5 +34,15 @@ void main() {
     final saved = await waitForSession(tester, seeded.repo, id);
     expect(saved.title, 'Push');
     expect(saved.sets.first.weight, 85);
+
+    // Deleted elsewhere: the edits stay on the page and Save says why.
+    await tester.tap(find.text('Keep reading'));
+    await settleSessionFlow(tester);
+    await runWithApp(tester, () => seeded.repo.sessions.delete(id));
+    await settleSessionFlow(tester);
+    expect(find.text('Pull'), findsOneWidget);
+    await tapSaveBar(tester);
+    await waitForText(tester, 'Workout no longer in History');
+    expect(await runWithApp(tester, seeded.repo.sessions.getAll), isEmpty);
   });
 }

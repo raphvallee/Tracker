@@ -111,7 +111,24 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   ({String label, int? row, SessionDraft draft, List<int> rowIds})? _undo;
 
   /// The set row opened up for editing.
-  int? _openId;
+  int? get _openId => _openRowId;
+  set _openId(int? id) {
+    _openRowId = id;
+    if (id == null) _catchUpOnClose();
+  }
+
+  int? _openRowId;
+
+  /// A change elsewhere waits for the open row or the edits to go.
+  bool _missed = false;
+
+  void _catchUpOnClose() {
+    if (!_missed) return;
+    // Once the row's values are committed and the frame built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) markStale();
+    });
+  }
 
   List<Gym> _gyms = const [];
   Map<int, String> _names = {};
@@ -292,16 +309,16 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   void refreshData() {
     if (_busy) return;
     final fresh = _readSaved();
+    // With nothing edited the page follows; edits are kept, and [_save]
+    // says what happened.
+    final idle = _openId == null && _changes == 0;
+    _missed = !idle && (fresh == null || !sameWorkout(fresh, _saved));
     if (fresh == null) {
-      if (ModalRoute.of(context)?.isCurrent ?? false) _leaveGone();
+      if (idle && (ModalRoute.of(context)?.isCurrent ?? false)) _leaveGone();
       return;
     }
     setState(() {
-      // With nothing edited, the page follows; edits are kept for [_save] to
-      // turn down.
-      if (!sameWorkout(fresh, _saved) && _openId == null && _changes == 0) {
-        _load(fresh);
-      }
+      if (idle && !sameWorkout(fresh, _saved)) _load(fresh);
       _folded.clear();
       _readNames();
       _bestsFor = null;
@@ -334,6 +351,32 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       duration: const Duration(seconds: 4),
     );
     Navigator.of(context).pop(const SessionDeleted());
+  }
+
+  /// Save of edits to a workout that left History: they are kept until the
+  /// person lets go of them.
+  Future<void> _turnDownGone() async {
+    final discard = await showConfirmSheet(
+      context,
+      title: 'Workout no longer in History',
+      message:
+          'It was deleted or restored somewhere else after you opened it, so '
+          'these edits cannot be saved.',
+      confirmLabel: 'Discard my edits',
+      cancelLabel: 'Keep reading',
+      tone: ConfirmTone.destructive,
+    );
+    if (discard && mounted) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      Navigator.of(context).pop(const SessionDeleted());
+    }
+  }
+
+  /// Exercises added here and deleted since: saved, they would name nothing.
+  Set<int> _deletedSinceAdded(TrackerRepository repo) {
+    final added = {for (final set in _draft.sets) set.exerciseId}
+      ..removeAll({for (final set in _saved.sets) set.exerciseId});
+    return added..removeAll(repo.exercises.getTitlesSync(added).keys);
   }
 
   /// The workout was changed elsewhere since the draft was made: it is never
@@ -1396,10 +1439,22 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     // may ask about it), and keep the page open while it is not valid.
     if (!await _commitOpen() || !mounted) return;
     final fresh = _readSaved();
-    if (fresh == null) return _leaveGone();
+    if (fresh == null) return _turnDownGone();
     if (!sameWorkout(fresh, _saved)) return _turnDownStale(fresh);
-    final updated = _draft.applyTo(fresh);
     final repo = RepositoryScope.maybeOf(context);
+    if (repo != null) {
+      if (_deletedSinceAdded(repo).firstOrNull case final id?) {
+        showFToast(
+          context: context,
+          title: Text(
+            '${_nameOf(id)} was deleted. Remove its sets to save the workout.',
+          ),
+          duration: const Duration(seconds: 4),
+        );
+        return;
+      }
+    }
+    final updated = _draft.applyTo(fresh);
     final effectiveReps = countsEffectiveReps(context);
     setState(() => _busy = true);
     try {

@@ -915,12 +915,22 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     _typing?.cancel();
     if (_cubit.isClosed || !_cubit.state.isInProgress) return;
     for (final lane in _lanes) {
-      // A time typed over a stopped hold's is the set's now: without this,
-      // reopening the page would write the held one back.
-      if ((lane.followedHold?.held, lane.holdRow) case (final held?, final row?)
-          when lane.parseCount(row.reps.text) != held) {
-        lane.holdRow = null;
-        _cubit.clearHold();
+      // A time typed over a stopped hold's is the hold's now, or reopening
+      // the page would write the old one back. A blank or wrong one drops it.
+      if ((lane.followedHold, lane.holdRow) case (final hold?, final row?)) {
+        final held = hold.held;
+        final typed = row.reps.text;
+        final seconds = lane.parseCount(typed)?.round();
+        if (held != null && seconds != held) {
+          if (seconds != null && requiredDuration(typed) == null) {
+            // Already followed: the field is not rewritten while typed in.
+            lane.followedHold = hold.stoppedAt(seconds);
+            _cubit.correctHold(seconds);
+          } else {
+            lane.holdRow = null;
+            _cubit.clearHold();
+          }
+        }
       }
       final logged = lane.liveSets.length;
       _cubit.setTyped(lane.exerciseId, [

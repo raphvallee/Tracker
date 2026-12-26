@@ -13,6 +13,19 @@ import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import '../../../testing/fakes/in_memory_storage.dart';
 import '../../../testing/test_helpers.dart';
 
+/// Reports each state as it is persisted, before anything else runs.
+class _Cubit extends WorkoutCubit {
+  _Cubit(TrackerRepository repo) : super(repository: repo);
+
+  void Function(WorkoutState state)? onState;
+
+  @override
+  void onChange(Change<WorkoutState> change) {
+    super.onChange(change);
+    onState?.call(change.nextState);
+  }
+}
+
 void main() {
   setUpAll(initIsarCore);
 
@@ -26,7 +39,7 @@ void main() {
         ExerciseSchema,
       ], name: 'workout_save_race');
       final repo = TrackerRepository(isar);
-      final cubit = WorkoutCubit(repository: repo);
+      final cubit = _Cubit(repo);
       addTearDown(() async {
         await cubit.close();
         await isar.close();
@@ -51,9 +64,50 @@ void main() {
       final restore = cubit.restoreSavedWorkout();
       cubit.startWorkout();
       log(80);
-      await restore;
+      expect(await restore, RestoreResult.workoutRunning);
       expect(cubit.state.sets.single.weight, 80);
       expect((await repo.sessions.getAll()).single.sets, hasLength(2));
+
+      // A new process, hydrated from what was persisted, saves the workout.
+      Future<void> killedAndSaved(WorkoutState persisted) async {
+        final next = WorkoutCubit(repository: repo);
+        next.emit(WorkoutState.fromJson(persisted.toJson()));
+        expect(next.state.sets, isNotEmpty);
+        await next.endWorkout();
+        await next.close();
+      }
+
+      // Killed with the save written and the workout still saved as running:
+      // saving it again writes the same session.
+      final beforeSave = cubit.state;
+      await cubit.endWorkout();
+      await killedAndSaved(beforeSave);
+      expect(await repo.sessions.getAll(), hasLength(2));
+
+      // Killed with the restored workout running and its copy still listed.
+      final copy = (await repo.sessions.getById(cubit.state.savedSessionId!))!;
+      // Running before its copy goes: it is never in neither.
+      final listed = <bool>[];
+      cubit.onState = (state) =>
+          listed.add(repo.sessions.getByIdsSync([copy.id]).single != null);
+      expect(await cubit.restoreSavedWorkout(), RestoreResult.restored);
+      cubit.onState = null;
+      expect(listed, [true]);
+      expect(await repo.sessions.getAll(), hasLength(1));
+      final restored = cubit.state;
+      await repo.sessions.put(copy);
+      await killedAndSaved(restored);
+      expect(await repo.sessions.getAll(), hasLength(2));
+      await cubit.discardWorkout();
+
+      // Every set deleted while the save runs: no empty workout is left.
+      cubit.startWorkout();
+      log(90);
+      final empty = cubit.endWorkout();
+      cubit.removeSet(0);
+      await empty;
+      expect(await repo.sessions.getAll(), hasLength(2));
+      expect(cubit.state.endedEmpty, isNotNull);
     },
   );
 }

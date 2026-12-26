@@ -437,7 +437,15 @@ class _Header extends StatelessWidget {
     // Nothing logged, nothing to lose: it ends at once, with an Undo.
     if (cubit.state.sets.isEmpty ||
         await confirmDiscardWorkout(context) && context.mounted) {
-      await cubit.discardWorkout();
+      if (!await cubit.discardWorkout() && context.mounted) {
+        showFToast(
+          context: context,
+          title: const Text(
+            'The workout is being saved, so it was not discarded.',
+          ),
+          duration: const Duration(seconds: 4),
+        );
+      }
     }
   }
 }

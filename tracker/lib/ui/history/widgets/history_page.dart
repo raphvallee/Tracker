@@ -12,6 +12,7 @@ import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/fuzzy_search.dart';
 import 'package:tracker/domain/services/history_filter.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/workout_dates.dart';
 import 'package:tracker/routing/tab_navigation.dart';
@@ -1345,7 +1346,14 @@ class _RestoreSlotState extends State<_RestoreSlot> {
                     discardedAt: state.discardedAt!,
                     sets: snapshot.sets.length,
                     onRestore: () {
-                      cubit.restoreDiscardedWorkout();
+                      cubit.restoreDiscardedWorkout(
+                        defaultRest:
+                            context
+                                .read<SettingsCubit?>()
+                                ?.state
+                                .defaultRestSeconds ??
+                            initialDefaultRestSeconds,
+                      );
                       HomePageSingleton().changeTab(TabName.currentWorkout);
                     },
                   ),

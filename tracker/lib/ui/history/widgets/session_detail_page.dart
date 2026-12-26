@@ -9,6 +9,7 @@ import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/personal_best.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
@@ -27,6 +28,7 @@ import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
 import 'package:tracker/ui/core/ui/set_note.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'session_edit_page.dart';
@@ -154,13 +156,21 @@ class _SessionDetailPageState extends State<SessionDetailPage>
     final cubit = context.read<WorkoutCubit>();
     final navigator = Navigator.of(context);
     _restoring = true;
-    await cubit.restoreSavedWorkout();
+    final result = await cubit.restoreSavedWorkout(
+      defaultRest:
+          context.read<SettingsCubit?>()?.state.defaultRestSeconds ??
+          initialDefaultRestSeconds,
+    );
     if (!mounted) return;
     _restoring = false;
-    if (!cubit.state.isInProgress) {
+    if (result != RestoreResult.restored) {
       showFToast(
         context: context,
-        title: const Text('Could not restore the workout.'),
+        title: Text(
+          result == RestoreResult.workoutRunning
+              ? 'A workout is already running, so this one stays in History.'
+              : 'Could not restore the workout.',
+        ),
         duration: const Duration(seconds: 4),
       );
       return;

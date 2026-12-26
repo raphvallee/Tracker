@@ -116,12 +116,15 @@ void main() {
     final cubit = await pumpPlan(tester);
     cubit.startHold(1);
     cubit.emit(cubit.state.copyWith(hold: cubit.state.hold!.stoppedAt(45)));
+    final start = cubit.state.hold!.start;
     await tester.pumpAndSettle();
 
     await typeSet(tester, 0, reps: '50');
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
-    expect(cubit.state.hold, isNull);
+    // The hold stays, so the rest before the set still ends where it began.
+    expect(cubit.state.hold!.held, 50);
+    expect(cubit.state.hold!.start, start);
 
     Navigator.of(tester.element(weightField(0))).pop();
     await tester.pumpAndSettle();
