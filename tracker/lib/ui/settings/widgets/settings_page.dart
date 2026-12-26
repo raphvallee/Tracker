@@ -11,6 +11,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
+import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -49,7 +50,11 @@ class SettingsPage extends StatefulWidget {
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+class _SettingsPageState extends State<SettingsPage> with NewDay {
+  /// The block tile counts weeks up to today.
+  @override
+  void onNewDay() => setState(() {});
+
   StreamSubscription<void>? _gymsSubscription;
   List<Gym> _gyms = const [];
 

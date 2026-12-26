@@ -10,8 +10,8 @@ import 'package:tracker/ui/core/ui/weight_format.dart';
 
 /// The ranges in the order the range control offers them.
 const graphRanges = [
-  GraphTimeframe.last30Days,
-  GraphTimeframe.last90Days,
+  GraphTimeframe.lastMonth,
+  GraphTimeframe.last3Months,
   GraphTimeframe.lastYear,
   GraphTimeframe.all,
 ];
@@ -26,8 +26,8 @@ const graphMetrics = [
 ];
 
 String graphRangeLabel(GraphTimeframe range) => switch (range) {
-  GraphTimeframe.last30Days => '1M',
-  GraphTimeframe.last90Days => '3M',
+  GraphTimeframe.lastMonth => '1M',
+  GraphTimeframe.last3Months => '3M',
   GraphTimeframe.lastYear => '1Y',
   GraphTimeframe.all => 'All',
 };
@@ -58,8 +58,8 @@ String graphMetricDescription(GraphMetric metric) => switch (metric) {
 
 /// "in 3 months", or "since Oct 2025" for all time.
 String graphRangeWords(GraphSeries series) => switch (series.range) {
-  GraphTimeframe.last30Days => 'in 1 month',
-  GraphTimeframe.last90Days => 'in 3 months',
+  GraphTimeframe.lastMonth => 'in 1 month',
+  GraphTimeframe.last3Months => 'in 3 months',
   GraphTimeframe.lastYear => 'in 1 year',
   GraphTimeframe.all =>
     'since ${shortMonthName(series.from.month)} ${series.from.year}',

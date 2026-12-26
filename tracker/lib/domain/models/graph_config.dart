@@ -22,7 +22,7 @@ enum GraphMetric {
 }
 
 /// How far back the graphs look. One range is shared by every graph.
-enum GraphTimeframe { all, last30Days, last90Days, lastYear }
+enum GraphTimeframe { all, lastMonth, last3Months, lastYear }
 
 /// Which workouts the graphs lead with while a training block runs. Saved by
 /// name.

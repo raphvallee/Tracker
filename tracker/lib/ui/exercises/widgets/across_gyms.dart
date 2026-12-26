@@ -6,6 +6,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -207,7 +208,7 @@ String gymFactorLabel(GymFactor factor) => switch (factor.source) {
 /// The points of the last year, or all of them when that leaves fewer
 /// than two.
 List<GymTrendPoint> _lastYear(List<GymTrendPoint> points, DateTime now) {
-  final from = DateTime(now.year - 1, now.month, now.day);
+  final from = monthsBack(now, 12);
   final recent = [
     for (final point in points)
       if (!point.date.isBefore(from)) point,

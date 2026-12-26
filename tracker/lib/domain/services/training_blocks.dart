@@ -1,6 +1,7 @@
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 
@@ -36,9 +37,9 @@ PreviousPerformance carriedOver(
 }
 
 /// Whether coming back after the latest workout should prompt for a new
-/// block: [now] is at least 42 days past [lastWorkout], the gap is not
-/// already inside the current block (its start, [blockStart], is not after
-/// that workout) and the prompt was not dismissed for this gap
+/// block: [now] is at least 42 calendar days past [lastWorkout], the gap is
+/// not already inside the current block (its start, [blockStart], is not
+/// after that workout) and the prompt was not dismissed for this gap
 /// ([dismissedAt] is not after that workout).
 bool suggestsNewBlock({
   DateTime? lastWorkout,
@@ -47,16 +48,16 @@ bool suggestsNewBlock({
   required DateTime now,
 }) {
   if (lastWorkout == null) return false;
-  if (now.difference(lastWorkout) < const Duration(days: 42)) return false;
+  if (calendarDaysBetween(lastWorkout, now) < 42) return false;
   if (blockStart != null && blockStart.isAfter(lastWorkout)) return false;
   if (dismissedAt != null && dismissedAt.isAfter(lastWorkout)) return false;
   return true;
 }
 
-/// The 1-based week of [now] counted from [start]: the first 7 days are
-/// week 1. A [now] before [start] also reads as week 1.
+/// The 1-based week of [now] counted from [start]: the first 7 calendar
+/// days are week 1. A [now] before [start] also reads as week 1.
 int weeksIntoBlock(DateTime start, DateTime now) {
-  final days = now.difference(start).inDays;
+  final days = calendarDaysBetween(start, now);
   if (days < 0) return 1;
   return days ~/ 7 + 1;
 }

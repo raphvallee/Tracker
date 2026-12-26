@@ -54,10 +54,6 @@ void main() {
           reason: '${month.year}-${month.month}',
         );
       }
-      expect(
-        index.currentStreak(),
-        currentStreak({for (final start in starts) DateUtils.dateOnly(start)}),
-      );
       expect(index.currentStreak(), greaterThanOrEqualTo(45));
     });
   });
@@ -94,10 +90,13 @@ void main() {
     test('backs up to the last workout day when today has none', () {
       final today = DateUtils.dateOnly(DateTime.now());
       final set = <DateTime>{
-        today.subtract(const Duration(days: 1)),
-        today.subtract(const Duration(days: 2)),
+        DateTime(today.year, today.month, today.day - 1),
+        DateTime(today.year, today.month, today.day - 2),
       };
-      expect(currentStreak(set), 2);
+      final index = WorkoutDateIndex.fromSessions([
+        for (final day in set) WorkoutSession(startTime: day),
+      ]);
+      expect(index.currentStreak(), 2);
     });
   });
 }

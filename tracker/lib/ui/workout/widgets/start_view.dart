@@ -22,6 +22,7 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/notice_strip.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -54,7 +55,7 @@ class StartView extends StatefulWidget {
   State<StartView> createState() => _StartViewState();
 }
 
-class _StartViewState extends State<StartView> with BuildsWhenSeen {
+class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
   final List<StreamSubscription<Object?>> _subscriptions = [];
   List<WorkoutSplit>? _splits;
   List<SplitDayVisit> _visits = const [];
@@ -84,6 +85,11 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen {
   /// out-of-block data.
   TrainingBlock? _scopedBlock;
   WeightUnit? _scopedUnit;
+
+  /// "Last done today" and the day chips are worded for the day they are
+  /// built on.
+  @override
+  void onNewDay() => setWhenSeen();
 
   @override
   void didChangeDependencies() {

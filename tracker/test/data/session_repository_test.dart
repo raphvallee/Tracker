@@ -75,10 +75,6 @@ void main() {
       expect((await repo.sessions.getRecent()).single.id, fetched.id);
       expect(await repo.sessions.getRecent(limit: 1), hasLength(1));
       expect(
-        (await repo.sessions.getForDate(DateTime(2026, 1, 1))).single.id,
-        fetched.id,
-      );
-      expect(
         (await repo.sessions.getBetween(
           DateTime(2026, 1, 1, 9),
           DateTime(2026, 1, 1, 10),
