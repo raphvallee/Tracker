@@ -278,9 +278,12 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
     return copyWith(sets: [...sets]..[index] = target);
   }
 
+  /// Whether no set can be added.
+  bool get isFull => sets.length >= maxRowSets;
+
   /// Adds a working set copying the last one's reps ([fallback] when there
   /// is none), without its instructions.
-  ExerciseDraft addSet(SetTarget fallback) => sets.length >= maxRowSets
+  ExerciseDraft addSet(SetTarget fallback) => isFull
       ? this
       : copyWith(
           sets: [
@@ -408,16 +411,18 @@ class DayDraft {
           ],
         );
 
-  /// Adds a row per movement, each planning [sets].
+  /// The [patterns] a row can still be added for.
+  List<MovementPattern> fitting(Iterable<MovementPattern> patterns) =>
+      patterns.take(math.max(0, maxDayRows - exercises.length)).toList();
+
+  /// Adds a row per movement that is [fitting], each planning [sets].
   DayDraft addMovements(
     Iterable<MovementPattern> patterns,
     List<SetTarget> sets,
   ) => copyWith(
     exercises: [
       ...exercises,
-      for (final pattern in patterns.take(
-        math.max(0, maxDayRows - exercises.length),
-      ))
+      for (final pattern in fitting(patterns))
         ExerciseDraft.movement(pattern, sets: sets),
     ],
   );

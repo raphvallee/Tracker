@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -158,6 +159,34 @@ void main() {
     );
     expect(read.settings, {'v': 5, 'unit': 'kilograms'});
     expect(read.toJson()['exportedAt'], '2026-11-14T21:10:00.000Z');
+  });
+
+  test('a plan past the limits is cut to them, its workouts kept', () {
+    final backup = _backup();
+    backup.splits.single
+      ..title = 'a' * 250
+      ..splitDays = [
+        for (var i = 0; i <= maxPlanDays; i++)
+          WorkoutSplitDay(
+            title: 'Day',
+            exercises: [
+              ExerciseItem(
+                exerciseId: 1,
+                sets: [
+                  PlannedSet(minReps: 0),
+                  PlannedSet(minReps: 8, maxReps: 99999),
+                ],
+              ),
+            ],
+          ),
+      ];
+    final read = Backup.parse(backup.toJsonText());
+    final split = read.splits.single;
+    expect(split.title, hasLength(maxNameLength));
+    expect(split.splitDays, hasLength(maxPlanDays));
+    final sets = split.splitDays.first.exercises.single.sets;
+    expect((sets.first.minReps, sets.last.maxReps), (1, maxHoldTarget));
+    expect(read.sessions, hasLength(backup.sessions.length));
   });
 
   test('a backup refuses what is not one', () {

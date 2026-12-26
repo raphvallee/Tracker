@@ -737,23 +737,23 @@ class _DayList extends StatelessWidget {
               appear: arriving,
               child: RemovedRow(
                 label: base.days[origin].title,
-                onRestore: () => drafts.edit(
-                  split,
-                  (current) => current.restoreDay(base, origin),
-                  fallback: fallback,
-                  note: SplitEditNote('Day restored', base.days[origin].title),
-                ),
+                onRestore: () {
+                  if (_splitIsFull(context, draft)) return;
+                  drafts.edit(
+                    split,
+                    (current) => current.restoreDay(base, origin),
+                    fallback: fallback,
+                    note: SplitEditNote(
+                      'Day restored',
+                      base.days[origin].title,
+                    ),
+                  );
+                },
               ),
             ),
           FTappable(
             onPress: () {
-              if (draft.isFull) {
-                showFToast(
-                  context: context,
-                  title: const Text('A split holds at most $maxPlanDays days.'),
-                );
-                return;
-              }
+              if (_splitIsFull(context, draft)) return;
               final index = draft.days.length;
               drafts.edit(
                 split,
@@ -1288,4 +1288,14 @@ class _DayPeekCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Whether no day can be added to [draft], saying so.
+bool _splitIsFull(BuildContext context, SplitDraft draft) {
+  if (!draft.isFull) return false;
+  showFToast(
+    context: context,
+    title: const Text('A split holds at most $maxPlanDays days.'),
+  );
+  return true;
 }

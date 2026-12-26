@@ -287,11 +287,17 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         note: '3 sets of ${target.description} each',
       ),
     );
-    if (patterns == null || !mounted) return;
+    final day = _day;
+    if (patterns == null || !mounted || day == null) return;
+    final added = day.fitting(patterns);
+    if (added.length < patterns.length) {
+      _full('A day holds at most $maxDayRows exercises.');
+    }
+    if (added.isEmpty) return;
     _editDay(
-      patterns.length == 1 ? 'Movement added' : 'Movements added',
-      patterns.map((pattern) => pattern.label).join(', '),
-      (day) => day.addMovements(patterns, [target, target, target]),
+      added.length == 1 ? 'Movement added' : 'Movements added',
+      added.map((pattern) => pattern.label).join(', '),
+      (day) => day.addMovements(added, [target, target, target]),
     );
   }
 
@@ -640,11 +646,14 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                 child: RemovedRow(
                   boxed: true,
                   label: baseDay.exercises[origin].nameWith(_nameOf),
-                  onRestore: () => _editDay(
-                    '${_kind(baseDay.exercises[origin])} restored',
-                    baseDay.exercises[origin].nameWith(_nameOf),
-                    (day) => day.restoreExercise(baseDay, origin),
-                  ),
+                  onRestore: () {
+                    if (_dayIsFull()) return;
+                    _editDay(
+                      '${_kind(baseDay.exercises[origin])} restored',
+                      baseDay.exercises[origin].nameWith(_nameOf),
+                      (day) => day.restoreExercise(baseDay, origin),
+                    );
+                  },
                 ),
               ),
             ),
@@ -886,7 +895,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
               ? null
               : _supersetAction(k, name, superset),
           onSet: (set) => _editSet(k, set),
-          onAddSet: () => exercise.sets.length >= maxRowSets
+          onAddSet: () => exercise.isFull
               ? _full('An exercise holds at most $maxRowSets sets.')
               : _editExercise(
                   'Set added',

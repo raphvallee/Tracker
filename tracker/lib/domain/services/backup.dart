@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -515,8 +516,10 @@ Exercise _exerciseFrom(Object? json) {
     movements,
   );
   return Exercise(
-    title: _string(map['title']),
-    description: _stringOrNull(map['description']),
+    title: _clipped(map['title'], maxNameLength),
+    description: map['description'] == null
+        ? null
+        : _clipped(map['description'], maxDescriptionLength),
     primaryMuscle: muscles.primary,
     secondaryMuscle: muscles.secondary.isEmpty ? null : muscles.secondary,
     equipment: exerciseEquipment(_enums(map['equipment'], Equipment.values)),
@@ -615,20 +618,28 @@ Map<String, dynamic> _splitJson(WorkoutSplit s) => {
   ],
 };
 
+/// A name or text of a plan, cut to the [max] the editor takes.
+String _clipped(Object? json, int max) =>
+    clipText(_string(json), max).trimRight();
+
+/// A split, with what is past the plan limits cut or brought back to them:
+/// a backup is never refused for the size of its plan.
 WorkoutSplit _splitFrom(Object? json) {
   final map = _map(json);
   return WorkoutSplit(
-    title: _string(map['title']),
-    description: _stringOrNull(map['description']) ?? '',
+    title: _clipped(map['title'], maxNameLength),
+    description: _clipped(map['description'] ?? '', maxDescriptionLength),
     order: _intOrNull(map['order']) ?? -1,
     splitDays: [
-      for (final day in _list(map['days']).map(_map))
+      for (final day in _list(map['days']).take(maxPlanDays).map(_map))
         WorkoutSplitDay(
-          title: _string(day['title']),
-          description: _stringOrNull(day['description']) ?? '',
+          title: _clipped(day['title'], maxNameLength),
+          description: _clipped(day['description'] ?? '', maxDescriptionLength),
           order: _intOrNull(day['order']) ?? -1,
           exercises: [
-            for (final item in _list(day['exercises']).map(_map))
+            for (final item in _list(
+              day['exercises'],
+            ).take(maxDayRows).map(_map))
               ExerciseItem(
                 exerciseId: item['movement'] == null
                     ? _int(item['exerciseId'])
@@ -640,20 +651,30 @@ WorkoutSplit _splitFrom(Object? json) {
                 restSeconds: _intOrNull(item['restSeconds']),
                 supersetWithNext: item['supersetWithNext'] == true,
                 sets: [
-                  for (final set in _list(item['sets']).map(_map))
-                    PlannedSet(
-                      order: _intOrNull(set['order']) ?? 0,
-                      minReps: _int(set['minReps']),
-                      maxReps: _intOrNull(set['maxReps']),
-                      isWarmup: _bool(set['warmup']),
-                      instructions: _stringOrNull(set['instructions']),
-                    ),
+                  for (final set in _list(
+                    item['sets'],
+                  ).take(maxRowSets).map(_map))
+                    _plannedSetFrom(set),
                 ],
               ),
           ],
         ),
     ],
   )..id = _int(map['id']);
+}
+
+PlannedSet _plannedSetFrom(Map<dynamic, dynamic> set) {
+  final min = _int(set['minReps']).clamp(1, maxHoldTarget);
+  final instructions = set['instructions'];
+  return PlannedSet(
+    order: _intOrNull(set['order']) ?? 0,
+    minReps: min,
+    maxReps: _intOrNull(set['maxReps'])?.clamp(min, maxHoldTarget),
+    isWarmup: _bool(set['warmup']),
+    instructions: instructions == null
+        ? null
+        : _clipped(instructions, maxInstructionsLength),
+  );
 }
 
 Map<String, dynamic> _sessionJson(WorkoutSession s) => {

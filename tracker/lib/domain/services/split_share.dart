@@ -113,8 +113,6 @@ class SharedExercise {
       secondary,
       movements,
     );
-    // The editor never makes an exercise that works no muscle.
-    if (muscles.primary.isEmpty) throw _malformed;
     final equipment = _enums(map['equipment'], Equipment.values);
     return SharedExercise(
       title: _text(map['title'], required: true),
@@ -418,6 +416,11 @@ class SplitBundle {
   /// ask once rather than on every build.
   bool get fitsQrCode => toLink().length <= maxQrLinkLength;
 
+  /// Whether [toCode] is small enough to be read back. A file always is.
+  bool get fitsCode =>
+      utf8.encode(jsonEncode(toJson())).length <= _maxInflatedBytes &&
+      toCode().length - splitCodePrefix.length <= _maxCodeLength;
+
   /// A chat message carrying the code, with how to open it.
   String toMessage() {
     final what = splits.length == 1
@@ -630,7 +633,9 @@ SplitImportPlan planSplitImport(
 }
 
 /// The muscles an exercise from a file works: its own, or without a primary
-/// one those of its [movements], or else its secondary ones.
+/// one those of its [movements], or else its secondary ones. With none of
+/// those it has none, and is never refused for it: the library lists it as
+/// such, and its editor asks for one.
 ({List<Muscle> primary, List<Muscle> secondary}) exerciseMuscles(
   List<Muscle> primary,
   List<Muscle> secondary,

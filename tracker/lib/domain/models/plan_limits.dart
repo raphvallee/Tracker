@@ -1,6 +1,6 @@
-/// How big a split plan can be. The editor, sharing and backup all go by
-/// these, so whatever can be made here can be shared and read back, and a
-/// hostile file stays bounded.
+/// How big a split plan can be: the editor stops at these, sharing refuses
+/// past them and a restored backup is cut to them. A shared code has a size
+/// limit too, so a plan near every count limit at once goes as a file only.
 library;
 
 import 'package:characters/characters.dart';
@@ -10,8 +10,8 @@ import 'package:tracker/domain/models/rep_limits.dart';
 const maxSharedSplits = 500;
 
 /// The most days in a split, rows in a day and planned sets in a row.
-const maxPlanDays = 100;
-const maxDayRows = 100;
+const maxPlanDays = 60;
+const maxDayRows = 60;
 const maxRowSets = 100;
 
 /// The longest hold a set can plan or log, in seconds: three hours.

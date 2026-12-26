@@ -275,6 +275,25 @@ void main() {
     expect(jsonEncode(read.toJson()), jsonEncode(bundle.toJson()));
   });
 
+  test('a missing or unknown muscle never refuses a share', () {
+    SharedExercise read(Map<String, Object> exercise) =>
+        SharedExercise.fromJson(exercise);
+    expect(
+      read({
+        'title': 'A',
+        'movements': ['chestPress'],
+      }).primaryMuscles,
+      isNotEmpty,
+    );
+    expect(
+      read({
+        'title': 'B',
+        'primaryMuscles': ['neck'],
+      }).primaryMuscles,
+      isEmpty,
+    );
+  });
+
   group('planSplitImport', () {
     final bundle = SplitBundle.of([_split()], _library);
 
