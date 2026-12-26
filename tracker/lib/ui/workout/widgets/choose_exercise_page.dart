@@ -13,6 +13,7 @@ import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'exercise_page.dart';
@@ -229,7 +230,6 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
                             if (pattern != null || loaded != null)
                               _Movement(
                                 row: row,
-                                timed: loaded?.exercise?.timed ?? false,
                                 pattern:
                                     pattern ??
                                     loaded
@@ -318,17 +318,10 @@ class _NotHere extends StatelessWidget {
 /// What to choose for: the movement's figure and name ([pattern], null when
 /// the exercise to replace has none), what it replaces and what is planned.
 class _Movement extends StatelessWidget {
-  const _Movement({
-    required this.row,
-    required this.pattern,
-    required this.timed,
-  });
+  const _Movement({required this.row, required this.pattern});
 
   final PlanExercise row;
   final MovementPattern? pattern;
-
-  /// The exercise it replaces is held for a time.
-  final bool timed;
 
   @override
   Widget build(BuildContext context) => SwapHeader(
@@ -339,7 +332,7 @@ class _Movement extends StatelessWidget {
       if (row.sets.isNotEmpty)
         setsSummary([
           for (final set in row.sets) SetTarget.fromPlanned(set),
-        ], timed: timed),
+        ], timed: isTimedExercise(context, row.exerciseId)),
     ],
   );
 }

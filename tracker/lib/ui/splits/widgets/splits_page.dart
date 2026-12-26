@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
@@ -76,8 +77,6 @@ class _SplitsPageState extends State<SplitsPage>
   /// slide into place on every open.
   List<SplitDayVisit>? _visits;
   Map<int, String> _names = const {};
-
-  /// Exercises held for a time: their targets are seconds.
   Set<int> _timed = const {};
   bool _didLoad = false;
 
@@ -1131,7 +1130,7 @@ class _DayRowState extends State<_DayRow> {
                               ),
                               Text(
                                 '${plural('exercise', day.exercises.length)}, '
-                                '${plural('set', day.setCount)}',
+                                '${setCountsLabel(day.workingSetCount, day.warmupCount)}',
                                 style: theme.typography.body.xs.copyWith(
                                   color: theme.colors.mutedForeground,
                                 ),
@@ -1232,7 +1231,7 @@ class _DayPeekCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               '${plural('exercise', exercises.length)}, '
-              '${plural('set', day.setCount)} · '
+              '${setCountsLabel(day.workingSetCount, day.warmupCount)} · '
               '${last == null ? 'not done yet' : 'last done ${agoLabel(last)}'}',
               style: muted,
             ),

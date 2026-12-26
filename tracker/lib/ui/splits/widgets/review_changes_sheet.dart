@@ -51,6 +51,8 @@ class _ReviewChanges extends StatefulWidget {
 
   final WorkoutSplit split;
   final Map<int, String> names;
+
+  /// The exercises held for a time.
   final Set<int> timed;
 
   @override

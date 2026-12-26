@@ -127,8 +127,8 @@ List<PlannedSet> retargeted(List<PlannedSet> sets, SetTarget target) => [
 ];
 
 /// "3 sets of 8-12 reps", or every target in order when they differ; warm-ups
-/// lead: "2 warm-ups, then 3 sets of 8-12 reps". A [timed] exercise's targets
-/// read as times: "3 sets of 0:45".
+/// lead: "2 warm-ups, then 3 sets of 8-12 reps". For a [timed] exercise the
+/// targets are times: "3 sets of 0:45".
 String setsSummary(List<SetTarget> sets, {required bool timed}) {
   if (sets.isEmpty) return 'No sets';
   final warmups = [
@@ -147,17 +147,25 @@ String setsSummary(List<SetTarget> sets, {required bool timed}) {
   return '$count, then ${_summary(working, 'set', timed)}';
 }
 
+/// What the set at [index] of [sets] is called: "set 2", its place among the
+/// working sets, or "warm-up", numbered when there are several.
+String setNameAt(List<SetTarget> sets, int index) {
+  final warmup = sets[index].warmup;
+  final number = sets.take(index + 1).where((s) => s.warmup == warmup).length;
+  if (!warmup) return 'set $number';
+  return sets.where((s) => s.warmup).length == 1
+      ? 'warm-up'
+      : 'warm-up $number';
+}
+
 String _summary(List<SetTarget> sets, String noun, bool timed) {
   final count = sets.length == 1 ? '1 $noun' : '${sets.length} ${noun}s';
   if (sets.every((set) => set.sameReps(sets.first))) {
-    final first = sets.first;
-    return timed
-        ? '$count of ${first.timeLabel}'
-        : '$count of ${first.label} ${first.unit}';
+    return '$count of '
+        '${sets.first.withWarmup(false).describe(timed: timed)}';
   }
-  return timed
-      ? '$count: ${sets.map((set) => set.timeLabel).join(', ')}'
-      : '$count: ${sets.map((set) => set.label).join(', ')} reps';
+  if (timed) return '$count: ${sets.map((set) => set.timeLabel).join(', ')}';
+  return '$count: ${sets.map((set) => set.label).join(', ')} reps';
 }
 
 /// One row of a [DayDraft]: a fixed exercise, or a movement whose exercise
@@ -394,8 +402,15 @@ class DayDraft {
   final String description;
   final List<ExerciseDraft> exercises;
 
-  int get setCount =>
-      exercises.fold(0, (total, exercise) => total + exercise.sets.length);
+  int get workingSetCount => _count(warmup: false);
+
+  int get warmupCount => _count(warmup: true);
+
+  int _count({required bool warmup}) => exercises.fold(
+    0,
+    (total, exercise) =>
+        total + exercise.sets.where((set) => set.warmup == warmup).length,
+  );
 
   DayDraft copyWith({
     String? title,

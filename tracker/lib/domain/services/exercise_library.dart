@@ -96,7 +96,7 @@ Map<int, ExerciseActivity> exerciseActivityOf(
   for (final session in newestFirst) {
     for (final logged in groupByExercise(session.sets)) {
       if (found.containsKey(logged.exerciseId)) continue;
-      if (logged.topSet(timed: timed.contains(logged.exerciseId))
+      if (topSetOf(logged.sets, timed: timed.contains(logged.exerciseId))
           case final top?) {
         found[logged.exerciseId] = ExerciseActivity(
           lastTrained: session.startTime,

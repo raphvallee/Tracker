@@ -191,7 +191,7 @@ void _diffDay(
   DayDraft baseDay,
   DayDraft day,
   String Function(int exerciseId) nameOf,
-  Set<int> timed,
+  Set<int> timedIds,
 ) {
   final group = day.title;
   if (baseDay.title != day.title) {
@@ -231,7 +231,7 @@ void _diffDay(
         group: group,
         title: 'Removed ${gone.nameWith(nameOf)}',
         detail:
-            'It had ${_lowerFirst(setsSummary(gone.sets, timed: timed.contains(gone.exerciseId)))}',
+            'It had ${_lowerFirst(setsSummary(gone.sets, timed: timedIds.contains(gone.exerciseId)))}',
       ),
     );
   }
@@ -247,7 +247,7 @@ void _diffDay(
   for (var k = 0; k < day.exercises.length; k++) {
     final exercise = day.exercises[k];
     final name = exercise.nameWith(nameOf);
-    final held = timed.contains(exercise.exerciseId);
+    final timed = timedIds.contains(exercise.exerciseId);
     final origin = exercise.origin;
     if (origin == null || origin >= baseDay.exercises.length) {
       (diff.newExercises[dayIndex] ??= {}).add(k);
@@ -257,7 +257,7 @@ void _diffDay(
           group: group,
           title: 'Added $name',
           detail:
-              '${setsSummary(exercise.sets, timed: held)}, '
+              '${setsSummary(exercise.sets, timed: timed)}, '
               '${ordinal(k + 1)} in the day',
         ),
       );
@@ -285,8 +285,8 @@ void _diffDay(
         SplitChange(
           kind: SplitChangeKind.removed,
           group: group,
-          title: '$name, removed set ${s + 1}',
-          detail: 'It was ${saved[s].describe(timed: held)}',
+          title: '$name, removed ${setNameAt(saved, s)}',
+          detail: 'It was ${saved[s].describe(timed: timed)}',
         ),
       );
       (diff.changedExercises[dayIndex] ??= {}).add(k);
@@ -300,23 +300,23 @@ void _diffDay(
         change = SplitChange(
           kind: SplitChangeKind.added,
           group: group,
-          title: '$name, added set ${s + 1}',
-          detail: sets[s].describe(timed: held),
+          title: '$name, added ${setNameAt(sets, s)}',
+          detail: sets[s].describe(timed: timed),
         );
       } else if (s >= sets.length) {
         change = SplitChange(
           kind: SplitChangeKind.removed,
           group: group,
-          title: '$name, removed set ${s + 1}',
-          detail: 'It was ${saved[s].describe(timed: held)}',
+          title: '$name, removed ${setNameAt(saved, s)}',
+          detail: 'It was ${saved[s].describe(timed: timed)}',
         );
       } else if (!saved[s].sameReps(sets[s])) {
         change = SplitChange(
           kind: SplitChangeKind.changed,
           group: group,
-          title: '$name, set ${s + 1}',
-          before: saved[s].describe(timed: held),
-          after: sets[s].describe(timed: held),
+          title: '$name, ${setNameAt(sets, s)}',
+          before: saved[s].describe(timed: timed),
+          after: sets[s].describe(timed: timed),
         );
       } else {
         continue;
@@ -337,7 +337,7 @@ void _diffDay(
         SplitChange(
           kind: SplitChangeKind.changed,
           group: group,
-          title: '$name, set ${s + 1} instructions',
+          title: '$name, ${setNameAt(sets, s)} instructions',
           before: _orNone(saved[s].instructions),
           after: _orNone(sets[s].instructions),
         ),

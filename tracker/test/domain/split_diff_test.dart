@@ -142,7 +142,7 @@ void main() {
       (
         SplitChangeKind.removed,
         'Push',
-        'Bench Press, removed set 1',
+        'Bench Press, removed warm-up',
         null,
         null,
         'It was 10 warm-up reps',
@@ -150,6 +150,9 @@ void main() {
     ]);
     expect(diff.isChangedSet(0, 0, 0), isFalse);
     expect(diff.isChangedExercise(0, 0), isTrue);
+
+    final held = diffSplit(base, draft, nameOf: _nameOf, timed: const {1});
+    expect(_rows(held).single.$6, 'It was 0:10 warm-up');
   });
 
   test('changed instructions alone are one change of that set', () {
