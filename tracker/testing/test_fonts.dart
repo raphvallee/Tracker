@@ -2,6 +2,7 @@
 // real async and never completes in the testWidgets fake-async zone.
 // ignore_for_file: avoid_print
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -17,7 +18,10 @@ Future<void> _load() async {
     return;
   }
 
-  final foruiDir = _findPackageDir(hosted, 'forui-');
+  // Resolve the exact versions pub get locked, via package_config.json.
+  // Searching the pub cache for the first `forui-*` folder silently loads
+  // fonts from a stale cached version when several are present.
+  final foruiDir = _packageDir('forui') ?? _findPackageDir(hosted, 'forui-');
   final fontDir = foruiDir == null
       ? null
       : Directory(
@@ -43,7 +47,8 @@ Future<void> _load() async {
   // Lucide icons: register under both family names that can be requested -
   // the plain name (what FLucideIcons' IconData constants carry) and the
   // package-prefixed name (what FontManifest registers in real builds).
-  final lucideDir = _findPackageDir(hosted, 'forui_lucide-');
+  final lucideDir =
+      _packageDir('forui_lucide') ?? _findPackageDir(hosted, 'forui_lucide-');
   final lucideFile = lucideDir == null
       ? null
       : File(
@@ -113,6 +118,32 @@ Directory? _pubCacheHostedDir() {
     '$pubCache${Platform.pathSeparator}hosted${Platform.pathSeparator}pub.dev',
   );
   return hosted.existsSync() ? hosted : null;
+}
+
+/// The locked package's root from `.dart_tool/package_config.json` (the
+/// file `flutter test` runs next to), or null when it cannot be read.
+Directory? _packageDir(String name) {
+  final config = File(
+    '${Directory.current.path}${Platform.pathSeparator}.dart_tool'
+    '${Platform.pathSeparator}package_config.json',
+  );
+  if (!config.existsSync()) return null;
+  try {
+    final decoded = jsonDecode(config.readAsStringSync());
+    if (decoded is! Map) return null;
+    final packages = decoded['packages'];
+    if (packages is! List) return null;
+    for (final entry in packages) {
+      if (entry is Map && entry['name'] == name && entry['rootUri'] is String) {
+        final uri = Uri.parse(entry['rootUri'] as String);
+        final resolved = uri.isAbsolute ? uri : config.uri.resolveUri(uri);
+        return Directory(resolved.toFilePath());
+      }
+    }
+  } on FormatException {
+    return null;
+  }
+  return null;
 }
 
 Directory? _findPackageDir(Directory hosted, String fragment) {

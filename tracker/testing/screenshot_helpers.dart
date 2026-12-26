@@ -42,6 +42,17 @@ Directory screenshotDir() {
   return out;
 }
 
+/// `<packageRoot>/build/captures`, next to [screenshotDir]. capture.ps1
+/// passes explicit subdirectories under it for single stills and video
+/// frames; this is the fallback when none is passed.
+Directory captureDir() {
+  final out = Directory(
+    '${screenshotDir().parent.path}${Platform.pathSeparator}captures',
+  );
+  out.createSync(recursive: true);
+  return out;
+}
+
 class ScreenshotRecorder {
   ScreenshotRecorder(this.tester);
 
@@ -53,57 +64,80 @@ class ScreenshotRecorder {
   bool _manifestAnnounced = false;
   final List<Map<String, Object?>> _entries = [];
 
+  Directory? _outputDir;
+  bool _stableFileNames = false;
+
   void beginRun({
     required String sizeLabel,
     required int width,
     required int height,
+    Directory? outputDir,
+    bool stableFileNames = false,
   }) {
     _sizeLabel = sizeLabel;
     _width = width;
     _height = height;
     _counter = 0;
+    _outputDir = outputDir;
+    _stableFileNames = stableFileNames;
   }
 
-  Future<void> capture(String label, {bool fail = false}) async {
-    final n = ++_counter;
-    final fileName =
-        '${n.toString().padLeft(3, '0')}_${_sanitize(label)}'
-        '${fail ? '_FAIL' : ''}@${_width}x$_height.png';
-    final dir = screenshotDir();
-    final file = File('${dir.path}${Platform.pathSeparator}$fileName');
-    var written = false;
+  /// PNG bytes of the boundary at [pixelRatio] (1.0 = logical size, 2.0 =
+  /// retina), or null when there is no boundary to capture. Encoding runs
+  /// inside `runAsync`: it never completes in the fake-async zone.
+  Future<List<int>?> capturePngBytes({double pixelRatio = 1.0}) async {
+    List<int>? bytes;
     await tester.runAsync(() async {
       final obj = screenshotBoundaryKey.currentContext?.findRenderObject();
-      if (obj is! RenderRepaintBoundary) {
-        print('SCREENSHOT-SKIP (no boundary): $fileName');
-        return;
-      }
-      final image = await obj.toImage();
+      if (obj is! RenderRepaintBoundary) return;
+      final image = await obj.toImage(pixelRatio: pixelRatio);
       try {
         final data = await image.toByteData(format: ui.ImageByteFormat.png);
-        if (data == null) {
-          print('SCREENSHOT-SKIP (null bytes): $fileName');
-          return;
+        if (data != null) {
+          bytes = data.buffer.asUint8List(
+            data.offsetInBytes,
+            data.lengthInBytes,
+          );
         }
-        await file.writeAsBytes(
-          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-          flush: true,
-        );
-        written = true;
       } finally {
         image.dispose();
       }
-      _entries.add({
-        'file': fileName,
-        'label': label,
-        'size': _sizeLabel,
-        'width': _width,
-        'height': _height,
-        'fail': fail,
-      });
-      await _writeManifest(dir);
     });
-    if (written) print('SCREENSHOT: ${file.path}');
+    return bytes;
+  }
+
+  Future<void> capture(
+    String label, {
+    bool fail = false,
+    double pixelRatio = 1.0,
+  }) async {
+    final n = ++_counter;
+    // Stable names (no counter) let a before/after pair be matched by name
+    // alone; the sweep keeps the counter because it writes many labels that
+    // could repeat within one run.
+    final fileName = _stableFileNames
+        ? '${_sanitize(label)}${fail ? '_FAIL' : ''}@${_width}x$_height.png'
+        : '${n.toString().padLeft(3, '0')}_${_sanitize(label)}'
+              '${fail ? '_FAIL' : ''}@${_width}x$_height.png';
+    final dir = _outputDir ?? screenshotDir();
+    final file = File('${dir.path}${Platform.pathSeparator}$fileName');
+    final bytes = await capturePngBytes(pixelRatio: pixelRatio);
+    if (bytes == null) {
+      print('SCREENSHOT-SKIP (no boundary or null bytes): $fileName');
+      return;
+    }
+    await tester.runAsync(() => file.writeAsBytes(bytes, flush: true));
+    _entries.add({
+      'file': fileName,
+      'label': label,
+      'size': _sizeLabel,
+      'width': _width,
+      'height': _height,
+      'pixelRatio': pixelRatio,
+      'fail': fail,
+    });
+    await tester.runAsync(() => _writeManifest(dir));
+    print('SCREENSHOT: ${file.path}');
   }
 
   /// Best-effort capture of a screen that threw; never throws itself - a
