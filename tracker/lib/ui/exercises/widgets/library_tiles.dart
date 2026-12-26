@@ -130,6 +130,12 @@ class LibraryTilesState extends State<LibraryTiles>
   /// How far the finger goes before a neighbor starts coming in.
   static const double _slop = 18;
 
+  /// The padding between two views in the strip, with a separator in it.
+  static const double _gap = 24;
+
+  /// How far apart two neighboring views sit: a width and the gap.
+  double get _stride => _dragWidth + _gap;
+
   /// The grouping a drag of [raw] pixels brings in, by segment index, or
   /// null past either end. A drag left brings in the next grouping, to the
   /// right the one before; in RTL the other way round.
@@ -169,7 +175,7 @@ class LibraryTilesState extends State<LibraryTiles>
       return null;
     }
     if (_revealedHeight <= 0) return _currentHeight;
-    final along = (raw.abs() / _dragWidth).clamp(0.0, 1.0);
+    final along = (raw.abs() / _stride).clamp(0.0, 1.0);
     return _currentHeight + (_revealedHeight - _currentHeight) * along;
   }
 
@@ -188,7 +194,7 @@ class LibraryTilesState extends State<LibraryTiles>
       _revealedHeight = 0;
       setState(() => _revealed = neighbor);
     }
-    final pastHalf = neighbor != null && width > 0 && raw.abs() >= width / 2;
+    final pastHalf = neighbor != null && width > 0 && raw.abs() >= _stride / 2;
     if (pastHalf && !_halfTicked) Haptics.tick();
     _halfTicked = pastHalf;
   }
@@ -207,13 +213,13 @@ class LibraryTilesState extends State<LibraryTiles>
         speed.sign == raw.sign &&
         speed.abs() >= _flickSpeed;
     final commit =
-        revealed != null && width > 0 && (raw.abs() > width / 2 || flicked);
+        revealed != null && width > 0 && (raw.abs() > _stride / 2 || flicked);
     if (commit && !Motion.reduced(context)) {
       final run = ++_settleRun;
       setState(() => _animatingTo = revealed);
-      final target = raw.sign * width;
+      final target = raw.sign * _stride;
       final left = (target - raw).abs();
-      final pace = math.max(speed.abs(), width * 6);
+      final pace = math.max(speed.abs(), _stride * 6);
       await _dragged.animateTo(
         target,
         duration: Duration(milliseconds: (left / pace * 1000).round()),
@@ -324,7 +330,7 @@ class LibraryTilesState extends State<LibraryTiles>
                 ),
                 if (_revealed != null)
                   Positioned(
-                    left: _neighborSide * _dragWidth,
+                    left: _neighborSide * _stride,
                     top: 0,
                     bottom: 0,
                     width: _dragWidth,
@@ -352,11 +358,38 @@ class LibraryTilesState extends State<LibraryTiles>
               ],
             ),
             builder: (context, child) {
+              final room = _roomHeight(_dragged.value);
+              // A separator in the padding between the two views, as tall
+              // as the room between them.
+              final strip = _revealed == null
+                  ? child
+                  : Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.topLeft,
+                      children: <Widget>[
+                        child!,
+                        Positioned(
+                          left: _neighborSide > 0
+                              ? _dragWidth + _gap / 2 - 1
+                              : -_gap / 2 - 1,
+                          top: 0,
+                          height: room ?? _currentHeight,
+                          width: 2,
+                          child: IgnorePointer(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: context.theme.colors.border,
+                                borderRadius: BorderRadius.circular(1),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
               final move = Transform.translate(
                 offset: Offset(_effective(_dragged.value), 0),
-                child: child,
+                child: strip,
               );
-              final room = _roomHeight(_dragged.value);
               if (room == null) return move;
               // The room stays put and the strip moves inside it, like a
               // carousel: the incoming view is clipped at the edge it
