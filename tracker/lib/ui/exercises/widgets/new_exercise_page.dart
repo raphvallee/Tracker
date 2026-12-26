@@ -61,15 +61,15 @@ class _NewExercisePageState extends State<NewExercisePage> {
   final Set<Equipment> _equipment = {Equipment.bodyweight};
   bool _timed = false;
 
+  String? _duplicateError;
+  bool _saving = false;
+  bool _saveAttempted = false;
+
   /// The form as it opened.
   late final _Values _opened;
 
   /// Whether the page, as last built, asks before it closes.
   bool _asks = false;
-
-  String? _duplicateError;
-  bool _saving = false;
-  bool _saveAttempted = false;
 
   @override
   void initState() {
@@ -94,6 +94,13 @@ class _NewExercisePageState extends State<NewExercisePage> {
     _description.addListener(_onTyped);
   }
 
+  @override
+  void dispose() {
+    _title.dispose();
+    _description.dispose();
+    super.dispose();
+  }
+
   /// Builds the page only when typing makes the form differ, or agree again.
   void _onTyped() {
     if (_changes.isNotEmpty != _asks) setState(() {});
@@ -105,7 +112,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
     movements: [..._movements],
     timed: _timed,
     primary: {..._primary},
-    secondary: {..._secondary},
+    secondary: _shownSecondary,
     equipment: {..._equipment},
   );
 
@@ -190,13 +197,6 @@ class _NewExercisePageState extends State<NewExercisePage> {
       tone: ConfirmTone.destructive,
       child: ConfirmRows(changes),
     );
-  }
-
-  @override
-  void dispose() {
-    _title.dispose();
-    _description.dispose();
-    super.dispose();
   }
 
   /// The secondary muscles that count. One that is also primary stays in

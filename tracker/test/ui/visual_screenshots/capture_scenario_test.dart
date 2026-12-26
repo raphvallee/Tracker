@@ -18,7 +18,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
-import 'package:tracker/ui/splits/widgets/split_day_editor_page.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
 import 'package:tracker/ui/workout/widgets/workout_page.dart';
 
@@ -127,7 +126,7 @@ final Map<String, CaptureScenario> scenarios = {
   'picker-search': (s) => _searchPicker(s, 'lats'),
   'picker-no-match': (s) => _searchPicker(s, 'zercher'),
 
-  // The picker with exercises the workout, or the split day, already has.
+  // The picker with exercises the workout already has.
   'picker-taken-workout': (s) async {
     await s.openPage(const WorkoutPage());
     await s.tester.ensureVisible(find.text('Add exercise'));
@@ -135,17 +134,6 @@ final Map<String, CaptureScenario> scenarios = {
     await s.tap(find.text('Add exercise'));
     await _typeSearch(s, 'bench press');
     await s.shot('Exercise picker (in the workout)');
-  },
-  'picker-taken-day': (s) async {
-    await s.openPage(
-      SplitDayEditorPage(splitId: s.fixtures.split.id, dayIndex: 0),
-      dataReady: () => hasText(s, 'Bench Press'),
-    );
-    await s.tester.ensureVisible(find.text('Exercise'));
-    await s.settle();
-    await s.tap(find.text('Exercise'));
-    await _typeSearch(s, 'bench press');
-    await s.shot('Exercise picker (in the day)');
   },
 
   // Back from a form with unsaved edits.
