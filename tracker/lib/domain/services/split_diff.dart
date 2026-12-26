@@ -96,11 +96,12 @@ String _lowerFirst(String text) =>
     text.isEmpty ? text : '${text[0].toLowerCase()}${text.substring(1)}';
 
 /// Compares [draft] with the saved split it was made from ([base]).
-/// [nameOf] names an exercise by id.
+/// [nameOf] names an exercise by id; [timed] holds the ones held for a time.
 SplitDiff diffSplit(
   SplitDraft base,
   SplitDraft draft, {
   required String Function(int exerciseId) nameOf,
+  required Set<int> timed,
 }) {
   final changes = <SplitChange>[];
   final diff = SplitDiff._(changes);
@@ -176,7 +177,7 @@ SplitDiff diffSplit(
       );
     }
     final before = dayChanges.length;
-    _diffDay(diff, dayChanges, i, base.days[origin], day, nameOf);
+    _diffDay(diff, dayChanges, i, base.days[origin], day, nameOf, timed);
     if (dayChanges.length > before) diff.changedDays.add(i);
   }
   changes.addAll(dayChanges);
@@ -184,15 +185,20 @@ SplitDiff diffSplit(
 }
 
 /// A set's reps, with how to do it when it says.
-String _instructed(SetTarget set) => set.instructions.isEmpty
-    ? set.description
-    : '${set.description}: ${set.instructions}';
+String _instructed(SetTarget set, {required bool timed}) =>
+    set.instructions.isEmpty
+    ? set.describe(timed: timed)
+    : '${set.describe(timed: timed)}: ${set.instructions}';
 
 /// The instructions a row's sets carry, to follow a summary of their reps.
 String _instructionsOf(List<SetTarget> sets) => [
   for (final (i, set) in sets.indexed)
-    if (set.instructions.isNotEmpty) '. Set ${i + 1}: ${set.instructions}',
+    if (set.instructions.isNotEmpty)
+      '. ${_upperFirst(setNameAt(sets, i))}: ${set.instructions}',
 ].join();
+
+String _upperFirst(String text) =>
+    '${text[0].toUpperCase()}${text.substring(1)}';
 
 void _diffDay(
   SplitDiff diff,
@@ -201,6 +207,7 @@ void _diffDay(
   DayDraft baseDay,
   DayDraft day,
   String Function(int exerciseId) nameOf,
+  Set<int> timedIds,
 ) {
   final group = day.title;
   if (baseDay.title != day.title) {
@@ -240,7 +247,7 @@ void _diffDay(
         group: group,
         title: 'Removed ${gone.nameWith(nameOf)}',
         detail:
-            'It had ${_lowerFirst(setsSummary(gone.sets))}'
+            'It had ${_lowerFirst(setsSummary(gone.sets, timed: timedIds.contains(gone.exerciseId)))}'
             '${_instructionsOf(gone.sets)}',
       ),
     );
@@ -257,6 +264,7 @@ void _diffDay(
   for (var k = 0; k < day.exercises.length; k++) {
     final exercise = day.exercises[k];
     final name = exercise.nameWith(nameOf);
+    final timed = timedIds.contains(exercise.exerciseId);
     final origin = exercise.origin;
     if (origin == null || origin >= baseDay.exercises.length) {
       (diff.newExercises[dayIndex] ??= {}).add(k);
@@ -266,7 +274,8 @@ void _diffDay(
           group: group,
           title: 'Added $name',
           detail:
-              '${setsSummary(exercise.sets)}, ${ordinal(k + 1)} in the day'
+              '${setsSummary(exercise.sets, timed: timed)}, '
+              '${ordinal(k + 1)} in the day'
               '${_instructionsOf(exercise.sets)}',
         ),
       );
@@ -294,8 +303,8 @@ void _diffDay(
         SplitChange(
           kind: SplitChangeKind.removed,
           group: group,
-          title: '$name, removed set ${s + 1}',
-          detail: 'It was ${_instructed(saved[s])}',
+          title: '$name, removed ${setNameAt(saved, s)}',
+          detail: 'It was ${_instructed(saved[s], timed: timed)}',
         ),
       );
       (diff.changedExercises[dayIndex] ??= {}).add(k);
@@ -309,23 +318,23 @@ void _diffDay(
         change = SplitChange(
           kind: SplitChangeKind.added,
           group: group,
-          title: '$name, added set ${s + 1}',
-          detail: _instructed(sets[s]),
+          title: '$name, added ${setNameAt(sets, s)}',
+          detail: _instructed(sets[s], timed: timed),
         );
       } else if (s >= sets.length) {
         change = SplitChange(
           kind: SplitChangeKind.removed,
           group: group,
-          title: '$name, removed set ${s + 1}',
-          detail: 'It was ${_instructed(saved[s])}',
+          title: '$name, removed ${setNameAt(saved, s)}',
+          detail: 'It was ${_instructed(saved[s], timed: timed)}',
         );
       } else if (!saved[s].sameReps(sets[s])) {
         change = SplitChange(
           kind: SplitChangeKind.changed,
           group: group,
-          title: '$name, set ${s + 1}',
-          before: saved[s].description,
-          after: sets[s].description,
+          title: '$name, ${setNameAt(sets, s)}',
+          before: saved[s].describe(timed: timed),
+          after: sets[s].describe(timed: timed),
         );
       } else {
         continue;
@@ -346,7 +355,7 @@ void _diffDay(
         SplitChange(
           kind: SplitChangeKind.changed,
           group: group,
-          title: '$name, set ${s + 1} instructions',
+          title: '$name, ${setNameAt(sets, s)} instructions',
           before: _orNone(saved[s].instructions),
           after: _orNone(sets[s].instructions),
         ),

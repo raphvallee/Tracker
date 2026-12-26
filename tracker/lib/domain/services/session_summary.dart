@@ -29,15 +29,17 @@ List<ExerciseSets> groupByExercise(Iterable<WorkoutSet> sets) {
   ];
 }
 
-/// The heaviest working set, the one with more reps among equals. When only
-/// warm-ups were logged, the heaviest of those. Null for no sets.
-WorkoutSet? topSetOf(Iterable<WorkoutSet> sets) {
+/// The heaviest working set, the one with more reps among equals; for a
+/// [timed] exercise the longest hold, the heavier among equals. When only
+/// warm-ups were logged, the top one of those. Null for no sets.
+WorkoutSet? topSetOf(Iterable<WorkoutSet> sets, {bool timed = false}) {
+  final beats = timed ? _longer : _heavier;
   WorkoutSet? top;
   WorkoutSet? topWarmup;
   for (final set in sets) {
     if (set.isWarmup) {
-      if (_heavier(set, topWarmup)) topWarmup = set;
-    } else if (_heavier(set, top)) {
+      if (beats(set, topWarmup)) topWarmup = set;
+    } else if (beats(set, top)) {
       top = set;
     }
   }
@@ -48,6 +50,11 @@ bool _heavier(WorkoutSet set, WorkoutSet? than) =>
     than == null ||
     set.weight > than.weight ||
     (set.weight == than.weight && set.reps > than.reps);
+
+bool _longer(WorkoutSet set, WorkoutSet? than) =>
+    than == null ||
+    set.reps > than.reps ||
+    (set.reps == than.reps && set.weight > than.weight);
 
 /// Sets that count: warm-ups left out.
 int workingSetCount(Iterable<WorkoutSet> sets) =>
@@ -91,11 +98,11 @@ String exercisePreview(List<String> names, {int shown = 2}) {
   return '${names.take(shown).join(', ')} and ${names.length - shown} more';
 }
 
-/// An exercise's sets in one line: "4 sets, 2 warm-ups", working sets first
-/// and warm-ups only when there are.
-String setCountsLabel(int working, int warmups) {
+/// Sets counted in one line: "4 sets, 2 warm-ups", working sets first and
+/// warm-ups only when there are. [joiner] goes between the two.
+String setCountsLabel(int working, int warmups, {String joiner = ', '}) {
   String count(int n, String noun) => n == 1 ? '1 $noun' : '$n ${noun}s';
-  if (working == 0) return count(warmups, 'warm-up');
+  if (working == 0 && warmups > 0) return count(warmups, 'warm-up');
   final sets = count(working, 'set');
-  return warmups == 0 ? sets : '$sets, ${count(warmups, 'warm-up')}';
+  return warmups == 0 ? sets : '$sets$joiner${count(warmups, 'warm-up')}';
 }

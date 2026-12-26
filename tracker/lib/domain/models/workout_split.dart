@@ -102,14 +102,23 @@ extension PlannedSetX on PlannedSet {
   String get repsUnit => !isRange && minReps == 1 ? 'rep' : 'reps';
 }
 
+/// The most planned sets a row can have and still be shared.
+const maxRowSets = 50;
+
 /// A day's rows as a workout can follow them: it counts logged sets by
-/// exercise, so a later row of the same exercise gives its sets to the first.
+/// exercise, so a later row of the same exercise gives its sets to the first,
+/// up to [maxRowSets], and its own rest when the first has none. A merged row
+/// without sets counts as the one [emptySet] it is followed with.
 /// A row [keeps] rejects is dropped. A superset ends where a dropped last row
 /// of it was. [rows] stay untouched.
 List<ExerciseItem> oneRowPerExercise(
   List<ExerciseItem> rows, {
   bool Function(ExerciseItem row)? keeps,
+  PlannedSet? emptySet,
 }) {
+  List<PlannedSet> planned(ExerciseItem row) => row.sets.isNotEmpty
+      ? row.sets
+      : [emptySet ?? PlannedSet(minReps: 8, maxReps: 12)];
   final kept = <ExerciseItem>[];
   final byExercise = <int, ExerciseItem>{};
   for (final row in rows) {
@@ -129,8 +138,13 @@ List<ExerciseItem> oneRowPerExercise(
       continue;
     }
     if (first != null) {
+      final own = planned(first);
+      if ((first.restSeconds ?? 0) <= 0) first.restSeconds = row.restSeconds;
       first.sets = [
-        for (final (i, set) in [...first.sets, ...row.sets].indexed)
+        for (final (i, set) in [
+          ...own,
+          ...planned(row),
+        ].take(own.length > maxRowSets ? own.length : maxRowSets).indexed)
           PlannedSet(
             order: i,
             minReps: set.minReps,
@@ -155,8 +169,11 @@ bool exercisePlanEquals(List<ExerciseItem> a, List<ExerciseItem> b) {
     if (a[i].supersetWithNext != b[i].supersetWithNext) return false;
     if (a[i].sets.length != b[i].sets.length) return false;
     for (var j = 0; j < a[i].sets.length; j++) {
+      // A range of one rep count is that count, as a backup is read.
+      int? max(PlannedSet set) =>
+          set.maxReps == set.minReps ? null : set.maxReps;
       if (a[i].sets[j].minReps != b[i].sets[j].minReps ||
-          a[i].sets[j].maxReps != b[i].sets[j].maxReps ||
+          max(a[i].sets[j]) != max(b[i].sets[j]) ||
           (a[i].sets[j].instructions ?? '') !=
               (b[i].sets[j].instructions ?? '')) {
         return false;

@@ -115,8 +115,9 @@ class SetTarget {
 }
 
 /// "3 sets of 8-12 reps", or every target in order when they differ; warm-ups
-/// lead: "2 warm-ups, then 3 sets of 8-12 reps".
-String setsSummary(List<SetTarget> sets) {
+/// lead: "2 warm-ups, then 3 sets of 8-12 reps". For a [timed] exercise the
+/// targets are times: "3 sets of 0:45".
+String setsSummary(List<SetTarget> sets, {required bool timed}) {
   if (sets.isEmpty) return 'No sets';
   final warmups = [
     for (final set in sets)
@@ -126,19 +127,32 @@ String setsSummary(List<SetTarget> sets) {
     for (final set in sets)
       if (!set.warmup) set,
   ];
-  if (warmups.isEmpty) return _summary(working, 'set');
-  if (working.isEmpty) return _summary(warmups, 'warm-up');
+  if (warmups.isEmpty) return _summary(working, 'set', timed);
+  if (working.isEmpty) return _summary(warmups, 'warm-up', timed);
   final count = warmups.length == 1
       ? '1 warm-up'
       : '${warmups.length} warm-ups';
-  return '$count, then ${_summary(working, 'set')}';
+  return '$count, then ${_summary(working, 'set', timed)}';
 }
 
-String _summary(List<SetTarget> sets, String noun) {
+/// What the set at [index] of [sets] is called: "set 2", its place among the
+/// working sets, or "warm-up", numbered when there are several.
+String setNameAt(List<SetTarget> sets, int index) {
+  final warmup = sets[index].warmup;
+  final number = sets.take(index + 1).where((s) => s.warmup == warmup).length;
+  if (!warmup) return 'set $number';
+  return sets.where((s) => s.warmup).length == 1
+      ? 'warm-up'
+      : 'warm-up $number';
+}
+
+String _summary(List<SetTarget> sets, String noun, bool timed) {
   final count = sets.length == 1 ? '1 $noun' : '${sets.length} ${noun}s';
   if (sets.every((set) => set.sameReps(sets.first))) {
-    return '$count of ${sets.first.label} ${sets.first.unit}';
+    return '$count of '
+        '${sets.first.withWarmup(false).describe(timed: timed)}';
   }
+  if (timed) return '$count: ${sets.map((set) => set.timeLabel).join(', ')}';
   return '$count: ${sets.map((set) => set.label).join(', ')} reps';
 }
 
@@ -377,8 +391,15 @@ class DayDraft {
   final String description;
   final List<ExerciseDraft> exercises;
 
-  int get setCount =>
-      exercises.fold(0, (total, exercise) => total + exercise.sets.length);
+  int get workingSetCount => _count(warmup: false);
+
+  int get warmupCount => _count(warmup: true);
+
+  int _count({required bool warmup}) => exercises.fold(
+    0,
+    (total, exercise) =>
+        total + exercise.sets.where((set) => set.warmup == warmup).length,
+  );
 
   DayDraft copyWith({
     String? title,
@@ -437,7 +458,6 @@ class DayDraft {
     final at = exercises
         .where((e) => e.origin != null && e.origin! < origin)
         .length;
-    var index = _insertionIndex(exercises.map((e) => e.origin), at);
     final run = saved.runOf(origin);
     bool mate(int i) {
       if (i < 0 || i >= exercises.length) return false;
@@ -445,9 +465,19 @@ class DayDraft {
       return other != null && run.contains(other);
     }
 
+    // Beside what is left of its superset, wherever that was dragged.
+    final mates = [
+      for (var i = 0; i < exercises.length; i++)
+        if (mate(i)) i,
+    ];
+    var index = mates.isEmpty
+        ? _insertionIndex(exercises.map((e) => e.origin), at)
+        : mates.firstWhere(
+            (i) => exercises[i].origin! > origin,
+            orElse: () => mates.last + 1,
+          );
     // Never into the middle of a superset it was not in.
-    while (!mate(index - 1) &&
-        !mate(index) &&
+    while (mates.isEmpty &&
         index > 0 &&
         index < exercises.length &&
         exercises[index - 1].supersetWithNext) {

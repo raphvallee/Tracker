@@ -150,6 +150,17 @@ void main() {
         }
         expect(day, base, reason: '$order');
       }
+
+      // Beside what is left of its superset after that was dragged.
+      final dragged = base.removeExercise(2).reorderRun(2, 0);
+      expect(dragged.restoreExercise(base, 2).exercises.map((e) => e.origin), [
+        5,
+        0,
+        1,
+        2,
+        3,
+        4,
+      ]);
     },
   );
 
@@ -170,6 +181,28 @@ void main() {
       (2, 1, false),
       (3, 1, false),
     ]);
+    // An empty row is one set, the only own rest stays, a range of 8-8 is 8.
+    final merged = oneRowPerExercise([
+      ExerciseItem(exerciseId: 1),
+      ExerciseItem(
+        exerciseId: 1,
+        restSeconds: 90,
+        sets: [PlannedSet(minReps: 8, maxReps: 8)],
+      ),
+    ]);
+    expect((merged.single.sets.length, merged.single.restSeconds), (2, 90));
+    expect(
+      exercisePlanEquals(
+        [
+          ExerciseItem(sets: [PlannedSet(minReps: 8, maxReps: 8)]),
+        ],
+        [
+          ExerciseItem(sets: [PlannedSet(minReps: 8)]),
+        ],
+      ),
+      isTrue,
+    );
+
     final day = SplitDraft.fromSplit(_saved()).days.first;
     expect(day.addExercise(1, const [SetTarget(8)]), day);
     expect(

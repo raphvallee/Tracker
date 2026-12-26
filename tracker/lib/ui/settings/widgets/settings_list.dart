@@ -5,7 +5,7 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/held_look.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
-import 'package:tracker/ui/core/ui/segmented.dart';
+import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 
 // The building blocks every settings page is made of: a page of
@@ -261,7 +261,7 @@ class SettingsSegmentItem<T> extends StatelessWidget with FItemMixin {
         const SizedBox(width: 12),
         SizedBox(
           width: width,
-          child: Segmented<T>(
+          child: SegmentedControl<T>(
             height: 36,
             segments: segments,
             value: value,

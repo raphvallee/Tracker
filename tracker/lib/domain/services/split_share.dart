@@ -38,7 +38,7 @@ const _maxCodeLength = 512 * 1024;
 const _maxSplits = 50;
 const _maxDays = 30;
 const _maxItems = 60;
-const _maxSets = 50;
+const _maxSets = maxRowSets;
 const _maxExercises = 1000;
 const _maxText = 200;
 const _maxReps = 2000;
@@ -259,10 +259,16 @@ class SharedSplit {
 
   int get exerciseCount => days.fold(0, (sum, day) => sum + day.items.length);
 
-  int get setCount => days.fold(
-    0,
-    (sum, day) => day.items.fold(sum, (s, item) => s + item.sets.length),
-  );
+  int get workingSetCount => _count(warmup: false);
+
+  int get warmupCount => _count(warmup: true);
+
+  int _count({required bool warmup}) => [
+    for (final day in days)
+      for (final item in day.items)
+        for (final set in item.sets)
+          if (set.warmup == warmup) set,
+  ].length;
 
   Map<String, dynamic> toJson() => {
     'title': title,

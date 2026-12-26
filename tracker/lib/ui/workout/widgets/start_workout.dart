@@ -49,7 +49,10 @@ List<PlanExercise> planOf(
 }) {
   // A shared or restored split may list an exercise twice.
   final exercises = [
-    for (final item in oneRowPerExercise(split.splitDays[dayIndex].exercises))
+    for (final item in oneRowPerExercise(
+      split.splitDays[dayIndex].exercises,
+      emptySet: fallback.toPlanned(0),
+    ))
       ExerciseDraft.fromItem(item, fallback: fallback),
   ];
   bool supersetWithNext(int i) =>
