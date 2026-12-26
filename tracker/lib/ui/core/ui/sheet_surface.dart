@@ -1,11 +1,13 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 
 /// The opaque, top-rounded surface a bottom sheet's content sits on, with a
 /// grab handle: showFSheet paints no surface of its own. [scrollable] lets
 /// tall content scroll inside the sheet's height cap; [footer] stays docked
-/// under it, over a line unless [footerLine] is off.
+/// under it, over a line unless [footerLine] is off. The surface spans the
+/// window; what is on it keeps to the column of a page.
 class SheetSurface extends StatelessWidget {
   const SheetSurface({
     super.key,
@@ -27,10 +29,7 @@ class SheetSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
-    final padded = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: child,
-    );
+    final padded = _column(const EdgeInsets.fromLTRB(16, 0, 16, 16), child);
     // Its own layers: the sheet slides, and its content scrolls, without
     // being painted again on every frame.
     return RepaintBoundary(
@@ -74,14 +73,9 @@ class SheetSurface extends StatelessWidget {
                           ? Border(top: BorderSide(color: colors.border))
                           : null,
                     ),
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        footerLine ? 12 : 4,
-                        16,
-                        16,
-                      ),
-                      child: footer,
+                    child: _column(
+                      EdgeInsets.fromLTRB(16, footerLine ? 12 : 4, 16, 16),
+                      footer,
                     ),
                   ),
               ],
@@ -91,6 +85,13 @@ class SheetSurface extends StatelessWidget {
       ),
     );
   }
+
+  static Widget _column(EdgeInsets padding, Widget child) => MaxWidth(
+    child: SizedBox(
+      width: double.infinity,
+      child: Padding(padding: padding, child: child),
+    ),
+  );
 }
 
 /// [builder], called the first time only. The sheet calls its builder again

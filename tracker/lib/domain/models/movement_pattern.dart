@@ -21,7 +21,7 @@ enum MovementPattern {
     'Back row',
     MuscleGroup.back,
     primary: [Muscle.lats],
-    secondary: [Muscle.biceps],
+    secondary: [Muscle.biceps, Muscle.rearDelts],
   ),
   verticalPull(
     'Vertical pull',

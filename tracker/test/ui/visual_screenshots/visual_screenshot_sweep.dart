@@ -33,6 +33,7 @@ import 'package:tracker/ui/analytics/widgets/graph_page.dart';
 import 'package:tracker/ui/analytics/widgets/graph_tile.dart';
 import 'package:tracker/ui/analytics/widgets/progression_page.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/day_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_sheet.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
@@ -786,6 +787,17 @@ Future<void> captureScreensAt(
     () => showHistoryCalendar(
       pageContext,
       index: WorkoutDateIndex.fromSessions(fixtures.allSessions),
+    ),
+    root: true,
+  );
+  await openAndClose(
+    'Day range sheet',
+    () => showDayRangeSheet(
+      pageContext,
+      title: 'Pick dates',
+      initial: (from: DateTime(2026, 3, 9), to: DateTime(2026, 3, 13)),
+      first: DateTime(2025, 11, 9),
+      today: DateTime(2026, 3, 18),
     ),
     root: true,
   );

@@ -28,6 +28,15 @@ scan releases over time and pinpoint when a visual change happened.
    after publishing at all.
 7. Verify every image URL after publishing.
 
+## Bump the version first
+
+`version:` in [`tracker/pubspec.yaml`](../../tracker/pubspec.yaml) names the
+build files and the version at the foot of Settings. The tag does not change it.
+Before anything is captured or tagged, set it to the tag without the `v`, and
+raise the build number after the `+` by one (`0.0.3+4` becomes `0.0.4+5` for
+`v0.0.4`). Merge that as `chore(release): bump version to 0.0.4+5`, then
+release that commit or a later one.
+
 ## 1. Find the release range and its PRs
 
 Run from the repository root. `$prev` is the previous release tag and `$tag` is
@@ -389,6 +398,7 @@ Its attachments go to GitHub's attachment storage, not into a release.
 
 ## Checklist
 
+- [ ] `version:` in `pubspec.yaml` matches the tag, build number raised, merged.
 - [ ] Previous tag identified and every merged PR in range inspected.
 - [ ] UI PRs listed with their changed pages.
 - [ ] Before captured from the previous tag.
