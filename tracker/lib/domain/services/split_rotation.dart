@@ -17,6 +17,14 @@ class SplitDayVisit {
   final Duration? duration;
 }
 
+/// The day of [split] a workout logged at [index] was trained from: a
+/// position in the stored list, not its `order`. Null when there is none.
+WorkoutSplitDay? splitDayOf(WorkoutSplit? split, int? index) {
+  if (split == null || index == null) return null;
+  if (index < 0 || index >= split.splitDays.length) return null;
+  return split.splitDays[index];
+}
+
 /// The split day the Workout tab offers to start next.
 class UpNext {
   const UpNext({
