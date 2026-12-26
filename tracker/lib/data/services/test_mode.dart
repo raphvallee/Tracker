@@ -7,6 +7,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/sample_data.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/id_mark.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 
@@ -50,7 +51,13 @@ abstract final class TestMode {
     final dir = Directory('${root.path}${Platform.pathSeparator}$name')
       ..createSync(recursive: true);
     final isar = await Isar.open(
-      [ExerciseSchema, WorkoutSplitSchema, GymSchema, WorkoutSessionSchema],
+      [
+        ExerciseSchema,
+        WorkoutSplitSchema,
+        GymSchema,
+        WorkoutSessionSchema,
+        IdMarkSchema,
+      ],
       directory: dir.path,
       name: name,
       inspector: false,

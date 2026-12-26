@@ -82,8 +82,8 @@ void main() {
     await pumpRounds(tester, 4);
     await tester.tap(labelled('Fixed reps'));
     await pumpRounds(tester, 2);
-    await tester.tap(labelled('More reps'));
-    await tester.tap(labelled('More reps'));
+    await tester.tap(labelled('Increase reps'));
+    await tester.tap(labelled('Increase reps'));
     await pumpRounds(tester, 2);
     await tester.tap(find.text('Done'));
     await pumpUntil(tester, find.text('1 unsaved change'));
@@ -101,14 +101,14 @@ void main() {
     await tester.tap(find.text('Done'));
     await pumpUntil(tester, find.text('2 unsaved changes'));
     await pumpRounds(tester, 3);
-    expect(labelled('Set 1, 8-12 warm-up reps'), findsOneWidget);
+    expect(labelled('Warm-up, 8-12 reps'), findsOneWidget);
 
     await tester.tap(find.text('Save'));
     await pumpWhile(tester, () => app.drafts.state.entries.isNotEmpty);
 
     expect(app.drafts.state.entries, isEmpty);
     await pumpRounds(tester, 3);
-    expect(labelled('Set 2, 10 reps'), findsOneWidget);
+    expect(labelled('Set 1, 10 reps'), findsOneWidget);
     final saved = await runWithApp(tester, () => repo.splits.getById(splitId));
     final sets = saved!.splitDays.single.exercises.single.sets;
     expect(sets.map((s) => (s.minReps, s.maxReps, s.isWarmup)), [

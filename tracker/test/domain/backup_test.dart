@@ -205,7 +205,11 @@ void main() {
 
   group('planBackupMerge', () {
     test('adding a backup to itself adds nothing', () {
-      final merge = planBackupMerge(_backup(), _backup());
+      final merge = planBackupMerge(
+        _backup(),
+        _backup(),
+        free: (exercise: 1, gym: 1, split: 1),
+      );
       expect(merge.isEmpty, isTrue);
       expect(merge.skippedSessions, 2);
       expect(merge.skippedSplits, 1);
@@ -221,7 +225,11 @@ void main() {
           splits: [_split(4, 'Push day', 1)],
           sessions: [_session(9, DateTime.utc(2026, 11, 4, 17, 0, 30), 1)],
         );
-        final merge = planBackupMerge(_backup(), current);
+        final merge = planBackupMerge(
+          _backup(),
+          current,
+          free: (exercise: 6, gym: 4, split: 5),
+        );
 
         // Chest press matches by name, Pec deck is new after the highest id.
         expect(merge.exercises.map((e) => (e.id, e.title)), [(6, 'Pec deck')]);
