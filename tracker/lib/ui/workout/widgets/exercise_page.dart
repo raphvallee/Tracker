@@ -1725,9 +1725,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
     var weightText = row.weight.text.trim();
     var repsText = row.reps.text.trim();
-    if (mapped != null && weightText.isEmpty && repsText.isEmpty) {
-      // The page closes on it, with nowhere left to offer Undo: it stays.
-      if (!(ModalRoute.of(context)?.isActive ?? true)) return;
+    if (mapped != null &&
+        (repsText.isEmpty || (weightText.isEmpty && !lane.timed))) {
+      // Blanked and left: the set is skipped, so it comes back out rather
+      // than staying completed over an error. A timed set's weight may
+      // always be blank. Undo is offered while the page is open.
       row.weightError = null;
       row.repsError = null;
       _removeLoggedSet(lane, index, sets, mapped);

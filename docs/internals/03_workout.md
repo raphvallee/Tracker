@@ -12,7 +12,7 @@ Every workout screen docks its one next step at the bottom (Start, Continue, Log
 
 - **Only Log logs.** That is the dock's button or the keypad's. Leaving a field, tapping another row or closing the keypad never logs a set. What was typed waits in its row, also after leaving the page or a restart (`setTyped`).
 - **A logged set is edited in place.** Leaving its row saves the edit.
-- **A deleted set can be taken back** from a strip over the dock, for as long as its page is open. A page that closes on a logged set with both fields cleared keeps the set, as it could not offer that.
+- **A deleted set can be taken back** from a strip over the dock, for as long as its page is open. Leaving a logged set's row with a field blanked takes the set back out, so a skipped set stays not completed rather than completed over an error.
 - **Logging keeps the flow going.** The keypad stays up and moves to the next set that is due.
 - Unlikely values (a negative or very heavy weight, very many reps) ask first. The answer that means "change it" goes back to that field.
 
