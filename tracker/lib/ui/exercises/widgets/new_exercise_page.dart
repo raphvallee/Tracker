@@ -1,11 +1,10 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
+import 'package:isar_community/isar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
-import 'package:tracker/domain/models/split_draft.dart';
-import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
@@ -19,6 +18,7 @@ import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
@@ -89,7 +89,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
     final exercise = widget.exercise;
     final repo = RepositoryScope.maybeOf(context);
     if (exercise == null) return false;
-    final training = context.read<WorkoutCubit?>()?.state;
+    final training = context.read<WorkoutCubit?>();
     final logged =
         (training?.hasLogged(exercise.id) ?? false) ||
         (repo != null &&
@@ -135,9 +135,15 @@ class _NewExercisePageState extends State<NewExercisePage> {
 
     setState(() => _saving = true);
     final target = retargetFor(context, from: wasTimed ?? _timed, to: _timed);
-    final exercise =
-        widget.exercise ??
-        Exercise(title: name, primaryMuscle: const [], equipment: const []);
+    // Read now: a saved change must reach them even from a closed page.
+    final drafts = context.read<SplitDraftsCubit?>();
+    final training = context.read<WorkoutCubit?>();
+    // A new object: a failed save leaves the one being edited as stored.
+    final exercise = Exercise(
+      title: name,
+      primaryMuscle: const [],
+      equipment: const [],
+    )..id = widget.exercise?.id ?? Isar.autoIncrement;
     exercise
       ..title = name
       ..description = _description.text.trim().isEmpty
@@ -159,23 +165,15 @@ class _NewExercisePageState extends State<NewExercisePage> {
         if (target == null) {
           exercise.id = await repo.exercises.put(exercise);
         } else {
-          // With it, in one write: the splits that planned it in the other
-          // unit.
-          await repo.putEverything(
-            exercises: [exercise],
-            splits: _retargeted(
-              await repo.splits.getAll(),
-              exercise.id,
-              target,
-            ),
-          );
+          // With it, the splits that planned it in the other unit.
+          await repo.retargetExercise(exercise, target);
         }
       }
-      if (!mounted) return;
       if (target != null) {
-        context.read<SplitDraftsCubit?>()?.retarget(exercise.id, target);
-        context.read<WorkoutCubit?>()?.retarget(exercise.id, target);
+        drafts?.retarget(exercise.id, target);
+        training?.retarget(exercise.id, target);
       }
+      if (!mounted) return;
       Navigator.of(context).pop(exercise);
     } catch (error, stackTrace) {
       AppLog.error('exercise-editor', error, stackTrace);
@@ -189,25 +187,20 @@ class _NewExercisePageState extends State<NewExercisePage> {
     }
   }
 
-  /// The splits of [splits] that plan [exerciseId], asking for [target].
-  static List<WorkoutSplit> _retargeted(
-    List<WorkoutSplit> splits,
-    int exerciseId,
-    SetTarget target,
-  ) {
-    final changed = <WorkoutSplit>[];
-    for (final split in splits) {
-      var uses = false;
-      for (final day in split.splitDays) {
-        for (final item in day.exercises) {
-          if (item.exerciseId != exerciseId) continue;
-          item.sets = retargeted(item.sets, target);
-          uses = true;
-        }
-      }
-      if (uses) changed.add(split);
+  /// What the Timed row says: what the switch is, why it is locked, or what
+  /// flipping it does to the plans.
+  String _timedNote(BuildContext context) {
+    if (_timedLocked) {
+      return 'Cannot be changed: its logged sets would be read wrong';
     }
-    return changed;
+    final saved = widget.exercise?.timed;
+    final target = saved == null
+        ? null
+        : retargetFor(context, from: saved, to: _timed);
+    return target == null
+        ? 'Each set is held for a time, like a plank, with a weight if you '
+              'add one'
+        : 'Planned sets change to ${target.describe(timed: _timed)}';
   }
 
   Future<void> _pickMovements() async {
@@ -275,30 +268,45 @@ class _NewExercisePageState extends State<NewExercisePage> {
     if (!mounted) return;
 
     // The running workout is in no saved session yet.
-    final training = context.read<WorkoutCubit>().state.uses(exercise.id);
-    final referenced = training || splitCount + sessionCount > 0;
+    final workout = context.read<WorkoutCubit>().state;
+    final drafts = context.read<SplitDraftsCubit?>();
+    final settings = context.read<SettingsCubit?>();
     final places = [
-      if (training) 'your current workout',
+      if (workout.uses(exercise.id)) 'your current workout',
       if (splitCount > 0) plural('split', splitCount),
+      // A saved split that has it is already counted.
+      if (drafts?.uses(exercise.id, beyondSaved: splitCount > 0) ?? false)
+        'unsaved split changes',
       if (sessionCount > 0) plural('logged workout', sessionCount),
     ];
-    final where = places.length < 3
-        ? places.join(' and ')
-        : '${places[0]}, ${places[1]} and ${places[2]}';
+    final restorable = workout.restorableUses(exercise.id);
+    final referenced = restorable || places.isNotEmpty;
+    final where = places.length < 2
+        ? places.join()
+        : '${places.sublist(0, places.length - 1).join(', ')} '
+              'and ${places.last}';
     final confirmed = await askInSheet(
       context,
       title: referenced
           ? '${exercise.title} is in use'
           : 'Delete ${exercise.title}?',
-      message: referenced
-          ? 'It is in $where. Remove it from there first to delete it.'
-          : "It leaves your exercises. This can't be undone.",
+      message: !referenced
+          ? "It leaves your exercises. This can't be undone."
+          : [
+              if (places.isNotEmpty)
+                'It is in $where. Remove it from there first to delete it.',
+              if (restorable)
+                'A workout you can still restore has it. You can delete it '
+                    'once the restore offer ends.',
+            ].join(' '),
       confirmLabel: referenced ? null : 'Delete exercise',
       cancelLabel: referenced ? 'Close' : 'Keep exercise',
       tone: ConfirmTone.destructive,
     );
     if (confirmed == true) {
       await repo.exercises.delete(exercise.id);
+      drafts?.forgetExercise(exercise.id);
+      settings?.forgetExercise(exercise.id);
       if (mounted) Navigator.of(context).pop();
     }
   }
@@ -375,13 +383,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
                       children: <FItem>[
                         FItem(
                           title: const Text('Timed'),
-                          subtitle: wrappingText(
-                            _timedLocked
-                                ? 'Cannot be changed: its logged sets '
-                                      'would be read wrong'
-                                : 'Each set is held for a time, like a '
-                                      'plank, with a weight if you add one',
-                          ),
+                          subtitle: wrappingText(_timedNote(context)),
                           suffix: FSwitch(
                             value: _timed,
                             enabled: !_timedLocked,

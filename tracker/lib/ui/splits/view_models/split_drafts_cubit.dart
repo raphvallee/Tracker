@@ -135,18 +135,38 @@ class SplitDraftsCubit extends HydratedCubit<SplitDraftsState> {
   }
 
   /// Gives [exerciseId]'s planned sets [target] in every draft, as the saved
-  /// splits just got: its targets changed between reps and seconds.
+  /// splits just got: its targets changed between reps and seconds. A draft
+  /// without it is left as it is.
   void retarget(int exerciseId, SetTarget target) {
-    if (state.entries.isEmpty) return;
-    final entries = <int, SplitDraftEntry>{};
-    for (final MapEntry(:key, :value) in state.entries.entries) {
-      final base = value.base.retargeted(exerciseId, target);
-      final draft = value.draft.retargeted(exerciseId, target);
-      if (draft != base) {
-        entries[key] = SplitDraftEntry(base: base, draft: draft);
+    bool uses(SplitDraft draft) => draft.days.any(
+      (day) => day.exercises.any((row) => row.exerciseId == exerciseId),
+    );
+    SplitDraft next(SplitDraft draft) => draft.retargeted(exerciseId, target);
+    final entries = {...state.entries};
+    var changed = false;
+    for (final MapEntry(:key, value: entry) in state.entries.entries) {
+      final undo = entry.undo;
+      if (!uses(entry.base) &&
+          !uses(entry.draft) &&
+          !(undo != null && uses(undo.before))) {
+        continue;
+      }
+      changed = true;
+      final base = next(entry.base);
+      final draft = next(entry.draft);
+      if (draft == base) {
+        entries.remove(key);
+      } else {
+        entries[key] = SplitDraftEntry(
+          base: base,
+          draft: draft,
+          undo: undo == null
+              ? null
+              : (note: undo.note, before: next(undo.before)),
+        );
       }
     }
-    emit(SplitDraftsState(entries));
+    if (changed) emit(SplitDraftsState(entries));
   }
 
   /// Writes [splitId]'s draft to the database and drops it. A failed write
@@ -175,6 +195,33 @@ class SplitDraftsCubit extends HydratedCubit<SplitDraftsState> {
     if (!state.entries.containsKey(splitId)) return;
     emit(SplitDraftsState({...state.entries}..remove(splitId)));
   }
+
+  /// Whether an unsaved edit has the exercise [exerciseId]; with
+  /// [beyondSaved], only in a split whose saved version does not.
+  bool uses(int exerciseId, {bool beyondSaved = false}) =>
+      state.entries.values.any(
+        (entry) =>
+            _has(entry.draft, exerciseId) &&
+            !(beyondSaved && _has(entry.base, exerciseId)),
+      );
+
+  /// Drops any undo that would bring back the deleted [exerciseId].
+  void forgetExercise(int exerciseId) => emit(
+    SplitDraftsState({
+      for (final MapEntry(:key, :value) in state.entries.entries)
+        key: switch (value.undo) {
+          final undo? when _has(undo.before, exerciseId) => SplitDraftEntry(
+            base: value.base,
+            draft: value.draft,
+          ),
+          _ => value,
+        },
+    }),
+  );
+
+  static bool _has(SplitDraft draft, int exerciseId) => draft.days.any(
+    (day) => day.exercises.any((item) => item.exerciseId == exerciseId),
+  );
 
   /// Drops every draft: the splits they edit are gone (a restore that
   /// replaced everything).

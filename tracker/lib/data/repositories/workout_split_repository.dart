@@ -1,5 +1,6 @@
 import 'package:isar_community/isar.dart';
 
+import 'package:tracker/data/repositories/record_ids.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 
 class WorkoutSplitRepository {
@@ -16,11 +17,16 @@ class WorkoutSplitRepository {
 
   Future<WorkoutSplit?> getById(int id) => _isar.workoutSplits.get(id);
 
-  Future<int> put(WorkoutSplit split) =>
-      _isar.writeTxn(() => _isar.workoutSplits.put(split));
+  Future<int> put(WorkoutSplit split) => _isar.writeTxn(() async {
+    await RecordIds(_isar).assign(splits: [split]);
+    return _isar.workoutSplits.put(split);
+  });
 
-  Future<bool> delete(int id) =>
-      _isar.writeTxn(() => _isar.workoutSplits.delete(id));
+  /// Its workouts keep its id: they stay in History as they were.
+  Future<bool> delete(int id) => _isar.writeTxn(() async {
+    await RecordIds(_isar).keep(split: id);
+    return _isar.workoutSplits.delete(id);
+  });
 
   Future<int> countReferencingSplits(int exerciseId) async {
     final splits = await _isar.workoutSplits
