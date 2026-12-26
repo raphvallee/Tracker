@@ -1,11 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 
-/// [before] scaled down to [percent] percent of each weight, rounded to a
-/// loadable weight in [unit] ([roundToLoad]: 2.5 kg, or 5 lb). Reps and
+/// [before] eased to [percent] percent: each weight scaled down and rounded
+/// to a loadable weight in [unit] ([roundToLoad]: 2.5 kg, or 5 lb). An
+/// assisted (negative) weight is help, so it scales up instead. Reps and
 /// everything else are unchanged, and the copy carries [percent] as its
 /// carry-over, so a screen can say "from your last block at 80%" instead of
 /// a date. The sets are copies: the originals may be Isar objects in use.
@@ -23,7 +26,7 @@ PreviousPerformance carriedOver(
       for (final set in before.sets)
         WorkoutSet(
           exerciseId: set.exerciseId,
-          weight: roundToLoad(set.weight * factor, unit),
+          weight: _eased(set.weight, factor, unit),
           reps: set.reps,
           type: set.type,
           order: set.order,
@@ -33,6 +36,12 @@ PreviousPerformance carriedOver(
         ),
     ],
   );
+}
+
+double _eased(double weight, double factor, WeightUnit unit) {
+  if (weight >= 0 || factor <= 0) return roundToLoad(weight * factor, unit);
+  // Rounding to the nearest load must not take help away.
+  return math.min(weight, roundToLoad(weight / factor, unit));
 }
 
 /// Whether coming back after the latest workout should prompt for a new

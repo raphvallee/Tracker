@@ -113,6 +113,25 @@ void main() {
     });
   });
 
+  test('an assisted set has no 1RM or volume, only its logged weight', () {
+    final sessions = [
+      _session(DateTime(2026, 1, 1), 1, [_set(7, -20, 10, SetType.working)]),
+    ];
+
+    final summary = exerciseSummary(sessions, const {}, 7);
+    final snapshot = AnalyticsService().compute(
+      sessions: sessions,
+      multipliers: const {},
+      exerciseId: 7,
+    );
+    expect(exerciseBest1rm(sessions, const {}, 7), isEmpty);
+    expect(summary.best1rm, isNull);
+    expect(snapshot.summary.best1rm, isNull);
+    expect(summary.peakVolume.kilograms, 0);
+    expect(snapshot.summary.peakVolume.kilograms, 0);
+    expect(snapshot.peakWeight.single.value, -20);
+  });
+
   group('volume trend (§2.1, §2.4)', () {
     test('excludes warmup sets and normalizes weight', () {
       final sessions = [

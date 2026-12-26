@@ -32,6 +32,29 @@ void main() {
   });
 
   group('carriedOver', () {
+    test('gives an assisted weight more help, never less', () {
+      final before = PreviousPerformance(
+        date: DateTime(2026, 10, 20),
+        gymId: 3,
+        sets: [
+          WorkoutSet(exerciseId: 1, weight: -20, reps: 8, order: 0),
+          // Not a loadable weight: rounding to the nearest would take help.
+          WorkoutSet(exerciseId: 1, weight: -21, reps: 8, order: 1),
+        ],
+      );
+      List<double> at(int percent) => [
+        for (final set in carriedOver(
+          before,
+          percent,
+          unit: WeightUnit.kilograms,
+        ).sets)
+          set.weight,
+      ];
+
+      expect(at(80), [-25, -27.5]);
+      expect(at(100), [-20, -21]);
+    });
+
     test('scales weights in kg and copies the sets', () {
       final before = PreviousPerformance(
         date: DateTime(2026, 10, 20),

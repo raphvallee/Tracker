@@ -90,8 +90,9 @@ String? liftedLabel(BuildContext context, Volume volume) =>
 
 /// [value] rounded and grouped by thousands: "5,540".
 String groupedNumber(double value) {
-  final digits = value.round().abs().toString();
-  final grouped = StringBuffer();
+  final rounded = value.round();
+  final digits = rounded.abs().toString();
+  final grouped = StringBuffer(rounded < 0 ? '-' : '');
   for (var i = 0; i < digits.length; i++) {
     if (i > 0 && (digits.length - i) % 3 == 0) grouped.write(',');
     grouped.write(digits[i]);

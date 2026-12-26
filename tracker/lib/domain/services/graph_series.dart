@@ -424,7 +424,7 @@ List<GraphSession> _measured({
       exerciseMultipliers,
     );
     final value = switch (metric) {
-      GraphMetric.volume => weight * set.reps,
+      GraphMetric.volume => volumeOf(weight: weight, reps: set.reps),
       GraphMetric.peakWeight => weight,
       // Seconds: a timed exercise's reps are the seconds held.
       GraphMetric.longestHold => set.reps,
@@ -434,8 +434,8 @@ List<GraphSession> _measured({
         rpe: set.rpe,
       ),
     };
-    // A set above [maxOneRmReps] effective reps gives no 1RM at all, so it
-    // does not count here either; volume and peak weight still count it.
+    // A set with no 1RM or volume ([oneRmOf], [volumeOf]) does not count for
+    // that metric; peak weight still counts it.
     if (value == null) continue;
     count++;
     total += value;

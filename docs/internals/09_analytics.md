@@ -10,7 +10,7 @@ Every graph follows one exercise. A line over all exercises would mix lifts that
 | Volume | columns per week or month | One session says little about volume. |
 | Longest hold | a line | A timed exercise's only measure. |
 
-- **A set that says too little is left out, never shortened.** Above 15 effective reps there is no 1RM and no point, while heaviest weight and volume still count the set. The evidence is in [one-rep max](./08_one-rep-max.md).
+- **A set that says too little is left out, never shortened.** Above 15 effective reps there is no 1RM and no point, while heaviest weight and volume still count the set. The evidence is in [one-rep max](./08_one-rep-max.md). An assisted (negative) weight likewise has no 1RM and no volume, only heaviest weight.
 - **Ranges count back from today**, not from the last session. After a break the graph shows the break.
 - **All graphs share one range and one scope**, so two of them can be compared at a glance.
 - **Empty weeks and months are shown** as empty columns, but an average only counts the ones trained in.
