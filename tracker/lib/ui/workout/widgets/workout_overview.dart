@@ -433,12 +433,9 @@ class _Header extends StatelessWidget {
   }
 
   Future<void> _discard(BuildContext context) async {
-    final cubit = context.read<WorkoutCubit>();
-    // Nothing logged, nothing to lose: it ends at once, with an Undo.
-    if (cubit.state.sets.isEmpty ||
-        await confirmDiscardWorkout(context) && context.mounted) {
-      await cubit.discardWorkout();
-    }
+    // No question asked. With nothing logged the start screen offers Undo;
+    // with sets logged History offers the workout back for a while.
+    await context.read<WorkoutCubit>().discardWorkout();
   }
 }
 

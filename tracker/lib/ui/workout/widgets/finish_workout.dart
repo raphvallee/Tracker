@@ -6,7 +6,6 @@ import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
-import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
@@ -98,40 +97,6 @@ Future<Map<int, PersonalBest>> _personalBests(
     AppLog.error('finish-personal-bests', error, stackTrace);
     return const {};
   }
-}
-
-/// Asks before a running workout's logged sets are thrown away, saying what
-/// goes with it and how long it can come back.
-Future<bool> confirmDiscardWorkout(BuildContext context) {
-  final state = context.read<WorkoutCubit>().state;
-  final warmups = state.sets.where((set) => set.isWarmup).length;
-  final sets = setCountsLabel(state.sets.length - warmups, warmups);
-  final minutes = WorkoutState.discardRestoreWindow.inMinutes;
-  final logged = [
-    for (final entry in workoutEntries(state))
-      if (entry.sets.isNotEmpty) entry,
-  ];
-  return showConfirmSheet(
-    context,
-    title: 'Discard workout?',
-    // The discarded workout is only kept in memory.
-    message:
-        'Logged so far: $sets. You can restore the workout from '
-        'History for $minutes minutes, as long as the app stays open.',
-    confirmLabel: 'Discard workout',
-    cancelLabel: 'Keep going',
-    tone: ConfirmTone.destructive,
-    child: ConfirmRows([
-      for (final entry in logged)
-        ConfirmRow(
-          entry.exercise.name,
-          detail: setCountsLabel(
-            entry.sets.where((set) => !set.isWarmup).length,
-            entry.sets.where((set) => set.isWarmup).length,
-          ),
-        ),
-    ]),
-  );
 }
 
 class _FinishSheet extends StatelessWidget {

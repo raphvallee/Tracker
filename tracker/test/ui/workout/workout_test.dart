@@ -227,9 +227,7 @@ void main() {
       },
     );
 
-    testWidgets('Discard workout in the menu discards after asking', (
-      tester,
-    ) async {
+    testWidgets('Discard workout in the menu discards at once', (tester) async {
       final cubit = await pumpPush(tester);
       cubit.logSet(
         exerciseId: 1,
@@ -242,15 +240,6 @@ void main() {
       await tester.tap(fButtonByTooltip('Workout options'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Discard workout'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'Logged so far: 1 set. You can restore the workout from '
-          'History for 15 minutes, as long as the app stays open.',
-        ),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Discard workout').last);
       await tester.pumpAndSettle();
       expect(cubit.state.isInProgress, isFalse);
       expect(cubit.state.discardedSnapshot, isNotNull);

@@ -61,6 +61,6 @@ The rules are in [`personal_best.dart`](../../tracker/lib/domain/services/person
 ## Finishing
 
 - With nothing logged there is nothing to decide: the workout ends at once, and the start screen offers Undo.
-- With anything logged a sheet always asks. Discarding is not on it, only in the overview's menu.
+- With anything logged a sheet always asks. Discarding is not on it, only in the overview's menu, and it asks nothing there: the workout can be brought back (below), so the tap is the decision.
 - If saving fails, the workout stays the running one and says so. The gym factors are worked out again after the save, and a failure there never undoes it.
 - A saved or discarded workout can be brought back from History. Restoring takes the saved session out of History first, so saving it again cannot make a second one.
