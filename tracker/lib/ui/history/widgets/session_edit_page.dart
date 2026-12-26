@@ -668,17 +668,16 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (repo != null && previous != null && convertsAcrossGyms(exercise)) {
       final gyms = await repo.gyms.getAll();
       if (!mounted) return;
-      final ratio = machineRatio(
-        gyms,
-        exercise.id,
-        fromGymId: previous.gymId,
-        toGymId: _draft.gymId,
-      );
-      weight = ratio == null
-          ? 0
-          : ratio == 1
-          ? weight
-          : roundToLoad(weight * ratio, settings?.unit ?? WeightUnit.kilograms);
+      weight =
+          machineLoad(
+            gyms,
+            exercise.id,
+            weight,
+            settings?.unit ?? WeightUnit.kilograms,
+            fromGymId: previous.gymId,
+            toGymId: _draft.gymId,
+          ) ??
+          0;
     }
     _addSet(
       exercise.id,

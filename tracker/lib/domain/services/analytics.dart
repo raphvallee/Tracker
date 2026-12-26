@@ -210,7 +210,7 @@ class AnalyticsService {
     required List<WorkoutSession> sessions,
     int? exerciseId,
     Object? revision,
-    HomeWeights weights = const HomeWeights.asLogged(),
+    required HomeWeights weights,
   }) {
     final key = _AnalyticsKey(
       _fingerprint(sessions),
@@ -234,7 +234,7 @@ class AnalyticsService {
     required List<WorkoutSession> sessions,
     int? exerciseId,
     Object? revision,
-    HomeWeights weights = const HomeWeights.asLogged(),
+    required HomeWeights weights,
   }) => snapshot(
     sessions: sessions,
     exerciseId: exerciseId,

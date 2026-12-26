@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/analytics.dart';
+import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 
 WorkoutSet _set(int exerciseId, double weight, double reps, SetType type) =>
@@ -76,6 +79,50 @@ void main() {
       expect(at(3, exerciseId: 8), 100);
     });
 
+    test('rounds a suggestion and a PR bar alike', () {
+      final away = [
+        Gym(name: 'Home', isPrimary: true)..id = 1,
+        Gym(
+          name: 'Hotel',
+          perExerciseMultipliers: [
+            GymExerciseMultiplier(exerciseId: 7, multiplier: 1.04),
+          ],
+        )..id = 2,
+      ];
+      expect(
+        machineLoad(
+          away,
+          7,
+          32.5,
+          WeightUnit.kilograms,
+          fromGymId: 1,
+          toGymId: 2,
+        ),
+        32.5,
+      );
+    });
+
+    test('takes the first gym for home when none is marked', () {
+      final weights = HomeWeights([Gym(name: 'Only')..id = 4], [press]);
+      expect(weights.of(100, exerciseId: 7, gymId: 4), 100);
+    });
+
+    test('a graph says that it left sets out', () {
+      GraphSeries graph(int gymId) => graphSeries(
+        sessions: [
+          _session(DateTime(2026), gymId, [_set(7, 100, 5, SetType.working)]),
+        ],
+        exerciseId: 7,
+        metric: GraphMetric.best1rm,
+        range: GraphTimeframe.all,
+        now: DateTime(2026, 6),
+        weights: HomeWeights(gyms, [press]),
+      );
+      expect((graph(3).isEmpty, graph(3).leftOut), (true, true));
+      expect((graph(2).leftOut, graph(2).converted), (false, true));
+      expect((graph(1).leftOut, graph(1).converted), (false, false));
+    });
+
     test('keeps everything for who never set up a gym', () {
       final weights = HomeWeights(const [], [press]);
       expect(weights.of(100, exerciseId: 7, gymId: null), 100);
@@ -105,6 +152,7 @@ void main() {
 
       final snapshot = AnalyticsService().compute(
         sessions: sessions,
+        weights: HomeWeights.asLogged(),
         exerciseId: 7,
       );
       expect(snapshot.best1rm, hasLength(1));
@@ -124,9 +172,20 @@ void main() {
         _session(DateTime(2026, 1, 1), 1, [_set(7, 100, 5, SetType.working)]),
       ];
       final service = AnalyticsService();
-      final first = service.compute(sessions: sessions, revision: 1);
+      final first = service.compute(
+        sessions: sessions,
+        weights: HomeWeights.asLogged(),
+        revision: 1,
+      );
       expect(
-        identical(first, service.compute(sessions: sessions, revision: 2)),
+        identical(
+          first,
+          service.compute(
+            sessions: sessions,
+            weights: HomeWeights.asLogged(),
+            revision: 2,
+          ),
+        ),
         isFalse,
       );
       expect(
@@ -145,7 +204,12 @@ void main() {
       expect(
         identical(
           first,
-          service.compute(sessions: sessions, exerciseId: 7, revision: 1),
+          service.compute(
+            sessions: sessions,
+            weights: HomeWeights.asLogged(),
+            exerciseId: 7,
+            revision: 1,
+          ),
         ),
         isFalse,
       );

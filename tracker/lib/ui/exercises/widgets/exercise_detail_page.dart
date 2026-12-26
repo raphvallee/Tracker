@@ -15,6 +15,7 @@ import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/ui/analytics/widgets/graph_panel.dart';
+import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -275,6 +276,15 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                       ],
                     ),
                   ),
+                  if (best1rm?.converted ?? false) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      homeWeightsNote,
+                      style: theme.typography.body.xs.copyWith(
+                        color: theme.colors.mutedForeground,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   if (records.isNotEmpty) ...[
                     _Records(records: records),

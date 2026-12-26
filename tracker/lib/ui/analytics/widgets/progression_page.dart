@@ -10,6 +10,7 @@ import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/analytics/widgets/graph_panel.dart';
+import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
@@ -210,7 +211,9 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
           children: [
             _Stat(
               label: 'Total volume',
-              value: formatVolume(context, Volume(totalVolume)),
+              value: totalVolume > 0
+                  ? formatVolume(context, Volume(totalVolume))
+                  : '-',
             ),
           ],
         ),
@@ -230,8 +233,7 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
         if (best1rm != null) GraphPanel(series: best1rm),
         const SizedBox(height: 16),
         Text(
-          'Warm-up sets are excluded. Machine and cable weights count as at '
-          'your home gym, and are left out where a machine is not measured.',
+          'Warm-up sets are excluded. $homeWeightsNote',
           style: theme.typography.body.xs.copyWith(
             color: theme.colors.mutedForeground,
           ),

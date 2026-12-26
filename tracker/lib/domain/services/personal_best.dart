@@ -92,7 +92,6 @@ class _BestByGym {
   final WeightUnit unit;
   final bool _converts;
   final _best = <int?, double>{};
-  final _ratios = <(int?, int?), double?>{};
 
   /// Counts [sets] of the exercise, done at gym [gymId]. Warm-ups never do.
   void add(int? gymId, Iterable<WorkoutSet> sets) {
@@ -107,20 +106,18 @@ class _BestByGym {
   PersonalBest? at(int? gymId) {
     PersonalBest? best;
     for (final MapEntry(key: from, :value) in _best.entries) {
-      final ratio = _converts
-          ? _ratios.putIfAbsent(
-              (from, gymId),
-              () => machineRatio(
-                gyms,
-                exercise.id,
-                fromGymId: from,
-                toGymId: gymId,
-              ),
+      final here = _converts
+          ? machineLoad(
+              gyms,
+              exercise.id,
+              value,
+              unit,
+              fromGymId: from,
+              toGymId: gymId,
             )
-          : 1.0;
-      if (ratio == null) continue;
+          : value;
+      if (here == null) continue;
       final converted = _converts && from != null && from != gymId;
-      final here = converted ? roundToLoad(value * ratio, unit) : value;
       // Among equals the one really lifted here counts.
       if (best == null ||
           here > best.value ||

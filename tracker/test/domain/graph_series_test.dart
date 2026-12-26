@@ -30,14 +30,14 @@ GraphSeries _series(
   List<WorkoutSession> sessions,
   GraphMetric metric, {
   GraphTimeframe range = GraphTimeframe.all,
-  HomeWeights weights = const HomeWeights.asLogged(),
+  HomeWeights? weights,
 }) => graphSeries(
   sessions: sessions,
   exerciseId: _bench,
   metric: metric,
   range: range,
   now: _now,
-  weights: weights,
+  weights: weights ?? HomeWeights.asLogged(),
 );
 
 void main() {

@@ -6,7 +6,7 @@ Every graph follows one exercise. A line over all exercises would mix lifts that
 | --- | --- | --- |
 | Estimated 1RM | a line, a point per session | It moves both ways. |
 | 1RM PR | a staircase over faint sessions | It only climbs, and the step is the news. |
-| Heaviest weight | a line | As logged, whatever the reps. |
+| Heaviest weight | a line | The most weight, in home gym weight, whatever the reps. |
 | Volume | columns per week or month | One session says little about volume. |
 | Longest hold | a line | A timed exercise's only measure. |
 

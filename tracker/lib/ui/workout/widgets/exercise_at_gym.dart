@@ -41,7 +41,7 @@ class ExerciseAtGym {
   final PreviousPerformance? logged;
 
   /// Last time's sets as they read at [gym]: [logged] converted, else
-  /// [logged] itself. Null where [machineRatio] refuses them: they say
+  /// [logged] itself. Null where [machineWeight] refuses them: they say
   /// nothing about this machine, so nothing is suggested.
   final PreviousPerformance? previous;
 
@@ -306,9 +306,10 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym>
         logged == null ||
         exercise == null ||
         !convertsAcrossGyms(exercise) ||
-        machineRatio(
+        machineWeight(
               gyms,
               widget.exerciseId,
+              0,
               fromGymId: logged.gymId,
               toGymId: widget.gymId,
             ) !=

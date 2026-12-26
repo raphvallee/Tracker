@@ -543,14 +543,15 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen {
       );
 
   /// Whether [exercise]'s last weights say anything about [gym]
-  /// ([machineRatio]).
+  /// ([machineWeight]).
   bool _comparable(PlanExercise exercise, Gym? gym) {
     final last = _last[exercise.exerciseId];
     return last == null ||
         !_machines.contains(exercise.exerciseId) ||
-        machineRatio(
+        machineWeight(
               _gyms,
               exercise.exerciseId,
+              0,
               fromGymId: last.gymId,
               toGymId: gym?.id,
             ) !=

@@ -154,8 +154,8 @@ class _GymsPageState extends State<GymsPage> {
       context,
       title: 'Delete ${gym.name}?',
       message:
-          'Past workouts keep their logged weights and reps. How its '
-          'machines compare is removed.',
+          'Past workouts keep their logged weights and reps. Its machine '
+          'and cable workouts leave graphs and suggestions.',
       confirmLabel: 'Delete gym',
       cancelLabel: 'Keep gym',
       tone: ConfirmTone.destructive,
