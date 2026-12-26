@@ -1,21 +1,23 @@
-import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/number_entry.dart';
+import 'package:tracker/domain/models/rep_limits.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
-import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/segmented.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
+import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/domain/models/hold_time.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/utils/duration_input.dart';
+import 'package:tracker/utils/form_validators.dart';
 
 /// What the set target sheet hands back: a new target (for this set, or
 /// every set of its type), or a request to delete the set.
@@ -134,14 +136,13 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
   /// How far a step goes: a rep, or five seconds.
   int get _stepSize => widget.timed ? KeypadSteps.holdStep.toInt() : 1;
 
-  /// The most a field takes: 999 reps, or three hours.
-  int get _most => widget.timed ? maximumHoldSeconds.toInt() : 999;
+  /// The most a field takes, as in a workout.
+  int get _most => (widget.timed ? maximumHoldSeconds : maximumReps).toInt();
   final _minFocus = FocusNode();
   final _maxFocus = FocusNode();
   late bool _warmup = widget.target.warmup;
   bool _applyToAll = false;
   String? _error;
-  Timer? _repeat;
 
   /// The last valid range max, restored when switching back to a range.
   int? _rememberedMax;
@@ -161,7 +162,6 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
 
   @override
   void dispose() {
-    _repeat?.cancel();
     _min.dispose();
     _max.dispose();
     _instructions.dispose();
@@ -249,13 +249,16 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
     setState(() {
       _error = null;
       if (bound == _Bound.min) {
-        final next = (min + direction * _stepSize).clamp(1, _most);
+        final next = (min + direction * _stepSize).clamp(
+          1,
+          _range ? _most - _stepSize : _most,
+        );
         _min.text = _textOf(next);
         // Keep a range a range: the max moves up with the min.
         if (_range && max <= next) _max.text = _textOf(next + _stepSize);
       } else {
         _max.text = _textOf(
-          (max + direction * _stepSize).clamp(min + 1, _most),
+          (max + direction * _stepSize).clamp(math.min(min + 1, _most), _most),
         );
       }
     });
@@ -268,6 +271,10 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
       );
     }
   }
+
+  /// What [bound] is, for the steppers' names.
+  String _repsNameOf(_Bound bound) =>
+      bound == _Bound.max ? 'max reps' : (_range ? 'min reps' : 'reps');
 
   /// The keypad's steppers for [bound], in the number entries that have
   /// them.
@@ -284,7 +291,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
     return KeypadSteps.reps(
       ruler: _entry == NumberEntry.keypadRuler,
       value: value.toDouble(),
-      what: bound == _Bound.min ? (_range ? 'min reps' : 'reps') : 'max reps',
+      what: _repsNameOf(bound),
       onStep: (direction) => _step(bound, direction),
     );
   }
@@ -302,8 +309,6 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
       case KeypadKey.digit:
       case KeypadKey.backspace:
       case KeypadKey.clear:
-        // Reps are whole.
-        if (digit == '.') return;
         final apply = widget.timed ? applyTimeKey : applyKeypadKey;
         apply(_controllerOf(bound), key, digit: digit);
         setState(() => _error = null);
@@ -332,11 +337,10 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
   void _done() {
     final min = _valueOf(_Bound.min);
     final max = _range ? _valueOf(_Bound.max) : null;
-    if (min == null || min < 1) {
-      setState(
-        () =>
-            _error = widget.timed ? 'Type a time.' : 'Reps must be at least 1.',
-      );
+    final check = widget.timed ? requiredDuration : requiredPlannedReps;
+    final error = check(_min.text) ?? (_range ? check(_max.text) : null);
+    if (min == null || error != null) {
+      setState(() => _error = error);
       return;
     }
     if (_range && (max == null || max <= min)) {
@@ -345,10 +349,6 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
             ? 'The longest must be above the shortest.'
             : 'The max must be above the min.',
       );
-      return;
-    }
-    if (min > _most || (max ?? 0) > _most) {
-      setState(() => _error = 'A hold is at most ${holdLabel(_most)}.');
       return;
     }
     Navigator.of(context).pop(_resultOf(min, max));
@@ -529,6 +529,9 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
                               : (_range ? 'Fewest reps' : 'Reps'))
                         : (widget.timed ? 'Longest hold' : 'Most reps'),
                     allowSign: false,
+                    // A plan stores whole reps.
+                    allowDecimal: false,
+                    live: false,
                     logLabel: 'Done',
                     onLog: _done,
                     onKey: (key, digit) => _onKey(focused, key, digit),
@@ -560,7 +563,6 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
 
   Widget _group(BuildContext context, _Bound bound) {
     final theme = context.theme;
-    final accents = TrackerAccents.of(context);
     final controller = _controllerOf(bound);
     final style = theme.typography.body.xl.copyWith(
       fontSize: 26,
@@ -585,76 +587,48 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
           const DurationInputFormatter()
         else ...[
           FilteringTextInputFormatter.digitsOnly,
-          LengthLimitingTextInputFormatter(3),
+          LengthLimitingTextInputFormatter(4),
         ],
       ],
       textAlign: TextAlign.center,
       style: style,
-      cursorColor: accents.live,
+      cursorColor: theme.colors.foreground,
       showCursor: true,
       enableInteractiveSelection: false,
       onChanged: (_) => setState(() => _error = null),
       decoration: const InputDecoration.collapsed(hintText: ''),
     );
-    Widget stepper(int direction) => GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _pressStep(bound, direction),
-      onLongPressStart: (_) {
-        _repeat?.cancel();
-        _repeat = Timer.periodic(
-          const Duration(milliseconds: 120),
-          (_) => _pressStep(bound, direction),
-        );
-      },
-      onLongPressEnd: (_) => _repeat?.cancel(),
-      child: Semantics(
-        button: true,
-        label: '${direction > 0 ? 'More' : 'Fewer'} $label',
-        child: Container(
-          width: 44,
-          height: 48,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: theme.colors.muted,
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: Icon(
-            direction > 0 ? FLucideIcons.plus : FLucideIcons.minus,
-            size: 18,
-          ),
-        ),
-      ),
-    );
     // With the steppers in the keypad the box is the number alone.
     final bare = _entry.usesKeypad;
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        SizedBox(height: 34, child: value),
+        Text(
+          label,
+          style: theme.typography.body.xs3.copyWith(
+            color: theme.colors.mutedForeground,
+          ),
+        ),
+      ],
+    );
     final group = Container(
-      padding: const EdgeInsets.all(3),
+      padding: bare ? const EdgeInsets.all(3) : null,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: _focusOf(bound).hasFocus ? accents.live : theme.colors.border,
+          color: _focusOf(bound).hasFocus
+              ? theme.colors.foreground
+              : theme.colors.border,
         ),
       ),
-      child: Row(
-        children: <Widget>[
-          if (!bare) stepper(-1),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                SizedBox(height: 34, child: value),
-                Text(
-                  label,
-                  style: theme.typography.body.xs3.copyWith(
-                    color: theme.colors.mutedForeground,
-                  ),
-                ),
-              ],
+      child: bare
+          ? content
+          : StepRow(
+              what: _repsNameOf(bound),
+              onStep: (direction) => _pressStep(bound, direction),
+              child: content,
             ),
-          ),
-          if (!bare) stepper(1),
-        ],
-      ),
     );
     if (!bare) return group;
     return GestureDetector(

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart' show FrictionSimulation, Tolerance;
 import 'package:forui/forui.dart';
@@ -12,6 +10,7 @@ import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
+import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/utils/duration_input.dart';
@@ -219,6 +218,7 @@ class NumberKeypad extends StatefulWidget {
     this.logKey,
     this.logLeading,
     this.allowSign = true,
+    this.allowDecimal = true,
     this.live = true,
     this.steps,
   });
@@ -239,6 +239,9 @@ class NumberKeypad extends StatefulWidget {
   final Widget? logLeading;
   final VoidCallback? onLog;
   final bool allowSign;
+
+  /// Off for a value that is whole: its dot does nothing.
+  final bool allowDecimal;
 
   /// The Log button in the live accent, for a running workout; false draws
   /// it in ink, for values that start nothing.
@@ -318,7 +321,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
           : enabled
           ? colors.foreground
           : colors.mutedForeground;
-      return FTappable(
+      final tappable = FTappable(
         semanticsLabel: semantics ?? label,
         excludeSemantics: true,
         onPress: enabled ? () => widget.onKey(kind, label) : null,
@@ -353,6 +356,14 @@ class _NumberKeypadState extends State<NumberKeypad> {
                 ),
         ),
       );
+      if (enabled) return tappable;
+      // Else the tap falls through to the app, which closes the keypad.
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: () {},
+        child: tappable,
+      );
     }
 
     // The keys' zones share their edges, and the outer ones reach the
@@ -369,18 +380,24 @@ class _NumberKeypadState extends State<NumberKeypad> {
       semantics: 'Delete',
       zone: right,
     );
-    // Off for the reps: it alone follows the field, past the kept keys, and
-    // repaints without them.
+    // Off for the reps: it and the dot alone follow the field, past the kept
+    // keys, and repaint without them.
     Widget sign({EdgeInsets? zone}) => RepaintBoundary(
       child: Builder(
         builder: (context) => key(
           '±',
           kind: KeypadKey.sign,
           action: true,
-          enabled: _SignScope.of(context),
+          enabled: _FieldScope.of(context).sign,
           semantics: 'Negative weight',
           zone: zone ?? const EdgeInsets.all(_gap / 2),
         ),
+      ),
+    );
+    Widget dot() => RepaintBoundary(
+      child: Builder(
+        builder: (context) =>
+            key('.', enabled: _FieldScope.of(context).decimal),
       ),
     );
     Widget next() =>
@@ -452,7 +469,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
                       [first, 2 * middle, last],
                     )
                   else
-                    row([sign(zone: left), digit('0'), digit('.'), next()]),
+                    row([sign(zone: left), digit('0'), dot(), next()]),
                 ]
               : <Widget>[
                   block(
@@ -462,7 +479,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
                   ),
                   block(
                     [digit('7', zone: left), digit('8'), digit('9')],
-                    [sign(zone: left), digit('0'), digit('.')],
+                    [sign(zone: left), digit('0'), dot()],
                     next(),
                   ),
                 ],
@@ -547,8 +564,9 @@ class _NumberKeypadState extends State<NumberKeypad> {
                 // Painted once: what changes is around them.
                 _StepsScope(
                   steps: steps,
-                  child: _SignScope(
-                    allowed: widget.allowSign,
+                  child: _FieldScope(
+                    sign: widget.allowSign,
+                    decimal: widget.allowDecimal,
                     child: _keys ??= RepaintBoundary(
                       child: _buildKeys(context),
                     ),
@@ -627,104 +645,6 @@ class _GrabHandle extends StatelessWidget {
   }
 }
 
-/// A step control of the keypad: a tap steps once, a hold repeats.
-class _StepPress extends StatefulWidget {
-  const _StepPress({
-    required this.what,
-    required this.onStep,
-    required this.direction,
-    required this.builder,
-    this.onHoldDrag,
-    this.onHoldDragEnd,
-  });
-
-  /// What it steps, for screen readers.
-  final String what;
-  final ValueChanged<int> onStep;
-  final int direction;
-  final Widget Function(BuildContext context, bool pressed) builder;
-
-  /// A finger that held still first and then moved, with how far down it is
-  /// from where it held: the repeat stops and the move is a drag.
-  final ValueChanged<double>? onHoldDrag;
-  final VoidCallback? onHoldDragEnd;
-
-  @override
-  State<_StepPress> createState() => _StepPressState();
-}
-
-class _StepPressState extends State<_StepPress> {
-  Timer? _repeat;
-  bool _pressed = false;
-  bool _holdDragging = false;
-
-  // Read at each step: the keypad is rebuilt with the new value.
-  void _step() => widget.onStep(widget.direction);
-
-  void _press(bool pressed) {
-    if (_pressed != pressed && mounted) setState(() => _pressed = pressed);
-  }
-
-  void _stop() {
-    _repeat?.cancel();
-    _repeat = null;
-    _press(false);
-    if (_holdDragging) {
-      _holdDragging = false;
-      widget.onHoldDragEnd?.call();
-    }
-  }
-
-  void _holdMove(double dy) {
-    final onHoldDrag = widget.onHoldDrag;
-    if (onHoldDrag == null) return;
-    if (!_holdDragging) {
-      if (dy.abs() < 6) return;
-      _holdDragging = true;
-      _repeat?.cancel();
-      _repeat = null;
-      _press(false);
-    }
-    onHoldDrag(dy);
-  }
-
-  @override
-  void dispose() {
-    _repeat?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label:
-        '${widget.direction > 0 ? 'Increase' : 'Decrease'} '
-        '${widget.what}',
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => _press(true),
-      onTapCancel: () => _press(false),
-      onTap: () {
-        _press(false);
-        _step();
-      },
-      onLongPressStart: (_) {
-        _press(true);
-        _repeat?.cancel();
-        _repeat = Timer.periodic(
-          const Duration(milliseconds: 120),
-          (_) => _step(),
-        );
-      },
-      onLongPressMoveUpdate: (details) =>
-          _holdMove(details.localOffsetFromOrigin.dy),
-      onLongPressEnd: (_) => _stop(),
-      onLongPressCancel: _stop,
-      child: widget.builder(context, _pressed),
-    ),
-  );
-}
-
 /// Hands the keypad's steps to the stepper among its kept keys: a new value
 /// rebuilds the stepper alone.
 class _StepsScope extends InheritedWidget {
@@ -740,17 +660,24 @@ class _StepsScope extends InheritedWidget {
   bool updateShouldNotify(_StepsScope oldWidget) => steps != oldWidget.steps;
 }
 
-/// Tells the ± key among the kept keys whether the field takes a sign.
-class _SignScope extends InheritedWidget {
-  const _SignScope({required this.allowed, required super.child});
+/// Tells the ± and . keys among the kept keys whether the field takes a sign
+/// and a fraction.
+class _FieldScope extends InheritedWidget {
+  const _FieldScope({
+    required this.sign,
+    required this.decimal,
+    required super.child,
+  });
 
-  final bool allowed;
+  final bool sign;
+  final bool decimal;
 
-  static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_SignScope>()!.allowed;
+  static _FieldScope of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_FieldScope>()!;
 
   @override
-  bool updateShouldNotify(_SignScope oldWidget) => allowed != oldWidget.allowed;
+  bool updateShouldNotify(_FieldScope oldWidget) =>
+      sign != oldWidget.sign || decimal != oldWidget.decimal;
 }
 
 /// A light tick per step, a firmer one on a round value (10 kg) and the
@@ -923,7 +850,7 @@ class _StepperState extends State<_Stepper>
     final onFill = grabbed ? accents.liveForeground : colors.primaryForeground;
 
     Widget half(int direction) => Expanded(
-      child: _StepPress(
+      child: StepPress(
         what: steps.what,
         onStep: _press,
         direction: direction,
@@ -1250,24 +1177,32 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
 
+    // Drawn smaller than the room it takes taps in.
     Widget end(int direction) => Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: _StepPress(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: StepPress(
         what: steps.what,
         onStep: _step,
         direction: direction,
         builder: (context, pressed) => Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: pressed ? colors.muted : colors.background,
-            border: Border.all(color: colors.border),
-          ),
-          child: Icon(
-            direction > 0 ? FLucideIcons.plus : FLucideIcons.minus,
-            size: 18,
-            color: colors.foreground,
+          width: StepButton.minTapSize,
+          height: StepButton.minTapSize,
+          alignment: direction > 0
+              ? Alignment.centerRight
+              : Alignment.centerLeft,
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: pressed ? colors.muted : colors.background,
+              border: Border.all(color: colors.border),
+            ),
+            child: Icon(
+              direction > 0 ? FLucideIcons.plus : FLucideIcons.minus,
+              size: 18,
+              color: colors.foreground,
+            ),
           ),
         ),
       ),
@@ -1368,9 +1303,7 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: <Widget>[
             end(-1),
-            const SizedBox(width: 6),
             Expanded(child: ruler),
-            const SizedBox(width: 6),
             end(1),
           ],
         ),

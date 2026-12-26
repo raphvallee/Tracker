@@ -47,6 +47,7 @@ import 'package:tracker/ui/core/ui/set_note.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
+import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -575,7 +576,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// The panel is the app's own keypad, not the bar over the phone's.
   bool _panelIsKeypad = false;
-  Timer? _repeat;
 
   /// The field to lift above the keypad once the page has made room.
   GlobalKey? _pendingReveal;
@@ -882,7 +882,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   @override
   void dispose() {
-    _repeat?.cancel();
     if (_typing?.isActive ?? false) _keepTyped();
     _removeOverlay();
     for (final row in _allRows) {
@@ -2120,19 +2119,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final before = controller.text;
     _step(row, kind, direction);
     if (controller.text != before) Haptics.tick();
-  }
-
-  void _startRepeat(_Row row, _Kind kind, int direction) {
-    _repeat?.cancel();
-    _repeat = Timer.periodic(
-      const Duration(milliseconds: 120),
-      (_) => _pressStep(row, kind, direction),
-    );
-  }
-
-  void _stopRepeat() {
-    _repeat?.cancel();
-    _repeat = null;
   }
 
   void _select(_Row row) {
@@ -4321,9 +4307,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             kept.part(
               ('step', kind, direction),
               const [],
-              () => RepaintBoundary(
-                child: _stepButton(context, row, kind, direction),
-              ),
+              () => RepaintBoundary(child: _stepButton(row, kind, direction)),
             ),
           );
     return GestureDetector(
@@ -4380,40 +4364,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   double get _foldedSize => context.theme.typography.body.sm.fontSize ?? 14;
   static const _openSize = 22.0;
 
-  Widget _stepButton(
-    BuildContext context,
-    _Row row,
-    _Kind kind,
-    int direction,
-  ) {
-    final theme = context.theme;
-    final what = kind == _Kind.weight ? 'weight' : 'reps';
-    return Semantics(
-      button: true,
-      label: direction > 0 ? 'Increase $what' : 'Decrease $what',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _pressStep(row, kind, direction),
-        onLongPressStart: (_) => _startRepeat(row, kind, direction),
-        onLongPressEnd: (_) => _stopRepeat(),
-        onLongPressCancel: _stopRepeat,
-        child: Container(
-          width: 34,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: theme.colors.muted,
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: Icon(
-            direction > 0 ? FLucideIcons.plus : FLucideIcons.minus,
-            size: 18,
-            color: theme.colors.foreground,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _stepButton(_Row row, _Kind kind, int direction) => StepButton(
+    what: kind == _Kind.weight ? 'weight' : 'reps',
+    direction: direction,
+    onStep: (direction) => _pressStep(row, kind, direction),
+  );
 
   /// What an empty [kind] field shows: its placeholder, else what goes there.
   String _hint(_Lane lane, _Kind kind, SetGhost ghost) => kind == _Kind.weight
@@ -4466,7 +4421,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         focusNode: row.focusOf(kind),
         keyboardType: keypad
             ? TextInputType.none
-            : TextInputType.numberWithOptions(decimal: true),
+            : TextInputType.numberWithOptions(decimal: true, signed: isWeight),
         inputFormatters: [DecimalInputFormatter(allowNegative: isWeight)],
         textAlign: TextAlign.center,
         textAlignVertical: TextAlignVertical.center,
