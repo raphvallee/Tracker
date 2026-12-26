@@ -244,7 +244,10 @@ void main() {
       await tester.tap(find.text('Discard workout'));
       await tester.pumpAndSettle();
       expect(
-        find.text('This deletes the 1 set logged in this workout.'),
+        find.text(
+          'Logged so far: 1 set. You can restore the workout from '
+          'History for 15 minutes, as long as the app stays open.',
+        ),
         findsOneWidget,
       );
       await tester.tap(find.text('Discard workout').last);
@@ -544,6 +547,16 @@ void main() {
       expect(find.byType(ConfirmSheet), findsNothing);
       expect(cubit.state.sets.single.weight, 65);
       expect(textIn(tester, weightField(0)), '65');
+
+      // Undo puts it back in its row, the others back in theirs.
+      expect(find.text('Set 1 deleted'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.sets.map((s) => s.weight), [60, 65]);
+      expect(textIn(tester, weightField(0)), '60');
+      expect(textIn(tester, weightField(1)), '65');
+      cubit.removeSet(0);
+      await tester.pumpAndSettle();
 
       // The revealed Delete is the other second step.
       await swipe();

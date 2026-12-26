@@ -12,6 +12,7 @@ Every workout screen docks its one next step at the bottom (Start, Continue, Log
 
 - **Only Log logs.** That is the dock's button or the keypad's. Leaving a field, tapping another row or closing the keypad never logs a set. What was typed waits in its row, also after leaving the page or a restart (`setTyped`).
 - **A logged set is edited in place.** Leaving its row saves the edit.
+- **A deleted set can be taken back** from a strip over the dock, for as long as its page is open. A page that closes on a logged set with both fields cleared keeps the set, as it could not offer that.
 - **Logging keeps the flow going.** The keypad stays up and moves to the next set that is due.
 - Unlikely values (a negative or very heavy weight, very many reps) ask first. The answer that means "change it" goes back to that field.
 
@@ -45,7 +46,7 @@ The clock of a hold is part of the saved workout, so leaving the page or restart
 
 ## Rest
 
-The rest clock counts from the last logged set (`lastSetAt`), so deleting that set ends the rest. Its two alarms (rest over, hold at its target) sit around `WorkoutPage`, which lives as long as the app does, so they work on any screen. A rest that ran out while the app slept does not buzz late.
+The rest clock counts from the last logged set (`lastSetAt`), so deleting that set ends the rest, and undoing that brings it back. Its two alarms (rest over, hold at its target) sit around `WorkoutPage`, which lives as long as the app does, so they work on any screen. A rest that ran out while the app slept does not buzz late.
 
 ## PRs
 
