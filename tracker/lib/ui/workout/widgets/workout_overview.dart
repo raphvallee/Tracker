@@ -261,7 +261,10 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
     final cubit = context.read<WorkoutCubit>();
     final exercise = await pushTo<Exercise>(
       context,
-      const ExercisePickerPage(),
+      ExercisePickerPage(
+        taken: takenIn(cubit.state),
+        takenNote: takenInWorkout,
+      ),
     );
     if (exercise == null || !context.mounted) return;
     final added = cubit.addExercise(

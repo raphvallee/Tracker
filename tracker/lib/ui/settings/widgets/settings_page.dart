@@ -90,7 +90,6 @@ class _SettingsPageState extends State<SettingsPage> with NewDay {
       index: 0,
       allowWarmup: false,
       allowInstructions: false,
-      saveOnClose: true,
     );
     if (result?.target case final target?) cubit.setDefaultSetTarget(target);
   }

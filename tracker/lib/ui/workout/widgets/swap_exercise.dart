@@ -109,8 +109,11 @@ bool swapTo(BuildContext context, int fromId, Exercise to) {
   return swapped;
 }
 
-/// The exercises on other rows of [state] than [exerciseId]'s.
-Set<int> takenIn(WorkoutState state, int exerciseId) =>
+/// Said of an exercise that is on another row ([takenIn]).
+const takenInWorkout = 'Already in this workout';
+
+/// The exercises on the rows of [state], other than [exerciseId]'s.
+Set<int> takenIn(WorkoutState state, [int? exerciseId]) =>
     {for (final e in state.plan) e.exerciseId, ...state.setsByExercise.keys}
       ..remove(exerciseId);
 
@@ -235,7 +238,7 @@ class ExerciseOptions extends StatelessWidget {
             selected: oneTap ? null : exercise.id == selectedId,
             onPress: () => onPress(exercise),
             detail: taken.contains(exercise.id)
-                ? const Text('Already in this workout')
+                ? const Text(takenInWorkout)
                 : LastTimeAtGym(exerciseId: exercise.id, gymId: gymId),
           ),
         ),
