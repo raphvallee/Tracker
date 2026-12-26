@@ -227,9 +227,7 @@ void main() {
       },
     );
 
-    testWidgets('Discard workout in the menu discards after asking', (
-      tester,
-    ) async {
+    testWidgets('Discard workout in the menu discards at once', (tester) async {
       final cubit = await pumpPush(tester);
       cubit.logSet(
         exerciseId: 1,
@@ -242,12 +240,6 @@ void main() {
       await tester.tap(fButtonByTooltip('Workout options'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Discard workout'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('This deletes the 1 set logged in this workout.'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Discard workout').last);
       await tester.pumpAndSettle();
       expect(cubit.state.isInProgress, isFalse);
       expect(cubit.state.discardedSnapshot, isNotNull);
@@ -544,6 +536,16 @@ void main() {
       expect(find.byType(ConfirmSheet), findsNothing);
       expect(cubit.state.sets.single.weight, 65);
       expect(textIn(tester, weightField(0)), '65');
+
+      // Undo puts it back in its row, the others back in theirs.
+      expect(find.text('Set 1 deleted'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.sets.map((s) => s.weight), [60, 65]);
+      expect(textIn(tester, weightField(0)), '60');
+      expect(textIn(tester, weightField(1)), '65');
+      cubit.removeSet(0);
+      await tester.pumpAndSettle();
 
       // The revealed Delete is the other second step.
       await swipe();

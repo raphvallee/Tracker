@@ -24,7 +24,7 @@ class TrainingBlock {
   );
 
   Map<String, dynamic> toJson() => {
-    'start': start.toIso8601String(),
+    'start': start.toUtc().toIso8601String(),
     'name': name,
     'carryOverPercent': carryOverPercent,
   };
@@ -36,7 +36,7 @@ class TrainingBlock {
     if (json is! Map) return null;
     final rawStart = json['start'];
     if (rawStart is! String) return null;
-    final start = DateTime.tryParse(rawStart);
+    final start = DateTime.tryParse(rawStart)?.toLocal();
     if (start == null) return null;
     final rawName = json['name'];
     final rawCarryOver = json['carryOverPercent'];

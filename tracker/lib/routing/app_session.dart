@@ -201,7 +201,7 @@ MemoryStorage sandboxStorage(Storage real, SampleData sample) {
   settings = settings.copyWith(
     currentSplitId: sample.currentSplitId,
     splitsUsedAt: {sample.previousSplitId: sample.previousSplitUsedAt},
-    graphRange: GraphTimeframe.last90Days,
+    graphRange: GraphTimeframe.last3Months,
     trainingBlocks: const [],
     blockPromptDismissedAt: null,
     graphs: [

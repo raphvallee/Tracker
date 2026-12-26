@@ -194,7 +194,7 @@ void _diffDay(
   Set<int> timedIds,
 ) {
   final group = day.title;
-  if (baseDay.title != day.title) {
+  if (baseDay.title.trim() != day.title.trim()) {
     changes.add(
       SplitChange(
         kind: SplitChangeKind.changed,

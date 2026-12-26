@@ -62,9 +62,9 @@ Future<void> _bootstrap() async {
   HydratedBloc.storage = storage;
   AppLog.init(documentsPath);
 
-  // Test mode starts every launch on fresh sample data (dev builds only).
+  // Test mode starts every launch on fresh sample data.
   (TrackerRepository, SampleData)? sandbox;
-  if (!isProd && TestMode.isOn(documentsPath)) {
+  if (TestMode.isOn(documentsPath)) {
     try {
       sandbox = await TestMode.openSandbox();
     } catch (error, stackTrace) {
