@@ -20,6 +20,7 @@ import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/peek.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -52,7 +53,7 @@ class SplitsPage extends StatefulWidget {
 }
 
 class _SplitsPageState extends State<SplitsPage>
-    with SingleTickerProviderStateMixin, BuildsWhenSeen {
+    with SingleTickerProviderStateMixin, BuildsWhenSeen, NewDay {
   final List<StreamSubscription<Object?>> _subscriptions = [];
 
   /// Space past the last split, made while a menu needs it to scroll clear
@@ -83,6 +84,10 @@ class _SplitsPageState extends State<SplitsPage>
 
   /// The split on top, for what is pressed on the page.
   late int _currentId;
+
+  /// "Trained today" is worded for the day it is built on.
+  @override
+  void onNewDay() => setWhenSeen();
 
   @override
   void didChangeDependencies() {

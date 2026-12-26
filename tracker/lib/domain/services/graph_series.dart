@@ -1,18 +1,19 @@
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/analytics.dart';
+import 'package:tracker/domain/services/calendar_dates.dart';
 
 /// Where [range] starts: the start of the day that many calendar months
 /// before [now]; null for all time.
 DateTime? graphRangeStart(GraphTimeframe range, DateTime now) {
   final months = switch (range) {
     GraphTimeframe.all => null,
-    GraphTimeframe.last30Days => 1,
-    GraphTimeframe.last90Days => 3,
+    GraphTimeframe.lastMonth => 1,
+    GraphTimeframe.last3Months => 3,
     GraphTimeframe.lastYear => 12,
   };
   if (months == null) return null;
-  return DateTime(now.year, now.month - months, now.day);
+  return monthsBack(now, months);
 }
 
 /// How volume is grouped: by week over a month or three, by month beyond.
@@ -20,7 +21,7 @@ enum GraphPeriod { week, month }
 
 /// How volume is grouped over [range].
 GraphPeriod graphPeriodOf(GraphTimeframe range) => switch (range) {
-  GraphTimeframe.last30Days || GraphTimeframe.last90Days => GraphPeriod.week,
+  GraphTimeframe.lastMonth || GraphTimeframe.last3Months => GraphPeriod.week,
   GraphTimeframe.lastYear || GraphTimeframe.all => GraphPeriod.month,
 };
 

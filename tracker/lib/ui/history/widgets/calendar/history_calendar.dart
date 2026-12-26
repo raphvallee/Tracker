@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/services/workout_dates.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -52,12 +53,12 @@ class HistoryCalendar extends StatefulWidget {
   State<HistoryCalendar> createState() => _HistoryCalendarState();
 }
 
-class _HistoryCalendarState extends State<HistoryCalendar> {
+class _HistoryCalendarState extends State<HistoryCalendar> with NewDay {
   static const _weekdayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
-  /// The page of today's month. The months are pages of a carousel that runs
+  /// The page of the month the calendar opened on. The months are pages of a carousel that runs
   /// both ways from it, each one made only when it comes into view.
-  static const int _todayPage = 10000;
+  static const int _openedPage = 10000;
 
   /// Each page is this much wider than the carousel, the extra a gap on both
   /// sides of its month: the months sit apart while one is dragged away.
@@ -70,9 +71,18 @@ class _HistoryCalendarState extends State<HistoryCalendar> {
   static const double _pageHeight =
       _titleHeight + 8 + _weekdaysHeight + 6 + _DayGrid.height;
 
-  late final DateTime _today;
+  /// The month on [_openedPage]; it stays when the day moves on.
+  late final DateTime _opened;
+  late DateTime _today;
   late final PageController _pages;
-  int _page = _todayPage;
+  int _page = _openedPage;
+
+  /// The page of today's month.
+  int get _todayPage =>
+      _openedPage +
+      (_today.year - _opened.year) * 12 +
+      _today.month -
+      _opened.month;
 
   /// Which way the carousel last turned: 1 forward, -1 back.
   int _direction = 1;
@@ -86,15 +96,22 @@ class _HistoryCalendarState extends State<HistoryCalendar> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _today = DateTime(now.year, now.month, now.day);
+    final at = now();
+    _opened = _today = DateTime(at.year, at.month, at.day);
     _pages = PageController(
-      initialPage: _todayPage,
+      initialPage: _openedPage,
       viewportFraction: _pageFraction,
     );
     _streak = widget.index.currentStreak();
     _prefetch();
   }
+
+  @override
+  void onNewDay() => setState(() {
+    final at = now();
+    _today = DateTime(at.year, at.month, at.day);
+    _streak = widget.index.currentStreak();
+  });
 
   @override
   void didUpdateWidget(covariant HistoryCalendar oldWidget) {
@@ -112,7 +129,7 @@ class _HistoryCalendarState extends State<HistoryCalendar> {
   }
 
   DateTime _monthOf(int page) =>
-      DateTime(_today.year, _today.month + page - _todayPage);
+      DateTime(_opened.year, _opened.month + page - _openedPage);
 
   /// The month on [page]: made when it is first asked for.
   _Month _monthAt(int page) => _months.putIfAbsent(page, () {

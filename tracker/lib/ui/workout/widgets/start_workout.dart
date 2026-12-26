@@ -5,6 +5,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/routing/tab_navigation.dart';
@@ -103,7 +104,7 @@ Future<bool> _settleBlock(BuildContext context) async {
       )) {
     return true;
   }
-  final weeks = now.difference(lastWorkout).inDays ~/ 7;
+  final weeks = calendarDaysBetween(lastWorkout, now) ~/ 7;
   final startBlock = await askInSheet(
     context,
     title: '${plural('week', weeks)} since your last workout',
