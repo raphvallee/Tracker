@@ -913,16 +913,18 @@ class _DayRailState extends State<_DayRail> {
     if (_keys.length != days.length) {
       _keys = [for (final _ in days) GlobalKey()];
     }
+    // Large text needs wider chips for the same words.
+    final minChip = MediaQuery.textScalerOf(context).scale(_minChip);
     return LayoutBuilder(
       builder: (context, constraints) {
         final count = days.length;
         final room = constraints.maxWidth - _margin * 2 - _gap * (count - 1);
-        final fits = room / count >= _minChip;
+        final fits = room / count >= minChip;
         // When they do not fit: as many whole chips as there is room for,
         // plus a sliver of the next one.
         final whole =
-            ((constraints.maxWidth - _margin - _peek * _minChip) /
-                    (_minChip + _gap))
+            ((constraints.maxWidth - _margin - _peek * minChip) /
+                    (minChip + _gap))
                 .floor()
                 .clamp(1, count);
         final width = fits
@@ -990,9 +992,12 @@ class _DayChip extends StatelessWidget {
       child: AnimatedContainer(
         duration: Motion.of(context, Motion.state),
         curve: Motion.enter,
-        height: 50,
+        constraints: const BoxConstraints(minHeight: 50),
         // The outline grows inward: the text stays where it is.
-        padding: EdgeInsets.symmetric(horizontal: isSelected ? 9 : 10),
+        padding: EdgeInsets.symmetric(
+          horizontal: isSelected ? 9 : 10,
+          vertical: isSelected ? 4 : 5,
+        ),
         decoration: BoxDecoration(
           color: theme.colors.background,
           borderRadius: BorderRadius.circular(10),
@@ -1002,6 +1007,7 @@ class _DayChip extends StatelessWidget {
           ),
         ),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[

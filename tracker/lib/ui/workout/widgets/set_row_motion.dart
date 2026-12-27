@@ -682,6 +682,10 @@ class SetFrame
   /// The room between the row's side edges and what is in it.
   static const inset = 9.0;
 
+  /// How tall the labels on the outline are: a line of their text.
+  static double labelHeight(BuildContext context) =>
+      math.max(16, MediaQuery.textScalerOf(context).scale(16));
+
   @override
   Iterable<SetFrameSlot> get slots => SetFrameSlot.values;
 
@@ -694,18 +698,19 @@ class SetFrame
 
   @override
   RenderSetFrame createRenderObject(BuildContext context) =>
-      RenderSetFrame(motion, colors);
+      RenderSetFrame(motion, colors, labelHeight(context) / 2);
 
   @override
   void updateRenderObject(BuildContext context, RenderSetFrame renderObject) =>
       renderObject
         ..motion = motion
-        ..colors = colors;
+        ..colors = colors
+        ..labelRoom = labelHeight(context) / 2;
 }
 
 class RenderSetFrame extends RenderBox
     with SlottedContainerRenderObjectMixin<SetFrameSlot, RenderBox>, _Moves {
-  RenderSetFrame(SetMotion motion, this._colors) {
+  RenderSetFrame(SetMotion motion, this._colors, this._labelRoom) {
     _motion = motion;
   }
 
@@ -719,7 +724,12 @@ class RenderSetFrame extends RenderBox
   RenderBox get _content => childForSlot(SetFrameSlot.content)!;
 
   /// How far the labels stand out over the outline, half their height.
-  static const _labelRoom = 8.0;
+  double _labelRoom;
+  set labelRoom(double value) {
+    if (value == _labelRoom) return;
+    _labelRoom = value;
+    markNeedsLayout();
+  }
 
   double get _outline => _lerp(1, 2, motion.open);
 
@@ -733,8 +743,9 @@ class RenderSetFrame extends RenderBox
         BoxConstraints.tightFor(width: width - 2 * SetFrame.inset),
         parentUsesSize: true,
       );
-    final top = _outline + _lerp(7, 16, t);
-    final bottom = _outline + _lerp(7, 8 + 4 * compare, t);
+    // The labels reach as far into the row as they stand out.
+    final top = _outline + _lerp(7, 8 + _labelRoom, t);
+    final bottom = _outline + _lerp(7, 8 + (_labelRoom - 4) * compare, t);
     // The outline starts below the labels' midline, and ends above the
     // comparison's.
     final over = _labelRoom * t;
