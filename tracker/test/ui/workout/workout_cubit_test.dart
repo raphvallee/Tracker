@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
+import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -356,6 +357,54 @@ void main() {
       cubit.removeSet(2);
       expect(cubit.state.sets.any((s) => s.exerciseId == 2), isFalse);
       expect(cubit.hasLogged(2), isTrue);
+    });
+
+    test('a swapped row only ever brings back sets of its own unit', () {
+      const timed = SetTarget(30);
+      const counted = SetTarget(8, 12);
+      cubit
+        ..removeSet(2)
+        ..removeSet(1)
+        ..removeSet(0);
+      List<int> planned() => [
+        for (final set in cubit.state.plan.first.sets) set.minReps,
+      ];
+      final original = planned();
+      void swap(int from, int to, [SetTarget? target]) => cubit.swapExercise(
+        from,
+        exerciseId: to,
+        name: 'E$to',
+        target: target,
+      );
+
+      // Counted 1, timed 3, a set added, counted 4, back to 1.
+      swap(1, 3, timed);
+      cubit.setPlannedSets(
+        3,
+        [...cubit.state.plan.first.sets, PlannedSet(order: 3, minReps: 30)],
+        [0, 1, 2, 3],
+      );
+      swap(3, 4, counted);
+      swap(4, 1);
+      expect(planned(), everyElement(8));
+
+      // The row's own exercise switches, then a swap to the other kind.
+      swap(1, 3, timed);
+      cubit.retarget(3, counted);
+      final switched = planned();
+      swap(3, 5, timed);
+      expect(planned(), everyElement(30));
+      swap(5, 3, counted);
+      expect(planned(), switched);
+
+      // The exercise swapped out switches.
+      cubit.retarget(1, timed);
+      swap(3, 1, timed);
+      swap(1, 3, counted);
+      cubit.retarget(1, timed);
+      swap(3, 6, timed);
+      expect(planned(), everyElement(30));
+      expect(original, isNot(everyElement(30)));
     });
 
     test('never into another workout, or without its exercise', () {

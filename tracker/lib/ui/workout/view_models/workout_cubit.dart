@@ -1629,42 +1629,37 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   }
 
   /// [after], the row [before] with another exercise, asking for [target]
-  /// when its planned sets no longer fit (reps and seconds). The sets it had
-  /// are kept, and come back with their kind.
+  /// when its planned sets no longer fit (reps and seconds). The row keeps
+  /// its sets of the other kind, which come back with that kind.
   static PlanExercise _asking(
     PlanExercise before,
     PlanExercise after,
     SetTarget? target,
   ) {
     final kept = before.swappedSets;
-    final back = after.exerciseId == before.swappedFrom?.id;
-    if (kept != null &&
-        kept.length == before.sets.length &&
-        (target != null || back)) {
-      return after.planning(kept, null);
-    }
-    if (target == null) {
-      return after.planning(before.sets, back ? null : kept);
-    }
-    return after.planning(retargeted(before.sets, target), before.sets);
+    if (target == null) return after.planning(before.sets, kept);
+    return after.planning(
+      kept != null && kept.length == before.sets.length
+          ? kept
+          : retargeted(before.sets, target),
+      before.sets,
+    );
   }
 
   /// Every plan's rows of [exerciseId] asking for [target] from now on: the
   /// running one and those of workouts that can still come back.
   void retarget(int exerciseId, SetTarget target) {
     PlanExercise row(PlanExercise e) {
-      var next = e;
-      if (e.exerciseId == exerciseId) {
-        next = next
-            .planning(retargeted(next.sets, target), next.swappedSets)
-            .withTyped(const []);
-      }
-      if (e.swappedFrom?.id == exerciseId) {
-        if (next.swappedSets case final kept?) {
-          next = next.planning(next.sets, retargeted(kept, target));
-        }
-      }
-      return next;
+      if (e.exerciseId != exerciseId) return e;
+      final kept = e.swappedSets;
+      return e
+          .planning(
+            kept != null && kept.length == e.sets.length
+                ? kept
+                : retargeted(e.sets, target),
+            null,
+          )
+          .withTyped(const []);
     }
 
     List<PlanExercise> plan(List<PlanExercise> rows) => [

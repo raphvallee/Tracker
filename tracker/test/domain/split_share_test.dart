@@ -351,6 +351,41 @@ void main() {
       expect(again.existing[bench], 41);
     });
 
+    test('never numbers onto a name the file has, and clips a long one', () {
+      final long = 'a' * maxNameLength;
+      final plan = planSplitImport(
+        const SplitBundle(
+          exercises: [
+            SharedExercise(title: 'Hold', timed: true),
+            SharedExercise(title: 'Hold 2', timed: true),
+          ],
+          splits: [],
+        ),
+        library: [_exercise(1, 'Hold')],
+        splitTitles: const [],
+      );
+      expect(plan.newExercises, [0, 1]);
+      expect([plan.titleOf(0), plan.titleOf(1)], ['Hold 3', 'Hold 2']);
+
+      final numbered = matchExercise(long, true, {
+        nameAndKind(long, false): 1,
+      }, const {});
+      expect(numbered.title, hasLength(maxNameLength));
+      expect(numbered.title, endsWith(' 2'));
+    });
+
+    test('matches the kind it needs among library names used twice', () {
+      final plan = planSplitImport(
+        const SplitBundle(
+          exercises: [SharedExercise(title: 'Hold', timed: true)],
+          splits: [],
+        ),
+        library: [_exercise(1, 'Hold'), _exercise(2, 'hold', timed: true)],
+        splitTitles: const [],
+      );
+      expect(plan.existing, {0: 2});
+    });
+
     test('numbers a split whose name is taken', () {
       final plan = planSplitImport(
         SplitBundle.of([_split(), _split()], _library),

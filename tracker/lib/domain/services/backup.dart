@@ -18,6 +18,7 @@ import 'package:tracker/domain/services/split_share.dart'
         exerciseMuscles,
         freeName,
         matchExercise,
+        nameAndKind,
         normalizedName;
 
 /// A full copy of the app's data: every exercise, gym, split and workout,
@@ -255,14 +256,22 @@ BackupMerge planBackupMerge(
 
   // Exercises.
   var exerciseId = free.exercise;
-  final exerciseByName = {
-    for (final e in current.exercises)
-      normalizedName(e.title): (id: e.id, timed: e.timed),
+  final exerciseByKind = <(String, bool), int>{};
+  for (final e in current.exercises) {
+    exerciseByKind.putIfAbsent(nameAndKind(e.title, e.timed), () => e.id);
+  }
+  final incomingNames = {
+    for (final e in incoming.exercises) normalizedName(e.title),
   };
   final exerciseMap = <int, int>{};
   final newExercises = <Exercise>[];
   for (final exercise in incoming.exercises) {
-    final match = matchExercise(exercise.title, exercise.timed, exerciseByName);
+    final match = matchExercise(
+      exercise.title,
+      exercise.timed,
+      exerciseByKind,
+      incomingNames,
+    );
     if (match.id case final found?) {
       exerciseMap[exercise.id] = found;
       continue;
@@ -270,10 +279,7 @@ BackupMerge planBackupMerge(
     final copy = _copyExercise(exercise)
       ..id = exerciseId++
       ..title = match.title;
-    exerciseByName[normalizedName(match.title)] = (
-      id: copy.id,
-      timed: copy.timed,
-    );
+    exerciseByKind[nameAndKind(match.title, copy.timed)] = copy.id;
     exerciseMap[exercise.id] = copy.id;
     newExercises.add(copy);
   }

@@ -620,19 +620,22 @@ SplitImportPlan planSplitImport(
   required List<Exercise> library,
   required Iterable<String> splitTitles,
 }) {
-  final byName = <String, ({int id, bool timed})>{};
+  final byKind = <(String, bool), int>{};
   for (final e in library) {
-    byName.putIfAbsent(
-      normalizedName(e.title),
-      () => (id: e.id, timed: e.timed),
-    );
+    byKind.putIfAbsent(nameAndKind(e.title, e.timed), () => e.id);
   }
+  final incoming = {for (final e in bundle.exercises) normalizedName(e.title)};
   final existing = <int, int>{};
   final newExercises = <int>[];
   final newTitles = <int, String>{};
   final repeats = <int, int>{};
   for (final (i, exercise) in bundle.exercises.indexed) {
-    final match = matchExercise(exercise.title, exercise.timed, byName);
+    final match = matchExercise(
+      exercise.title,
+      exercise.timed,
+      byKind,
+      incoming,
+    );
     // An id below zero stands for one this import adds, by its place.
     if (match.id case final id? when id >= 0) {
       existing[i] = id;
@@ -642,7 +645,7 @@ SplitImportPlan planSplitImport(
     } else {
       newExercises.add(i);
       newTitles[i] = match.title;
-      byName[normalizedName(match.title)] = (id: -1 - i, timed: exercise.timed);
+      byKind[nameAndKind(match.title, exercise.timed)] = -1 - i;
     }
   }
   final taken = {for (final title in splitTitles) normalizedName(title)};
@@ -662,21 +665,36 @@ SplitImportPlan planSplitImport(
   );
 }
 
-/// The exercise of [byName] (by [normalizedName]) called [title] and held or
-/// counted as [timed] says, trying [title] numbered from 2 too. Without one,
-/// a null id and the first of those names that is free: a set's number means
-/// seconds or reps by its exercise, so the other kind never stands in.
+/// A name and whether it is held or counted: what makes two exercises of
+/// two libraries the same one.
+(String, bool) nameAndKind(String name, bool timed) =>
+    (normalizedName(name), timed);
+
+/// The exercise of [byKind] called [title] and held or counted as [timed]
+/// says, trying [title] numbered from 2 too. Without one, a null id and the
+/// first of those names that is free: a set's number means seconds or reps by
+/// its exercise, so the other kind never stands in. A numbered name the file
+/// gives one of its own exercises ([incoming], normalized) is left to it.
 ({int? id, String title}) matchExercise(
   String title,
   bool timed,
-  Map<String, ({int id, bool timed})> byName,
+  Map<(String, bool), int> byKind,
+  Set<String> incoming,
 ) {
   var candidate = title;
   for (var n = 2; ; n++) {
-    final found = byName[normalizedName(candidate)];
-    if (found == null) return (id: null, title: candidate);
-    if (found.timed == timed) return (id: found.id, title: candidate);
-    candidate = '$title $n';
+    final name = normalizedName(candidate);
+    if (n == 2 || !incoming.contains(name)) {
+      if (byKind[(name, timed)] case final id?) {
+        return (id: id, title: candidate);
+      }
+      if (!byKind.containsKey((name, !timed))) {
+        return (id: null, title: candidate);
+      }
+    }
+    final number = ' $n';
+    final base = clipText(title, maxNameLength - number.length).trim();
+    candidate = '$base$number';
   }
 }
 

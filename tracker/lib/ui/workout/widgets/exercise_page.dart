@@ -331,6 +331,9 @@ class _Lane {
   /// weight and reps.
   bool timedAtFirst = false;
 
+  /// The kind its rows were last filled as; null until the exercise loaded.
+  bool? loadedTimed;
+
   /// The row whose hold runs.
   _Row? get holding => hold?.isRunning ?? false ? holdRow : null;
 
@@ -1008,6 +1011,17 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       final removed = lane.rows.removeLast();
       if (identical(removed, _selected)) _selected = null;
       _disposeLater(removed);
+    }
+    // Switched between timed and counted: what is typed and not logged would
+    // be reread in the other unit.
+    if (lane.atGym?.exercise?.timed case final timed?) {
+      if (lane.loadedTimed == !timed) {
+        for (final row in lane.rows.skip(sets.length)) {
+          row.clear();
+        }
+        lane.toRestore.clear();
+      }
+      lane.loadedTimed = timed;
     }
     for (var i = 0; i < lane.rows.length && i < sets.length; i++) {
       final row = lane.rows[i];
