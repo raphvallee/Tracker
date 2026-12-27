@@ -1048,7 +1048,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         continue;
       }
       final row = lane.rows[i];
-      final planned = lane.plannedAt(i)?.isWarmup;
+      // The row's type, as [_isWarmup] reads it.
+      final planned = row.warmup ?? lane.plannedAt(i)?.isWarmup;
       final aboveWeight = planned ?? false
           ? previousWeight
           : workingWeight ?? previousWeight;

@@ -972,16 +972,25 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   }
 
   /// Asks [ask] for a step, keeping the steps after it (a hold, a drag on
-  /// the ruler) from asking again meanwhile.
+  /// the ruler) from asking again meanwhile. What the other field holds is
+  /// kept first: its own question must not open under this one, which would
+  /// take its focus. False when the step must not happen.
   Future<bool> _confirmStep(
     _Field field,
     int rowId,
-    Future<EntryAnswer> Function() ask,
+    Future<EntryAnswer> Function(SetDraft set) ask,
   ) async {
     _asking = true;
     try {
-      final answer = await ask();
-      if (!mounted) return false;
+      final other = field == _Field.weight ? _Field.reps : _Field.weight;
+      final kept = await _commitField(
+        other,
+        rowId: rowId,
+        text: _controllerOf(other).text,
+      );
+      if (!kept || !mounted || _openId != rowId) return false;
+      final answer = await ask(_draft.sets[_openIndex!]);
+      if (!mounted || _openId != rowId) return false;
       if (answer != EntryAnswer.use) _turnDown(field, rowId, answer);
       return answer == EntryAnswer.use;
     } finally {
@@ -1001,8 +1010,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   Future<void> _step(_Field field, int direction) async {
     final rowId = _openId;
-    final index = _openIndex;
-    if (rowId == null || index == null || _asking) return;
+    if (rowId == null || _openIndex == null || _asking) return;
     final current = _stepBase(field);
     if (field == _Field.weight) {
       final unit = weightUnitOf(context);
@@ -1013,14 +1021,13 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       final threshold = unit.heavyWeightThreshold;
       if ((current >= 0 && next < 0) ||
           (current <= threshold && next > threshold)) {
-        final set = _draft.sets[index];
         if (!await _confirmStep(
           field,
           rowId,
-          () => confirmWeightEntry(
+          (set) => confirmWeightEntry(
             context,
             next,
-            reps: _stepBase(_Field.reps),
+            reps: set.reps,
             timed: _openTimed,
             reference: _referenceOf(set),
           ),
@@ -1051,14 +1058,13 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           .clamp(math.min(1.0, math.max(current, minimumReps)), maximumReps)
           .toDouble();
       if (current <= highRepsThreshold && next > highRepsThreshold) {
-        final set = _draft.sets[index];
         if (!await _confirmStep(
           field,
           rowId,
-          () => confirmRepsEntry(
+          (set) => confirmRepsEntry(
             context,
             next,
-            weight: _stepBase(_Field.weight),
+            weight: displayWeightOf(context, set.weight),
             reference: _referenceOf(set),
           ),
         )) {

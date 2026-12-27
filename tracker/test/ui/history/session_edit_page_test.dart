@@ -250,6 +250,23 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Use 502.5 kg × 3?'), findsOneWidget);
+      await tapInDialog(tester, 'Change weight');
+
+      // A typed weight asks on its own, alone, and turned down takes the
+      // step with it.
+      await tester.enterText(field('edit set reps'), '200');
+      await tester.enterText(field('edit set weight'), '600');
+      await tester.tap(find.bySemanticsLabel('Increase reps'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ConfirmSheet), findsOneWidget);
+      expect(find.text('Use 600 kg × 200?'), findsOneWidget);
+      await tapInDialog(tester, 'Change weight');
+      expect(find.byType(ConfirmSheet), findsNothing);
+      expect(weightText(tester), '500');
+      expect(
+        tester.widget<TextField>(field('edit set reps')).controller!.text,
+        '200',
+      );
     });
 
     testWidgets('an out-of-range weight shows its error and is not kept', (
