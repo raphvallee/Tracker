@@ -15,6 +15,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "IncomingShares") {
       IncomingShares.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DeviceDates") {
+      DeviceDates.register(with: registrar)
+    }
   }
 }
 
@@ -98,5 +101,75 @@ class IncomingShares: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate {
       let data = try? Data(contentsOf: url)
     else { return nil }
     return String(data: data, encoding: .utf8)
+  }
+}
+
+/// Tells Flutter how the phone writes dates and times ("read"), and when that
+/// changed while the app was open ("changed"). iOS has no API for the 24-hour
+/// switch or the Date Format under Language & Region: both only show in the
+/// patterns made for `Locale.current` itself.
+class DeviceDates: NSObject, FlutterPlugin {
+  private let channel: FlutterMethodChannel
+
+  init(channel: FlutterMethodChannel) {
+    self.channel = channel
+  }
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "tracker/dates", binaryMessenger: registrar.messenger())
+    let instance = DeviceDates(channel: channel)
+    registrar.addMethodCallDelegate(instance, channel: channel)
+    NotificationCenter.default.addObserver(
+      instance, selector: #selector(localeChanged),
+      name: NSLocale.currentLocaleDidChangeNotification, object: nil)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "read":
+      var format: [String: Any] = [:]
+      format["hour24"] = DeviceDates.hour24()
+      format["monthFirst"] = DeviceDates.monthFirst()
+      result(format)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  @objc private func localeChanged() {
+    DispatchQueue.main.async { [weak self] in
+      self?.channel.invokeMethod("changed", arguments: nil)
+    }
+  }
+
+  private static func hour24() -> Bool? {
+    guard
+      let pattern = DateFormatter.dateFormat(
+        fromTemplate: "j", options: 0, locale: Locale.current)
+    else { return nil }
+    return fields(of: pattern).contains { $0 == "H" || $0 == "k" }
+  }
+
+  private static func monthFirst() -> Bool? {
+    let formatter = DateFormatter()
+    formatter.locale = Locale.current
+    formatter.dateStyle = .short
+    formatter.timeStyle = .none
+    let pattern = fields(of: formatter.dateFormat ?? "")
+    guard
+      let month = pattern.firstIndex(where: { $0 == "M" || $0 == "L" }),
+      let day = pattern.firstIndex(of: "d")
+    else { return nil }
+    return month < day
+  }
+
+  /// [pattern] without the words it quotes, whose letters are not fields.
+  private static func fields(of pattern: String) -> [Character] {
+    var quoted = false
+    return pattern.filter { character in
+      if character == "'" { quoted.toggle() }
+      return !quoted
+    }.map { $0 }
   }
 }

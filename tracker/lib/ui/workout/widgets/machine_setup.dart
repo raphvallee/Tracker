@@ -1,5 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 
@@ -13,6 +15,7 @@ class MachineSetupLine extends StatelessWidget {
     required this.gymName,
     required this.exerciseId,
     required this.exerciseName,
+    this.machine,
     this.note,
     this.showsName = false,
   });
@@ -21,6 +24,9 @@ class MachineSetupLine extends StatelessWidget {
   final String gymName;
   final int exerciseId;
   final String exerciseName;
+
+  /// Which of the exercise's machines; null while they have no names.
+  final ExerciseMachine? machine;
   final String? note;
 
   /// Names the exercise before the note, on a page with more than one.
@@ -45,6 +51,7 @@ class MachineSetupLine extends StatelessWidget {
           gymName: gymName,
           exerciseId: exerciseId,
           exerciseName: exerciseName,
+          machine: machine,
           note: note,
         ),
         child: Padding(
@@ -95,6 +102,7 @@ Future<void> showMachineSetupSheet(
   required String gymName,
   required int exerciseId,
   required String exerciseName,
+  ExerciseMachine? machine,
   String? note,
 }) {
   return showEditSheet<void>(
@@ -104,6 +112,7 @@ Future<void> showMachineSetupSheet(
       gymName: gymName,
       exerciseId: exerciseId,
       exerciseName: exerciseName,
+      machine: machine,
       note: note,
     ),
   );
@@ -116,6 +125,7 @@ class MachineSetupSheet extends StatefulWidget {
     required this.gymName,
     required this.exerciseId,
     required this.exerciseName,
+    this.machine,
     this.note,
   });
 
@@ -123,6 +133,9 @@ class MachineSetupSheet extends StatefulWidget {
   final String gymName;
   final int exerciseId;
   final String exerciseName;
+
+  /// Which of the exercise's machines; null while they have no names.
+  final ExerciseMachine? machine;
   final String? note;
 
   @override
@@ -141,16 +154,24 @@ class _MachineSetupSheetState extends State<MachineSetupSheet> {
   }
 
   Future<void> _save() async {
-    await RepositoryScope.maybeOf(context)?.gyms
-        .setMachineSetup(widget.gymId, widget.exerciseId, _note.text);
+    await RepositoryScope.maybeOf(context)?.gyms.setMachineSetup(
+      widget.gymId,
+      widget.exerciseId,
+      _note.text,
+      setupId: setupIdOf(widget.machine),
+    );
     if (mounted) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     return EditSheet(
-      title: '${widget.exerciseName} at ${widget.gymName}',
-      description: 'Seat, pads and handles: shown here at this gym only.',
+      title: widget.machine == null
+          ? '${widget.exerciseName} at ${widget.gymName}'
+          : '${widget.exerciseName} on ${widget.machine!.name}',
+      description: widget.machine == null
+          ? 'Seat, pads and handles: shown here at this gym only.'
+          : 'Seat, pads and handles: shown on this machine only.',
       onAction: _save,
       child: FTextField(
         control: FTextFieldControl.managed(controller: _note),

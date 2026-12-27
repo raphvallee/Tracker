@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:tracker/domain/models/app_theme.dart';
+import 'package:tracker/domain/models/date_time_format.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/number_entry.dart';
@@ -144,6 +145,8 @@ void main() {
         ],
         blockPromptDismissedAt: DateTime(2026, 12, 1, 10),
         theme: AppTheme.dark,
+        timeFormat: TimeFormat.twelveHour,
+        dateOrder: DateOrder.monthFirst,
       );
       final json = state.toJson();
       expect(json['v'], 13);

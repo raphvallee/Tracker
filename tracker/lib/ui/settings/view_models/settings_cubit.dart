@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/app_theme.dart';
+import 'package:tracker/domain/models/date_time_format.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/number_entry.dart';
@@ -29,7 +30,8 @@ class SettingsState {
     // with the training block or with every workout. v10 added how an
     // exercise is swapped, a setting since removed: its key is ignored.
     // v11 adds the theme (system, light or dark). v12 adds whether a hold
-    // fills the screen. v13 adds how a superset is laid out in a workout.
+    // fills the screen. v13 adds how a superset is laid out in a workout,
+    // and how times and dates are written.
     // Unknown future
     // versions fall back to defaults instead of crashing.
     switch (json['v'] as int? ?? 1) {
@@ -87,6 +89,8 @@ class SettingsState {
     this.blockPromptDismissedAt,
     this.oneTapExercise = false,
     this.theme = AppTheme.system,
+    this.timeFormat = TimeFormat.system,
+    this.dateOrder = DateOrder.system,
     this.holdFullScreen = false,
     this.supersetLayout = SupersetLayout.list,
   }) : splitsUsedAt = Map.unmodifiable(splitsUsedAt),
@@ -223,6 +227,11 @@ class SettingsState {
         supersetLayout:
             SupersetLayout.values.asNameMap()[json['supersetLayout']] ??
             SupersetLayout.list,
+        timeFormat:
+            TimeFormat.values.asNameMap()[json['timeFormat']] ??
+            TimeFormat.system,
+        dateOrder:
+            DateOrder.values.asNameMap()[json['dateOrder']] ?? DateOrder.system,
       );
 
   static List<TrainingBlock> _trainingBlocks(Object? json) {
@@ -307,6 +316,12 @@ class SettingsState {
   /// Whether the app is drawn light, dark, or as the device is set.
   final AppTheme theme;
 
+  /// The clock times are written on.
+  final TimeFormat timeFormat;
+
+  /// Whether dates start with the day or the month.
+  final DateOrder dateOrder;
+
   /// Whether the clock of a timed set fills the screen while it is held: as
   /// it was left by the last one, with no setting of its own.
   final bool holdFullScreen;
@@ -347,6 +362,8 @@ class SettingsState {
     Object? blockPromptDismissedAt = _unset,
     bool? oneTapExercise,
     AppTheme? theme,
+    TimeFormat? timeFormat,
+    DateOrder? dateOrder,
     bool? holdFullScreen,
     SupersetLayout? supersetLayout,
   }) {
@@ -378,6 +395,8 @@ class SettingsState {
           : blockPromptDismissedAt as DateTime?,
       oneTapExercise: oneTapExercise ?? this.oneTapExercise,
       theme: theme ?? this.theme,
+      timeFormat: timeFormat ?? this.timeFormat,
+      dateOrder: dateOrder ?? this.dateOrder,
       holdFullScreen: holdFullScreen ?? this.holdFullScreen,
       supersetLayout: supersetLayout ?? this.supersetLayout,
     );
@@ -408,6 +427,8 @@ class SettingsState {
       blockPromptDismissedAt == other.blockPromptDismissedAt &&
       oneTapExercise == other.oneTapExercise &&
       theme == other.theme &&
+      timeFormat == other.timeFormat &&
+      dateOrder == other.dateOrder &&
       holdFullScreen == other.holdFullScreen &&
       supersetLayout == other.supersetLayout;
 
@@ -439,6 +460,8 @@ class SettingsState {
       oneTapExercise,
       graphScope,
       theme,
+      timeFormat,
+      dateOrder,
       holdFullScreen,
       supersetLayout,
     ),
@@ -489,6 +512,8 @@ class SettingsState {
     'blockPromptDismissedAt': blockPromptDismissedAt?.toUtc().toIso8601String(),
     'oneTapExercise': oneTapExercise,
     'theme': theme.name,
+    'timeFormat': timeFormat.name,
+    'dateOrder': dateOrder.name,
     'holdFullScreen': holdFullScreen,
     'supersetLayout': supersetLayout.name,
   };
@@ -613,6 +638,11 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       emit(state.copyWith(supersetLayout: layout));
 
   void setTheme(AppTheme theme) => emit(state.copyWith(theme: theme));
+
+  void setTimeFormat(TimeFormat format) =>
+      emit(state.copyWith(timeFormat: format));
+
+  void setDateOrder(DateOrder order) => emit(state.copyWith(dateOrder: order));
 
   void setEffectiveReps(bool value) =>
       emit(state.copyWith(effectiveReps: value));

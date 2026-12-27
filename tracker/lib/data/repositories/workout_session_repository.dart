@@ -1,8 +1,10 @@
 import 'package:isar_community/isar.dart';
 
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
 
@@ -150,6 +152,42 @@ class WorkoutSessionRepository {
         .sortByStartTimeDesc()
         .findFirst();
     return _previousOf(session, exerciseId);
+  }
+
+  /// [exercise]'s sets in the most recent (visible) session that did it on
+  /// [slot], or null when none did.
+  Future<PreviousPerformance?> getPreviousPerformanceOn(
+    Exercise exercise,
+    MachineSlot slot,
+  ) async {
+    final sessions = await _filtered()
+        .setsElement((set) => set.exerciseIdEqualTo(exercise.id))
+        .sortByStartTimeDesc()
+        .findAll();
+    for (final session in sessions) {
+      final previous = _previousOf(session, exercise.id)!.on(exercise, slot);
+      if (previous.slotOf(exercise) == slot) return previous;
+    }
+    return null;
+  }
+
+  /// The machine [exercise] was last started on at [gymId]
+  /// ([ExerciseMachine.id]); null when it has none there, or none was used.
+  Future<int?> getLastMachine(Exercise exercise, int? gymId) async {
+    final here = {
+      for (final machine in machinesAt(exercise, gymId)) machine.id,
+    };
+    if (here.isEmpty) return null;
+    final sessions = await _isar.workoutSessions
+        .filter()
+        .setsElement((set) => set.exerciseIdEqualTo(exercise.id))
+        .sortByStartTimeDesc()
+        .findAll();
+    for (final session in sessions) {
+      final id = _previousOf(session, exercise.id)!.slotOf(exercise).machineId;
+      if (here.contains(id)) return id;
+    }
+    return null;
   }
 
   PreviousPerformance? _previousOf(WorkoutSession? session, int exerciseId) {

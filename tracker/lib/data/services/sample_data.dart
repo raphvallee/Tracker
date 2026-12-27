@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/data/services/seed.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_session.dart';
@@ -62,6 +63,9 @@ typedef _Planned = (String, int warmups, int sets, int min, int? max);
 
 /// The planned exercises done as a superset with the one after them.
 const _supersetWithNext = {'Lat Pulldown'};
+
+/// The exercise the home gym has two machines for.
+const _twoMachines = 'Lat Pulldown';
 
 const _ppl = <(String, List<_Planned>)>[
   (
@@ -138,6 +142,20 @@ Future<SampleData> seedSampleData(
     order: 1,
   );
   await repo.gyms.putAll([home, away]);
+
+  // Two pulldowns side by side: which one it is changes with the day.
+  final stackId = await repo.exercises.addMachine(
+    ids[_twoMachines]!,
+    name: 'Life Fitness',
+    loading: MachineLoading.stack,
+    gymId: home.id,
+  );
+  final platesId = await repo.exercises.addMachine(
+    ids[_twoMachines]!,
+    name: 'Hammer Strength',
+    loading: MachineLoading.plates,
+    gymId: home.id,
+  );
 
   WorkoutSplit split(
     String title,
@@ -230,9 +248,17 @@ Future<SampleData> seedSampleData(
       // At the away gym each machine and cable reads its own way for the
       // same effort (pulleys, cams, stacks differ machine by machine);
       // plates weigh the same anywhere.
+      final onPlates = !atAway && name == _twoMachines && daysAgo % 4 == 0;
       final scale = atAway && machines.contains(name)
           ? 1 / _awayFactorOf(name)
+          : onPlates
+          ? 1.25
           : 1.0;
+      final machineId = atAway || name != _twoMachines
+          ? null
+          : onPlates
+          ? platesId
+          : stackId;
       final working = round(
         oneRm / (1 + reps / 30) * (0.95 + random.nextDouble() * 0.04) * scale,
         l.step,
@@ -241,6 +267,7 @@ Future<SampleData> seedSampleData(
         sets.add(
           WorkoutSet(
             exerciseId: ids[name]!,
+            machineId: machineId,
             weight: round(working * (w == 0 ? 0.5 : 0.7), l.step),
             reps: w == 0 ? 10 : 5,
             type: SetType.warmup,
@@ -253,6 +280,7 @@ Future<SampleData> seedSampleData(
         sets.add(
           WorkoutSet(
             exerciseId: ids[name]!,
+            machineId: machineId,
             weight: working,
             reps: math.max(1, reps - tired - (s == count - 1 ? tired : 0)),
             order: sets.length,
