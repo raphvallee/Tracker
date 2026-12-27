@@ -53,7 +53,17 @@ Future<void> main() async {
   }, (error, stack) => AppLog.error('zone', error, stack));
 }
 
+/// The saved state once opened. It holds a lock on its file, so another try
+/// must reuse it: opening it again fails on Windows.
+HydratedStorage? _storage;
+
+/// Set while the app starts, and for good once it has: a second tap on Retry
+/// must not start it again, or put [StartupError] over it.
+bool _starting = false;
+
 Future<void> _bootstrap() async {
+  if (_starting) return;
+  _starting = true;
   // While the files are opened, which this does not wait for.
   scheduleMicrotask(warmUpLaunch);
   final String documentsPath;
@@ -63,7 +73,7 @@ Future<void> _bootstrap() async {
     documentsPath = (await getApplicationDocumentsDirectory()).path;
     // First, so that a failed open is in the log file.
     AppLog.init(documentsPath);
-    storage = await HydratedStorage.build(
+    storage = _storage ??= await HydratedStorage.build(
       storageDirectory: HydratedStorageDirectory(documentsPath),
     );
     HydratedBloc.storage = storage;
@@ -71,6 +81,7 @@ Future<void> _bootstrap() async {
   } catch (error, stackTrace) {
     AppLog.error('startup', error, stackTrace);
     // Nothing is deleted or reset: what cannot be opened stays for later.
+    _starting = false;
     runApp(const StartupError(onRetry: _bootstrap));
     return;
   }

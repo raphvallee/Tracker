@@ -86,6 +86,8 @@ class _NewExercisePageState extends State<NewExercisePage> {
   Set<Muscle> get _shownSecondary => _secondary.difference(_primary);
 
   Future<void> _save() async {
+    // The button is disabled only from the next frame on.
+    if (_saving) return;
     setState(() {
       _duplicateError = null;
       _saveAttempted = true;
@@ -94,6 +96,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
 
     final repo = RepositoryScope.maybeOf(context);
     final name = _title.text.trim();
+    setState(() => _saving = true);
     Exercise? duplicate;
     final checked = await tryWrite(context, 'exercise-editor', () async {
       duplicate = await repo?.exercises.getByTitle(
@@ -101,7 +104,9 @@ class _NewExercisePageState extends State<NewExercisePage> {
         excludeId: widget.exercise?.id,
       );
     });
-    if (!checked || !mounted) return;
+    if (!mounted) return;
+    if (!checked || duplicate != null) setState(() => _saving = false);
+    if (!checked) return;
     if (duplicate != null) {
       final title = duplicate!.title;
       setState(() => _duplicateError = '"$title" already exists.');
@@ -109,7 +114,6 @@ class _NewExercisePageState extends State<NewExercisePage> {
       return;
     }
 
-    setState(() => _saving = true);
     final exercise =
         widget.exercise ??
         Exercise(title: name, primaryMuscle: const [], equipment: const []);

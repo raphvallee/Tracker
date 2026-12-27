@@ -9,6 +9,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -83,6 +84,8 @@ class _SplitsPageState extends State<SplitsPage>
   /// slide into place on every open.
   List<SplitDayVisit>? _visits;
   bool _visitsFailed = false;
+  StreamSubscription<List<WorkoutSplit>>? _splitsSubscription;
+  bool _splitsFailed = false;
 
   /// Numbers the visit reads: only the newest one is shown.
   int _visitReads = 0;
@@ -111,16 +114,8 @@ class _SplitsPageState extends State<SplitsPage>
       _visits = const [];
       return;
     }
+    _watchSplits(repo);
     _subscriptions
-      ..add(
-        repo.splits.watchAll().listen(
-          (splits) => setWhenSeen(
-            () =>
-                _splits = [...splits]
-                  ..sort((a, b) => a.order.compareTo(b.order)),
-          ),
-        ),
-      )
       ..add(
         repo.exercises.watchAll().listen(
           (exercises) => setWhenSeen(() {
@@ -144,6 +139,27 @@ class _SplitsPageState extends State<SplitsPage>
       );
     }
     _loadVisits();
+  }
+
+  void _watchSplits(TrackerRepository repo) {
+    unawaited(_splitsSubscription?.cancel());
+    _splitsSubscription = repo.splits.watchAll().listen(
+      (splits) => setWhenSeen(() {
+        _splits = [...splits]..sort((a, b) => a.order.compareTo(b.order));
+        _splitsFailed = false;
+      }),
+      onError: (Object error, StackTrace stackTrace) {
+        AppLog.error('splits', error, stackTrace);
+        if (mounted) setWhenSeen(() => _splitsFailed = true);
+      },
+    );
+  }
+
+  void _retry() {
+    final repo = RepositoryScope.maybeOf(context);
+    if (repo == null) return;
+    _watchSplits(repo);
+    unawaited(_loadVisits());
   }
 
   Future<void> _loadVisits() async {
@@ -170,6 +186,7 @@ class _SplitsPageState extends State<SplitsPage>
 
   @override
   void dispose() {
+    unawaited(_splitsSubscription?.cancel());
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
@@ -267,10 +284,12 @@ class _SplitsPageState extends State<SplitsPage>
           child: MaxWidth(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-              child: _visitsFailed && visits == null
+              child:
+                  (_splitsFailed && splits == null) ||
+                      (_visitsFailed && visits == null)
                   ? LoadError(
                       message: 'Could not load your splits.',
-                      onRetry: _loadVisits,
+                      onRetry: _retry,
                     )
                   : splits == null || visits == null
                   ? const SizedBox.shrink()

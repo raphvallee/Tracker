@@ -66,12 +66,11 @@ class HistoryEntry {
   /// Every word it can be searched by.
   final Set<String> words;
 
-  /// How long it took, in whole minutes; null while it has no end.
+  /// How long it took, in whole minutes; null when unknown
+  /// (see [sessionLength]).
   int? get minutes {
-    final end = this.end;
-    if (end == null) return null;
-    final length = end.difference(start).inMinutes;
-    return length < 0 ? 0 : length;
+    final length = sessionLength(start, end)?.inMinutes;
+    return length == null || length >= 0 ? length : 0;
   }
 }
 

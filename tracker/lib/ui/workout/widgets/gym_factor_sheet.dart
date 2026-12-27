@@ -106,7 +106,12 @@ class _GymFactorSheetState extends State<GymFactorSheet> {
     );
   }
 
+  /// Set while a factor is written: a second tap would close the page
+  /// beneath the sheet too.
+  bool _saving = false;
+
   Future<void> _save() async {
+    if (_saving) return;
     final factor = _factor;
     if (factor == null) {
       setState(() => _error = 'Enter both weights.');
@@ -120,29 +125,36 @@ class _GymFactorSheetState extends State<GymFactorSheet> {
       return;
     }
     final repo = RepositoryScope.maybeOf(context);
-    final saved = await tryWrite(
-      context,
-      'gym-factor',
+    await _write(
       () async => repo?.gyms.setExerciseFactor(
         _conversion.basisGym.id,
         widget.exerciseId,
         factor,
       ),
     );
-    if (saved && mounted) Navigator.of(context).pop();
   }
 
   Future<void> _useEstimate() async {
+    if (_saving) return;
     final repo = RepositoryScope.maybeOf(context);
-    final saved = await tryWrite(
-      context,
-      'gym-factor',
+    await _write(
       () async => repo?.gyms.clearExerciseFactor(
         _conversion.basisGym.id,
         widget.exerciseId,
       ),
     );
-    if (saved && mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _write(Future<void> Function() write) async {
+    _saving = true;
+    final saved = await tryWrite(context, 'gym-factor', write);
+    // Swiped away during the write: a pop would close the page beneath.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    if (saved) {
+      Navigator.of(context).pop();
+    } else {
+      _saving = false;
+    }
   }
 
   @override

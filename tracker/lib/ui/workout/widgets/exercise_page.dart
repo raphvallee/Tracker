@@ -51,6 +51,7 @@ import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
+import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -2265,22 +2266,34 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// The gym does not have it: remembers that, then goes on to the choice.
   Future<void> _markMissing(_Lane lane, int gymId) async {
-    await setExerciseAvailable(
+    final saved = await tryWrite(
       context,
-      gymId: gymId,
-      exerciseId: lane.exerciseId,
-      available: false,
+      'gym-availability',
+      () => setExerciseAvailable(
+        context,
+        gymId: gymId,
+        exerciseId: lane.exerciseId,
+        available: false,
+      ),
     );
-    if (mounted) _swap(lane);
+    if (saved && mounted) _swap(lane);
   }
 
   /// Back to the exercise the day plans, which the gym then has again.
   Future<void> _putBack(_Lane lane, ({int id, String name}) planned) async {
     final gym = lane.atGym?.gym;
     if (gym != null && gym.unavailableExercises.contains(planned.id)) {
-      await RepositoryScope.maybeOf(context)?.gyms
-          .setExerciseAvailable(gym.id, planned.id, available: true);
-      if (!mounted) return;
+      final repo = RepositoryScope.maybeOf(context);
+      final saved = await tryWrite(
+        context,
+        'gym-availability',
+        () async => repo?.gyms.setExerciseAvailable(
+          gym.id,
+          planned.id,
+          available: true,
+        ),
+      );
+      if (!saved || !mounted) return;
       showFToast(
         context: context,
         title: Text('${planned.name} is back at ${gym.name}'),

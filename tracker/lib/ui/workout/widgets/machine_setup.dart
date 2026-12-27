@@ -141,7 +141,13 @@ class _MachineSetupSheetState extends State<MachineSetupSheet> {
     super.dispose();
   }
 
+  /// Set while the setup is written: a second tap would close the page
+  /// beneath the sheet too.
+  bool _saving = false;
+
   Future<void> _save() async {
+    if (_saving) return;
+    _saving = true;
     final repo = RepositoryScope.maybeOf(context);
     final saved = await tryWrite(
       context,
@@ -152,7 +158,13 @@ class _MachineSetupSheetState extends State<MachineSetupSheet> {
         _note.text,
       ),
     );
-    if (saved && mounted) Navigator.of(context).pop();
+    // Swiped away during the write: a pop would close the page beneath.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    if (saved) {
+      Navigator.of(context).pop();
+    } else {
+      _saving = false;
+    }
   }
 
   @override

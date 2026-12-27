@@ -3,6 +3,7 @@ import 'package:isar_community/isar.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
 
@@ -112,9 +113,10 @@ class WorkoutSessionRepository {
             splitId: splitIds[i]!,
             dayIndex: dayIndexes[i]!,
             startTime: startTimes[i],
-            duration: i < endTimes.length
-                ? endTimes[i]?.difference(startTimes[i])
-                : null,
+            duration: sessionLength(
+              startTimes[i],
+              i < endTimes.length ? endTimes[i] : null,
+            ),
           ),
     ];
   }

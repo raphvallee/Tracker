@@ -209,6 +209,9 @@ class _EditGymSheetState extends State<EditGymSheet> {
 
   String? _nameError;
 
+  /// Set while the gym is written: a second tap must not add it twice.
+  bool _saving = false;
+
   @override
   void initState() {
     super.initState();
@@ -226,6 +229,7 @@ class _EditGymSheetState extends State<EditGymSheet> {
   }
 
   Future<void> _save([GymAction? action]) async {
+    if (_saving) return;
     final nameText = _name.text.trim();
     final nameError = _gymNameError(nameText);
     if (nameError != null) {
@@ -246,6 +250,7 @@ class _EditGymSheetState extends State<EditGymSheet> {
       ],
     )..id = widget.initial.id;
 
+    _saving = true;
     var taken = false;
     final saved = await tryWrite(context, 'gym-save', () async {
       final existing = await widget.getExistingGyms?.call() ?? const <Gym>[];
@@ -254,7 +259,10 @@ class _EditGymSheetState extends State<EditGymSheet> {
       );
       if (!taken) await widget.save?.call(candidate);
     });
-    if (!saved || !mounted) return;
+    // Swiped away during the write: a pop would close the page beneath.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    if (!saved || taken) _saving = false;
+    if (!saved) return;
     if (taken) {
       showFToast(
         context: context,

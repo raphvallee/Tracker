@@ -149,13 +149,14 @@ class _HistoryPageState extends State<HistoryPage> {
               onError: _onLoadError,
             ),
           )
-          // Splits, their days, exercises and gyms can be renamed.
+          // Splits and their days can be renamed. Only search names them,
+          // and opening it reads them again.
           ..add(
-            repo.splits.watchChanges().listen(
-              (_) => _onDataChanged(),
-              onError: _onLoadError,
-            ),
+            repo.splits.watchChanges().listen((_) {
+              if (_searching) _onDataChanged();
+            }, onError: _onLoadError),
           )
+          // Exercises and gyms can be renamed.
           ..add(
             repo.exercises.watchChanges().listen(
               (_) => _onDataChanged(),
@@ -1261,9 +1262,9 @@ class _SessionRow extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: <Widget>[
-                  if (end != null)
+                  if (sessionLength(start, end) case final length?)
                     Text(
-                      lengthLabel(end.difference(start)),
+                      lengthLabel(length),
                       maxLines: 1,
                       style: type.xs.copyWith(
                         fontWeight: FontWeight.w600,
