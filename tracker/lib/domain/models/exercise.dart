@@ -21,6 +21,7 @@ class Exercise {
     this.secondaryMuscle,
     this.movementPatterns = const [],
     this.timed = false,
+    this.machines = const [],
   });
 
   Id id = Isar.autoIncrement;
@@ -41,6 +42,69 @@ class Exercise {
   /// [WorkoutSet.reps] holds the seconds, its weight is optional (0 without
   /// one). Set in the exercise's editor.
   bool timed;
+
+  /// The machines it is done on, when the person tells them apart: two leg
+  /// presses in one gym, or a plate-loaded and a stack chest press. Empty
+  /// while every gym has one, which then needs no name.
+  List<ExerciseMachine> machines;
+}
+
+/// One machine an exercise is done on. Sets name it by [id]
+/// (`WorkoutSet.machineId`).
+@embedded
+class ExerciseMachine {
+  ExerciseMachine({
+    this.id = 0,
+    this.name = '',
+    this.loading,
+    this.gymId,
+    this.earlier = false,
+    this.isBaseline = false,
+    this.factor,
+    this.samples = 0,
+    this.spread = 0,
+  });
+
+  /// Unique within its exercise.
+  int id;
+
+  /// A brand or a nickname: "Hammer Strength".
+  String name;
+
+  /// How it is loaded; null when the person never said.
+  @Enumerated(EnumType.name)
+  MachineLoading? loading;
+
+  /// The gym it stands in; null when it was added with no gym saved, and
+  /// then it can be picked at every gym.
+  int? gymId;
+
+  /// Whether it also stands for the sets logged at [gymId] before this
+  /// exercise had machines there.
+  bool earlier;
+
+  /// Whether the exercise's other machines are measured against this one.
+  bool isBaseline;
+
+  /// Baseline kilograms per kilogram here, only ever estimated from logged
+  /// workouts; null until it is measured (see `gym_equivalence.dart`).
+  double? factor;
+
+  /// The workouts [factor] came from.
+  int samples;
+
+  /// How far those workouts typically sit from [factor].
+  double spread;
+}
+
+enum MachineLoading {
+  stack('Weight stack'),
+  plates('Plates'),
+  cable('Cable');
+
+  const MachineLoading(this.label);
+
+  final String label;
 }
 
 enum Equipment {

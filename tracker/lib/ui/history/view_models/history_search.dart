@@ -1,6 +1,7 @@
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/domain/services/history_filter.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
 
@@ -11,7 +12,7 @@ class SplitOption {
 
   final int id;
   final String name;
-  final List<({int index, String name})> days;
+  final List<({int id, String name})> days;
 }
 
 /// Everything History's search and filters read, read at once when search
@@ -56,7 +57,7 @@ class HistorySearchData {
     final entries = <HistoryEntry>[];
     for (final session in sessions) {
       final split = splits[session.splitId];
-      final day = splitDayOf(split, session.splitDayIndex);
+      final day = splitDayOf(split, session.splitDayId);
       final entry = HistoryEntry.of(
         session,
         splitName: split?.title,
@@ -78,14 +79,14 @@ class HistorySearchData {
         hasFree = true;
       } else if (split != null) {
         final days = trainedDays.putIfAbsent(split.id, () => <int>{});
-        if (day != null) days.add(session.splitDayIndex!);
+        if (day != null) days.add(day.id);
       }
     }
 
     List<int> byUse(Map<int, int> use, String Function(int) name) =>
         use.keys.toList()..sort((a, b) {
           final byCount = use[b]!.compareTo(use[a]!);
-          return byCount != 0 ? byCount : name(a).compareTo(name(b));
+          return byCount != 0 ? byCount : compareNames(name(a), name(b));
         });
 
     return HistorySearchData._(
@@ -100,8 +101,8 @@ class HistorySearchData {
               id: split.id,
               name: split.title,
               days: [
-                for (final (index, day) in split.splitDays.indexed)
-                  if (days.contains(index)) (index: index, name: day.title),
+                for (final day in split.splitDays)
+                  if (days.contains(day.id)) (id: day.id, name: day.title),
               ],
             ),
       ],
@@ -157,7 +158,7 @@ class HistorySearchData {
         for (final split in splits)
           if (split.id == key.splitId)
             for (final day in split.days)
-              if (day.index == key.dayIndex) day.name,
+              if (day.id == key.dayId) day.name,
       ].firstOrNull ??
       'Day';
 

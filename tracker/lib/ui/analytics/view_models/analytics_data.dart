@@ -61,6 +61,18 @@ class AnalyticsData {
 
   String exerciseName(int id) => _exerciseNames[id] ?? unknownExerciseName;
 
+  late final Set<int> _timed = {
+    for (final exercise in exercises)
+      if (exercise.timed) exercise.id,
+  };
+
+  bool hasExercise(int id) => _exerciseNames.containsKey(id);
+
+  /// [config] with a measure its exercise can show.
+  GraphConfig fitting(GraphConfig config) => hasExercise(config.exerciseId)
+      ? config.fitting(timed: _timed.contains(config.exerciseId))
+      : config;
+
   WorkoutSession? session(int id) {
     for (final session in sessions) {
       if (session.id == id) return session;
@@ -122,9 +134,10 @@ class AnalyticsData {
     DateTime? now,
   }) {
     final at = now ?? DateTime.now();
+    final metric = fitting(config).metric;
     GraphSeries read(GraphTimeframe range, {DateTime? notBefore}) => series(
       exerciseId: config.exerciseId,
-      metric: config.metric,
+      metric: metric,
       range: range,
       now: at,
       notBefore: notBefore,
@@ -132,7 +145,7 @@ class AnalyticsData {
     if (blockStart == null) return read(range);
     return _compared[(
       config.exerciseId,
-      config.metric,
+      metric,
       range,
       DateTime(at.year, at.month, at.day),
       blockStart,
@@ -145,7 +158,7 @@ class AnalyticsData {
             overall: graphOverall(
               sessions: sessions,
               exerciseId: config.exerciseId,
-              metric: config.metric,
+              metric: metric,
               period: graphPeriodOf(range),
               now: at,
               weights: weights,
@@ -153,7 +166,7 @@ class AnalyticsData {
             // The newest value in the block, however short the range is; volume
             // reads the same weeks or months as the graph.
             block: read(
-              config.metric == GraphMetric.volume ? range : GraphTimeframe.all,
+              metric == GraphMetric.volume ? range : GraphTimeframe.all,
               notBefore: blockStart,
             ).latest,
           ),

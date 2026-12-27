@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/analytics.dart';
 
 // The number on a machine or cable is not the load the lifter moves:
@@ -13,7 +14,9 @@ import 'package:tracker/domain/services/analytics.dart';
 // logged workouts, never from what the lifter thinks the ratio is. The
 // primary gym is home, at 1. The ratio belongs to one pair of machines: a
 // gym has no overall factor, and a machine not measured there yet has none
-// ([FactorSource.unknown]), so its weights are never converted.
+// ([FactorSource.unknown]), so its weights are never converted. A gym with
+// two of them names them ([ExerciseMachine]), and each then has its own
+// factor against the most used one at home.
 
 /// Whether [exercise]'s weights differ from gym to gym: machines and
 /// cables do, unless it is held for a time.
@@ -24,9 +27,15 @@ bool convertsAcrossGyms(Exercise exercise) =>
 
 /// Factors outside this range are taken for a mistake, not a gym. A 2:1
 /// pulley against a 1:1 one is exactly 2, and some cable stacks run 4:1, so
-/// the range takes those with room for a noisy workout.
-const double minGymFactor = 0.1;
+/// the range takes those with room for a noisy workout. The limit is the same
+/// both ways round: neither machine reads more than five times the other.
 const double maxGymFactor = 5.0;
+const double minGymFactor = 1 / maxGymFactor;
+
+/// Whether [factor] is within [minGymFactor] and [maxGymFactor], with room
+/// for what a change of unit rounds off.
+bool isPlausibleFactor(double factor) =>
+    factor >= minGymFactor - 1e-9 && factor <= maxGymFactor + 1e-9;
 
 /// A factor worked out from workouts at two gyms.
 class FactorEstimate {
@@ -57,61 +66,221 @@ const double _extrapolationDays = 30;
 /// for a factor to be read from the two.
 const double _maxGapDays = 60;
 
+/// After how long a workout weighs half as much in a factor.
+const double _halfLifeDays = 180;
+
 /// The most a trend may climb or fall per day, as a share of its level:
 /// 12% a month. Two close noisy workouts must not make a steep line.
 const double _maxDailyChange = 0.004;
 
-/// [exerciseId]'s factor at [gymId] against [homeGymId], from past workouts
-/// only: each workout at [gymId] is set against the home estimated 1RM on
-/// its day, read from the home workouts around it, so getting stronger
-/// between two visits never reads as a lighter gym. A workout with no home
-/// workout after it yet waits for one: the home trend is never carried past
-/// the last home workout, so nothing assumes progress. The factor is the
-/// recency-weighted median of those ratios. Null without a workout at
-/// [gymId] between home workouts. With [effectiveReps], a rated set also
-/// counts the reps it had left ([effectiveRepsOf]), so going easier on an
-/// unfamiliar machine never reads as a heavier one.
-FactorEstimate? estimateExerciseFactor(
-  List<WorkoutSession> sessions, {
-  required int exerciseId,
-  required int homeGymId,
-  required int gymId,
-  DateTime? now,
-  Duration halfLife = const Duration(days: 180),
-  bool effectiveReps = false,
+/// Which machine a set was done on, as far as weights can tell: a named one
+/// ([ExerciseMachine.id]), else the one a gym has without a name. Two sets
+/// of an exercise on the same slot always compare as logged.
+typedef MachineSlot = ({int? machineId, int? gymId});
+
+/// The slot of a set of [exercise] logged with [machineId] at [gymId]. A set
+/// logged before the exercise had machines there belongs to the one that
+/// stands for them ([ExerciseMachine.earlier]).
+MachineSlot machineSlotOf(
+  Exercise exercise, {
+  required int? machineId,
+  required int? gymId,
 }) {
-  final home = <_Point>[];
-  final away = <_Point>[];
-  DateTime? latest;
-  for (final session in sessions) {
-    final bucket = session.gymId == homeGymId
-        ? home
-        : session.gymId == gymId
-        ? away
-        : null;
-    if (bucket == null) continue;
-    final best = _bestOneRm(session, exerciseId, effectiveReps: effectiveReps);
-    if (best == null) continue;
-    bucket.add(_Point(_dayOf(session.startTime), best));
-    if (latest == null || session.startTime.isAfter(latest)) {
-      latest = session.startTime;
+  if (machineId != null) return (machineId: machineId, gymId: null);
+  for (final machine in exercise.machines) {
+    if (machine.earlier && machine.gymId == gymId) {
+      return (machineId: machine.id, gymId: null);
     }
   }
+  return (machineId: null, gymId: gymId);
+}
+
+/// [exercise]'s machine with [id]; null without one.
+ExerciseMachine? machineById(Exercise exercise, int? id) {
+  if (id == null) return null;
+  for (final machine in exercise.machines) {
+    if (machine.id == id) return machine;
+  }
+  return null;
+}
+
+/// The machines of [exercise] that can be picked at [gymId]: the ones that
+/// stand there, and the ones added with no gym saved.
+List<ExerciseMachine> machinesAt(Exercise exercise, int? gymId) =>
+    !convertsAcrossGyms(exercise)
+    ? const []
+    : [
+        for (final machine in exercise.machines)
+          if (machine.gymId == null || machine.gymId == gymId) machine,
+      ];
+
+/// How one exercise's machines compare, worked out from [sessions].
+class MachineFactors {
+  const MachineFactors({required this.baseline, required this.estimates});
+
+  /// The machine the others are measured against: the home gym's most used
+  /// one, else the most used named one. Null when there is none.
+  final MachineSlot? baseline;
+  final Map<MachineSlot, FactorEstimate> estimates;
+}
+
+/// Measures [exercise]'s machines against each other, from past workouts
+/// only: each workout on another machine is set against the baseline's
+/// estimated 1RM on its day, read from the workouts around it, so getting
+/// stronger between two visits never reads as a lighter machine. A workout
+/// with none on the baseline after it yet waits for one: the trend is never
+/// carried past its last workout, so nothing assumes progress. A factor is
+/// the recency-weighted median of those ratios. When a workout used two
+/// machines only the first counts, the second one was done tired. Sets read as
+/// for every 1RM ([oneRmOf]).
+MachineFactors measureMachines(
+  Exercise exercise,
+  List<WorkoutSession> sessions, {
+  required int? homeGymId,
+  DateTime? now,
+}) {
+  final slots = <MachineSlot, List<_Point>>{};
+  for (final session in sessions) {
+    final first = _firstSlot(
+      session,
+      (id) => id == exercise.id ? exercise : null,
+    );
+    if (first == null) continue;
+    final best = _bestOneRm(session, exercise, slot: first.slot);
+    if (best == null) continue;
+    (slots[first.slot] ??= []).add(_Point(_dayOf(session.startTime), best));
+  }
+  MachineSlot? most(Iterable<MachineSlot> among) {
+    MachineSlot? most;
+    for (final slot in among) {
+      final uses = slots[slot]?.length ?? 0;
+      if (uses > 0 && uses > (slots[most]?.length ?? 0)) most = slot;
+    }
+    return most;
+  }
+
+  MachineSlot named(ExerciseMachine machine) =>
+      (machineId: machine.id, gymId: null);
+  final baseline =
+      most([
+        (machineId: null, gymId: homeGymId),
+        for (final machine in machinesAt(exercise, homeGymId)) named(machine),
+      ]) ??
+      most([for (final machine in exercise.machines) named(machine)]);
+  if (baseline == null) {
+    return const MachineFactors(baseline: null, estimates: {});
+  }
+  return MachineFactors(
+    baseline: baseline,
+    estimates: _estimatesAgainst(slots, baseline, now: now),
+  );
+}
+
+/// The machines of all of [exercises] (by id) against the most used one of
+/// them, by the rules of [measureMachines], and how many workouts started on
+/// each one that was logged.
+({
+  ({int exerciseId, MachineSlot slot})? reference,
+  Map<({int exerciseId, MachineSlot slot}), int> uses,
+  Map<({int exerciseId, MachineSlot slot}), FactorEstimate> estimates,
+})
+measureAcrossExercises(
+  Map<int, Exercise> exercises,
+  List<WorkoutSession> sessions, {
+  DateTime? now,
+}) {
+  final points = <({int exerciseId, MachineSlot slot}), List<_Point>>{};
+  for (final session in sessions) {
+    for (final set in session.sets) {
+      final exercise = exercises[set.exerciseId];
+      if (exercise == null || set.isWarmup || set.weight <= 0) continue;
+      points.putIfAbsent((
+        exerciseId: exercise.id,
+        slot: machineSlotOf(
+          exercise,
+          machineId: set.machineId,
+          gymId: session.gymId,
+        ),
+      ), () => []);
+    }
+    final first = _firstSlot(session, (id) => exercises[id]);
+    if (first == null) continue;
+    final best = _bestOneRm(
+      session,
+      exercises[first.exerciseId]!,
+      slot: first.slot,
+    );
+    if (best == null) continue;
+    points[first]!.add(_Point(_dayOf(session.startTime), best));
+  }
+  ({int exerciseId, MachineSlot slot})? reference;
+  for (final MapEntry(key: machine, value: done) in points.entries) {
+    if (done.length > (points[reference]?.length ?? 0)) reference = machine;
+  }
+  return (
+    reference: reference,
+    uses: {for (final e in points.entries) e.key: e.value.length},
+    estimates: reference == null
+        ? const {}
+        : _estimatesAgainst(points, reference, now: now),
+  );
+}
+
+/// The first machine [session] did a working set on, among the exercises
+/// [exerciseOf] knows; null without one.
+({int exerciseId, MachineSlot slot})? _firstSlot(
+  WorkoutSession session,
+  Exercise? Function(int id) exerciseOf,
+) {
+  WorkoutSet? first;
+  Exercise? of;
+  for (final set in session.sets) {
+    if (set.isWarmup || set.weight <= 0) continue;
+    if (first != null && set.order >= first.order) continue;
+    final exercise = exerciseOf(set.exerciseId);
+    if (exercise == null) continue;
+    first = set;
+    of = exercise;
+  }
+  if (first == null || of == null) return null;
+  return (
+    exerciseId: of.id,
+    slot: machineSlotOf(of, machineId: first.machineId, gymId: session.gymId),
+  );
+}
+
+/// The factor of each of [slots] against [baseline], where its workouts have
+/// one on the baseline either side.
+Map<T, FactorEstimate> _estimatesAgainst<T>(
+  Map<T, List<_Point>> slots,
+  T baseline, {
+  DateTime? now,
+}) {
+  final home = slots[baseline] ?? const [];
+  return {
+    for (final MapEntry(key: slot, value: points) in slots.entries)
+      if (slot != baseline) slot: ?_estimate(home, points, now: now),
+  };
+}
+
+FactorEstimate? _estimate(
+  List<_Point> home,
+  List<_Point> away, {
+  DateTime? now,
+}) {
   if (home.isEmpty || away.isEmpty) return null;
-  final today = _dayOf(now ?? latest!);
-  final halfLifeDays = halfLife.inHours / 24;
+  final today = now == null
+      ? [...home, ...away].map((point) => point.day).reduce(math.max)
+      : _dayOf(now);
   final ratios = <_Weighted>[];
   for (final point in away) {
     if (!_isBetween(home, point.day)) continue;
     final predicted = _trendAt(home, point.day);
     if (predicted == null || predicted <= 0) continue;
     final ratio = predicted / point.value;
-    if (ratio < minGymFactor || ratio > maxGymFactor) continue;
+    if (!isPlausibleFactor(ratio)) continue;
     final age = math.max(0.0, today - point.day);
-    final weight = halfLifeDays <= 0
-        ? 1.0
-        : math.pow(0.5, age / halfLifeDays).toDouble();
-    ratios.add(_Weighted(ratio, weight));
+    ratios.add(_Weighted(ratio, math.pow(0.5, age / _halfLifeDays).toDouble()));
   }
   if (ratios.isEmpty) return null;
   final factor = _weightedMedian(ratios);
@@ -122,23 +291,47 @@ FactorEstimate? estimateExerciseFactor(
   return FactorEstimate(factor: factor, samples: ratios.length, spread: spread);
 }
 
-/// The best working set of [exerciseId] in [session] as an estimated 1RM
-/// ([wathen1rm]); null when it has none with a weight and at most
-/// [maxOneRmReps] effective reps. With [effectiveReps], a rated set's
-/// reps in reserve count on top of its reps.
+/// The best estimated 1RM over [sessions] of [exercise] on [machine], as
+/// logged there; null when no set gives one.
+double? bestOneRmOn(
+  Exercise exercise,
+  List<WorkoutSession> sessions,
+  ExerciseMachine machine,
+) {
+  double? best;
+  for (final session in sessions) {
+    final value = _bestOneRm(
+      session,
+      exercise,
+      slot: (machineId: machine.id, gymId: null),
+    );
+    if (value != null && (best == null || value > best)) best = value;
+  }
+  return best;
+}
+
+/// The best working set of [exercise] on [slot] in [session] as an estimated 1RM
+/// ([oneRmOf]); null when it has none with a weight that gives one.
 double? _bestOneRm(
   WorkoutSession session,
-  int exerciseId, {
-  bool effectiveReps = false,
+  Exercise exercise, {
+  required MachineSlot slot,
 }) {
   double? best;
   for (final set in session.sets) {
-    if (set.exerciseId != exerciseId || set.isWarmup || set.weight <= 0) {
+    if (set.exerciseId != exercise.id || set.isWarmup || set.weight <= 0) {
       continue;
     }
-    final reps = effectiveReps ? effectiveRepsOf(set.reps, set.rpe) : set.reps;
-    if (reps > maxOneRmReps) continue;
-    final oneRm = wathen1rm(weight: set.weight, reps: reps);
+    if (machineSlotOf(
+          exercise,
+          machineId: set.machineId,
+          gymId: session.gymId,
+        ) !=
+        slot) {
+      continue;
+    }
+    final oneRm = oneRmOf(weight: set.weight, reps: set.reps, rpe: set.rpe);
+    if (oneRm == null) continue;
     if (best == null || oneRm > best) best = oneRm;
   }
   return best;
@@ -202,48 +395,49 @@ double? _trendAt(List<_Point> home, double day) {
   return meanValue + slope * (at - meanDay);
 }
 
-/// One session of an exercise on its trend across gyms: its best working
-/// set as an estimated 1RM, as logged and as at the primary gym.
+/// One session of an exercise on its trend across machines: its best working
+/// set as an estimated 1RM, as logged and as on the baseline machine.
 class GymTrendPoint {
   const GymTrendPoint({
     required this.date,
-    required this.gymId,
+    required this.onBaseline,
     required this.logged,
     required this.atHome,
   });
 
   final DateTime date;
-  final int? gymId;
+
+  /// Whether it was done on the machine the others are measured against.
+  final bool onBaseline;
   final double logged;
   final double atHome;
 }
 
-/// [exerciseId]'s sessions as [GymTrendPoint]s, oldest first, each brought
-/// home by its gym's factor. A session [machineWeight] cannot bring home has
-/// no point. [effectiveReps] reads sets as [estimateExerciseFactor] does.
+/// [exercise]'s sessions as [GymTrendPoint]s, oldest first, each brought
+/// home by its machine's factor. A session [machineWeight] cannot bring home
+/// has no point; one on two machines counts its first, as
+/// [measureMachines] does.
 List<GymTrendPoint> gymTrendOf(
   List<WorkoutSession> sessions,
-  int exerciseId,
-  List<Gym> gyms, {
-  bool effectiveReps = false,
-}) {
-  final home = homeGymOf(gyms)?.id;
+  Exercise exercise,
+  List<Gym> gyms,
+) {
+  final home = baselineSlotOf(exercise, gyms);
   final points = <GymTrendPoint>[];
   for (final session in sessions) {
-    final best = _bestOneRm(session, exerciseId, effectiveReps: effectiveReps);
+    final slot = _firstSlot(
+      session,
+      (id) => id == exercise.id ? exercise : null,
+    )?.slot;
+    if (slot == null) continue;
+    final best = _bestOneRm(session, exercise, slot: slot);
     if (best == null) continue;
-    final atHome = machineWeight(
-      gyms,
-      exerciseId,
-      best,
-      fromGymId: session.gymId,
-      toGymId: home,
-    );
+    final atHome = machineWeight(gyms, exercise, best, from: slot, to: home);
     if (atHome == null) continue;
     points.add(
       GymTrendPoint(
         date: session.startTime,
-        gymId: session.gymId,
+        onBaseline: slot == home,
         logged: best,
         atHome: atHome,
       ),
@@ -252,13 +446,13 @@ List<GymTrendPoint> gymTrendOf(
   return points..sort((a, b) => a.date.compareTo(b.date));
 }
 
-/// The home trend through [points] at [date]: the line
-/// [estimateExerciseFactor] measures other gyms against, drawn up to a month
-/// past the home workouts. Null far from any workout at [homeGymId].
-double? homeTrendAt(List<GymTrendPoint> points, int homeGymId, DateTime date) {
+/// The baseline trend through [points] at [date]: the line [measureMachines]
+/// sets other machines against, drawn up to a month past the baseline's
+/// workouts. Null far from any of them.
+double? homeTrendAt(List<GymTrendPoint> points, DateTime date) {
   final home = [
     for (final point in points)
-      if (point.gymId == homeGymId) _Point(_dayOf(point.date), point.logged),
+      if (point.onBaseline) _Point(_dayOf(point.date), point.logged),
   ];
   return home.isEmpty ? null : _trendAt(home, _dayOf(date));
 }
@@ -293,10 +487,11 @@ double _weightedMedian(List<_Weighted> values) {
 
 /// Where a factor comes from.
 enum FactorSource {
-  /// The primary gym: the baseline, always 1.
+  /// The machine the others are measured against, always 1: the primary
+  /// gym's, or the most used one there.
   home,
 
-  /// Estimated from workouts at both gyms.
+  /// Estimated from workouts on both machines.
   estimated,
 
   /// Not measured here yet: nothing to convert with. The value is a
@@ -334,18 +529,48 @@ class GymFactor {
   };
 }
 
-/// [exerciseId]'s factor at [gym]: 1 at the primary gym, else the
-/// estimate; [GymFactor.unknown] before the machine is measured there.
-GymFactor gymFactorOf(Gym gym, int exerciseId) {
-  if (gym.isPrimary) return GymFactor.home;
-  final row = _rowOf(gym.perExerciseMultipliers, exerciseId);
-  if (row == null) return GymFactor.unknown;
-  return GymFactor(
-    row.multiplier,
-    FactorSource.estimated,
-    samples: row.samples,
-    spread: row.spread,
-  );
+/// The factor of [exercise]'s machine at [slot]: 1 for the baseline, else
+/// the estimate; [GymFactor.unknown] before it is measured, and for a
+/// machine whose gym is gone from [gyms].
+GymFactor machineFactorOf(Exercise exercise, List<Gym> gyms, MachineSlot slot) {
+  if (slot.machineId case final id?) {
+    final machine = machineById(exercise, id);
+    if (machine == null) return GymFactor.unknown;
+    if (machine.gymId case final gymId?
+        when !gyms.any((gym) => gym.id == gymId)) {
+      return GymFactor.unknown;
+    }
+    if (machine.isBaseline) return GymFactor.home;
+    final factor = machine.factor;
+    return factor == null
+        ? GymFactor.unknown
+        : GymFactor(
+            factor,
+            FactorSource.estimated,
+            samples: machine.samples,
+            spread: machine.spread,
+          );
+  }
+  final namedBaseline = exercise.machines.any((machine) => machine.isBaseline);
+  final gymId = slot.gymId;
+  if (gymId == null) {
+    return gyms.isEmpty && !namedBaseline ? GymFactor.home : GymFactor.unknown;
+  }
+  for (final gym in gyms) {
+    if (gym.id != gymId) continue;
+    if (gym.isPrimary) {
+      return namedBaseline ? GymFactor.unknown : GymFactor.home;
+    }
+    final row = _rowOf(gym.perExerciseMultipliers, exercise.id);
+    if (row == null) return GymFactor.unknown;
+    return GymFactor(
+      row.multiplier,
+      FactorSource.estimated,
+      samples: row.samples,
+      spread: row.spread,
+    );
+  }
+  return GymFactor.unknown;
 }
 
 GymExerciseMultiplier? _rowOf(
@@ -371,42 +596,54 @@ Gym? homeGymOf(List<Gym> gyms) {
   return gyms.firstOrNull;
 }
 
-/// How kilograms carry between two gyms: times one factor, over the other.
-/// Kept apart so that no caller rounds them into one ratio first.
+/// The machine [exercise]'s weights are brought home to: the named one the
+/// others are measured against, else the home gym's.
+MachineSlot baselineSlotOf(Exercise exercise, List<Gym> gyms) {
+  for (final machine in exercise.machines) {
+    if (machine.isBaseline) return (machineId: machine.id, gymId: null);
+  }
+  return (machineId: null, gymId: homeGymOf(gyms)?.id);
+}
+
+/// How kilograms carry between two machines: times one factor, over the
+/// other. Kept apart so that no caller rounds them into one ratio first.
 typedef _Rate = ({double times, double over});
 
 const _Rate _asIs = (times: 1, over: 1);
 
-_Rate? _rateOf(List<Gym> gyms, int exerciseId, int? fromGymId, int? toGymId) {
-  if (fromGymId == null) return gyms.isEmpty ? _asIs : null;
-  if (fromGymId == toGymId) return _asIs;
-  final conversion = gymConversionOf(
-    converts: true,
-    gyms: gyms,
-    exerciseId: exerciseId,
-    fromGymId: fromGymId,
-    toGymId: toGymId,
-  );
-  return conversion != null && conversion.isKnown
-      ? (times: conversion.fromFactor.value, over: conversion.toFactor.value)
+_Rate? _rateOf(
+  List<Gym> gyms,
+  Exercise exercise,
+  MachineSlot from,
+  MachineSlot to,
+) {
+  if (from.machineId == null && from.gymId == null) {
+    if (gyms.isNotEmpty) return null;
+    if (to.machineId == null) return _asIs;
+  } else if (from == to) {
+    return _asIs;
+  }
+  final times = machineFactorOf(exercise, gyms, from);
+  final over = machineFactorOf(exercise, gyms, to);
+  return times.isKnown && over.isKnown
+      ? (times: times.value, over: over.value)
       : null;
 }
 
-/// [kilograms] of [exerciseId]'s machine or cable at [fromGymId] as
-/// kilograms at [toGymId]; null when the two cannot be compared, so the set
-/// is left out. A machine compares with itself at the same gym, else only
-/// when both gyms exist and it is measured at both. A set without a gym
-/// compares only while [gyms] is empty: then there is no other machine it
-/// could be. Ask only for what [convertsAcrossGyms]; everything else always
-/// compares.
+/// [kilograms] of [exercise] on the machine at [from] as kilograms on the
+/// one at [to]; null when the two cannot be compared, so the set is left
+/// out. A machine compares with itself, else only when both are measured and
+/// their gyms exist. A set with neither a gym nor a machine compares only
+/// while [gyms] is empty: then there is no other machine it could be. Ask
+/// only for what [convertsAcrossGyms]; everything else always compares.
 double? machineWeight(
   List<Gym> gyms,
-  int exerciseId,
+  Exercise exercise,
   double kilograms, {
-  required int? fromGymId,
-  required int? toGymId,
+  required MachineSlot from,
+  required MachineSlot to,
 }) {
-  final rate = _rateOf(gyms, exerciseId, fromGymId, toGymId);
+  final rate = _rateOf(gyms, exercise, from, to);
   return rate == null ? null : kilograms * rate.times / rate.over;
 }
 
@@ -414,19 +651,13 @@ double? machineWeight(
 /// ([roundToLoad]) when the conversion moved it.
 double? machineLoad(
   List<Gym> gyms,
-  int exerciseId,
+  Exercise exercise,
   double kilograms,
   WeightUnit unit, {
-  required int? fromGymId,
-  required int? toGymId,
+  required MachineSlot from,
+  required MachineSlot to,
 }) {
-  final here = machineWeight(
-    gyms,
-    exerciseId,
-    kilograms,
-    fromGymId: fromGymId,
-    toGymId: toGymId,
-  );
+  final here = machineWeight(gyms, exercise, kilograms, from: from, to: to);
   return here == null || here == kilograms ? here : roundToLoad(here, unit);
 }
 
@@ -436,31 +667,41 @@ class HomeWeights {
   HomeWeights(this._gyms, Iterable<Exercise> exercises)
     : _machines = {
         for (final exercise in exercises)
-          if (convertsAcrossGyms(exercise)) exercise.id,
-      },
-      _home = homeGymOf(_gyms)?.id;
+          if (convertsAcrossGyms(exercise)) exercise.id: exercise,
+      };
 
   /// Every weight as logged: for data with no machines to tell apart.
   HomeWeights.asLogged() : this(const [], const []);
 
   final List<Gym> _gyms;
-  final Set<int> _machines;
-  final int? _home;
+  final Map<int, Exercise> _machines;
 
-  /// Each answer of [_rateOf], by gym then exercise: a graph asks for every
-  /// set.
-  final _rates = <int?, Map<int, _Rate?>>{};
+  /// Each answer of [_rateOf], by gym, exercise and machine: a graph asks
+  /// for every set.
+  final _rates = <int?, Map<(int, int?), _Rate?>>{};
 
-  /// [kilograms] of [exerciseId] logged at [gymId] as home kilograms; null
-  /// when [machineWeight] refuses them. Plates and dumbbells weigh the same
-  /// everywhere.
-  double? of(double kilograms, {required int exerciseId, required int? gymId}) {
-    if (!_machines.contains(exerciseId)) return kilograms;
+  /// [kilograms] of [exerciseId] logged at [gymId] on [machineId] as home
+  /// kilograms; null when [machineWeight] refuses them. Plates and dumbbells
+  /// weigh the same everywhere.
+  double? of(
+    double kilograms, {
+    required int exerciseId,
+    required int? gymId,
+    required int? machineId,
+  }) {
+    final exercise = _machines[exerciseId];
+    if (exercise == null) return kilograms;
     final atGym = _rates[gymId] ??= {};
-    var rate = atGym[exerciseId];
+    final key = (exerciseId, machineId);
+    var rate = atGym[key];
     if (rate == null) {
-      if (atGym.containsKey(exerciseId)) return null;
-      rate = atGym[exerciseId] = _rateOf(_gyms, exerciseId, gymId, _home);
+      if (atGym.containsKey(key)) return null;
+      rate = atGym[key] = _rateOf(
+        _gyms,
+        exercise,
+        machineSlotOf(exercise, machineId: machineId, gymId: gymId),
+        baselineSlotOf(exercise, _gyms),
+      );
       if (rate == null) return null;
     }
     return kilograms * rate.times / rate.over;
@@ -468,23 +709,59 @@ class HomeWeights {
 
   /// Changes when any answer of [of] may have.
   int get fingerprint {
-    final machines = _machines.toList()..sort();
+    final ids = _machines.keys.toList()..sort();
     return Object.hashAll([
       for (final gym in _gyms) ...[
         gym.id,
         gym.isPrimary,
-        for (final id in machines) ...[
-          gymFactorOf(gym, id).source,
-          gymFactorOf(gym, id).value,
+        for (final id in ids)
+          _rowOf(gym.perExerciseMultipliers, id)?.multiplier,
+      ],
+      for (final id in ids) ...[
+        id,
+        for (final machine in _machines[id]!.machines) ...[
+          machine.id,
+          machine.gymId,
+          machine.earlier,
+          machine.isBaseline,
+          machine.factor,
         ],
       ],
-      ...machines,
     ]);
   }
 }
 
-/// One machine's weights carried from the gym it was last done at to the
-/// gym of this workout.
+/// What a machine is called in a sentence: a named one by its name ("on
+/// Hammer Strength"), else by the gym it stands in ("at Iron Temple").
+class MachinePlace {
+  const MachinePlace(this.name, {required this.named});
+
+  final String name;
+  final bool named;
+
+  String get phrase => '${named ? 'on' : 'at'} $name';
+}
+
+/// The [MachinePlace] of [slot]; null when neither the machine nor its gym
+/// is there any more.
+MachinePlace? machinePlaceOf(
+  Exercise exercise,
+  List<Gym> gyms,
+  MachineSlot slot,
+) {
+  if (machineById(exercise, slot.machineId) case final machine?) {
+    return MachinePlace(machine.name, named: true);
+  }
+  for (final gym in gyms) {
+    if (slot.machineId == null && gym.id == slot.gymId) {
+      return MachinePlace(gym.name, named: false);
+    }
+  }
+  return null;
+}
+
+/// One exercise's weights carried from the machine it was last done on to
+/// the one of this workout.
 class GymConversion {
   const GymConversion({
     required this.from,
@@ -493,110 +770,78 @@ class GymConversion {
     required this.toFactor,
   });
 
-  final Gym from;
-  final Gym to;
+  final MachinePlace from;
+  final MachinePlace to;
   final GymFactor fromFactor;
   final GymFactor toFactor;
 
   /// Whether both machines are measured, so weights carry across. Else
-  /// last time's weights are only what was logged at [from].
+  /// last time's weights are only what was logged on [from].
   bool get isKnown => fromFactor.isKnown && toFactor.isKnown;
 
-  /// Kilograms at [from] as kilograms at [to]; unchanged while either
+  /// Kilograms on [from] as kilograms on [to]; unchanged while either
   /// machine is not measured ([isKnown]).
   double convert(double kilograms) =>
       isKnown ? kilograms * fromFactor.value / toFactor.value : kilograms;
 
   /// Whether the conversion hangs on [to]'s factor; else on [from]'s, the
-  /// workout being at home.
+  /// workout being on the baseline.
   bool get hangsOnTo => toFactor.source != FactorSource.home;
 
-  /// The gym whose factor the conversion hangs on, and that factor.
-  Gym get basisGym => hangsOnTo ? to : from;
+  /// The machine whose factor the conversion hangs on, and that factor.
+  MachinePlace get basisPlace => hangsOnTo ? to : from;
   GymFactor get basis => hangsOnTo ? toFactor : fromFactor;
 
-  /// [kilograms] at [from] as a likely range at [to], from how sure the
-  /// factor is ([GymFactor.band]).
+  /// [kilograms] on [from] as a likely range on [to], from how sure both
+  /// factors are ([GymFactor.band]).
   ({double low, double high}) rangeOf(double kilograms) {
     if (!isKnown) return (low: kilograms, high: kilograms);
-    final band = basis.band;
-    double at(double delta) => hangsOnTo
-        ? kilograms * fromFactor.value / (toFactor.value + delta)
-        : kilograms * (fromFactor.value + delta) / toFactor.value;
-    final a = at(-band);
-    final b = at(band);
+    // Within the limit: a wide spread must not divide by nothing.
+    double low(GymFactor factor) =>
+        math.max(minGymFactor, factor.value - factor.band);
+    double high(GymFactor factor) =>
+        math.min(maxGymFactor, factor.value + factor.band);
+    final a = kilograms * low(fromFactor) / high(toFactor);
+    final b = kilograms * high(fromFactor) / low(toFactor);
+    // An assisted weight is negative, which turns the two ends around.
     return (low: math.min(a, b), high: math.max(a, b));
   }
 }
 
-/// How [exerciseId] done at [fromGymId] carries to [toGymId]; null when
-/// it does not convert ([converts] false: plates, dumbbells, bodyweight),
-/// at the same gym, or when either gym is unknown.
+/// How [exercise] done on [from] carries to [to]; null when it does not
+/// convert (plates, dumbbells, bodyweight), on the same machine, or when
+/// either is unknown.
 GymConversion? gymConversionOf({
-  required bool converts,
+  required Exercise exercise,
   required List<Gym> gyms,
-  required int exerciseId,
-  required int? fromGymId,
-  required int? toGymId,
+  required MachineSlot from,
+  required MachineSlot to,
 }) {
-  if (!converts || fromGymId == null || toGymId == null) return null;
-  if (fromGymId == toGymId) return null;
-  Gym? from;
-  Gym? to;
-  for (final gym in gyms) {
-    if (gym.id == fromGymId) from = gym;
-    if (gym.id == toGymId) to = gym;
-  }
-  if (from == null || to == null) return null;
+  if (!convertsAcrossGyms(exercise) || from == to) return null;
+  final fromPlace = machinePlaceOf(exercise, gyms, from);
+  final toPlace = machinePlaceOf(exercise, gyms, to);
+  if (fromPlace == null || toPlace == null) return null;
   return GymConversion(
-    from: from,
-    to: to,
-    fromFactor: gymFactorOf(from, exerciseId),
-    toFactor: gymFactorOf(to, exerciseId),
+    from: fromPlace,
+    to: toPlace,
+    fromFactor: machineFactorOf(exercise, gyms, from),
+    toFactor: machineFactorOf(exercise, gyms, to),
   );
 }
 
 /// [kilograms] rounded to the nearest load a stack or plates make in
-/// [unit]: 2.5 kg, or 5 lb.
+/// [unit]: 2.5 kg, or 5 lb. A weight nearer to none than to the first step
+/// stays as it is: rounded away, it would read as no weight.
 double roundToLoad(double kilograms, WeightUnit unit) {
   final step = unit == WeightUnit.kilograms ? 2.5 : 5.0;
   final shown = unit.fromKilograms(kilograms);
-  return unit.toKilograms((shown / step).round() * step);
+  final steps = (shown / step).round();
+  return steps == 0 ? kilograms : unit.toKilograms(steps * step);
 }
-
-/// The factor rows of [gymId] worked out from [sessions] for [exerciseIds]
-/// (the machines and cables). They replace the rows it had: a machine with
-/// no workouts left to estimate from has none. [effectiveReps] as in
-/// [estimateExerciseFactor].
-List<GymExerciseMultiplier> estimatedFactors(
-  int gymId,
-  List<WorkoutSession> sessions, {
-  required int homeGymId,
-  required Iterable<int> exerciseIds,
-  DateTime? now,
-  bool effectiveReps = false,
-}) => [
-  for (final id in exerciseIds)
-    if (estimateExerciseFactor(
-          sessions,
-          exerciseId: id,
-          homeGymId: homeGymId,
-          gymId: gymId,
-          now: now,
-          effectiveReps: effectiveReps,
-        )
-        case final estimate?)
-      GymExerciseMultiplier(
-        exerciseId: id,
-        multiplier: estimate.factor,
-        samples: estimate.samples,
-        spread: estimate.spread,
-      ),
-];
 
 /// [gyms] with [homeId] made the primary gym. Every factor was measured
 /// against the old one, so all of them go until they are estimated again
-/// ([estimatedFactors]).
+/// ([measureMachines]).
 List<Gym> withHomeGym(List<Gym> gyms, int homeId) {
   if (!gyms.any((gym) => gym.id == homeId && !gym.isPrimary)) return gyms;
   for (final gym in gyms) {
@@ -607,26 +852,39 @@ List<Gym> withHomeGym(List<Gym> gyms, int homeId) {
   return gyms;
 }
 
-/// [setups] with [exerciseId]'s note set to [note]; an empty note removes
-/// it.
+/// What a gym's setup note names [machine] by ([GymMachineSetup.machineId]):
+/// one that took over the sets from before it had a name keeps their note.
+int? setupIdOf(ExerciseMachine? machine) =>
+    machine == null || machine.earlier ? null : machine.id;
+
+/// [setups] with the note of [exerciseId]'s machine [setupId] ([setupIdOf])
+/// set to [note]; an empty note removes it.
 List<GymMachineSetup> withSetupNote(
   List<GymMachineSetup> setups,
   int exerciseId,
-  String note,
-) {
+  String note, {
+  int? setupId,
+}) {
   final trimmed = note.trim();
   return [
     for (final setup in setups)
-      if (setup.exerciseId != exerciseId) setup,
+      if (setup.exerciseId != exerciseId || setup.machineId != setupId) setup,
     if (trimmed.isNotEmpty)
-      GymMachineSetup(exerciseId: exerciseId, note: trimmed),
+      GymMachineSetup(
+        exerciseId: exerciseId,
+        note: trimmed,
+        machineId: setupId,
+      ),
   ];
 }
 
-/// [gym]'s setup note for [exerciseId]; null without one.
-String? setupNoteOf(Gym gym, int exerciseId) {
+/// [gym]'s setup note for [exerciseId]'s machine [setupId] ([setupIdOf]);
+/// null without one.
+String? setupNoteOf(Gym gym, int exerciseId, {int? setupId}) {
   for (final setup in gym.machineSetups) {
-    if (setup.exerciseId == exerciseId) return setup.note;
+    if (setup.exerciseId == exerciseId && setup.machineId == setupId) {
+      return setup.note;
+    }
   }
   return null;
 }

@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io' show ZLibEncoder;
 
+import 'package:characters/characters.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/split_share.dart';
 
 Exercise _exercise(
@@ -155,6 +157,9 @@ void main() {
       expectRefused('hello there', "isn't a shared split");
       expectRefused('{"format": "something else"}', "isn't a shared split");
       expectRefused('{not json', "isn't a shared split");
+      // Read, but not writable again to measure it.
+      expectRefused('{"a": 1e999}', "can't be read");
+      expectRefused('{"a": ${'[' * 200000}${']' * 200000}}', "can't be read");
     });
 
     test('a code cut short', () {
@@ -206,8 +211,93 @@ void main() {
       final code =
           '$splitCodePrefix'
           '${base64Url.encode(ZLibEncoder(raw: true).convert(huge))}';
-      expectRefused(code, "can't be read");
+      expectRefused(code, 'too big');
     });
+  });
+
+  test('a row keeps its own rest, as a file and as a code', () {
+    final split = _split();
+    split.splitDays.last.exercises.first.restSeconds = 240;
+    final bundle = SplitBundle.of([split], _library);
+    for (final text in [bundle.toFileText(), bundle.toCode()]) {
+      final plan = planSplitImport(
+        parseSharedSplits(text),
+        library: const [],
+        splitTitles: const [],
+      );
+      final days = plan.daysOf(plan.bundle.splits.single, {0: 1, 1: 2, 2: 3});
+      expect(
+        [for (final row in days.first.exercises) row.restSeconds],
+        [null, 240],
+      );
+    }
+    // A hostile one is capped, not handed to a timer.
+    final huge = SharedItem.fromJson({
+      'exercise': 0,
+      'restSeconds': 1 << 62,
+    }, 1);
+    expect(huge.restSeconds, maxRestSeconds);
+  });
+
+  test('a title that looks like a code or a file leaves the message whole', () {
+    for (final title in ['{Push}', 'Pull TRK2.0', 'TRK3.cycle']) {
+      final bundle = SplitBundle.of([_split()..title = title], _library);
+      expect(parseSharedSplits(bundle.toMessage()).splits.single.title, title);
+    }
+  });
+
+  test('a plan too big for a code is too big as a file', () {
+    final bundle = SplitBundle(
+      exercises: const [],
+      splits: [
+        SharedSplit(
+          title: 'Big',
+          days: [
+            SharedDay(
+              title: 'Day',
+              description: 'a' * maxDescriptionLength,
+              items: [
+                for (var i = 0; i < maxDayRows; i++)
+                  SharedItem.movement(
+                    MovementPattern.bicepsCurl,
+                    sets: [
+                      for (var k = 0; k < maxRowSets; k++)
+                        SharedSet(reps: 5, instructions: 'a' * 300),
+                    ],
+                  ),
+              ],
+            ),
+            for (var d = 0; d < 2; d++)
+              SharedDay(
+                title: 'Day',
+                items: [
+                  for (var i = 0; i < maxDayRows; i++)
+                    SharedItem.movement(
+                      MovementPattern.bicepsCurl,
+                      sets: [
+                        for (var k = 0; k < maxRowSets; k++)
+                          SharedSet(reps: 5, instructions: 'a' * 300),
+                      ],
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+    expect(bundle.fitsShare, isFalse);
+    for (final text in [bundle.toFileText(), bundle.toCode()]) {
+      expect(
+        () => parseSharedSplits(text),
+        throwsA(
+          isA<SplitShareException>().having(
+            (e) => e.message,
+            'message',
+            contains('too big'),
+          ),
+        ),
+      );
+    }
   });
 
   test('unknown muscles from a newer app are skipped', () {
@@ -294,8 +384,81 @@ void main() {
     );
   });
 
+  test('a character larger than any real one never gets in', () {
+    final huge = 'a${'\u0301' * 100000}';
+    expect(clipText(huge, maxNameLength), isEmpty);
+    expect(clipText('Bench $huge press', maxNameLength), 'Bench ');
+    // Right at the end of what the longest real text can span.
+    expect(clipText('a${'\u0301' * 31}' * 201, 200), hasLength(200 * 32));
+
+    SplitBundle read(String title, String instructions) => parseSharedSplits(
+      SplitBundle(
+        splits: [
+          SharedSplit(
+            title: title,
+            days: [
+              SharedDay(
+                title: 'Push',
+                items: [
+                  SharedItem(
+                    exercise: 0,
+                    sets: [SharedSet(reps: 8, instructions: instructions)],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+        exercises: const [SharedExercise(title: 'Bench')],
+      ).toCode(),
+    );
+    expect(() => read(huge, ''), throwsA(isA<SplitShareException>()));
+    final split = read('Push $huge', 'Slow $huge').splits.single;
+    expect(split.title, 'Push');
+    expect(split.days.single.items.single.sets.single.instructions, 'Slow');
+  });
+
+  test('ordinary text is kept whole, and cut between characters', () {
+    for (final text in [
+      'e\u0301',
+      '👨🏽‍👩🏽‍👧🏽‍👦🏽',
+      '👩🏽‍❤️‍💋‍👨🏿',
+      '🏴󠁧󠁢󠁥󠁮󠁧󠁿',
+      '🇫🇷',
+      'Tập ngực',
+      'क्षत्रिय व्यायाम',
+      'ที่นี่ ออกกำลังกาย',
+      'تَمَارِينُ الصَّدْرِ',
+    ]) {
+      final count = text.characters.length;
+      expect(clipText(text, count), text);
+      final long = text * (maxNameLength ~/ count);
+      expect(clipText(long, maxNameLength), long);
+      expect(clipText(text * 300, count * 2), text * 2);
+    }
+  });
+
   group('planSplitImport', () {
     final bundle = SplitBundle.of([_split()], _library);
+
+    test('adds a name shared twice once, but once per kind', () {
+      SharedExercise press(String title, {bool timed = false}) =>
+          SharedExercise(title: title, timed: timed);
+      final plan = planSplitImport(
+        SplitBundle(
+          exercises: [
+            press('My Press'),
+            press('My  Press', timed: true),
+            press('my press'),
+          ],
+          splits: const [],
+        ),
+        library: const [],
+        splitTitles: const [],
+      );
+      expect(plan.newExercises, [0, 1]);
+      expect(plan.repeats, {2: 0});
+    });
 
     test('matches exercises by name, ignoring case and spaces', () {
       final plan = planSplitImport(
@@ -325,6 +488,65 @@ void main() {
         ),
         [(41, null, true), (null, MovementPattern.bicepsCurl, false)],
       );
+    });
+
+    test('never matches a timed exercise to a counted one', () {
+      final timed = SplitBundle.of(
+        [_split()],
+        {
+          for (final e in _library.values)
+            e.id: _exercise(e.id, e.title, timed: e.title == 'Bench press'),
+        },
+      );
+      final bench = timed.exercises.indexWhere((e) => e.title == 'Bench press');
+      SplitImportPlan into(List<Exercise> library) =>
+          planSplitImport(timed, library: library, splitTitles: const []);
+
+      final first = into([_exercise(40, 'Bench press')]);
+      expect(first.isNew(bench), isTrue);
+      expect(first.titleOf(bench), 'Bench press 2');
+
+      // Imported again, it finds the one it added.
+      final again = into([
+        _exercise(40, 'Bench press'),
+        _exercise(41, 'Bench press 2', timed: true),
+      ]);
+      expect(again.existing[bench], 41);
+    });
+
+    test('never numbers onto a name the file has, and clips a long one', () {
+      final long = 'a' * maxNameLength;
+      final plan = planSplitImport(
+        const SplitBundle(
+          exercises: [
+            SharedExercise(title: 'Hold', timed: true),
+            SharedExercise(title: 'Hold 2', timed: true),
+          ],
+          splits: [],
+        ),
+        library: [_exercise(1, 'Hold')],
+        splitTitles: const [],
+      );
+      expect(plan.newExercises, [0, 1]);
+      expect([plan.titleOf(0), plan.titleOf(1)], ['Hold 3', 'Hold 2']);
+
+      final numbered = matchExercise(long, true, {
+        nameAndKind(long, false): 1,
+      }, const {});
+      expect(numbered.title, hasLength(maxNameLength));
+      expect(numbered.title, endsWith(' 2'));
+    });
+
+    test('matches the kind it needs among library names used twice', () {
+      final plan = planSplitImport(
+        const SplitBundle(
+          exercises: [SharedExercise(title: 'Hold', timed: true)],
+          splits: [],
+        ),
+        library: [_exercise(1, 'Hold'), _exercise(2, 'hold', timed: true)],
+        splitTitles: const [],
+      );
+      expect(plan.existing, {0: 2});
     });
 
     test('numbers a split whose name is taken', () {

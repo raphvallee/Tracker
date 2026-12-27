@@ -1,44 +1,109 @@
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 
-/// Works every gym's machine and cable factors out again from all sessions
-/// (see [estimatedFactors]). Runs when a workout is saved, edited or deleted, and when
-/// the primary gym changes: a workout at home moves the trend every other
-/// gym is measured against. [effectiveReps] is the setting of that name:
-/// rated sets count their reps in reserve too.
-Future<void> refreshGymFactors(
-  TrackerRepository repo, {
-  DateTime? now,
-  bool effectiveReps = false,
-}) async {
-  final (sessions, exercises) = await (
+class _Turn {
+  Future<void>? last;
+  Future<void>? waiting;
+}
+
+final _turns = Expando<_Turn>();
+
+/// Works every machine's and cable's factors out again from all sessions
+/// (see [measureMachines]). Call it after anything that changes past workouts,
+/// which exercises convert, which machines they have or which gym is home: a
+/// workout on the baseline moves the trend every other machine is measured
+/// against.
+///
+/// Runs take turns, so an older one never writes over a newer one. Those
+/// asked for while one waits are that one.
+Future<void> refreshGymFactors(TrackerRepository repo, {DateTime? now}) {
+  final turn = _turns[repo] ??= _Turn();
+  if (turn.waiting case final waiting?) return waiting;
+  final before = turn.last;
+  final Future<void> next;
+  if (before == null) {
+    next = _refresh(repo, now);
+  } else {
+    // How the one before ended is its caller's to handle.
+    next = turn.waiting = before.then((_) {}, onError: (_) {}).then((_) {
+      turn.waiting = null;
+      return _refresh(repo, now);
+    });
+  }
+  turn.last = next;
+  next.whenComplete(() {
+    if (identical(turn.last, next)) turn.last = null;
+  }).ignore();
+  return next;
+}
+
+Future<void> _refresh(TrackerRepository repo, DateTime? now) async {
+  final (sessions, exercises, gyms) = await (
     repo.sessions.getAll(),
     repo.exercises.getAll(),
+    repo.gyms.getAll(),
   ).wait;
-  final machines = [
+  final homeId = homeGymOf(gyms)?.id;
+  final measured = {
     for (final exercise in exercises)
-      if (convertsAcrossGyms(exercise)) exercise.id,
-  ];
-  // The gyms are read in the write itself: a setup noted meanwhile is kept.
+      if (convertsAcrossGyms(exercise))
+        exercise.id: measureMachines(
+          exercise,
+          sessions,
+          homeGymId: homeId,
+          now: now,
+        ),
+  };
+  // Both are read in the writes themselves: a setup noted or a machine
+  // renamed meanwhile is kept.
+  await repo.exercises.updateAll(
+    (exercises) => [
+      for (final exercise in exercises)
+        if (_setFactors(exercise, measured[exercise.id])) exercise,
+    ],
+  );
   await repo.gyms.updateAll((gyms) {
-    Gym? home;
-    for (final gym in gyms) {
-      if (gym.isPrimary) home = gym;
-    }
-    if (home == null) return const [];
+    if (!gyms.any((gym) => gym.isPrimary)) return const [];
     return [
       for (final gym in gyms)
         if (!gym.isPrimary)
           gym
-            ..perExerciseMultipliers = estimatedFactors(
-              gym.id,
-              sessions,
-              homeGymId: home.id,
-              exerciseIds: machines,
-              now: now,
-              effectiveReps: effectiveReps,
-            ),
+            ..perExerciseMultipliers = [
+              for (final MapEntry(key: id, value: factors) in measured.entries)
+                if (factors.estimates[(machineId: null, gymId: gym.id)]
+                    case final estimate?)
+                  GymExerciseMultiplier(
+                    exerciseId: id,
+                    multiplier: estimate.factor,
+                    samples: estimate.samples,
+                    spread: estimate.spread,
+                  ),
+            ],
     ];
   });
+}
+
+/// Gives [exercise]'s machines what was [measured]; says whether any changed.
+bool _setFactors(Exercise exercise, MachineFactors? measured) {
+  var changed = false;
+  for (final machine in exercise.machines) {
+    final slot = (machineId: machine.id, gymId: null);
+    final estimate = measured?.estimates[slot];
+    final isBaseline = measured?.baseline == slot;
+    if (machine.isBaseline == isBaseline &&
+        machine.factor == estimate?.factor &&
+        machine.samples == (estimate?.samples ?? 0) &&
+        machine.spread == (estimate?.spread ?? 0)) {
+      continue;
+    }
+    machine
+      ..isBaseline = isBaseline
+      ..factor = estimate?.factor
+      ..samples = estimate?.samples ?? 0
+      ..spread = estimate?.spread ?? 0;
+    changed = true;
+  }
+  return changed;
 }

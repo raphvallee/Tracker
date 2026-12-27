@@ -10,6 +10,7 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
+import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 class NoGym {
@@ -133,7 +134,11 @@ Future<Gym?> promptAddGym(BuildContext context, List<Gym> gyms) async {
     save: repo?.gyms.put,
     nameOnly: true,
   );
-  return edit?.gym;
+  final created = edit?.gym;
+  if (created != null && context.mounted) {
+    await askPastWorkoutsGym(context, created);
+  }
+  return created;
 }
 
 String? _gymNameError(String value) => requiredText(value);

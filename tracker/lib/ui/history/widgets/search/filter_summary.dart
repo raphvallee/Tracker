@@ -1,3 +1,4 @@
+import 'package:tracker/domain/models/date_time_format.dart';
 import 'package:tracker/domain/services/history_filter.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/history/view_models/history_search.dart';
@@ -55,23 +56,26 @@ String? setRangeLabel(int? min, int? max) {
 
 /// "in the last 30 days", "this year", "from 3 Oct to 9 Nov"; null for any
 /// time.
-String? datesLabel(HistoryFilter filter) {
+String? datesLabel(HistoryFilter filter, DateTimeFormat format) {
   if (!filter.hasDates) return null;
   return switch (filter.dates) {
     HistoryDates.any => null,
     HistoryDates.last30Days => 'in the last 30 days',
     HistoryDates.last3Months => 'in the last 3 months',
     HistoryDates.thisYear => 'this year',
-    HistoryDates.custom => customDatesLabel(filter.from!, filter.to),
+    HistoryDates.custom => customDatesLabel(filter.from!, filter.to, format),
   };
 }
 
 /// A picked date range in words: "on 9 Nov" for one day, else "from 3 Oct
 /// to 9 Nov", with the year when it is not this one.
-String customDatesLabel(DateTime from, DateTime? to, {DateTime? now}) {
-  final year = (now ?? DateTime.now()).year;
-  String date(DateTime d) =>
-      d.year == year ? dayMonthLabel(d) : '${dayMonthLabel(d)} ${d.year}';
+String customDatesLabel(
+  DateTime from,
+  DateTime? to,
+  DateTimeFormat format, {
+  DateTime? now,
+}) {
+  String date(DateTime d) => dayMonthYearLabel(d, format, now: now);
   final last = to ?? from;
   if (last.year == from.year &&
       last.month == from.month &&
@@ -92,7 +96,8 @@ List<String> dayNamesOf(HistoryFilter filter, HistorySearchData data) => [
 /// or more."
 List<SummaryPiece> filterSummary(
   HistoryFilter filter,
-  HistorySearchData data, {
+  HistorySearchData data,
+  DateTimeFormat format, {
   required int count,
   String? matching,
 }) {
@@ -145,7 +150,7 @@ List<SummaryPiece> filterSummary(
     FilterPart.length,
   );
   add('with', setRangeLabel(filter.minSets, filter.maxSets), FilterPart.sets);
-  if (datesLabel(filter) case final dates?) {
+  if (datesLabel(filter, format) case final dates?) {
     pieces
       ..add((text: pieces.length == lead ? ' ' : ', ', part: null))
       ..add((text: dates, part: FilterPart.dates));

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:tracker/domain/models/plan_limits.dart';
@@ -20,6 +19,7 @@ import 'package:tracker/ui/splits/widgets/import_split_page.dart';
 import 'package:tracker/ui/splits/widgets/scan_split_page.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
 import 'package:tracker/utils/form_validators.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 const _blank = Object();
 
@@ -208,7 +208,9 @@ Future<void> _receive(BuildContext context, _FromFriend how) async {
     case _FromFriend.file:
       try {
         final bytes = await pickFileBytes();
-        text = bytes == null ? null : utf8.decode(bytes, allowMalformed: true);
+        if (bytes != null && context.mounted) {
+          openSharedSplitFile(context, bytes);
+        }
       } catch (error, stackTrace) {
         AppLog.error('open-split-file', error, stackTrace);
         if (context.mounted) {
@@ -218,11 +220,11 @@ Future<void> _receive(BuildContext context, _FromFriend how) async {
             duration: const Duration(seconds: 4),
           );
         }
-        return;
       }
+      return;
   }
   if (text == null || !context.mounted) return;
-  openSharedSplit(context, text);
+  await openSharedSplit(context, text);
 }
 
 /// A field to paste a friend's message into, when the clipboard has no
@@ -275,6 +277,7 @@ class _PasteSheetState extends State<_PasteSheet> {
         autofocus: true,
         minLines: 3,
         maxLines: 6,
+        inputFormatters: [TextLimitFormatter()],
         error: _error == null ? null : Text(_error!),
       ),
     );
@@ -374,7 +377,7 @@ class _SplitDetailsSheetState extends State<_SplitDetailsSheet> {
               onChange: (_) => setState(() => _error = null),
             ),
             label: const Text('Split name'),
-            inputFormatters: [LengthLimitingTextInputFormatter(maxNameLength)],
+            inputFormatters: [TextLimitFormatter(maxNameLength)],
             autofocus: true,
             error: _error == null ? null : Text(_error!),
           ),
@@ -382,9 +385,7 @@ class _SplitDetailsSheetState extends State<_SplitDetailsSheet> {
           FTextField(
             control: FTextFieldControl.managed(controller: _description),
             label: const Text('Description (optional)'),
-            inputFormatters: [
-              LengthLimitingTextInputFormatter(maxDescriptionLength),
-            ],
+            inputFormatters: [TextLimitFormatter(maxDescriptionLength)],
             minLines: 1,
             maxLines: 3,
           ),

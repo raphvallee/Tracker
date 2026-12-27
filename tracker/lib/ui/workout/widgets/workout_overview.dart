@@ -105,7 +105,8 @@ class _Overview {
   }
 
   /// The exercise the dock's Continue opens: the plan's current one; in a
-  /// free workout the exercise just added, until its first set is logged.
+  /// free workout the exercise just added, until its first set is logged;
+  /// else the first with work left, as the finish sheet lists them.
   WorkoutEntry? get upNext {
     final at = current;
     if (at != null) {
@@ -117,8 +118,11 @@ class _Overview {
               .firstOrNull ??
           entries[at];
     }
-    if (isPlan || entries.isEmpty) return null;
-    return entries.last.sets.isEmpty ? entries.last : null;
+    if (!isPlan && (entries.lastOrNull?.sets.isEmpty ?? false)) {
+      return entries.last;
+    }
+    final due = runs.map((run) => dueIn(entries, run)).nonNulls.firstOrNull;
+    return due == null ? null : entries[due];
   }
 }
 
@@ -261,7 +265,10 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
     final cubit = context.read<WorkoutCubit>();
     final exercise = await pushTo<Exercise>(
       context,
-      const ExercisePickerPage(),
+      ExercisePickerPage(
+        taken: takenIn(cubit.state),
+        takenNote: takenInWorkout,
+      ),
     );
     if (exercise == null || !context.mounted) return;
     final added = cubit.addExercise(
@@ -772,7 +779,10 @@ class _EntryTile extends StatelessWidget {
       subtitle = _WithPrevious(
         exerciseId: entry.exercise.exerciseId,
         builder: (context, atGym) {
-          final top = entry.sets.isEmpty ? atGym?.previous?.topSet : null;
+          final held = atGym?.exercise?.timed ?? false;
+          final top = entry.sets.isEmpty
+              ? atGym?.previous?.topSet(timed: held)
+              : null;
           final detail = _upcomingDetail(
             entry,
             timed: atGym?.exercise?.timed ?? false,
@@ -989,8 +999,8 @@ class _DoneMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => WithPersonalBest(
     exerciseId: entry.exercise.exerciseId,
-    builder: (context, best) {
-      final record = best?.recordIn([
+    builder: (context, bests) {
+      final record = bests?.recordIn([
         for (final set in entry.sets) set.toWorkoutSet(),
       ]);
       return Semantics(

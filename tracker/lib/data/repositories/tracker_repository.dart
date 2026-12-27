@@ -8,6 +8,7 @@ import 'package:tracker/data/repositories/workout_split_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/id_mark.dart';
+import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 
@@ -32,15 +33,18 @@ class TrackerRepository {
 
   /// Writes every record given in one transaction: all of them or none.
   /// Records keep their ids, so a new one must carry one from [freeIds] or
-  /// none.
+  /// none. [changedExercises] are written over the stored ones.
   /// With [clearFirst], everything there was is removed first (a restore
   /// that replaces). Without it, an id that is already stored throws and
   /// nothing is written: it was planned before another record took it.
+  /// [updatedGyms] are stored gyms written over.
   Future<void> putEverything({
     List<Exercise> exercises = const [],
+    List<Exercise> changedExercises = const [],
     List<Gym> gyms = const [],
     List<WorkoutSplit> splits = const [],
     List<WorkoutSession> sessions = const [],
+    List<Gym> updatedGyms = const [],
     bool clearFirst = false,
   }) => _isar.writeTxn(() async {
     final ids = RecordIds(_isar);
@@ -63,16 +67,39 @@ class TrackerRepository {
     }
     await ids.keepNamed(
       exercises: exercises,
-      gyms: gyms,
+      gyms: [...gyms, ...updatedGyms],
       splits: splits,
       sessions: sessions,
     );
     await ids.assign(exercises: exercises, gyms: gyms, splits: splits);
-    await _isar.exercises.putAll(exercises);
-    await _isar.gyms.putAll(gyms);
+    for (final split in splits) {
+      split.assignDayIds();
+    }
+    await _isar.exercises.putAll([...exercises, ...changedExercises]);
+    await _isar.gyms.putAll([...gyms, ...updatedGyms]);
     await _isar.workoutSplits.putAll(splits);
     await _isar.workoutSessions.putAll(sessions);
   });
+
+  /// Writes the stored [exercise], whose kind (timed or counted) changed, and
+  /// every split planning it, now asking for [target]: all or nothing.
+  Future<void> retargetExercise(Exercise exercise, SetTarget target) =>
+      _isar.writeTxn(() async {
+        final changed = <WorkoutSplit>[];
+        for (final split in await _isar.workoutSplits.where().findAll()) {
+          var uses = false;
+          for (final day in split.splitDays) {
+            for (final item in day.exercises) {
+              if (item.exerciseId != exercise.id) continue;
+              item.sets = retargeted(item.sets, target);
+              uses = true;
+            }
+          }
+          if (uses) changed.add(split);
+        }
+        await _isar.exercises.put(exercise);
+        await _isar.workoutSplits.putAll(changed);
+      });
 
   static Future<void> _refuseTaken<T>(
     IsarCollection<T> collection,
