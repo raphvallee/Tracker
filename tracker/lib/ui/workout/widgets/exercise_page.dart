@@ -164,6 +164,8 @@ class _ExercisePageState extends State<ExercisePage> {
               title: state.name,
               isPlan: state.planTitle != null,
               startTime: state.startTime ?? DateTime.now(),
+              keepsEnd: state.keepsEndTime,
+              endTime: state.endTime,
               lastSetAt: state.lastSetAt,
               hold: state.hold,
               rest: restTimerLength(state, settings),
@@ -480,6 +482,8 @@ class _ExerciseBody extends StatefulWidget {
     required this.title,
     required this.isPlan,
     required this.startTime,
+    required this.keepsEnd,
+    required this.endTime,
     required this.lastSetAt,
     required this.hold,
     required this.rest,
@@ -512,6 +516,8 @@ class _ExerciseBody extends StatefulWidget {
   final String title;
   final bool isPlan;
   final DateTime startTime;
+  final bool keepsEnd;
+  final DateTime? endTime;
 
   /// When the workout's last set was logged: the rest clock counts from it.
   final DateTime? lastSetAt;
@@ -2359,6 +2365,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                           _entriesShown,
                           widget.title,
                           widget.startTime,
+                          widget.keepsEnd,
+                          widget.endTime,
                         ], () => _position(context)),
                         if (_tabbed && _hasRows) ...[
                           Padding(
@@ -2835,6 +2843,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                   const SizedBox(width: 8),
                   ElapsedClock(
                     start: widget.startTime,
+                    keepsEnd: widget.keepsEnd,
+                    end: widget.endTime,
                     style: theme.typography.body.xs.copyWith(
                       color: accents.live,
                       fontWeight: FontWeight.w700,

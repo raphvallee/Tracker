@@ -54,6 +54,8 @@ class _Overview {
       gymId = state.gymId,
       gymName = state.gymName,
       startTime = state.startTime ?? DateTime.now(),
+      keepsEnd = state.keepsEndTime,
+      endTime = state.endTime,
       isPlan = state.planTitle != null,
       entries = workoutEntries(state),
       setCounts = loggedCountsLabel(state.sets);
@@ -62,6 +64,8 @@ class _Overview {
   final int? gymId;
   final String? gymName;
   final DateTime startTime;
+  final bool keepsEnd;
+  final DateTime? endTime;
   final bool isPlan;
   final List<WorkoutEntry> entries;
 
@@ -353,6 +357,8 @@ class _Header extends StatelessWidget {
                     children: <Widget>[
                       ElapsedClock(
                         start: overview.startTime,
+                        keepsEnd: overview.keepsEnd,
+                        end: overview.endTime,
                         style: theme.typography.body.sm.copyWith(
                           color: accents.live,
                           fontWeight: FontWeight.w700,

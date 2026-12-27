@@ -15,6 +15,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
 import 'package:tracker/ui/workout/widgets/workout_page.dart';
@@ -23,6 +24,27 @@ import '../../../testing/capture_harness.dart';
 import '../../../testing/test_helpers.dart';
 
 bool hasText(CaptureSession s, String text) => s.tester.any(find.text(text));
+
+/// Saves the sweep workout, moves it three days back with a length of 48
+/// minutes, and restores it.
+Future<void> restoreOldWorkout(CaptureSession s) async {
+  final repo = RepositoryScope.of(s.navigator.context);
+  await s.tester.runAsync(() async {
+    await s.cubit.endWorkout();
+    final session = (await repo.sessions.getById(
+      s.cubit.state.savedSessionId!,
+    ))!;
+    final start = DateTime.now().subtract(const Duration(days: 3));
+    await repo.sessions.put(
+      session
+        ..startTime = start
+        ..endTime = start.add(const Duration(minutes: 48)),
+    );
+    await s.cubit.restoreSavedWorkout();
+  });
+  s.switchTab(2);
+  await s.settle();
+}
 
 /// Scenario name -> drive the app. visit()/shot() labels become still file
 /// names; in video mode a shot just marks the interesting frame.
@@ -92,6 +114,19 @@ final Map<String, CaptureScenario> scenarios = {
     if (s.isVideo && hasText(s, 'Undo')) await s.tap(find.text('Undo'));
     await s.hold(const Duration(milliseconds: 1200));
     await s.closePage();
+  },
+
+  // An old workout restored: the clocks show the length it will keep.
+  'workout-restored': (s) async {
+    await restoreOldWorkout(s);
+    await s.shot('Restored workout');
+  },
+
+  'workout-restored-finish': (s) async {
+    await restoreOldWorkout(s);
+    await s.tap(find.text('Finish'));
+    await s.settleForData(() => hasText(s, 'Keep going'));
+    await s.shot('Restored workout finish sheet');
   },
 
   // A short tour for video: Feed -> History -> Workout -> Feed.
