@@ -148,13 +148,11 @@ class _GymFactorSheetState extends State<GymFactorSheet> {
   Future<void> _write(Future<void> Function() write) async {
     _saving = true;
     final saved = await tryWrite(context, 'gym-factor', write);
+    // Before the route check: a sheet only covered must not stay dead.
+    _saving = false;
     // Swiped away during the write: a pop would close the page beneath.
     if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
-    if (saved) {
-      Navigator.of(context).pop();
-    } else {
-      _saving = false;
-    }
+    if (saved) Navigator.of(context).pop();
   }
 
   @override

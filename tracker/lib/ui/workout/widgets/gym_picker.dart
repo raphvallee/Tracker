@@ -259,9 +259,10 @@ class _EditGymSheetState extends State<EditGymSheet> {
       );
       if (!taken) await widget.save?.call(candidate);
     });
+    // Before the route check: a sheet only covered must not stay dead.
+    _saving = false;
     // Swiped away during the write: a pop would close the page beneath.
     if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
-    if (!saved || taken) _saving = false;
     if (!saved) return;
     if (taken) {
       showFToast(

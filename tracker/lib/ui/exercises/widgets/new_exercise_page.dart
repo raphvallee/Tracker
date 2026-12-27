@@ -141,6 +141,10 @@ class _NewExercisePageState extends State<NewExercisePage> {
         exercise.id = id;
       }
       if (!mounted) return;
+      // Before the route check: a form only covered must not stay dead.
+      setState(() => _saving = false);
+      // Gone back during the write: a pop would close the page beneath.
+      if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
       Navigator.of(context).pop(exercise);
     } catch (error, stackTrace) {
       AppLog.error('exercise-editor', error, stackTrace);
@@ -264,7 +268,9 @@ class _NewExercisePageState extends State<NewExercisePage> {
     if (!deleted) return;
     drafts?.forgetExercise(exercise.id);
     settings?.forgetExercise(exercise.id);
-    if (mounted) Navigator.of(context).pop();
+    // Gone back during the delete: a pop would close the page beneath.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    Navigator.of(context).pop();
   }
 
   /// The lists of muscles and equipment, as last built.

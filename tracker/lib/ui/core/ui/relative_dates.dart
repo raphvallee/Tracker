@@ -113,7 +113,8 @@ String dateTimeLabel(DateTime time, {DateTime? now}) =>
 /// "Mon 9 Nov, 18:04 to 19:16"; an end on another day names its date too.
 String timeRangeLabel(DateTime start, DateTime? end, {DateTime? now}) {
   final from = dateTimeLabel(start, now: now);
-  if (end == null) return from;
+  // An end equal to the start was never measured (see sessionLength).
+  if (end == null || end == start) return from;
   final sameDay =
       end.year == start.year &&
       end.month == start.month &&
