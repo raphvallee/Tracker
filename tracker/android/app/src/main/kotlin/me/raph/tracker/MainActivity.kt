@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.text.format.DateFormat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -31,7 +32,25 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tracker/dates")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "read" -> result.success(mapOf("monthFirst" to monthFirst()))
+                    else -> result.notImplemented()
+                }
+            }
         receive(intent)
+    }
+
+    /**
+     * Whether the phone's dates put the month before the day. The 24-hour
+     * switch is not read here: Flutter follows it by itself on Android.
+     */
+    private fun monthFirst(): Boolean? = try {
+        val order = DateFormat.getDateFormatOrder(this)
+        order.indexOf('M') < order.indexOf('d')
+    } catch (e: IllegalArgumentException) {
+        null
     }
 
     override fun onNewIntent(intent: Intent) {

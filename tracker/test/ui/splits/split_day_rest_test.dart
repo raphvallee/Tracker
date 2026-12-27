@@ -83,7 +83,7 @@ void main() {
           title: 'PPL · Push',
           startTime: DateTime.now().subtract(const Duration(days: 1)),
           splitId: splitId,
-          splitDayIndex: 0,
+          splitDayId: 1,
         ),
       );
     });

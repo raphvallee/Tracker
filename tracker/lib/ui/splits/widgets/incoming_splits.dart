@@ -36,7 +36,10 @@ class _IncomingSplitsState extends State<IncomingSplits> {
         bytes,
       ) {
         if (!mounted) return;
-        if (bytes != null) return openSharedSplitFile(context, bytes);
+        if (bytes != null) {
+          unawaited(openSharedSplitFile(context, bytes));
+          return;
+        }
         showFToast(
           context: context,
           title: const Text("Couldn't open the file."),

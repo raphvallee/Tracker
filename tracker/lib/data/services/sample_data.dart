@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/data/services/seed.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_session.dart';
@@ -62,6 +63,9 @@ typedef _Planned = (String, int warmups, int sets, int min, int? max);
 
 /// The planned exercises done as a superset with the one after them.
 const _supersetWithNext = {'Lat Pulldown'};
+
+/// The exercise the home gym has two machines for.
+const _twoMachines = 'Lat Pulldown';
 
 const _ppl = <(String, List<_Planned>)>[
   (
@@ -129,15 +133,37 @@ Future<SampleData> seedSampleData(
       if (convertsAcrossGyms(exercise)) exercise.title,
   };
 
-  final home = Gym(name: 'Iron Temple', isPrimary: true, order: 0);
+  final home = Gym(
+    name: 'Iron Temple',
+    isPrimary: true,
+    order: 0,
+    machineSetups: [
+      GymMachineSetup(exerciseId: ids['Lat Pulldown']!, note: 'Thigh pad 3'),
+    ],
+  );
   final away = Gym(
     name: 'Hotel gym',
     description:
         'Its machines and cables differ from Iron Temple\'s, '
         'each in its own way',
     order: 1,
+    unavailableExercises: [ids['Leg Press']!],
   );
   await repo.gyms.putAll([home, away]);
+
+  // Two pulldowns side by side: which one it is changes with the day.
+  final stackId = await repo.exercises.addMachine(
+    ids[_twoMachines]!,
+    name: 'Life Fitness',
+    loading: MachineLoading.stack,
+    gymId: home.id,
+  );
+  final platesId = await repo.exercises.addMachine(
+    ids[_twoMachines]!,
+    name: 'Hammer Strength',
+    loading: MachineLoading.plates,
+    gymId: home.id,
+  );
 
   WorkoutSplit split(
     String title,
@@ -159,6 +185,8 @@ Future<SampleData> seedSampleData(
                 exerciseId: ids[name]!,
                 order: j,
                 supersetWithNext: _supersetWithNext.contains(name),
+                // The superset rests its own time.
+                restSeconds: _supersetWithNext.contains(name) ? 150 : null,
                 sets: [
                   for (var k = 0; k < warmups + sets; k++)
                     PlannedSet(
@@ -166,6 +194,9 @@ Future<SampleData> seedSampleData(
                       minReps: k < warmups ? (k == 0 ? 10 : 5) : min,
                       maxReps: k < warmups ? null : max,
                       isWarmup: k < warmups,
+                      instructions: name == 'Bench Press' && k == warmups
+                          ? 'Pause on the chest'
+                          : null,
                     ),
                 ],
               ),
@@ -211,7 +242,7 @@ Future<SampleData> seedSampleData(
     String title,
     List<_Planned> plan, {
     int? splitId,
-    int? dayIndex,
+    int? dayId,
   }) {
     final atAway = random.nextDouble() < 0.08;
     final start = DateTime(
@@ -230,9 +261,17 @@ Future<SampleData> seedSampleData(
       // At the away gym each machine and cable reads its own way for the
       // same effort (pulleys, cams, stacks differ machine by machine);
       // plates weigh the same anywhere.
+      final onPlates = !atAway && name == _twoMachines && daysAgo % 4 == 0;
       final scale = atAway && machines.contains(name)
           ? 1 / _awayFactorOf(name)
+          : onPlates
+          ? 1.25
           : 1.0;
+      final machineId = atAway || name != _twoMachines
+          ? null
+          : onPlates
+          ? platesId
+          : stackId;
       final working = round(
         oneRm / (1 + reps / 30) * (0.95 + random.nextDouble() * 0.04) * scale,
         l.step,
@@ -241,6 +280,7 @@ Future<SampleData> seedSampleData(
         sets.add(
           WorkoutSet(
             exerciseId: ids[name]!,
+            machineId: machineId,
             weight: round(working * (w == 0 ? 0.5 : 0.7), l.step),
             reps: w == 0 ? 10 : 5,
             type: SetType.warmup,
@@ -253,6 +293,7 @@ Future<SampleData> seedSampleData(
         sets.add(
           WorkoutSet(
             exerciseId: ids[name]!,
+            machineId: machineId,
             weight: working,
             reps: math.max(1, reps - tired - (s == count - 1 ? tired : 0)),
             order: sets.length,
@@ -264,6 +305,9 @@ Future<SampleData> seedSampleData(
         );
       }
     }
+    // The away gym has no leg press. Dropped after the fact, so the random
+    // numbers of everything else stay as they are; it ends its day.
+    if (atAway) sets.removeWhere((set) => set.exerciseId == ids['Leg Press']);
     final length = Duration(minutes: 50 + random.nextInt(35));
     _spreadOver(sets, start, length);
     return WorkoutSession(
@@ -272,7 +316,7 @@ Future<SampleData> seedSampleData(
       endTime: start.add(length),
       gymId: atAway ? away.id : home.id,
       splitId: splitId,
-      splitDayIndex: dayIndex,
+      splitDayId: dayId,
       sets: sets,
     );
   }
@@ -294,7 +338,14 @@ Future<SampleData> seedSampleData(
       if (index == null || skip) continue;
       final (title, plan) = _upperLower[index];
       sessions.add(
-        train(day, k, title, plan, splitId: upperLower.id, dayIndex: index),
+        train(
+          day,
+          k,
+          title,
+          plan,
+          splitId: upperLower.id,
+          dayId: upperLower.splitDays[index].id,
+        ),
       );
       lastUpperLower = day;
     } else {
@@ -314,7 +365,14 @@ Future<SampleData> seedSampleData(
       final index = rotation % _ppl.length;
       final (title, plan) = _ppl[index];
       sessions.add(
-        train(day, k, title, plan, splitId: ppl.id, dayIndex: index),
+        train(
+          day,
+          k,
+          title,
+          plan,
+          splitId: ppl.id,
+          dayId: ppl.splitDays[index].id,
+        ),
       );
       rotation++;
     }

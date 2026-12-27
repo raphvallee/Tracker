@@ -24,14 +24,15 @@ String? requiredInt(
   return number != null && number >= minimum ? null : msg;
 }
 
-String? requiredWeight(
-  String? value, {
-  String msg = 'Must be between -1000 and 10000',
-}) {
+/// Validates a weight typed in [unit] against that unit's limits.
+String? requiredWeight(String? value, {required WeightUnit unit}) {
   final number = parseDecimal(value ?? '', allowNegative: true);
-  return number != null && number >= minimumWeight && number <= maximumWeight
+  return number != null &&
+          number >= unit.lowestWeight &&
+          number <= unit.highestWeight
       ? null
-      : msg;
+      : 'Must be between ${unit.lowestWeight.toInt()} and '
+            '${unit.highestWeight.toInt()} ${unit.symbol}';
 }
 
 /// Validates a planned reps count: whole, as plans are stored, and up to the

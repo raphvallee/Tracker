@@ -3,8 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
-import 'app_env.dart';
-
 class AppLog {
   AppLog._();
 
@@ -24,11 +22,6 @@ class AppLog {
   static void error(String tag, Object error, [StackTrace? stackTrace]) {
     _append('ERR $tag: $error');
     if (stackTrace != null) _append(stackTrace.toString(), indent: true);
-  }
-
-  static void debug(String message) {
-    if (isProd) return;
-    _append('DBG $message');
   }
 
   static void _append(String message, {bool indent = false}) {

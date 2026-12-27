@@ -46,7 +46,7 @@ Android Studio and IntelliJ find ready run configurations in `tracker/.run/`. To
 
 - **Try things on sample data.** Settings has a Test mode switch in development builds. It opens a separate sample database, so your own workouts are not touched.
 - **Read the log.** The app writes `tracker.log` to its documents folder.
-- **Build as production does** with `--dart-define=APP_ENV=prod`. That hides the test mode switch and removes the verbose logging. The release workflows pass it, so their builds, the one on an iPhone [from Windows](./04_iphone-from-windows.md) included, start with test mode off; five taps on the version footer at the foot of Settings turn it on. They also pass the defines that fill the version at the foot of Settings.
+- **Build as production does** with `--dart-define=APP_ENV=prod`. That hides the test mode switch. The release workflows pass it, so their builds, the one on an iPhone [from Windows](./04_iphone-from-windows.md) included, start with test mode off; five taps on the version footer at the foot of Settings turn it on. They also pass the defines that fill the version at the foot of Settings.
 
 ## Generated code
 
