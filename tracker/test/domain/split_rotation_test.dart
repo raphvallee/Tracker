@@ -5,12 +5,15 @@ import 'package:tracker/domain/services/split_rotation.dart';
 WorkoutSplit _split(int id, List<String> days, {int order = 0}) => WorkoutSplit(
   title: 'Split $id',
   order: order,
-  splitDays: [for (final day in days) WorkoutSplitDay(title: day)],
+  splitDays: [
+    for (final (i, day) in days.indexed) WorkoutSplitDay(title: day, id: i + 1),
+  ],
 )..id = id;
 
+/// A visit of the day at position [day] as the split was made.
 SplitDayVisit _visit(int split, int day, int date) => SplitDayVisit(
   splitId: split,
-  dayIndex: day,
+  dayId: day + 1,
   startTime: DateTime(2026, 3, date),
 );
 
@@ -54,6 +57,25 @@ void main() {
 
     test('a removed day still moves the rotation on', () {
       expect(upNext([ppl], [_visit(1, 5, 2)])!.dayIndex, 0);
+    });
+
+    test('follows a day, not its place, after days move or go', () {
+      // Legs moved first and Push removed; Pull was trained last.
+      final edited = _split(1, const [])
+        ..splitDays = [ppl.splitDays[2], ppl.splitDays[1]];
+      final visits = [_visit(1, 1, 3), _visit(1, 0, 1)];
+      final next = upNext([edited], visits)!;
+      expect(next.day!.title, 'Legs');
+      expect(next.lastDone, {2: DateTime(2026, 3, 3)});
+    });
+
+    test('a removed day keeps its id to itself', () {
+      final split = _split(1, ['Push', 'Pull'])..assignDayIds();
+      split.splitDays = [split.splitDays.first];
+      split
+        ..splitDays = [...split.splitDays, WorkoutSplitDay(title: 'Legs')]
+        ..assignDayIds();
+      expect(split.splitDays.map((day) => day.id), [1, 3]);
     });
 
     test('no splits, or a split without days', () {

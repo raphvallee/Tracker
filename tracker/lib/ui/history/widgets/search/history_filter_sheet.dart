@@ -302,13 +302,13 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                                 label: day.name,
                                 selected: _filter.days.contains((
                                   splitId: split.id,
-                                  dayIndex: day.index,
+                                  dayId: day.id,
                                 )),
                                 onPress: () => _set(
                                   _filter.copyWith(
                                     days: _toggled(_filter.days, (
                                       splitId: split.id,
-                                      dayIndex: day.index,
+                                      dayId: day.id,
                                     )),
                                   ),
                                 ),

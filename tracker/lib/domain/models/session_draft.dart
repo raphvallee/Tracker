@@ -226,7 +226,7 @@ class SessionDraft {
     endTime: endTime,
     gymId: gymId,
     splitId: saved.splitId,
-    splitDayIndex: saved.splitDayIndex,
+    splitDayId: saved.splitDayId,
     sets: [for (final (i, set) in sets.indexed) set.toSet()..order = i],
   )..id = saved.id;
 }

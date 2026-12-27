@@ -149,7 +149,7 @@ Future<void> startSplitDay(
     title: split.splitDays[dayIndex].title,
     splitTitle: split.title,
     splitId: split.id,
-    splitDayIndex: dayIndex,
+    splitDayId: split.splitDays[dayIndex].id,
     gym: startGymOf(gyms, cubit.state.nextGymId),
     exercises: planOf(split, dayIndex, names, fallback: fallback),
   );

@@ -118,13 +118,13 @@ Map<int, ExerciseActivity> exerciseActivityOf(
 /// [currentSplitOf].
 List<SplitDayVisit> splitVisitsOf(Iterable<WorkoutSession> sessions) => [
   for (final session in sessions)
-    if ((session.splitId, session.splitDayIndex) case (
+    if ((session.splitId, session.splitDayId) case (
       final splitId?,
-      final dayIndex?,
+      final dayId?,
     ))
       SplitDayVisit(
         splitId: splitId,
-        dayIndex: dayIndex,
+        dayId: dayId,
         startTime: session.startTime,
       ),
 ];

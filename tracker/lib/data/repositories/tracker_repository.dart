@@ -69,6 +69,9 @@ class TrackerRepository {
       sessions: sessions,
     );
     await ids.assign(exercises: exercises, gyms: gyms, splits: splits);
+    for (final split in splits) {
+      split.assignDayIds();
+    }
     await _isar.exercises.putAll([...exercises, ...changedExercises]);
     await _isar.gyms.putAll(gyms);
     await _isar.workoutSplits.putAll(splits);

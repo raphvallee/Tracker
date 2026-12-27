@@ -29,7 +29,7 @@ List<WorkoutSession> withoutTimedSets(
                     if (!timed.contains(set.exerciseId)) set,
                 ],
                 splitId: session.splitId,
-                splitDayIndex: session.splitDayIndex,
+                splitDayId: session.splitDayId,
               )..id = session.id),
   ];
 }

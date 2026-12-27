@@ -399,7 +399,7 @@ void main() {
         planTitle: 'Push Day',
         splitTitle: 'PPL',
         splitId: 4,
-        splitDayIndex: 2,
+        splitDayId: 2,
         nextGymId: 9,
         lastSetAt: DateTime(2026, 9, 3, 10, 12),
       );
@@ -407,7 +407,7 @@ void main() {
       expect(restored, state);
       expect(restored.splitTitle, 'PPL');
       expect(restored.splitId, 4);
-      expect(restored.splitDayIndex, 2);
+      expect(restored.splitDayId, 2);
       expect(restored.nextGymId, 9);
       expect(restored.lastSetAt, DateTime(2026, 9, 3, 10, 12));
     });
@@ -446,12 +446,12 @@ void main() {
         'isInProgress': true,
         'splitTitle': 'PPL',
         'splitId': 4,
-        'splitDayIndex': 1,
+        'splitDayId': 1,
         'lastGymId': 9,
       });
       expect(state.splitTitle, 'PPL');
       expect(state.splitId, 4);
-      expect(state.splitDayIndex, 1);
+      expect(state.splitDayId, 1);
       expect(state.nextGymId, isNull, reason: 'workouts start at home');
     });
 
@@ -703,7 +703,7 @@ void main() {
         title: 'Push Day',
         splitTitle: 'PPL',
         splitId: 4,
-        splitDayIndex: 0,
+        splitDayId: 0,
         exercises: const [PlanExercise(exerciseId: 1, name: 'Bench Press')],
       );
       cubit.logSet(exerciseId: 1, exerciseName: 'Bench', weight: 60, reps: 8);
@@ -715,19 +715,19 @@ void main() {
       expect(cubit.state.planTitle, 'Push Day');
       expect(cubit.state.splitTitle, 'PPL');
       expect(cubit.state.splitId, 4);
-      expect(cubit.state.splitDayIndex, 0);
+      expect(cubit.state.splitDayId, 0);
     });
 
     test('a free workout clears the split link', () {
       cubit.startPlanWorkout(
         title: 'Push Day',
         splitId: 4,
-        splitDayIndex: 1,
+        splitDayId: 1,
         exercises: const [],
       );
       cubit.startWorkout();
       expect(cubit.state.splitId, isNull);
-      expect(cubit.state.splitDayIndex, isNull);
+      expect(cubit.state.splitDayId, isNull);
       expect(cubit.state.splitTitle, isNull);
     });
 
