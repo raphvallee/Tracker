@@ -28,11 +28,11 @@ String? requiredInt(
 String? requiredWeight(String? value, {required WeightUnit unit}) {
   final number = parseDecimal(value ?? '', allowNegative: true);
   return number != null &&
-          number >= unit.minimumWeight &&
-          number <= unit.maximumWeight
+          number >= unit.lowestWeight &&
+          number <= unit.highestWeight
       ? null
-      : 'Must be between ${_limit(unit.minimumWeight)} and '
-            '${_limit(unit.maximumWeight)} ${unit.symbol}';
+      : 'Must be between ${_limit(unit.lowestWeight)} and '
+            '${_limit(unit.highestWeight)} ${unit.symbol}';
 }
 
 String _limit(double value) =>

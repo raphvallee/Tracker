@@ -51,11 +51,6 @@ class EffortStrip extends StatelessWidget {
     final selectedFill = live ? accents.liveSoft : theme.colors.foreground;
     final selectedText = live ? accents.live : theme.colors.background;
 
-    void pick(int value) {
-      final next = ratingAfterPick(scale, rpe, scale.toRpe(value.toDouble()));
-      if (next != rpe) onRate(next);
-    }
-
     Widget chip(
       String label, {
       required bool selected,
@@ -91,7 +86,7 @@ class EffortStrip extends StatelessWidget {
                 color: selected ? selectedText : theme.colors.mutedForeground,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
-              child: Text(label),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
             ),
           ),
         ),
@@ -103,14 +98,18 @@ class EffortStrip extends StatelessWidget {
     Widget rare() => chip(
       rarePicked ? formatEffort(scale, rpe!) : '<6',
       selected: rarePicked,
-      semantics: 'Rate $who, other ${scale.label} values',
+      semantics: rarePicked
+          ? 'Rate $who, ${scale.label} ${formatEffort(scale, rpe!)}, other values'
+          : 'Rate $who, other ${scale.label} values',
       onTap: onMore,
     );
     Widget open() => chip(
       '${EffortScale.openRir}+',
       selected: openPicked,
       semantics: 'Rate $who ${scale.label} ${EffortScale.openRir}+',
-      onTap: () => pick(EffortScale.openRir),
+      onTap: () => onRate(
+        openPicked ? null : scale.toRpe(EffortScale.openRir.toDouble()),
+      ),
     );
     final chips = <Widget>[
       for (final value in common)
@@ -118,7 +117,8 @@ class EffortStrip extends StatelessWidget {
           '$value',
           selected: picked == value,
           semantics: 'Rate $who ${scale.label} $value',
-          onTap: () => pick(value),
+          onTap: () =>
+              onRate(picked == value ? null : scale.toRpe(value.toDouble())),
         ),
     ];
     return Row(

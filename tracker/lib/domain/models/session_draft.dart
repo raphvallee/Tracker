@@ -169,8 +169,8 @@ class SessionDraft {
       copyWith(sets: [...sets]..removeAt(index));
 
   /// Adds a working set to [exerciseId], right after its last one and with
-  /// the weight and reps of its last working one (see [setToCopy]); an exercise with no sets yet gets [weight]
-  /// and [reps], at the end.
+  /// the weight and reps of its last working one (see [setToCopy]); an
+  /// exercise with no sets yet gets [weight] and [reps], at the end.
   SessionDraft addSet(int exerciseId, {double weight = 0, double reps = 1}) {
     final own = [...sets.where((set) => set.exerciseId == exerciseId)];
     final like = own.isEmpty

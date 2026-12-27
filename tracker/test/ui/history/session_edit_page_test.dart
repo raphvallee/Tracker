@@ -238,6 +238,20 @@ void main() {
       expect(find.textContaining('unsaved change'), findsNothing);
     });
 
+    testWidgets('a weight step asks with the reps still being typed', (
+      tester,
+    ) async {
+      await pumpAppPage(tester, SessionEditPage(session: pastSession()));
+      useRowSteppers(tester);
+      await openWorkingSet(tester);
+      await tester.enterText(field('edit set weight'), '500');
+      await tester.enterText(field('edit set reps'), '3');
+      await tester.tap(find.bySemanticsLabel('Increase weight'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Use 502.5 kg × 3?'), findsOneWidget);
+    });
+
     testWidgets('an out-of-range weight shows its error and is not kept', (
       tester,
     ) async {

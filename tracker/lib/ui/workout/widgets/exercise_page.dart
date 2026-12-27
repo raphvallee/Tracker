@@ -1033,14 +1033,28 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final lead = lane.lead;
     double? previousWeight;
     double? previousReps;
+    // A working row carries from the working row above, past any warm-up.
+    double? workingWeight;
+    double? workingReps;
     for (var i = 0; i < lane.rows.length; i++) {
       if (i < sets.length) {
         ghosts.add(SetGhost.none);
         previousWeight = sets[i].weight;
         previousReps = sets[i].reps;
+        if (!sets[i].isWarmup) {
+          workingWeight = sets[i].weight;
+          workingReps = sets[i].reps;
+        }
         continue;
       }
       final row = lane.rows[i];
+      final planned = lane.plannedAt(i)?.isWarmup;
+      final aboveWeight = planned ?? false
+          ? previousWeight
+          : workingWeight ?? previousWeight;
+      final aboveReps = planned ?? false
+          ? previousReps
+          : workingReps ?? previousReps;
       final ghost = widget.prefill
           ? correctedGhost(
               ghostForRow(
@@ -1048,8 +1062,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 previous: lane.previous,
                 planned: lane.plan,
                 lead: lead,
-                previousWeight: previousWeight,
-                previousReps: previousReps,
+                previousWeight: aboveWeight,
+                previousReps: aboveReps,
               ),
               index: i,
               logged: sets,
@@ -1060,10 +1074,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       ghosts.add(ghost);
       final typedWeight = parseDecimal(row.weight.text, allowNegative: true);
       previousWeight = typedWeight == null
-          ? ghost.weight ?? previousWeight
+          ? ghost.weight ?? aboveWeight
           : kilogramsFromDisplay(context, typedWeight);
-      previousReps =
-          lane.parseCount(row.reps.text) ?? ghost.reps ?? previousReps;
+      previousReps = lane.parseCount(row.reps.text) ?? ghost.reps ?? aboveReps;
+      if (!(planned ?? ghost.warmup)) {
+        workingWeight = previousWeight;
+        workingReps = previousReps;
+      }
     }
     return ghosts;
   }
@@ -1759,7 +1776,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         ? 0.0
         : parseDecimal(weightText, allowNegative: true);
     final reps = lane.parseCount(repsText);
-    final weightError = weightless
+    // A stored weight left as shown stays valid: 10000 kg reads just over
+    // the pound limit.
+    final kept =
+        mapped != null &&
+        weightDisplay != null &&
+        formatDecimal(weightDisplay) ==
+            formatDecimal(displayWeightOf(context, mapped.weight));
+    final weightError = weightless || kept
         ? null
         : requiredWeight(weightText, unit: weightUnitOf(context));
     final repsError = lane.timed
@@ -2152,8 +2176,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (kind == _Kind.weight) {
       final unit = weightUnitOf(context);
       final next = (current + unit.weightStep * steps).clamp(
-        unit.minimumWeight,
-        unit.maximumWeight,
+        unit.lowestWeight,
+        unit.highestWeight,
       );
       text = formatDecimal(next.toDouble());
     } else if (lane.timed) {

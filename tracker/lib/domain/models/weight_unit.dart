@@ -1,10 +1,16 @@
 enum WeightUnit { kilograms, pounds }
 
+/// What a set's weight may be, in kilograms.
+const double minimumWeight = -1000;
+const double maximumWeight = 10000;
+
 extension WeightUnitLimit on WeightUnit {
-  /// What a set's weight may be, the same load in both units: -1000 to 10000
-  /// kg. The pound limits are cut to two decimals, inside the kilogram ones.
-  double get minimumWeight => this == WeightUnit.kilograms ? -1000 : -2204.62;
-  double get maximumWeight => this == WeightUnit.kilograms ? 10000 : 22046.22;
+  /// The kilogram limits as the same load in this unit, cut to two decimals
+  /// so they stay inside.
+  double get lowestWeight => _cut(fromKilograms(minimumWeight));
+  double get highestWeight => _cut(fromKilograms(maximumWeight));
+
+  static double _cut(double value) => (value * 100).truncateToDouble() / 100;
 
   /// How far one step of a weight goes.
   double get weightStep => this == WeightUnit.kilograms ? 2.5 : 5;

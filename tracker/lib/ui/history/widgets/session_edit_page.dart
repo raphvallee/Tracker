@@ -828,7 +828,12 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (field == _Field.weight) {
       // A timed set's weight is optional: none is 0.
       final weightless = timed && text.trim().isEmpty;
-      final error = weightless
+      // The stored weight left as shown stays valid: 10000 kg reads just
+      // over the pound limit.
+      final typed = parseDecimal(text, allowNegative: true);
+      final kept =
+          typed != null && formatDecimal(typed) == _displayWeight(set.weight);
+      final error = weightless || kept
           ? null
           : requiredWeight(text, unit: weightUnitOf(context));
       if (isOpen && error != _weightError) {
@@ -1002,7 +1007,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (field == _Field.weight) {
       final unit = weightUnitOf(context);
       final next = (current + unit.weightStep * direction)
-          .clamp(unit.minimumWeight, unit.maximumWeight)
+          .clamp(unit.lowestWeight, unit.highestWeight)
           .toDouble();
       // Ask once, as the weight crosses into what needs a second look.
       final threshold = unit.heavyWeightThreshold;
@@ -1015,7 +1020,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           () => confirmWeightEntry(
             context,
             next,
-            reps: set.reps,
+            reps: _stepBase(_Field.reps),
             timed: _openTimed,
             reference: _referenceOf(set),
           ),
@@ -1053,7 +1058,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           () => confirmRepsEntry(
             context,
             next,
-            weight: displayWeightOf(context, set.weight),
+            weight: _stepBase(_Field.weight),
             reference: _referenceOf(set),
           ),
         )) {

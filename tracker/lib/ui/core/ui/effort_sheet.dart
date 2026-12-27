@@ -66,9 +66,17 @@ class _EffortSheet extends StatelessWidget {
       return FTappable(
         semanticsLabel: '${scale.label} $label',
         selected: selected,
-        onPress: () =>
-            Navigator.of(context)
-                .pop(EffortChoice(ratingAfterPick(scale, rpe, stored))),
+        // Picking the marked value again clears it, as on the strip. The open
+        // one keeps the rating as stored: an older RIR 7 reads 5+ and stays 7.
+        onPress: () => Navigator.of(context).pop(
+          EffortChoice(
+            !selected
+                ? stored
+                : isOpenRir(scale, stored)
+                ? rpe
+                : null,
+          ),
+        ),
         child: Container(
           height: 48,
           alignment: Alignment.center,
@@ -76,12 +84,15 @@ class _EffortSheet extends StatelessWidget {
             color: selected ? selectedFill : theme.colors.muted,
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Text(
-            label,
-            style: theme.typography.body.md.copyWith(
-              fontWeight: FontWeight.w700,
-              color: selected ? selectedText : null,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: theme.typography.body.md.copyWith(
+                fontWeight: FontWeight.w700,
+                color: selected ? selectedText : null,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ),
