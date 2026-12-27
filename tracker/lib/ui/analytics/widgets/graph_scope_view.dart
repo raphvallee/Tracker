@@ -1,11 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/domain/models/date_time_format.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 
 String graphScopeLabel(GraphScope scope) => switch (scope) {
@@ -31,11 +33,9 @@ class GraphScopeMenu extends StatelessWidget {
   final DateTime? firstWorkout;
   final ValueChanged<GraphScope> onChange;
 
-  String _about(GraphScope scope) {
+  String _about(GraphScope scope, DateTimeFormat format) {
     final now = DateTime.now();
-    String day(DateTime date) => date.year == now.year
-        ? dayMonthLabel(date)
-        : '${dayMonthLabel(date)} ${date.year}';
+    String day(DateTime date) => dayMonthYearLabel(date, format, now: now);
     switch (scope) {
       case GraphScope.block:
         final week = weeksIntoBlock(block.start, now);
@@ -63,7 +63,7 @@ class GraphScopeMenu extends StatelessWidget {
             .tile(
               selected: scope == value,
               title: Text(graphScopeLabel(scope)),
-              subtitle: Text(_about(scope)),
+              subtitle: Text(_about(scope, dateFormatOf(menuContext))),
               suffix: scope == value ? const Icon(FLucideIcons.check) : null,
               onPress: () {
                 controller.hide();

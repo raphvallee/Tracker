@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/date_time_format.dart';
+import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
@@ -48,6 +50,7 @@ import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
@@ -568,7 +571,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         check: (time) {
           final end = _draft.endTime;
           return end != null && time.isAfter(end)
-              ? 'It cannot start after it ended, at ${timeLabel(end)}.'
+              ? 'It cannot start after it ended, at ${timeLabel(end, dateFormatOf(context))}.'
               : null;
         },
       ),
@@ -585,7 +588,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         initial: _draft.endTime ?? _draft.startTime,
         check: (time) => time.isBefore(_draft.startTime)
             ? 'It cannot end before it started, at '
-                  '${timeLabel(_draft.startTime)}.'
+                  '${timeLabel(_draft.startTime, dateFormatOf(context))}.'
             : null,
       ),
     );
@@ -601,7 +604,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         end.year == start.year &&
         end.month == start.month &&
         end.day == start.day;
-    return sameDay ? timeLabel(end) : dateTimeLabel(end);
+    final format = dateFormatOf(context);
+    return sameDay ? timeLabel(end, format) : dateTimeLabel(end, format);
   }
 
   // Sets ----------------------------------------------------------------
@@ -1382,8 +1386,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           SessionField.gym => ('Gym', _gymLabel, _gymNameOf(saved.gymId)),
           SessionField.start => (
             'Started',
-            dateTimeLabel(_draft.startTime),
-            dateTimeLabel(saved.startTime),
+            dateTimeLabel(_draft.startTime, dateFormatOf(context)),
+            dateTimeLabel(saved.startTime, dateFormatOf(context)),
           ),
           SessionField.end => (
             'Ended',
@@ -1510,7 +1514,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       context,
       title: 'Delete ${session.title}?',
       message:
-          '${timeRangeLabel(session.startTime, session.endTime)}. This '
+          '${timeRangeLabel(session.startTime, session.endTime, dateFormatOf(context))}. This '
           "can't be undone.",
       confirmLabel: 'Delete workout',
       cancelLabel: 'Keep workout',
@@ -1618,7 +1622,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                             _draft.gymId,
                             _gymLabel,
                             _draft.startTime,
-                            dateTimeLabel(_draft.startTime),
+                            dateTimeLabel(
+                              _draft.startTime,
+                              dateFormatOf(context),
+                            ),
                             _draft.endTime,
                             _endLabel,
                             _saved,
@@ -1707,9 +1714,11 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         _valueRow(
           context,
           title: 'Started',
-          value: dateTimeLabel(_draft.startTime),
+          value: dateTimeLabel(_draft.startTime, dateFormatOf(context)),
           changed: !_draft.startTime.isAtSameMomentAs(saved.startTime),
           onPress: _pickStart,
+          // With a year and AM or PM it is wider than a small phone.
+          maxLines: 2,
         ),
         _valueRow(
           context,
@@ -1717,6 +1726,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           value: _endLabel,
           changed: _draft.endTime != saved.endTime,
           onPress: _pickEnd,
+          maxLines: 2,
         ),
       ],
     );
@@ -1729,6 +1739,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     required String value,
     required bool changed,
     required VoidCallback onPress,
+    int maxLines = 1,
   }) {
     final theme = context.theme;
     final muted = theme.colors.mutedForeground;
@@ -1742,7 +1753,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           Expanded(
             child: Text(
               value,
-              maxLines: 1,
+              maxLines: maxLines,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.end,
               style: TextStyle(color: muted),
@@ -2675,9 +2686,18 @@ class _TimeSheetState extends State<_TimeSheet> {
     Navigator.of(context).pop(_picked);
   }
 
+  /// A day of the wheel, without its year: "Today", "Mon 9 Nov".
+  static String _dayOf(DateTime date, DateTimeFormat format) {
+    final now = DateTime.now();
+    return calendarDaysBetween(date, now) == 0
+        ? 'Today'
+        : shortDateLabel(date, format, now: date);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final format = dateFormatOf(context);
     return EditSheet(
       title: widget.title,
       onAction: _save,
@@ -2687,13 +2707,18 @@ class _TimeSheetState extends State<_TimeSheet> {
         children: <Widget>[
           SizedBox(
             height: 200,
-            child: FDateTimePicker(
-              control: .managed(
-                initial: widget.initial,
-                onChange: (value) => setState(() {
-                  _picked = value;
-                  _error = null;
-                }),
+            child: DateFormatLocale(
+              format: format,
+              child: FDateTimePicker(
+                hour24: format.hour24,
+                dateBuilder: (_, date, _) => Text(_dayOf(date, format)),
+                control: .managed(
+                  initial: widget.initial,
+                  onChange: (value) => setState(() {
+                    _picked = value;
+                    _error = null;
+                  }),
+                ),
               ),
             ),
           ),

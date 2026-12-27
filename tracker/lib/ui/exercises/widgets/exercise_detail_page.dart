@@ -22,6 +22,7 @@ import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
@@ -230,9 +231,9 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                     Text(
                       summary.sessionCount == 0
                           ? 'No workouts in this block yet. This block '
-                                'started ${shortDateLabel(started)}.'
+                                'started ${shortDateLabel(started, dateFormatOf(context))}.'
                           : 'Since this block started '
-                                '${shortDateLabel(started)}.',
+                                '${shortDateLabel(started, dateFormatOf(context))}.',
                       style: theme.typography.body.xs.copyWith(
                         color: theme.colors.mutedForeground,
                       ),
@@ -459,7 +460,10 @@ class _RecordsState extends State<_Records> {
                 ],
               ),
               const SizedBox(height: 2),
-              Text(shortDateLabel(record.date), style: quiet),
+              Text(
+                shortDateLabel(record.date, dateFormatOf(context)),
+                style: quiet,
+              ),
             ],
           ),
         ),

@@ -485,6 +485,18 @@ Future<void> captureScreensAt(
       await popSettled();
     }
   });
+  await guarded('Start time sheet', () async {
+    await pushSettled(SessionEditPage(session: fixtures.session));
+    await tester.tap(find.text('Started').last);
+    await settle();
+    try {
+      await recorder.capture('Start time sheet');
+    } finally {
+      navigator.pop();
+      await settle();
+      await popSettled();
+    }
+  });
   await visit(
     'Exercise page',
     ExercisePage(exerciseId: fixtures.benchId),
