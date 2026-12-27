@@ -251,8 +251,8 @@ class _ShareSheet extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            'Only the plan is shared: days, exercises and set targets. Your '
-            'weights and workouts stay on this device.',
+            'Only the plan is shared: days, exercises, set targets and rest '
+            'times. Your weights and workouts stay on this device.',
             style: theme.typography.body.xs.copyWith(color: muted),
           ),
         ],

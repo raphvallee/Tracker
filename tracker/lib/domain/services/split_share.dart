@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io' show ZLibDecoder, ZLibEncoder;
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:tracker/domain/models/exercise.dart';
@@ -42,7 +43,7 @@ const _maxPlanBytes = 2 * 1024 * 1024;
 /// The most bytes of a file or message that is read at all: room for the
 /// largest plan written out with its indentation. The platform sides
 /// (`AppDelegate.swift`, `MainActivity.kt`) stop one byte past it.
-const maxSharedFileBytes = 8 * _maxPlanBytes;
+const maxSharedFileBytes = 6 * _maxPlanBytes;
 
 /// Longer than the code of any plan within [_maxPlanBytes], even one that
 /// does not compress.
@@ -226,7 +227,9 @@ class SharedItem {
     ).map(SharedSet.fromJson).toList();
     final supersetWithNext = map['supersetWithNext'] == true;
     final rest = map['restSeconds'];
-    final restSeconds = ownRest(rest is int ? rest : null);
+    final restSeconds = ownRest(
+      rest is int ? math.min(rest, maxRestSeconds) : null,
+    );
     if (map['movement'] case final name?) {
       final movement = _enum(name, MovementPattern.values);
       // A row's movement cannot be skipped as a name in a list is (see
@@ -499,7 +502,14 @@ SplitBundle parseSharedSplits(String text) {
       if (match == null) throw _notASplit;
     }
     if (json != null) {
-      if (!_fitsPlan(json)) throw _tooBig;
+      final bool fits;
+      try {
+        fits = _fitsPlan(json);
+      } catch (_) {
+        // Nested too deep, or a number like 1e999: it cannot be written out.
+        throw _malformed;
+      }
+      if (!fits) throw _tooBig;
       return SplitBundle.fromJson(json);
     }
   }

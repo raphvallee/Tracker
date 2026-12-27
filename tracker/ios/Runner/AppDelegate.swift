@@ -23,7 +23,7 @@ import UIKit
 /// Each is kept until Dart takes it ("take"), and Dart is told when one
 /// arrives ("available"), so nothing is lost on a cold start.
 class IncomingShares: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate {
-  private static let maxBytes = 16 * 1024 * 1024  // maxSharedFileBytes
+  private static let maxBytes = 12 * 1024 * 1024  // maxSharedFileBytes
 
   private let channel: FlutterMethodChannel
   private var pending: [Any] = []

@@ -104,7 +104,7 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
 
   Future<void> _import() async {
     final repo = RepositoryScope.maybeOf(context);
-    if (_plan == null || repo == null) return;
+    if (_plan == null || repo == null || _saving) return;
     setState(() => _saving = true);
     try {
       // Planned again: the library may have changed since the preview.

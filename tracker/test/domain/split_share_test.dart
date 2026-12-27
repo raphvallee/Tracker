@@ -6,6 +6,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/split_share.dart';
 
 Exercise _exercise(
@@ -155,6 +156,9 @@ void main() {
       expectRefused('hello there', "isn't a shared split");
       expectRefused('{"format": "something else"}', "isn't a shared split");
       expectRefused('{not json', "isn't a shared split");
+      // Read, but not writable again to measure it.
+      expectRefused('{"a": 1e999}', "can't be read");
+      expectRefused('{"a": ${'[' * 200000}${']' * 200000}}', "can't be read");
     });
 
     test('a code cut short', () {
@@ -226,6 +230,12 @@ void main() {
         [null, 240],
       );
     }
+    // A hostile one is capped, not handed to a timer.
+    final huge = SharedItem.fromJson({
+      'exercise': 0,
+      'restSeconds': 1 << 62,
+    }, 1);
+    expect(huge.restSeconds, maxRestSeconds);
   });
 
   test('a title that looks like a code or a file leaves the message whole', () {
