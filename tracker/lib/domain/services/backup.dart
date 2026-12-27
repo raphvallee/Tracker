@@ -94,7 +94,10 @@ class Backup {
     try {
       final settings = json['settings'];
       if (settings is Map && settings.containsKey('v')) {
-        if (_int(settings['v']) > settingsVersion) throw _newer;
+        final v = _int(settings['v']);
+        // No app wrote one below 1: read, every setting would reset.
+        if (v < 1) throw const FormatException('settings version');
+        if (v > settingsVersion) throw _newer;
       }
       final exercises = [
         for (final e in _section(json['exercises'])) _exerciseFrom(e),

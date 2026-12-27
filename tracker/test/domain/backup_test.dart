@@ -245,6 +245,7 @@ void main() {
     refused((json) => json['settings'] = {'v': settingsVersion + 1});
     refused((json) => json['settings'] = {'v': '13'});
     refused((json) => json['settings'] = {'v': 14.0});
+    refused((json) => json['settings'] = {'v': 0});
     refused((json) => json['workouts'][0]['sets'][0]['type'] = 'drop');
     refused((json) => json['exercises'][1]['id'] = 1);
   });
