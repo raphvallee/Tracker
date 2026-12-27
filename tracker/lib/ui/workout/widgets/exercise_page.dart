@@ -3253,7 +3253,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             weight: cell(_Kind.weight),
             times: times(),
             reps: cell(_Kind.reps),
-            end: closed ? _leaving(open, end()) : null,
+            end: closed && (logged || rpe != null || instructions.isNotEmpty)
+                ? _leaving(open, end())
+                : null,
           );
     // A timed set's parts follow its hold too.
     Widget held(SetMotion motion) => SetMotionPart(
@@ -4502,6 +4504,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         .merge(textStyle)
         .copyWith(color: theme.colors.mutedForeground);
 
+    // The open number stands in the middle of its room, which is taller.
+    final above = large
+        ? math.max(
+            0.0,
+            (SetNumber.openHeight -
+                    MediaQuery.textScalerOf(context).scale(_openSize) * 1.15) /
+                2,
+          )
+        : 0.0;
+
     final entryMode = _entryModeOf(row.lane);
     final keypad = entryMode.usesKeypad;
     final hint = ValueListenableBuilder(
@@ -4540,7 +4552,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           _overlay?.markNeedsBuild();
         },
         scrollPadding: scrollPadding,
-        decoration: InputDecoration.collapsed(hintText: null, hint: hint),
+        // Desktop's compact density moves a collapsed field's text 4 px down.
+        decoration: InputDecoration.collapsed(hintText: null, hint: hint)
+            .copyWith(
+              visualDensity: VisualDensity.standard,
+              contentPadding: EdgeInsets.symmetric(vertical: above),
+            ),
       ),
     );
     final place = _allRows.takeWhile((other) => !identical(other, row)).length;
