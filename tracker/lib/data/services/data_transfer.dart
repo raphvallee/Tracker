@@ -122,6 +122,7 @@ Future<BackupMerge> restoreByAdding(
       exercises: merge.exercises,
       changedExercises: merge.changedExercises,
       gyms: merge.gyms,
+      updatedGyms: merge.updatedGyms,
       splits: merge.splits,
       sessions: merge.sessions,
     );

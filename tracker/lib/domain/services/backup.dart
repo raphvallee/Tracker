@@ -235,6 +235,8 @@ class BackupMerge {
     required this.sessions,
     required this.skippedSessions,
     required this.skippedSplits,
+    this.updatedGyms = const [],
+    this.numberedGyms = const [],
   });
 
   final List<Exercise> exercises;
@@ -248,21 +250,34 @@ class BackupMerge {
   /// Workouts already here (same start, to the minute) left as they are.
   final int skippedSessions;
 
-  /// Splits already here (same name and plan) left as they are.
+  /// Splits already here (same whole plan) left as they are.
   final int skippedSplits;
+
+  /// Gyms already here, with what only the backup knew about them added.
+  final List<Gym> updatedGyms;
+
+  /// The names new gyms got because theirs was taken by another gym here.
+  final List<String> numberedGyms;
 
   bool get isEmpty =>
       exercises.isEmpty &&
       changedExercises.isEmpty &&
       gyms.isEmpty &&
+      updatedGyms.isEmpty &&
       splits.isEmpty &&
       sessions.isEmpty;
 }
 
-/// Plans adding [incoming] to [current]: exercises match by name, gyms by
-/// name, splits by name and plan, workouts by start time. Settings stay as
-/// they are. New exercises, gyms and splits take their ids from [free], so
-/// the plan is written as it is.
+/// Plans adding [incoming] to [current]. Settings stay as they are. New
+/// exercises, gyms and splits take their ids from [free], so the plan is
+/// written as it is. No record has an identity across devices, so each is
+/// recognized by what it says, and kept apart when that is not clear:
+///
+/// - Exercises by name and kind (timed or counted).
+/// - Machines by name, at the same gym.
+/// - Gyms see [_matchGyms].
+/// - Splits by their whole plan, under this name or, once renamed, another.
+/// - Workouts by start time, to the minute.
 BackupMerge planBackupMerge(
   Backup incoming,
   Backup current, {
@@ -302,43 +317,12 @@ BackupMerge planBackupMerge(
     newExercises.add(copy);
   }
 
-  // Gyms: a new one never takes over as the primary gym.
+  // Gyms: which they are here. What they hold is added after the machines.
+  final gymMatches = _matchGyms(incoming, current, exerciseMap);
+  final gymMap = {for (final e in gymMatches.entries) e.key: e.value.id};
   var gymId = free.gym;
-  var gymOrder = nextId(current.gyms.map((g) => g.order));
-  final gymByName = {
-    for (final g in current.gyms) normalizedName(g.name): g.id,
-  };
-  final gymMap = <int, int>{};
-  final newGyms = <Gym>[];
   for (final gym in incoming.gyms) {
-    final name = normalizedName(gym.name);
-    final found = gymByName[name];
-    if (found != null) {
-      gymMap[gym.id] = found;
-      continue;
-    }
-    final copy = Gym(
-      name: gym.name,
-      description: gym.description,
-      isPrimary: current.gyms.isEmpty && gym.isPrimary,
-      order: gymOrder++,
-      perExerciseMultipliers: [
-        for (final m in gym.perExerciseMultipliers)
-          if (exerciseMap[m.exerciseId] case final id?)
-            GymExerciseMultiplier(
-              exerciseId: id,
-              multiplier: m.multiplier,
-              samples: m.samples,
-              spread: m.spread,
-            ),
-      ],
-      unavailableExercises: [
-        for (final id in gym.unavailableExercises) ?exerciseMap[id],
-      ],
-    )..id = gymId++;
-    gymByName[name] = copy.id;
-    gymMap[gym.id] = copy.id;
-    newGyms.add(copy);
+    gymMap[gym.id] ??= gymId++;
   }
 
   // Machines: matched by name at the same gym, else added to the exercise
@@ -414,50 +398,98 @@ BackupMerge planBackupMerge(
     return machineMap[(exerciseId, slot.machineId)];
   }
 
-  for (final gym in incoming.gyms) {
-    final copy = newGyms.where((g) => g.id == gymMap[gym.id]).firstOrNull;
-    if (copy == null) continue;
-    copy.machineSetups = [
-      for (final setup in gym.machineSetups)
-        if (exerciseMap[setup.exerciseId] case final id?)
-          GymMachineSetup(
-            exerciseId: id,
-            note: setup.note,
-            machineId: setupIdOf(
-              machineById(
-                merged[id]!,
-                machineOf(setup.exerciseId, setup.machineId, gym.id),
-              ),
-            ),
-          ),
-    ];
-  }
+  final gyms = _mergeGyms(
+    incoming,
+    current,
+    exerciseMap,
+    matches: gymMatches,
+    ids: gymMap,
+    setupMachineOf: (setup, gymId) => setupIdOf(
+      machineById(
+        merged[exerciseMap[setup.exerciseId]]!,
+        machineOf(setup.exerciseId, setup.machineId, gymId),
+      ),
+    ),
+  );
 
   // Splits.
   var splitId = free.split;
   var splitOrder = nextId(current.splits.map((s) => s.order));
   final givenNumbers = <(String, int), int>{};
-  final currentByTitle = <String, List<WorkoutSplit>>{};
-  for (final split in current.splits) {
-    (currentByTitle[normalizedName(split.title)] ??= []).add(split);
-  }
-  final takenTitles = currentByTitle.keys.toSet();
+  final takenTitles = {for (final s in current.splits) normalizedName(s.title)};
   final splitMap = <int, int>{};
   // For a split already here: its day ids by the incoming ones.
   final dayMaps = <int, Map<int, int>>{};
   final newSplits = <WorkoutSplit>[];
   var skippedSplits = 0;
-  for (final split in incoming.splits) {
-    final days = _remapDays(split.splitDays, exerciseMap);
-    final same = (currentByTitle[normalizedName(split.title)] ?? const [])
-        .where((s) => _sameDays(s.splitDays, days));
-    if (same.isNotEmpty) {
-      splitMap[split.id] = same.first.id;
-      dayMaps[split.id] = {
-        for (final (i, day) in _byOrder(split.splitDays).indexed)
-          day.id: _byOrder(same.first.splitDays)[i].id,
-      };
-      skippedSplits++;
+  void useStored(WorkoutSplit split, WorkoutSplit stored) {
+    splitMap[split.id] = stored.id;
+    final days = _byOrder(stored.splitDays);
+    dayMaps[split.id] = {
+      for (final (i, day) in _byOrder(split.splitDays).indexed)
+        day.id: days[i].id,
+    };
+    skippedSplits++;
+  }
+
+  final planned = [
+    for (final split in incoming.splits)
+      (split: split, days: _remapDays(split.splitDays, exerciseMap)),
+  ];
+  bool samePlan(
+    WorkoutSplit here,
+    ({WorkoutSplit split, List<WorkoutSplitDay> days}) other,
+  ) =>
+      here.description.trim() == other.split.description.trim() &&
+      _sameDays(here.splitDays, other.days);
+  // Those under their own name first, so a renamed one cannot take theirs.
+  final claimed = <int>{};
+  for (final entry in planned) {
+    final name = normalizedName(entry.split.title);
+    for (final s in current.splits) {
+      if (normalizedName(s.title) == name && samePlan(s, entry)) {
+        useStored(entry.split, s);
+        claimed.add(s.id);
+        break;
+      }
+    }
+  }
+  for (final entry in planned) {
+    final split = entry.split;
+    if (splitMap.containsKey(split.id)) continue;
+    final name = normalizedName(split.title);
+    // Twice in this backup: it goes where the first one went.
+    final twin = planned
+        .where(
+          (other) =>
+              splitMap.containsKey(other.split.id) &&
+              normalizedName(other.split.title) == name &&
+              other.split.description.trim() == split.description.trim() &&
+              _sameDays(other.days, entry.days),
+        )
+        .firstOrNull;
+    if (twin != null) {
+      final id = splitMap[twin.split.id];
+      useStored(
+        split,
+        [...current.splits, ...newSplits].firstWhere((s) => s.id == id),
+      );
+      continue;
+    }
+    // Renamed: numbered by an earlier add, or by hand. Blank plans are all
+    // alike, so one of those says nothing.
+    final alike = [
+      for (final s in current.splits)
+        if (!claimed.contains(s.id) && samePlan(s, entry)) s,
+    ];
+    final renamed =
+        alike.where((s) => _isNumbered(s.title, split.title)).firstOrNull ??
+        (entry.days.any((d) => d.exercises.isNotEmpty)
+            ? alike.firstOrNull
+            : null);
+    if (renamed != null) {
+      useStored(split, renamed);
+      claimed.add(renamed.id);
       continue;
     }
     final title = freeName(split.title, takenTitles, given: givenNumbers);
@@ -465,7 +497,7 @@ BackupMerge planBackupMerge(
     final copy = WorkoutSplit(
       title: title,
       description: split.description,
-      splitDays: days,
+      splitDays: entry.days,
       order: splitOrder++,
       lastDayId: split.lastDayId,
     )..id = splitId++;
@@ -527,12 +559,238 @@ BackupMerge planBackupMerge(
       for (final e in current.exercises)
         if (changed.contains(e.id)) merged[e.id]!,
     ],
-    gyms: newGyms,
+    gyms: gyms.added,
+    updatedGyms: gyms.updated,
+    numberedGyms: gyms.numbered,
     splits: newSplits,
     sessions: newSessions,
     skippedSessions: skippedSessions,
     skippedSplits: skippedSplits,
   );
+}
+
+/// Which gym here each of [incoming]'s is, by its id there. One left out is
+/// new. Two never share one.
+///
+/// A gym is one here when the workouts already here say so, under any name.
+/// Without that, one of its name and description is it. Then the only gym of
+/// a name on each side is the same one, unless both are described and
+/// differently. Of several with a name, the descriptions must agree, and no
+/// workouts be at either, or one of the two hold nothing, or both the same
+/// setups and marks.
+Map<int, Gym> _matchGyms(
+  Backup incoming,
+  Backup current,
+  Map<int, int> exerciseMap,
+) {
+  final gymAt = {
+    for (final s in current.sessions) _minute(s.startTime): ?s.gymId,
+  };
+  final here = {for (final g in current.gyms) g.id: g};
+  final matches = <int, Gym>{};
+  final claimed = <int>{};
+
+  // How many of each incoming gym's workouts are at which gym here.
+  final shared = <int, Map<int, int>>{};
+  final workouts = <int, int>{};
+  for (final session in incoming.sessions) {
+    final from = session.gymId;
+    if (from == null) continue;
+    workouts[from] = (workouts[from] ?? 0) + 1;
+    final to = gymAt[_minute(session.startTime)];
+    if (!here.containsKey(to)) continue;
+    (shared[from] ??= {}).update(to!, (n) => n + 1, ifAbsent: () => 1);
+  }
+  int most(Gym gym) => shared[gym.id]?.values.fold<int>(0, math.max) ?? 0;
+  // Clipped as a stored name is, so a longer one in a file still matches.
+  String key(Gym gym) =>
+      normalizedName(clipText(gym.name, maxNameLength).trim());
+  bool named(Gym other, Gym gym) =>
+      key(other) == key(gym) || _isNumbered(other.name, gym.name);
+  for (final gym in [...incoming.gyms]..sort((a, b) => most(b) - most(a))) {
+    final counts = shared[gym.id];
+    if (counts == null) continue;
+    // Most shared first. The name counts among all of them: most may have
+    // been moved to another gym since.
+    final sharing = [
+      for (final entry in counts.entries)
+        if (!claimed.contains(entry.key)) entry,
+    ]..sort((a, b) => b.value - a.value);
+    var match = sharing
+        .map((e) => here[e.key]!)
+        .where((g) => named(g, gym))
+        .firstOrNull;
+    // Renamed here: only when its shared workouts all agree and are no
+    // minority, so one moved to another gym does not take the rest along.
+    if (match == null &&
+        counts.length == 1 &&
+        most(gym) * 2 >= workouts[gym.id]!) {
+      match = sharing.map((e) => here[e.key]!).firstOrNull;
+    }
+    if (match == null) continue;
+    matches[gym.id] = match;
+    claimed.add(match.id);
+  }
+
+  final trained = {for (final s in current.sessions) ?s.gymId};
+  Set<Object> marks(Gym gym, int? Function(int id) idHere) => {
+    for (final s in gym.machineSetups) ('setup', idHere(s.exerciseId), s.note),
+    for (final id in gym.unavailableExercises) ('missing', idHere(id)),
+  };
+  String about(Gym gym) => (gym.description ?? '').trim();
+  List<Gym> called(List<Gym> gyms, String name) => [
+    for (final g in gyms)
+      if (key(g) == name) g,
+  ];
+  // The gyms here [gym] can be by its name.
+  List<Gym> namesakes(Gym gym) {
+    final plain = called(current.gyms, key(gym));
+    return [
+      ...plain,
+      // "Fitness 24" is a numbered "Fitness" only beside a "Fitness".
+      if (plain.isNotEmpty)
+        ...current.gyms.where((g) => _isNumbered(g.name, gym.name)),
+    ];
+  }
+
+  // The same description says which one, whatever each holds by now.
+  for (final gym in incoming.gyms) {
+    if (matches.containsKey(gym.id) || about(gym).isEmpty) continue;
+    for (final other in namesakes(gym)) {
+      if (claimed.contains(other.id) || about(other) != about(gym)) continue;
+      matches[gym.id] = other;
+      claimed.add(other.id);
+      break;
+    }
+  }
+  for (final gym in incoming.gyms) {
+    if (matches.containsKey(gym.id)) continue;
+    final name = key(gym);
+    final ours = called(current.gyms, name);
+    if (ours.length != 1 || called(incoming.gyms, name).length != 1) continue;
+    final other = ours.single;
+    if (claimed.contains(other.id) ||
+        (about(gym).isNotEmpty &&
+            about(other).isNotEmpty &&
+            about(gym) != about(other))) {
+      continue;
+    }
+    matches[gym.id] = other;
+    claimed.add(other.id);
+  }
+
+  bool same(Gym gym, Gym other) {
+    if (about(gym) != about(other)) return false;
+    final theirs = marks(gym, (id) => exerciseMap[id]);
+    final ours = marks(other, (id) => id);
+    return (!workouts.containsKey(gym.id) && !trained.contains(other.id)) ||
+        (theirs.isEmpty && !workouts.containsKey(gym.id)) ||
+        (ours.isEmpty && !trained.contains(other.id)) ||
+        (theirs.isNotEmpty &&
+            theirs.length == ours.length &&
+            theirs.containsAll(ours));
+  }
+
+  for (final gym in incoming.gyms) {
+    if (matches.containsKey(gym.id)) continue;
+    for (final other in namesakes(gym)) {
+      if (claimed.contains(other.id) || !same(gym, other)) continue;
+      matches[gym.id] = other;
+      claimed.add(other.id);
+      break;
+    }
+  }
+  return matches;
+}
+
+/// [incoming]'s gyms added to [current]'s: new ones, and what a gym already
+/// here lacks. What it has stays.
+///
+/// No ratio is copied: the refresh that follows an add works every one out
+/// from the workouts, against the home gym here.
+({List<Gym> added, List<Gym> updated, List<String> numbered}) _mergeGyms(
+  Backup incoming,
+  Backup current,
+  Map<int, int> exerciseMap, {
+  required Map<int, Gym> matches,
+  required Map<int, int> ids,
+  required int? Function(GymMachineSetup setup, int gymId) setupMachineOf,
+}) {
+  final added = <Gym>[];
+  final updated = <Gym>[];
+  final numbered = <String>[];
+  final taken = {for (final g in current.gyms) normalizedName(g.name)};
+  var order = current.gyms.fold(0, (last, g) => math.max(last, g.order)) + 1;
+  for (final gym in incoming.gyms) {
+    final match = matches[gym.id];
+    final setups = [...?match?.machineSetups];
+    final unavailable = [...?match?.unavailableExercises];
+    var changed = false;
+    for (final setup in gym.machineSetups) {
+      final exercise = exerciseMap[setup.exerciseId];
+      if (exercise == null) continue;
+      final machine = setupMachineOf(setup, gym.id);
+      if (setups.any(
+        (s) => s.exerciseId == exercise && s.machineId == machine,
+      )) {
+        continue;
+      }
+      setups.add(
+        GymMachineSetup(
+          exerciseId: exercise,
+          note: setup.note,
+          machineId: machine,
+        ),
+      );
+      changed = true;
+    }
+    for (final missing in gym.unavailableExercises) {
+      final exercise = exerciseMap[missing];
+      if (exercise == null || unavailable.contains(exercise)) continue;
+      unavailable.add(exercise);
+      changed = true;
+    }
+    if (match != null &&
+        (match.description ?? '').trim().isEmpty &&
+        (gym.description ?? '').trim().isNotEmpty) {
+      changed = true;
+    }
+    if (match != null && !changed) continue;
+    final name = match?.name ?? freeName(gym.name, taken);
+    if (match == null && name != clipText(gym.name, maxNameLength).trim()) {
+      numbered.add(name);
+    }
+    taken.add(normalizedName(name));
+    final merged = Gym(
+      name: name,
+      description: match == null || (match.description ?? '').trim().isEmpty
+          ? gym.description
+          : match.description,
+      // A new one never takes over as the primary gym.
+      isPrimary: match?.isPrimary ?? (current.gyms.isEmpty && gym.isPrimary),
+      order: match?.order ?? order++,
+      perExerciseMultipliers: [...?match?.perExerciseMultipliers],
+      machineSetups: setups,
+      unavailableExercises: unavailable,
+    )..id = ids[gym.id]!;
+    (match == null ? added : updated).add(merged);
+  }
+  return (added: added, updated: updated, numbered: numbered);
+}
+
+/// Whether [title] is [name] numbered by [freeName], which clips a long name
+/// to make room for the number.
+bool _isNumbered(String title, String name) {
+  final other = normalizedName(title);
+  final space = other.lastIndexOf(' ');
+  if (space < 0 || int.tryParse(other.substring(space + 1)) == null) {
+    return false;
+  }
+  final base = clipText(
+    clipText(name, maxNameLength).trim(),
+    maxNameLength - (other.length - space),
+  );
+  return other.substring(0, space) == normalizedName(base);
 }
 
 int _minute(DateTime time) =>

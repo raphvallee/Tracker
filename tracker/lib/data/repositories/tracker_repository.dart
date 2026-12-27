@@ -37,12 +37,14 @@ class TrackerRepository {
   /// With [clearFirst], everything there was is removed first (a restore
   /// that replaces). Without it, an id that is already stored throws and
   /// nothing is written: it was planned before another record took it.
+  /// [updatedGyms] are stored gyms written over.
   Future<void> putEverything({
     List<Exercise> exercises = const [],
     List<Exercise> changedExercises = const [],
     List<Gym> gyms = const [],
     List<WorkoutSplit> splits = const [],
     List<WorkoutSession> sessions = const [],
+    List<Gym> updatedGyms = const [],
     bool clearFirst = false,
   }) => _isar.writeTxn(() async {
     final ids = RecordIds(_isar);
@@ -65,7 +67,7 @@ class TrackerRepository {
     }
     await ids.keepNamed(
       exercises: exercises,
-      gyms: gyms,
+      gyms: [...gyms, ...updatedGyms],
       splits: splits,
       sessions: sessions,
     );
@@ -74,7 +76,7 @@ class TrackerRepository {
       split.assignDayIds();
     }
     await _isar.exercises.putAll([...exercises, ...changedExercises]);
-    await _isar.gyms.putAll(gyms);
+    await _isar.gyms.putAll([...gyms, ...updatedGyms]);
     await _isar.workoutSplits.putAll(splits);
     await _isar.workoutSessions.putAll(sessions);
   });
