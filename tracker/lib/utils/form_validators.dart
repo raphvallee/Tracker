@@ -31,12 +31,9 @@ String? requiredWeight(String? value, {required WeightUnit unit}) {
           number >= unit.lowestWeight &&
           number <= unit.highestWeight
       ? null
-      : 'Must be between ${_limit(unit.lowestWeight)} and '
-            '${_limit(unit.highestWeight)} ${unit.symbol}';
+      : 'Must be between ${unit.lowestWeight.toInt()} and '
+            '${unit.highestWeight.toInt()} ${unit.symbol}';
 }
-
-String _limit(double value) =>
-    value == value.truncate() ? '${value.truncate()}' : '$value';
 
 /// Validates a planned reps count: whole, as plans are stored, and up to the
 /// [maximumReps] a set can log.

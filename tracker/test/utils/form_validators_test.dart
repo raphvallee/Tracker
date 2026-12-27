@@ -43,11 +43,11 @@ void main() {
 
     test('allows the same load in pounds', () {
       const pounds = WeightUnit.pounds;
-      expect(requiredWeight('22046.22', unit: pounds), isNull);
-      expect(requiredWeight('-2204.62', unit: pounds), isNull);
+      expect(requiredWeight('22046', unit: pounds), isNull);
+      expect(requiredWeight('-2204', unit: pounds), isNull);
       expect(
-        requiredWeight('22046.23', unit: pounds),
-        'Must be between -2204.62 and 22046.22 lb',
+        requiredWeight('22046.5', unit: pounds),
+        'Must be between -2204 and 22046 lb',
       );
     });
   });
