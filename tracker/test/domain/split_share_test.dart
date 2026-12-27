@@ -7,6 +7,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/split_share.dart';
 
 Exercise _exercise(
@@ -156,6 +157,9 @@ void main() {
       expectRefused('hello there', "isn't a shared split");
       expectRefused('{"format": "something else"}', "isn't a shared split");
       expectRefused('{not json', "isn't a shared split");
+      // Read, but not writable again to measure it.
+      expectRefused('{"a": 1e999}', "can't be read");
+      expectRefused('{"a": ${'[' * 200000}${']' * 200000}}', "can't be read");
     });
 
     test('a code cut short', () {
@@ -207,8 +211,93 @@ void main() {
       final code =
           '$splitCodePrefix'
           '${base64Url.encode(ZLibEncoder(raw: true).convert(huge))}';
-      expectRefused(code, "can't be read");
+      expectRefused(code, 'too big');
     });
+  });
+
+  test('a row keeps its own rest, as a file and as a code', () {
+    final split = _split();
+    split.splitDays.last.exercises.first.restSeconds = 240;
+    final bundle = SplitBundle.of([split], _library);
+    for (final text in [bundle.toFileText(), bundle.toCode()]) {
+      final plan = planSplitImport(
+        parseSharedSplits(text),
+        library: const [],
+        splitTitles: const [],
+      );
+      final days = plan.daysOf(plan.bundle.splits.single, {0: 1, 1: 2, 2: 3});
+      expect(
+        [for (final row in days.first.exercises) row.restSeconds],
+        [null, 240],
+      );
+    }
+    // A hostile one is capped, not handed to a timer.
+    final huge = SharedItem.fromJson({
+      'exercise': 0,
+      'restSeconds': 1 << 62,
+    }, 1);
+    expect(huge.restSeconds, maxRestSeconds);
+  });
+
+  test('a title that looks like a code or a file leaves the message whole', () {
+    for (final title in ['{Push}', 'Pull TRK2.0', 'TRK3.cycle']) {
+      final bundle = SplitBundle.of([_split()..title = title], _library);
+      expect(parseSharedSplits(bundle.toMessage()).splits.single.title, title);
+    }
+  });
+
+  test('a plan too big for a code is too big as a file', () {
+    final bundle = SplitBundle(
+      exercises: const [],
+      splits: [
+        SharedSplit(
+          title: 'Big',
+          days: [
+            SharedDay(
+              title: 'Day',
+              description: 'a' * maxDescriptionLength,
+              items: [
+                for (var i = 0; i < maxDayRows; i++)
+                  SharedItem.movement(
+                    MovementPattern.bicepsCurl,
+                    sets: [
+                      for (var k = 0; k < maxRowSets; k++)
+                        SharedSet(reps: 5, instructions: 'a' * 300),
+                    ],
+                  ),
+              ],
+            ),
+            for (var d = 0; d < 2; d++)
+              SharedDay(
+                title: 'Day',
+                items: [
+                  for (var i = 0; i < maxDayRows; i++)
+                    SharedItem.movement(
+                      MovementPattern.bicepsCurl,
+                      sets: [
+                        for (var k = 0; k < maxRowSets; k++)
+                          SharedSet(reps: 5, instructions: 'a' * 300),
+                      ],
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+    expect(bundle.fitsShare, isFalse);
+    for (final text in [bundle.toFileText(), bundle.toCode()]) {
+      expect(
+        () => parseSharedSplits(text),
+        throwsA(
+          isA<SplitShareException>().having(
+            (e) => e.message,
+            'message',
+            contains('too big'),
+          ),
+        ),
+      );
+    }
   });
 
   test('unknown muscles from a newer app are skipped', () {

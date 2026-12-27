@@ -1,6 +1,6 @@
 /// How big a split plan can be: the editor stops at these, sharing refuses
-/// past them and a restored backup is cut to them. A shared code has a size
-/// limit too, so a plan near every count limit at once goes as a file only.
+/// past them and a restored backup is cut to them. A share has a size limit
+/// too, so a plan near every count limit at once cannot be shared.
 library;
 
 import 'package:characters/characters.dart';

@@ -14,14 +14,15 @@ Every edit lands at once in a draft ([`SplitDraftsCubit`](../../tracker/lib/ui/s
 
 Splits go from phone to phone without a server: as a `.tracksplit` file, a QR code, or text in a chat message. All three carry the same JSON ([`split_share.dart`](../../tracker/lib/domain/services/split_share.dart)).
 
-- **Only the plan travels.** Names, days, exercises, targets and instructions. Weights, workouts and gyms never do.
+- **Only the plan travels.** Names, days, exercises, targets, rest times and instructions. Weights, workouts and gyms never do.
 - **Exercises travel by name**, not by id, and are matched by name and kind (timed or counted) in the other library. Missing ones are created, numbered when the name belongs to the other kind.
 - **The format has a version**, the digit in `TRK2.`. Older ones must stay readable: a code in someone's chat does not update. A newer one is refused with words that say to update the app.
-- **What can be made can be shared.** The editor, sharing and backup take their sizes from [`plan_limits.dart`](../../tracker/lib/domain/models/plan_limits.dart). A limit checked in only one of them makes splits that are sent and cannot be read.
-- **What comes in is not trusted.** Payloads are size-capped, inflating included, and an unreadable one says why in plain words.
+- **What can be made can be shared.** The editor, sharing and backup take their sizes from [`plan_limits.dart`](../../tracker/lib/domain/models/plan_limits.dart). A limit checked in only one of them makes splits that are sent and cannot be read. The one exception: a share is also held to 2 MB of JSON, which only a plan far past any real one reaches, and the sheet says so instead of sending it.
+- **What comes in is not trusted.** Payloads are size-capped, inflating included, and an unreadable one says why in plain words. One limit, on the plan's JSON without layout, decides for the file, the code and the sender, so no way of sharing takes a plan another refuses. The platform sides only stop reading far past it and leave the verdict to Dart.
 - **A length in characters bounds nothing by itself.** One letter can carry 650,000 accents, count as one character, fit in a QR code and freeze every page that shows it. `clipText` and `TextLimitFormatter` also cap the size of each character; a limited text or field goes through them.
 - **A share is never refused for a missing or unknown muscle.** A matched exercise needs none, and a new one that nothing can give one is listed as such in the library, where its editor asks for one. Refusing would punish the friend for something the sender cannot see.
 - **Nothing is written until Import**, and then in one transaction.
+- **A share always adds a new split**, numbered when its name is taken. Only a backup's Add skips a split that is already there.
 - A link longer than a QR code holds greys the code out and says so. File and text still work.
 
 On iOS and Android the platform side keeps an opened file or link until Dart takes it, so one that launched the app is not lost.

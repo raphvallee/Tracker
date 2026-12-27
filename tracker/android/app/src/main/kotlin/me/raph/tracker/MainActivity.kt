@@ -1,12 +1,16 @@
 package me.raph.tracker
 
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.text.format.DateFormat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 
 /**
  * Hands shared splits to Flutter: a `.tracksplit` file opened from Quick
@@ -15,9 +19,6 @@ import java.io.ByteArrayOutputStream
  * ("available"), so nothing is lost on a cold start.
  */
 class MainActivity : FlutterActivity() {
-    private val pending = mutableListOf<String>()
-    private var channel: MethodChannel? = null
-
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tracker/incoming").also {
@@ -63,29 +64,43 @@ class MainActivity : FlutterActivity() {
         val uri = intent.data ?: return
         // Handled once: a recreated activity sees the same intent again.
         intent.action = Intent.ACTION_MAIN
-        val text = if (uri.scheme == "trackersplit") uri.toString() else read(uri)
-        if (text == null) return
-        pending.add(text)
-        channel?.invokeMethod("available", null)
+        val resolver = applicationContext.contentResolver
+        // One thread, so files arrive in the order they were opened.
+        reader.execute {
+            // Null for a file that can't be read: Dart says so.
+            val bytes = if (uri.scheme == "trackersplit") uri.toString().toByteArray() else read(resolver, uri)
+            main.post {
+                pending.add(bytes)
+                channel?.invokeMethod("available", null)
+            }
+        }
     }
 
-    private fun read(uri: Uri): String? = try {
-        contentResolver.openInputStream(uri)?.use { input ->
+    private fun read(resolver: ContentResolver, uri: Uri): ByteArray? = try {
+        resolver.openInputStream(uri)?.use { input ->
             val out = ByteArrayOutputStream()
             val buffer = ByteArray(16 * 1024)
-            while (true) {
+            // Past the limit is enough for Dart to say it is too big.
+            while (out.size() <= MAX_BYTES) {
                 val count = input.read(buffer)
                 if (count < 0) break
                 out.write(buffer, 0, count)
-                if (out.size() > MAX_BYTES) return null
             }
-            out.toString(Charsets.UTF_8.name())
+            out.toByteArray().let { it.copyOf(minOf(it.size, MAX_BYTES + 1)) }
         }
     } catch (e: Exception) {
         null
+    } catch (e: OutOfMemoryError) {
+        null
     }
 
+    // Shared by every instance, so a file still being read when the activity
+    // is recreated reaches the new one. Touched on the main thread only.
     companion object {
-        private const val MAX_BYTES = 2 * 1024 * 1024
+        private val pending = mutableListOf<ByteArray?>()
+        private var channel: MethodChannel? = null
+        private val reader = Executors.newSingleThreadExecutor()
+        private val main = Handler(Looper.getMainLooper())
+        private const val MAX_BYTES = 12 * 1024 * 1024 // maxSharedFileBytes
     }
 }

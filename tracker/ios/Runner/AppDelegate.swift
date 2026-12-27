@@ -26,10 +26,10 @@ import UIKit
 /// Each is kept until Dart takes it ("take"), and Dart is told when one
 /// arrives ("available"), so nothing is lost on a cold start.
 class IncomingShares: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate {
-  private static let maxBytes = 2 * 1024 * 1024
+  private static let maxBytes = 12 * 1024 * 1024  // maxSharedFileBytes
 
   private let channel: FlutterMethodChannel
-  private var pending: [String] = []
+  private var pending: [Any] = []
 
   init(channel: FlutterMethodChannel) {
     self.channel = channel
@@ -77,30 +77,26 @@ class IncomingShares: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate {
 
   private func receive(_ urls: [URL]) -> Bool {
     var handled = false
-    for url in urls {
-      guard let text = read(url) else { continue }
-      pending.append(text)
+    for url in urls where url.isFileURL || url.scheme == "trackersplit" {
+      // Null for a file that can't be read: Dart says so.
+      pending.append(read(url).map { FlutterStandardTypedData(bytes: $0) } ?? NSNull())
       handled = true
     }
     if handled { channel.invokeMethod("available", arguments: nil) }
     return handled
   }
 
-  private func read(_ url: URL) -> String? {
-    if url.scheme == "trackersplit" { return url.absoluteString }
-    guard url.isFileURL else { return nil }
+  private func read(_ url: URL) -> Data? {
+    if url.scheme == "trackersplit" { return Data(url.absoluteString.utf8) }
     let scoped = url.startAccessingSecurityScopedResource()
     defer {
       if scoped { url.stopAccessingSecurityScopedResource() }
       // The copy iOS made for the app (AirDrop, Open in) is no longer needed.
       if url.path.contains("/Documents/Inbox/") { try? FileManager.default.removeItem(at: url) }
     }
-    guard
-      let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
-      size <= IncomingShares.maxBytes,
-      let data = try? Data(contentsOf: url)
-    else { return nil }
-    return String(data: data, encoding: .utf8)
+    guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+    // Past the limit is enough for Dart to say it is too big.
+    return Data(data.prefix(IncomingShares.maxBytes + 1))
   }
 }
 

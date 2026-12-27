@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:tracker/domain/models/plan_limits.dart';
@@ -209,7 +208,9 @@ Future<void> _receive(BuildContext context, _FromFriend how) async {
     case _FromFriend.file:
       try {
         final bytes = await pickFileBytes();
-        text = bytes == null ? null : utf8.decode(bytes, allowMalformed: true);
+        if (bytes != null && context.mounted) {
+          openSharedSplitFile(context, bytes);
+        }
       } catch (error, stackTrace) {
         AppLog.error('open-split-file', error, stackTrace);
         if (context.mounted) {
@@ -219,8 +220,8 @@ Future<void> _receive(BuildContext context, _FromFriend how) async {
             duration: const Duration(seconds: 4),
           );
         }
-        return;
       }
+      return;
   }
   if (text == null || !context.mounted) return;
   await openSharedSplit(context, text);
