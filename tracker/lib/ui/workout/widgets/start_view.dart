@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/superset.dart';
@@ -36,7 +37,6 @@ import 'package:tracker/ui/splits/widgets/new_split_sheet.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'block_previous.dart';
-import 'exercise_at_gym.dart';
 import 'gym_picker.dart';
 import 'plan_bar.dart';
 import 'start_workout.dart';
@@ -62,8 +62,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
   List<Gym> _gyms = const [];
   Map<int, String> _names = const {};
 
-  /// The machines and cables: their weights differ from gym to gym.
-  Set<int> _machines = const {};
+  Map<int, Exercise> _exercises = const {};
 
   /// Exercises held for a time: their sets and targets read as times.
   Set<int> _timed = const {};
@@ -78,7 +77,10 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
   ({int splitId, int dayId})? _pickedDay;
 
   /// Last session's sets by exercise: the plan's "Last 70 kg × 8".
-  Map<int, PreviousPerformance> _last = const {};
+  Map<int, LastTime> _last = const {};
+
+  /// The gym [_last] was read for.
+  int? _lastGymId;
   final Set<int> _lastAsked = {};
 
   /// The block (and unit) the cached visits and last performances were
@@ -123,10 +125,11 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
             _names = {
               for (final exercise in exercises) exercise.id: exercise.title,
             };
-            _machines = {
-              for (final exercise in exercises)
-                if (convertsAcrossGyms(exercise)) exercise.id,
+            _exercises = {
+              for (final exercise in exercises) exercise.id: exercise,
             };
+            // Its machines may have changed.
+            _lastAsked.clear();
             _timed = {
               for (final exercise in exercises)
                 if (exercise.timed) exercise.id,
@@ -158,7 +161,11 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
 
   /// Loads what [exerciseIds] did last time inside the block (or carried
   /// over from before it), once per exercise per block.
-  void _ensureLast(Iterable<int> exerciseIds) {
+  void _ensureLast(Iterable<int> exerciseIds, int? gymId) {
+    if (gymId != _lastGymId) {
+      _lastGymId = gymId;
+      _lastAsked.clear();
+    }
     final missing = [
       for (final id in exerciseIds)
         if (_lastAsked.add(id)) id,
@@ -167,13 +174,20 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
     final block = _scopedBlock;
-    blockPreviousPerformances(
-      repo,
-      missing,
-      block: block,
-      unit: _scopedUnit ?? weightUnitOf(context),
-    ).then((found) {
-      if (!mounted || _scopedBlock != block) return;
+    final unit = _scopedUnit ?? weightUnitOf(context);
+    Future.wait([
+      for (final id in missing)
+        lastTimeAt(
+          repo,
+          id,
+          exercise: _exercises[id],
+          gymId: gymId,
+          block: block,
+          unit: unit,
+        ),
+    ]).then((read) {
+      if (!mounted || _scopedBlock != block || _lastGymId != gymId) return;
+      final found = {for (final (i, last) in read.indexed) missing[i]: last};
       setWhenSeen(
         () => _last = {
           for (final MapEntry(:key, :value) in _last.entries)
@@ -422,10 +436,6 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
       _names,
       fallback: defaultSetTargetOf(context),
     );
-    _ensureLast([
-      for (final exercise in plan)
-        if (!exercise.isOpen) exercise.exerciseId,
-    ]);
     final figures = plan.any((exercise) => exercise.isOpen);
     final working = [
       for (final exercise in plan)
@@ -482,8 +492,18 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
             selector: (state) => state.nextGymId,
             builder: (context, nextGymId) {
               final gym = startGymOf(_gyms, nextGymId);
-              final conversions = [
-                for (final exercise in plan) _conversionOf(exercise, gym),
+              _ensureLast([
+                for (final exercise in plan)
+                  if (!exercise.isOpen) exercise.exerciseId,
+              ], gym?.id);
+              final unit = weightUnitOf(context);
+              final last = [
+                for (final exercise in plan)
+                  _last[exercise.exerciseId]?.readAt(
+                    _exercises[exercise.exerciseId],
+                    _gyms,
+                    unit,
+                  ),
               ];
               // What the gym does not have says so until the workout gets to
               // it.
@@ -499,8 +519,9 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
                       context,
                       i,
                       plan[i],
-                      conversion: conversions[i],
-                      comparable: _comparable(plan[i], gym),
+                      logged: last[i]?.logged,
+                      previous: last[i]?.previous,
+                      conversion: last[i]?.conversion,
                       line: line,
                       figures: figures,
                     );
@@ -509,7 +530,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   if (gym != null &&
-                      conversions.any((c) => c?.isKnown ?? false))
+                      last.any((time) => time?.conversion?.isKnown ?? false))
                     _ConvertedNote(gym: gym.name),
                   for (final (n, run) in runs.indexed)
                     if (run.isSuperset)
@@ -542,40 +563,13 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     );
   }
 
-  /// How [exercise]'s last time carries to [gym]; null when it was done
-  /// there, or is not a machine. A machine not measured at both gyms gets
-  /// one that does not convert ([GymConversion.isKnown]).
-  GymConversion? _conversionOf(PlanExercise exercise, Gym? gym) =>
-      gymConversionOf(
-        converts: _machines.contains(exercise.exerciseId),
-        gyms: _gyms,
-        exerciseId: exercise.exerciseId,
-        fromGymId: _last[exercise.exerciseId]?.gymId,
-        toGymId: gym?.id,
-      );
-
-  /// Whether [exercise]'s last weights say anything about [gym]
-  /// ([machineWeight]).
-  bool _comparable(PlanExercise exercise, Gym? gym) {
-    final last = _last[exercise.exerciseId];
-    return last == null ||
-        !_machines.contains(exercise.exerciseId) ||
-        machineWeight(
-              _gyms,
-              exercise.exerciseId,
-              0,
-              fromGymId: last.gymId,
-              toGymId: gym?.id,
-            ) !=
-            null;
-  }
-
   Widget _exerciseRow(
     BuildContext context,
     int index,
     PlanExercise exercise, {
+    required PreviousPerformance? logged,
+    required PreviousPerformance? previous,
     required GymConversion? conversion,
-    required bool comparable,
     required bool line,
     required bool figures,
   }) {
@@ -583,9 +577,8 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     final muted = theme.typography.body.xs.copyWith(
       color: theme.colors.mutedForeground,
     );
-    final previous = _last[exercise.exerciseId];
-    final top = previous?.topSet;
-    final carried = carryOverLabel(previous);
+    final top = logged?.topSet;
+    final carried = carryOverLabel(logged);
     final timed = _timed.contains(exercise.exerciseId);
     final here = top == null || conversion == null || !conversion.isKnown
         ? null
@@ -636,15 +629,15 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
                   ),
                   Text(
                     carried == null
-                        ? '${formatWeight(context, top.weight)} at '
-                              '${conversion!.from.name}'
+                        ? '${formatWeight(context, top.weight)} '
+                              '${conversion!.from.phrase}'
                         : '$carried, ${formatWeight(context, top.weight)} '
-                              'at ${conversion!.from.name}',
+                              '${conversion!.from.phrase}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: muted,
                   ),
-                ] else if (!comparable) ...[
+                ] else if (logged != null && previous == null) ...[
                   // Another gym's machine, not measured against this one:
                   // its weight says nothing here, so nothing shows.
                 ] else if (top != null && carried != null) ...[
@@ -781,7 +774,7 @@ class _ConvertedNote extends StatelessWidget {
           Expanded(
             child: Text(
               'At $gym, machine and cable weights are converted from the '
-              'gym you last did them at.',
+              'machine you last did them on.',
               style: theme.typography.body.xs,
             ),
           ),
@@ -926,16 +919,18 @@ class _DayRailState extends State<_DayRail> {
     if (_keys.length != days.length) {
       _keys = [for (final _ in days) GlobalKey()];
     }
+    // Large text needs wider chips for the same words.
+    final minChip = MediaQuery.textScalerOf(context).scale(_minChip);
     return LayoutBuilder(
       builder: (context, constraints) {
         final count = days.length;
         final room = constraints.maxWidth - _margin * 2 - _gap * (count - 1);
-        final fits = room / count >= _minChip;
+        final fits = room / count >= minChip;
         // When they do not fit: as many whole chips as there is room for,
         // plus a sliver of the next one.
         final whole =
-            ((constraints.maxWidth - _margin - _peek * _minChip) /
-                    (_minChip + _gap))
+            ((constraints.maxWidth - _margin - _peek * minChip) /
+                    (minChip + _gap))
                 .floor()
                 .clamp(1, count);
         final width = fits
@@ -1003,9 +998,12 @@ class _DayChip extends StatelessWidget {
       child: AnimatedContainer(
         duration: Motion.of(context, Motion.state),
         curve: Motion.enter,
-        height: 50,
+        constraints: const BoxConstraints(minHeight: 50),
         // The outline grows inward: the text stays where it is.
-        padding: EdgeInsets.symmetric(horizontal: isSelected ? 9 : 10),
+        padding: EdgeInsets.symmetric(
+          horizontal: isSelected ? 9 : 10,
+          vertical: isSelected ? 4 : 5,
+        ),
         decoration: BoxDecoration(
           color: theme.colors.background,
           borderRadius: BorderRadius.circular(10),
@@ -1015,6 +1013,7 @@ class _DayChip extends StatelessWidget {
           ),
         ),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[

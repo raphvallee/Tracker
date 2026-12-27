@@ -153,6 +153,7 @@ class AnalyticsService {
           set.weight,
           exerciseId: set.exerciseId,
           gymId: session.gymId,
+          machineId: set.machineId,
         );
         if (weight == null) continue;
         sessionVolume += weight * set.reps;
@@ -286,6 +287,7 @@ int _fingerprint(List<WorkoutSession> sessions) {
         set.weight,
         set.reps,
         set.type.index,
+        set.machineId,
       );
     }
   }

@@ -26,7 +26,7 @@ New built-in exercises go straight into `seedExercises()`. From production on, t
 
 ## Hydrated cubits
 
-`WorkoutCubit`, `SettingsCubit` and `SplitDraftsCubit` are app-wide and saved as JSON after every change. Each payload carries a version, `v`:
+`WorkoutCubit`, `SettingsCubit` and `SplitDraftsCubit` are app-wide and saved after every change. Each payload carries a version, `v`:
 
 - Reading never throws. An unknown version, a missing key or a value of the wrong type falls back to a safe default. Never loosen a cast to make a payload parse.
 - Until production, a new shape needs no parser for the old one, as long as old JSON lands on safe defaults. From then on, each version keeps its own parser.
@@ -53,4 +53,4 @@ When you add a write, look for every page that shows the data. When you add a pa
 
 ## Test mode
 
-Test mode (a switch at the foot of Settings in dev builds, five taps on the footer in production builds) runs the app on fourteen months of sample data in a throwaway database, with cubits that save to memory. The real data is closed off and untouched. The same day always gives the same data, and it starts over on every launch. A feature that stores something new adds it to [`sample_data.dart`](../../tracker/lib/data/services/sample_data.dart), or nobody will see it there.
+Test mode (a switch at the foot of Settings in dev builds, five taps on the footer in production builds) runs the app on fourteen months of sample data in a throwaway database, with cubits that save to memory. The real data is closed off and untouched: a launch in test mode does not even open the real database. Preferences (theme, units, number entry) carry over, training blocks do not, since a real one would hide the sample history. The same day always gives the same data, and it starts over on every launch. A feature that stores something new adds it to [`sample_data.dart`](../../tracker/lib/data/services/sample_data.dart), or nobody will see it there.

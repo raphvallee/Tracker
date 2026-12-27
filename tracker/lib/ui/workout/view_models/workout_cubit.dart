@@ -30,6 +30,7 @@ class ActiveSet {
     this.loggedAt,
     this.restBeforeSeconds,
     this.note,
+    this.machineId,
   });
 
   factory ActiveSet.fromJson(Map<String, dynamic> json) => ActiveSet(
@@ -49,6 +50,7 @@ class ActiveSet {
         ? json['restBeforeSeconds'] as int
         : null,
     note: _noteFrom(json),
+    machineId: json['machineId'] is int ? json['machineId'] as int : null,
   );
 
   /// The set as a saved workout keeps it.
@@ -63,6 +65,7 @@ class ActiveSet {
     restBeforeSeconds: restBeforeSeconds,
     note: note?.text,
     noteNextTime: note?.nextTime ?? false,
+    machineId: machineId,
   );
 
   @override
@@ -77,7 +80,8 @@ class ActiveSet {
       rpe == other.rpe &&
       loggedAt == other.loggedAt &&
       restBeforeSeconds == other.restBeforeSeconds &&
-      note == other.note;
+      note == other.note &&
+      machineId == other.machineId;
 
   @override
   int get hashCode => Object.hash(
@@ -91,6 +95,7 @@ class ActiveSet {
     loggedAt,
     restBeforeSeconds,
     note,
+    machineId,
   );
   final int exerciseId;
   final String exerciseName;
@@ -107,6 +112,9 @@ class ActiveSet {
   final DateTime? loggedAt;
   final int? restBeforeSeconds;
   final SetNote? note;
+
+  /// See [WorkoutSet.machineId].
+  final int? machineId;
 
   bool get isWarmup => type == SetType.warmup;
 
@@ -129,6 +137,7 @@ class ActiveSet {
     loggedAt: loggedAt,
     restBeforeSeconds: restBeforeSeconds ?? this.restBeforeSeconds,
     note: identical(note, _unset) ? this.note : note as SetNote?,
+    machineId: machineId,
   );
 
   static const _unset = Object();
@@ -143,6 +152,7 @@ class ActiveSet {
     'rpe': rpe,
     'loggedAt': loggedAt?.toIso8601String(),
     'restBeforeSeconds': restBeforeSeconds,
+    'machineId': ?machineId,
     ..._noteJson(note),
   };
 
@@ -192,6 +202,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
     this.swappedFrom,
     this.lastOrder,
     this.typed = const [],
+    this.machineId,
   });
 
   /// The row at [order] of a plan, whose exercise is still to be chosen.
@@ -205,7 +216,8 @@ class PlanExercise implements SupersetRow<PlanExercise> {
        name = pattern.label,
        swappedFrom = null,
        lastOrder = null,
-       typed = const [];
+       typed = const [],
+       machineId = null;
 
   factory PlanExercise.fromJson(Map<String, dynamic> json) {
     // Bind to a local first: type promotion lets `.whereType().map()` dispatch
@@ -248,6 +260,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
         ],
         _ => const [],
       },
+      machineId: _intValueOrNull(json['machineId']),
     );
   }
 
@@ -296,6 +309,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
         other.lastOrder ?? const <int>[],
       ) &&
       WorkoutState._listEquals(typed, other.typed) &&
+      machineId == other.machineId &&
       _listEquals(sets, other.sets);
 
   @override
@@ -309,6 +323,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
     swappedFrom,
     Object.hashAll(lastOrder ?? const <int>[]),
     Object.hashAll(typed),
+    machineId,
     Object.hashAll(sets),
   );
   final int exerciseId;
@@ -338,6 +353,10 @@ class PlanExercise implements SupersetRow<PlanExercise> {
   /// What was typed in its rows and waits for Log.
   final List<TypedSet> typed;
 
+  /// The machine picked for the next sets, among the exercise's own at this
+  /// gym; null for the one it was last done on there.
+  final int? machineId;
+
   /// Last time's sets in the order this exercise's rows stand beside them.
   PreviousPerformance? lastTime(PreviousPerformance? previous) {
     final order = lastOrder;
@@ -363,6 +382,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
     swappedFrom: swappedFrom,
     lastOrder: lastOrder,
     typed: typed,
+    machineId: machineId,
   );
 
   @override
@@ -379,6 +399,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
           swappedFrom: swappedFrom,
           lastOrder: lastOrder,
           typed: typed,
+          machineId: machineId,
         );
 
   /// The same plan done with another exercise, remembering the one it was
@@ -409,6 +430,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
         swappedFrom: swappedFrom,
         lastOrder: lastOrder,
         typed: typed,
+        machineId: machineId,
       );
 
   /// The same row with [typed] waiting for Log.
@@ -423,6 +445,22 @@ class PlanExercise implements SupersetRow<PlanExercise> {
     swappedFrom: swappedFrom,
     lastOrder: lastOrder,
     typed: typed,
+    machineId: machineId,
+  );
+
+  /// The same row, its next sets done on [machineId].
+  PlanExercise onMachine(int? machineId) => PlanExercise(
+    exerciseId: exerciseId,
+    name: name,
+    order: order,
+    sets: sets,
+    restSeconds: restSeconds,
+    supersetWithNext: supersetWithNext,
+    pattern: pattern,
+    swappedFrom: swappedFrom,
+    lastOrder: lastOrder,
+    typed: typed,
+    machineId: machineId,
   );
 
   /// The same row with its exercises named as in [names], by id.
@@ -441,6 +479,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
           : (id: from.id, name: names[from.id] ?? from.name),
       lastOrder: lastOrder,
       typed: typed,
+      machineId: machineId,
     );
   }
 
@@ -475,6 +514,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
     if (swappedFrom case final from?)
       'swappedFrom': {'id': from.id, 'name': from.name},
     'lastOrder': ?lastOrder,
+    'machineId': ?machineId,
     if (typed.isNotEmpty)
       'typed': [
         for (final set in typed)
@@ -687,6 +727,7 @@ class WorkoutSnapshot {
           loggedAt: set.loggedAt,
           restBeforeSeconds: set.restBeforeSeconds,
           note: set.setNote,
+          machineId: set.machineId,
         ),
     ];
     final before = _groupSets(this.sets);
@@ -1249,6 +1290,13 @@ class WorkoutState {
         (endedEmpty?.uses(exerciseId) ?? false);
   }
 
+  /// Whether a set of [exerciseId] was logged on its machine [machineId] in
+  /// the running workout, or in one that can still come back.
+  bool usesMachine(int exerciseId, int machineId) => [
+    ...sets,
+    ...?discardedSnapshot?.sets,
+  ].any((set) => set.exerciseId == exerciseId && set.machineId == machineId);
+
   /// Whether [other] differs from this only in what is typed, not logged.
   bool sameButTyped(WorkoutState other) {
     WorkoutState bare(WorkoutState state) => state.copyWith(
@@ -1598,6 +1646,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     SetType type = SetType.working,
     double? rpe,
     SetNote? note,
+    int? machineId,
   }) {
     final now = _now();
     // From the last set still there, not the rest clock's start: a set
@@ -1622,6 +1671,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
             ? null
             : math.max(0, restEnd.difference(previous).inSeconds),
         note: note,
+        machineId: machineId,
       ),
     ];
     final rest = _restAfter(exerciseId, sets, type);
@@ -1843,6 +1893,17 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
       plan: [
         for (final e in state.plan)
           if (e.exerciseId == exerciseId) e.withTyped(typed) else e,
+      ],
+    ),
+  );
+
+  /// Does [exerciseId]'s next sets on its machine [machineId]. The ones
+  /// logged stay on theirs.
+  void pickMachine(int exerciseId, int machineId) => emit(
+    state.copyWith(
+      plan: [
+        for (final e in state.plan)
+          if (e.exerciseId == exerciseId) e.onMachine(machineId) else e,
       ],
     ),
   );

@@ -1649,7 +1649,12 @@ const GymMachineSetupSchema = Schema(
       name: r'exerciseId',
       type: IsarType.long,
     ),
-    r'note': PropertySchema(id: 1, name: r'note', type: IsarType.string),
+    r'machineId': PropertySchema(
+      id: 1,
+      name: r'machineId',
+      type: IsarType.long,
+    ),
+    r'note': PropertySchema(id: 2, name: r'note', type: IsarType.string),
   },
 
   estimateSize: _gymMachineSetupEstimateSize,
@@ -1675,7 +1680,8 @@ void _gymMachineSetupSerialize(
   Map<Type, List<int>> allOffsets,
 ) {
   writer.writeLong(offsets[0], object.exerciseId);
-  writer.writeString(offsets[1], object.note);
+  writer.writeLong(offsets[1], object.machineId);
+  writer.writeString(offsets[2], object.note);
 }
 
 GymMachineSetup _gymMachineSetupDeserialize(
@@ -1686,7 +1692,8 @@ GymMachineSetup _gymMachineSetupDeserialize(
 ) {
   final object = GymMachineSetup(
     exerciseId: reader.readLongOrNull(offsets[0]) ?? 0,
-    note: reader.readStringOrNull(offsets[1]) ?? '',
+    machineId: reader.readLongOrNull(offsets[1]),
+    note: reader.readStringOrNull(offsets[2]) ?? '',
   );
   return object;
 }
@@ -1701,6 +1708,8 @@ P _gymMachineSetupDeserializeProp<P>(
     case 0:
       return (reader.readLongOrNull(offset) ?? 0) as P;
     case 1:
+      return (reader.readLongOrNull(offset)) as P;
+    case 2:
       return (reader.readStringOrNull(offset) ?? '') as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -1755,6 +1764,79 @@ extension GymMachineSetupQueryFilter
       return query.addFilterCondition(
         FilterCondition.between(
           property: r'exerciseId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<GymMachineSetup, GymMachineSetup, QAfterFilterCondition>
+  machineIdIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'machineId'),
+      );
+    });
+  }
+
+  QueryBuilder<GymMachineSetup, GymMachineSetup, QAfterFilterCondition>
+  machineIdIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'machineId'),
+      );
+    });
+  }
+
+  QueryBuilder<GymMachineSetup, GymMachineSetup, QAfterFilterCondition>
+  machineIdEqualTo(int? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'machineId', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<GymMachineSetup, GymMachineSetup, QAfterFilterCondition>
+  machineIdGreaterThan(int? value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'machineId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<GymMachineSetup, GymMachineSetup, QAfterFilterCondition>
+  machineIdLessThan(int? value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'machineId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<GymMachineSetup, GymMachineSetup, QAfterFilterCondition>
+  machineIdBetween(
+    int? lower,
+    int? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'machineId',
           lower: lower,
           includeLower: includeLower,
           upper: upper,
