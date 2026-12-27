@@ -22,10 +22,17 @@ import 'package:tracker/ui/splits/widgets/share_split_sheet.dart';
 /// Opens [text], a shared split from anywhere (a file, a QR code, a pasted
 /// message), on the Import page in the Splits tab; says why when it is not
 /// a split.
-void openSharedSplit(BuildContext context, String text) {
+void openSharedSplit(BuildContext context, String text) =>
+    _openSplit(context, () => parseSharedSplits(text));
+
+/// [openSharedSplit] for a file's bytes.
+void openSharedSplitFile(BuildContext context, List<int> bytes) =>
+    _openSplit(context, () => parseSharedSplitFile(bytes));
+
+void _openSplit(BuildContext context, SplitBundle Function() read) {
   final SplitBundle bundle;
   try {
-    bundle = parseSharedSplits(text);
+    bundle = read();
   } on SplitShareException catch (error) {
     showFToast(
       context: context,
@@ -96,11 +103,12 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
   }
 
   Future<void> _import() async {
-    final plan = _plan;
     final repo = RepositoryScope.maybeOf(context);
-    if (plan == null || repo == null) return;
+    if (_plan == null || repo == null) return;
     setState(() => _saving = true);
     try {
+      // Planned again: the library may have changed since the preview.
+      final plan = await planImport(repo, widget.bundle);
       final ids = await importSplits(repo, plan);
       if (!mounted) return;
       final settings = SettingsCubit.maybeOf(context);
