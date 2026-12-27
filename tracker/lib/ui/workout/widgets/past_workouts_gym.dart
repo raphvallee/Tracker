@@ -11,6 +11,15 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 
+/// The toast offering Undo, while it can still be up.
+FToasterEntry? _offer;
+
+/// Ends that offer: called once a workout is saved from Edit workout.
+void endFirstGymUndo() {
+  if (_offer case final offer? when offer.showing) offer.dismiss();
+  _offer = null;
+}
+
 /// Call once [gym] is stored as a new one. If it is the only gym, asks
 /// whether the workouts without a gym were done there.
 Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
@@ -38,7 +47,7 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
     final changed = await repo.sessions.addGymWhereNone(gym.id);
     unawaited(_refreshFactors(repo, effectiveReps));
     if (!root.mounted) return;
-    showFToast(
+    _offer = showFToast(
       context: root,
       title: const Text('Gym added'),
       suffixBuilder: (_, entry) => FButton(

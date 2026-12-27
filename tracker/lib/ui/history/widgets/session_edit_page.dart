@@ -62,6 +62,7 @@ import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/widgets/block_previous.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
+import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
 import 'package:tracker/utils/decimal_input.dart';
 import 'package:tracker/utils/duration_input.dart';
 import 'package:tracker/utils/form_validators.dart';
@@ -121,10 +122,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   }
 
   int? _openRowId;
-
-  /// The first gym this workout was given while open, and whether the draft
-  /// took it from there rather than from a pick.
-  ({int gym, bool inDraft})? _adopted;
 
   /// A change elsewhere waits for the open row or the edits to go.
   bool _missed = false;
@@ -314,7 +311,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   void refreshData() {
     if (_busy) return;
     final fresh = _readSaved();
-    if (fresh != null) _adoptFirstGym(fresh);
+    if (fresh != null) _followGym(fresh);
     // With nothing edited the page follows; edits are kept, and [_save]
     // says what happened.
     final idle = _openId == null && _changes == 0;
@@ -339,33 +336,34 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     return repo.sessions.getByIdsSync([_saved.id]).firstOrNull;
   }
 
-  /// Saving the first gym can give this workout that gym while it is being
-  /// edited, and Undo can take it off again. With nothing else changed, the
-  /// edits carry over, unless they chose another gym.
-  void _adoptFirstGym(WorkoutSession fresh) {
-    final from = _saved.gymId;
-    final to = fresh.gymId;
-    final adopted = _adopted;
-    final added = from == null && to != null;
-    final removed = adopted != null && from == adopted.gym && to == null;
-    if (!added && !removed) return;
-    if (added && _draft.gymId != null && _draft.gymId != to) return;
-    fresh.gymId = from;
+  /// Saving the first gym can give this workout that gym while the page is
+  /// open, and Undo can take it off again. When nothing but the gym changed
+  /// elsewhere, the page takes it and keeps its edits: a gym untouched here
+  /// follows the stored one. One picked here stays, unless the stored one
+  /// became yet another gym, which [_save] turns down.
+  void _followGym(WorkoutSession fresh) {
+    final base = _saved.gymId;
+    final stored = fresh.gymId;
+    if (base == stored) return;
+    fresh.gymId = base;
     final onlyGym = sameWorkout(fresh, _saved);
-    fresh.gymId = to;
+    fresh.gymId = stored;
     if (!onlyGym) return;
+    final draft = _draft.gymId;
+    if (draft == base) {
+      _draft = _draft.copyWith(gymId: stored);
+    } else if (draft != stored && stored != null) {
+      return;
+    }
     _saved = fresh;
-    final follows = added ? _draft.gymId == null : adopted!.inDraft;
-    if (follows && _draft.gymId == from) _draft = _draft.copyWith(gymId: to);
-    if (_undo case final undo? when undo.draft.gymId == from) {
+    if (_undo case final undo? when undo.draft.gymId == base) {
       _undo = (
         label: undo.label,
         row: undo.row,
-        draft: undo.draft.copyWith(gymId: to),
+        draft: undo.draft.copyWith(gymId: stored),
         rowIds: undo.rowIds,
       );
     }
-    _adopted = added ? (gym: to, inDraft: follows) : null;
   }
 
   void _load(WorkoutSession session) {
@@ -373,7 +371,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     _draft = SessionDraft.of(session);
     _rowIds = _freshRowIds();
     _undo = null;
-    _adopted = null;
     _openId = null;
     _weightError = null;
     _repsError = null;
@@ -590,10 +587,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       _gyms = [..._gyms, picked];
     }
     final gymId = picked is Gym ? picked.id : null;
-    // A pick stays, even when the first gym's Undo follows.
-    if (_adopted case final adopted?) {
-      _adopted = (gym: adopted.gym, inDraft: false);
-    }
     if (gymId == _draft.gymId) return;
     _change('Gym changed', (draft) => draft.copyWith(gymId: gymId));
   }
@@ -1505,7 +1498,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (!await _commitOpen() || !mounted) return;
     final fresh = _readSaved();
     if (fresh == null) return _turnDownGone();
-    _adoptFirstGym(fresh);
+    _followGym(fresh);
     if (!sameWorkout(fresh, _saved)) return _turnDownStale(fresh);
     final repo = RepositoryScope.maybeOf(context);
     if (repo != null) {
@@ -1525,6 +1518,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     setState(() => _busy = true);
     try {
       await repo?.sessions.put(updated);
+      // The Undo of the first gym would take back what was just saved.
+      endFirstGymUndo();
     } catch (error, stackTrace) {
       AppLog.error('history-edit', error, stackTrace);
       if (!mounted) return;
