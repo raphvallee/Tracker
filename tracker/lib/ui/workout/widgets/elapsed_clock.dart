@@ -15,7 +15,8 @@ String formatElapsed(Duration elapsed) {
 }
 
 /// The workout's length as a save would store it: the time since [start],
-/// ticking every second, or up to [end] while a restored workout keeps it.
+/// ticking every second, or standing at [end] while a restored workout keeps
+/// it.
 class ElapsedClock extends StatefulWidget {
   const ElapsedClock({
     super.key,
@@ -27,8 +28,8 @@ class ElapsedClock extends StatefulWidget {
 
   final DateTime start;
 
-  /// See [WorkoutState.keepsEndTime]; a kept end that is not known shows no
-  /// length.
+  /// See [WorkoutState.keepsEndTime]; a kept end that is not known, or is the
+  /// start, shows no length.
   final bool keepsEnd;
   final DateTime? end;
   final TextStyle? style;
@@ -38,28 +39,46 @@ class ElapsedClock extends StatefulWidget {
 }
 
 class _ElapsedClockState extends State<ElapsedClock> {
-  late final Timer _ticker = Timer.periodic(
-    const Duration(seconds: 1),
-    (_) => setState(() {}),
-  );
+  Timer? _ticker;
 
   @override
   void initState() {
     super.initState();
-    _ticker;
+    _tick();
+  }
+
+  @override
+  void didUpdateWidget(ElapsedClock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _tick();
+  }
+
+  /// Runs the timer only while the clock moves.
+  void _tick() {
+    if (widget.keepsEnd) {
+      _ticker?.cancel();
+      _ticker = null;
+    } else {
+      _ticker ??= Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => setState(() {}),
+      );
+    }
   }
 
   @override
   void dispose() {
-    _ticker.cancel();
+    _ticker?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => Text(
     switch (widget.keepsEnd ? widget.end : DateTime.now()) {
-      final end? => formatElapsed(end.difference(widget.start)),
-      null => '--:--',
+      final end? when !widget.keepsEnd || end != widget.start => formatElapsed(
+        end.difference(widget.start),
+      ),
+      _ => '--:--',
     },
     style: (widget.style ?? const TextStyle()).copyWith(
       fontFeatures: const [FontFeature.tabularFigures()],

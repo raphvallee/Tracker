@@ -129,6 +129,16 @@ final Map<String, CaptureScenario> scenarios = {
     await s.shot('Restored workout finish sheet');
   },
 
+  'workout-restored-exercise': (s) async {
+    await restoreOldWorkout(s);
+    await s.openPage(
+      ExercisePage(exerciseId: s.fixtures.benchId),
+      dataReady: () => hasText(s, 'Add note'),
+    );
+    await s.shot('Restored workout exercise page');
+    await s.closePage();
+  },
+
   // A short tour for video: Feed -> History -> Workout -> Feed.
   'feed-tour': (s) async {
     await s.hold(const Duration(seconds: 1));
