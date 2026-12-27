@@ -1409,8 +1409,8 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   }
 
   /// Begin a workout from a split day. [title] is the day's title and
-  /// [splitTitle] its split's; [splitId] and [splitDayId] (the day's
-  /// position) are written to the saved session for the Up next rotation.
+  /// [splitTitle] its split's; [splitId] and [splitDayId] (the day's id)
+  /// are written to the saved session for the Up next rotation.
   void startPlanWorkout({
     required String title,
     required List<PlanExercise> exercises,
