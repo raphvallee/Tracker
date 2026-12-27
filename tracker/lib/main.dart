@@ -65,12 +65,6 @@ Future<void> _bootstrap() async {
   HydratedBloc.storage = storage;
   AppLog.init(documentsPath);
 
-  // Open the single Isar instance and make the shell available immediately.
-  // First-run seeding runs after the first frame, so a slow write cannot delay
-  // the initial UI or prevent startup when seeding fails.
-  final isar = await DbInstance.getIsar();
-  final repository = TrackerRepository(isar);
-
   // Test mode starts every launch on fresh sample data.
   (TrackerRepository, SampleData)? sandbox;
   if (TestMode.isOn(documentsPath)) {
@@ -80,6 +74,12 @@ Future<void> _bootstrap() async {
       AppLog.error('test-mode', error, stackTrace);
     }
   }
+
+  // Open the single Isar instance and make the shell available immediately.
+  // First-run seeding runs after the first frame, so a slow write cannot delay
+  // the initial UI or prevent startup when seeding fails. Test mode leaves the
+  // real database closed until it is left.
+  final repository = sandbox == null ? await _openRepository() : null;
 
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     setWindowTitle("Tracker");
@@ -99,6 +99,11 @@ Future<void> _bootstrap() async {
       initial: dates,
       child: AppSession(
         repository: repository,
+        openRepository: () async {
+          final repository = await _openRepository();
+          await _seedExercises(repository, storage);
+          return repository;
+        },
         storage: storage,
         documentsPath: documentsPath,
         sandbox: sandbox,
@@ -113,10 +118,15 @@ Future<void> _bootstrap() async {
   await binding.endOfFrame;
   binding.allowFirstFrame();
 
-  binding.addPostFrameCallback((_) {
-    unawaited(_seedExercises(repository, storage));
-  });
+  if (repository != null) {
+    binding.addPostFrameCallback((_) {
+      unawaited(_seedExercises(repository, storage));
+    });
+  }
 }
+
+Future<TrackerRepository> _openRepository() async =>
+    TrackerRepository(await DbInstance.getIsar());
 
 /// Makes the themes and loads the fonts, in every weight the first screen has,
 /// which its frames would otherwise do: together that takes longer than all the

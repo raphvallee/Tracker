@@ -133,13 +133,21 @@ Future<SampleData> seedSampleData(
       if (convertsAcrossGyms(exercise)) exercise.title,
   };
 
-  final home = Gym(name: 'Iron Temple', isPrimary: true, order: 0);
+  final home = Gym(
+    name: 'Iron Temple',
+    isPrimary: true,
+    order: 0,
+    machineSetups: [
+      GymMachineSetup(exerciseId: ids['Lat Pulldown']!, note: 'Thigh pad 3'),
+    ],
+  );
   final away = Gym(
     name: 'Hotel gym',
     description:
         'Its machines and cables differ from Iron Temple\'s, '
         'each in its own way',
     order: 1,
+    unavailableExercises: [ids['Leg Press']!],
   );
   await repo.gyms.putAll([home, away]);
 
@@ -177,6 +185,8 @@ Future<SampleData> seedSampleData(
                 exerciseId: ids[name]!,
                 order: j,
                 supersetWithNext: _supersetWithNext.contains(name),
+                // The superset rests its own time.
+                restSeconds: _supersetWithNext.contains(name) ? 150 : null,
                 sets: [
                   for (var k = 0; k < warmups + sets; k++)
                     PlannedSet(
@@ -184,6 +194,9 @@ Future<SampleData> seedSampleData(
                       minReps: k < warmups ? (k == 0 ? 10 : 5) : min,
                       maxReps: k < warmups ? null : max,
                       isWarmup: k < warmups,
+                      instructions: name == 'Bench Press' && k == warmups
+                          ? 'Pause on the chest'
+                          : null,
                     ),
                 ],
               ),
@@ -292,6 +305,9 @@ Future<SampleData> seedSampleData(
         );
       }
     }
+    // The away gym has no leg press. Dropped after the fact, so the random
+    // numbers of everything else stay as they are; it ends its day.
+    if (atAway) sets.removeWhere((set) => set.exerciseId == ids['Leg Press']);
     final length = Duration(minutes: 50 + random.nextInt(35));
     _spreadOver(sets, start, length);
     return WorkoutSession(
