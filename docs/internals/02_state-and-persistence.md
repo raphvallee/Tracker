@@ -47,8 +47,10 @@ Screens read sessions through the current training block (`blockSessions` in [`t
 
 Tabs and their pages stay mounted, so a page that reads once goes stale. Every page that keeps what it read uses [`DataRefresh`](../../tracker/lib/ui/core/ui/data_refresh.dart) or watchers of its own. `DataRefresh` reads again at once while its tab is shown, or when the tab is next shown. A page that reads through the training block also reloads when the block's start moves.
 
+A new day is not a data change. A page that words something relative to today ("yesterday", a streak, the calendar's ring) mixes in [`NewDay`](../../tracker/lib/ui/core/ui/new_day.dart). Days and months are counted on the calendar, never as elapsed time, with [`calendar_dates.dart`](../../tracker/lib/domain/services/calendar_dates.dart): a clock change makes a day 23 or 25 hours long.
+
 When you add a write, look for every page that shows the data. When you add a page, name every change that makes it wrong.
 
 ## Test mode
 
-Test mode (dev builds, at the foot of Settings) runs the app on fourteen months of sample data in a throwaway database, with cubits that save to memory. The real data is closed off and untouched. The same day always gives the same data, and it starts over on every launch. A feature that stores something new adds it to [`sample_data.dart`](../../tracker/lib/data/services/sample_data.dart), or nobody will see it there.
+Test mode (a switch at the foot of Settings in dev builds, five taps on the footer in production builds) runs the app on fourteen months of sample data in a throwaway database, with cubits that save to memory. The real data is closed off and untouched. The same day always gives the same data, and it starts over on every launch. A feature that stores something new adds it to [`sample_data.dart`](../../tracker/lib/data/services/sample_data.dart), or nobody will see it there.

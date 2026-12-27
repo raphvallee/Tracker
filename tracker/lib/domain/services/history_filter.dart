@@ -1,4 +1,5 @@
 import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/services/fuzzy_search.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 
@@ -154,10 +155,7 @@ class HistoryFilter {
         from: DateTime(today.year, today.month, today.day - 29),
         until: null,
       ),
-      HistoryDates.last3Months => (
-        from: DateTime(today.year, today.month - 3, today.day),
-        until: null,
-      ),
+      HistoryDates.last3Months => (from: monthsBack(today, 3), until: null),
       HistoryDates.thisYear => (from: DateTime(today.year), until: null),
       HistoryDates.custom => (
         from: from,

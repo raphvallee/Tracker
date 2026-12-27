@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:tracker/domain/services/split_share.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -21,6 +23,7 @@ import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/peek.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -53,7 +56,7 @@ class SplitsPage extends StatefulWidget {
 }
 
 class _SplitsPageState extends State<SplitsPage>
-    with SingleTickerProviderStateMixin, BuildsWhenSeen {
+    with SingleTickerProviderStateMixin, BuildsWhenSeen, NewDay {
   final List<StreamSubscription<Object?>> _subscriptions = [];
 
   /// Space past the last split, made while a menu needs it to scroll clear
@@ -85,6 +88,10 @@ class _SplitsPageState extends State<SplitsPage>
 
   /// The split on top, for what is pressed on the page.
   late int _currentId;
+
+  /// "Trained today" is worded for the day it is built on.
+  @override
+  void onNewDay() => setWhenSeen();
 
   @override
   void didChangeDependencies() {
@@ -338,6 +345,10 @@ class _SplitsPageState extends State<SplitsPage>
         entry: entry,
         isCurrent: isCurrent,
         currentId: () => _currentId,
+        takenNames: () => {
+          for (final other in _splits ?? const <WorkoutSplit>[])
+            if (other.id != split.id) normalizedName(other.title),
+        },
         trained: trained,
         lastDone: lastDone,
         names: _names,
@@ -406,6 +417,7 @@ class _SplitSection extends StatefulWidget {
     required this.entry,
     required this.isCurrent,
     required this.currentId,
+    required this.takenNames,
     required this.trained,
     required this.lastDone,
     required this.names,
@@ -427,6 +439,9 @@ class _SplitSection extends StatefulWidget {
 
   /// The current split's id.
   final int Function() currentId;
+
+  /// The other splits' names, normalized.
+  final Set<String> Function() takenNames;
 
   /// "trained 2 days ago".
   final String trained;
@@ -472,12 +487,15 @@ class _SplitSectionState extends State<_SplitSection> {
           children: <Widget>[
             _SplitHeader(
               title: draft.title,
-              onRename: (title) => drafts.edit(
-                split,
-                (current) => current.copyWith(title: title),
-                fallback: fallback,
-                note: SplitEditNote('Split renamed', title),
-              ),
+              onRename: (typed) {
+                final title = freeName(typed, widget.takenNames());
+                drafts.edit(
+                  split,
+                  (current) => current.copyWith(title: title),
+                  fallback: fallback,
+                  note: SplitEditNote('Split renamed', title),
+                );
+              },
               menu: (rename) => _menu(context, draft, rename),
             ),
             Row(
@@ -739,16 +757,23 @@ class _DayList extends StatelessWidget {
               appear: arriving,
               child: RemovedRow(
                 label: base.days[origin].title,
-                onRestore: () => drafts.edit(
-                  split,
-                  (current) => current.restoreDay(base, origin),
-                  fallback: fallback,
-                  note: SplitEditNote('Day restored', base.days[origin].title),
-                ),
+                onRestore: () {
+                  if (_splitIsFull(context, draft)) return;
+                  drafts.edit(
+                    split,
+                    (current) => current.restoreDay(base, origin),
+                    fallback: fallback,
+                    note: SplitEditNote(
+                      'Day restored',
+                      base.days[origin].title,
+                    ),
+                  );
+                },
               ),
             ),
           FTappable(
             onPress: () {
+              if (_splitIsFull(context, draft)) return;
               final index = draft.days.length;
               drafts.edit(
                 split,
@@ -924,6 +949,9 @@ class _SplitHeaderState extends State<_SplitHeader>
                     child: TextField(
                       controller: _controller,
                       focusNode: _focus,
+                      inputFormatters: [
+                        LengthLimitingTextInputFormatter(maxNameLength),
+                      ],
                       style: style,
                       maxLines: null,
                       keyboardType: TextInputType.text,
@@ -1291,4 +1319,14 @@ class _DayPeekCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Whether no day can be added to [draft], saying so.
+bool _splitIsFull(BuildContext context, SplitDraft draft) {
+  if (!draft.isFull) return false;
+  showFToast(
+    context: context,
+    title: const Text('A split holds at most $maxPlanDays days.'),
+  );
+  return true;
 }

@@ -5,12 +5,15 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/id_mark.dart';
 import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/session_changes.dart'
+    show workingNumbers;
 import 'package:tracker/domain/services/split_rotation.dart' show splitDayOf;
 import 'package:tracker/domain/services/split_share.dart'
-    show freeName, normalizedName;
+    show exerciseEquipment, exerciseMuscles, freeName, normalizedName;
 
 /// A full copy of the app's data: every exercise, gym, split and workout,
 /// plus the settings. Written as `backup.json` (described by
@@ -118,7 +121,8 @@ class Backup {
 // -- CSV ----------------------------------------------------------------------
 
 /// Every logged set, one per row, for spreadsheets. Times are local, as
-/// they were lived; weights are kilograms.
+/// they were lived; weights are kilograms. `set` is the number the app
+/// shows: working sets of an exercise count from 1, a warm-up is `W`.
 String backupSetsCsv(Backup backup) {
   final exercises = {for (final e in backup.exercises) e.id: e.title};
   // A timed exercise's reps are seconds held: they go in their own column.
@@ -147,6 +151,7 @@ String backupSetsCsv(Backup backup) {
       'logged_at',
       'rest_before_seconds',
       'note',
+      'note_next_time',
     ],
   ];
   final sessions = [...backup.sessions]
@@ -154,15 +159,11 @@ String backupSetsCsv(Backup backup) {
   for (final session in sessions) {
     final split = splits[session.splitId];
     final day = splitDayOf(split, session.splitDayId)?.title;
-    final numbers = <int, int>{};
-    for (final set in [
-      ...session.sets,
-    ]..sort((a, b) => a.order.compareTo(b.order))) {
-      final number = numbers.update(
-        set.exerciseId,
-        (n) => n + 1,
-        ifAbsent: () => 1,
-      );
+    final sets = [...session.sets]..sort((a, b) => a.order.compareTo(b.order));
+    final numbers = workingNumbers([
+      for (final set in sets) (set.exerciseId, set.isWarmup),
+    ]);
+    for (final (i, set) in sets.indexed) {
       rows.add([
         session.id,
         _localTime(session.startTime),
@@ -172,7 +173,7 @@ String backupSetsCsv(Backup backup) {
         split?.title,
         day,
         exercises[set.exerciseId] ?? 'Exercise ${set.exerciseId}',
-        number,
+        numbers[i] ?? 'W',
         set.type.name,
         _number(set.weight),
         if (timed.contains(set.exerciseId)) ...[
@@ -186,6 +187,7 @@ String backupSetsCsv(Backup backup) {
         set.loggedAt == null ? null : _localTime(set.loggedAt!),
         set.restBeforeSeconds,
         set.note,
+        set.noteNextTime,
       ]);
     }
   }
@@ -420,27 +422,26 @@ List<WorkoutSplitDay> _remapDays(
       title: day.title,
       description: day.description,
       order: day.order,
-      exercises: [
+      exercises: keptExerciseRows([
         for (final item in day.exercises)
-          if (item.pattern != null || exerciseMap.containsKey(item.exerciseId))
-            ExerciseItem(
-              exerciseId: exerciseMap[item.exerciseId],
-              pattern: item.pattern,
-              order: item.order,
-              restSeconds: item.restSeconds,
-              supersetWithNext: item.supersetWithNext,
-              sets: [
-                for (final set in item.sets)
-                  PlannedSet(
-                    order: set.order,
-                    minReps: set.minReps,
-                    maxReps: set.maxReps,
-                    isWarmup: set.isWarmup,
-                    instructions: set.instructions,
-                  ),
-              ],
-            ),
-      ],
+          ExerciseItem(
+            // Null for an exercise that is in no library: dropped below.
+            exerciseId: exerciseMap[item.exerciseId],
+            pattern: item.pattern,
+            restSeconds: item.restSeconds,
+            supersetWithNext: item.supersetWithNext,
+            sets: [
+              for (final set in item.sets)
+                PlannedSet(
+                  order: set.order,
+                  minReps: set.minReps,
+                  maxReps: set.maxReps,
+                  isWarmup: set.isWarmup,
+                  instructions: set.instructions,
+                ),
+            ],
+          ),
+      ], keeps: (row) => row.pattern != null || row.exerciseId != null),
     ),
 ];
 
@@ -523,14 +524,22 @@ Map<String, dynamic> _exerciseJson(Exercise e) => {
 
 Exercise _exerciseFrom(Object? json) {
   final map = _map(json);
-  final secondary = _enums(map['secondaryMuscles'], Muscle.values);
+  final movements = _enums(map['movements'], MovementPattern.values);
+  // Repaired, never refused: logged sets point at it.
+  final muscles = exerciseMuscles(
+    _enums(map['primaryMuscles'], Muscle.values),
+    _enums(map['secondaryMuscles'], Muscle.values),
+    movements,
+  );
   return Exercise(
-    title: _string(map['title']),
-    description: _stringOrNull(map['description']),
-    primaryMuscle: _enums(map['primaryMuscles'], Muscle.values),
-    secondaryMuscle: secondary.isEmpty ? null : secondary,
-    equipment: _enums(map['equipment'], Equipment.values),
-    movementPatterns: _enums(map['movements'], MovementPattern.values),
+    title: _clipped(map['title'], maxNameLength),
+    description: map['description'] == null
+        ? null
+        : _clipped(map['description'], maxDescriptionLength),
+    primaryMuscle: muscles.primary,
+    secondaryMuscle: muscles.secondary.isEmpty ? null : muscles.secondary,
+    equipment: exerciseEquipment(_enums(map['equipment'], Equipment.values)),
+    movementPatterns: movements,
     timed: _bool(map['timed']),
   )..id = _int(map['id']);
 }
@@ -627,22 +636,33 @@ Map<String, dynamic> _splitJson(WorkoutSplit s) => {
   ],
 };
 
+/// A name or text of a plan, cut to the [max] the editor takes.
+String _clipped(Object? json, int max) =>
+    clipText(_string(json), max).trimRight();
+
+/// A split, with what is past the plan limits cut or brought back to them:
+/// a backup is never refused for the size of its plan.
 WorkoutSplit _splitFrom(Object? json) {
   final map = _map(json);
   return WorkoutSplit(
-      title: _string(map['title']),
-      description: _stringOrNull(map['description']) ?? '',
+      title: _clipped(map['title'], maxNameLength),
+      description: _clipped(map['description'] ?? '', maxDescriptionLength),
       order: _intOrNull(map['order']) ?? -1,
       lastDayId: _intOrNull(map['lastDayId']) ?? 0,
       splitDays: [
-        for (final day in _list(map['days']).map(_map))
+        for (final day in _list(map['days']).take(maxPlanDays).map(_map))
           WorkoutSplitDay(
             id: _intOrNull(day['id']) ?? 0,
-            title: _string(day['title']),
-            description: _stringOrNull(day['description']) ?? '',
+            title: _clipped(day['title'], maxNameLength),
+            description: _clipped(
+              day['description'] ?? '',
+              maxDescriptionLength,
+            ),
             order: _intOrNull(day['order']) ?? -1,
             exercises: [
-              for (final item in _list(day['exercises']).map(_map))
+              for (final item in _list(
+                day['exercises'],
+              ).take(maxDayRows).map(_map))
                 ExerciseItem(
                   exerciseId: item['movement'] == null
                       ? _int(item['exerciseId'])
@@ -656,14 +676,10 @@ WorkoutSplit _splitFrom(Object? json) {
                   restSeconds: _intOrNull(item['restSeconds']),
                   supersetWithNext: item['supersetWithNext'] == true,
                   sets: [
-                    for (final set in _list(item['sets']).map(_map))
-                      PlannedSet(
-                        order: _intOrNull(set['order']) ?? 0,
-                        minReps: _int(set['minReps']),
-                        maxReps: _intOrNull(set['maxReps']),
-                        isWarmup: _bool(set['warmup']),
-                        instructions: _stringOrNull(set['instructions']),
-                      ),
+                    for (final set in _list(
+                      item['sets'],
+                    ).take(maxRowSets).map(_map))
+                      _plannedSetFrom(set),
                   ],
                 ),
             ],
@@ -672,6 +688,22 @@ WorkoutSplit _splitFrom(Object? json) {
     )
     ..id = _int(map['id'])
     ..assignDayIds();
+}
+
+PlannedSet _plannedSetFrom(Map<dynamic, dynamic> set) {
+  final min = _int(set['minReps']).clamp(1, maxHoldTarget);
+  final instructions = set['instructions'];
+  // A fixed target is stored with no range, as the editor writes it.
+  final max = _intOrNull(set['maxReps'])?.clamp(min, maxHoldTarget);
+  return PlannedSet(
+    order: _intOrNull(set['order']) ?? 0,
+    minReps: min,
+    maxReps: max == min ? null : max,
+    isWarmup: _bool(set['warmup']),
+    instructions: instructions == null
+        ? null
+        : _clipped(instructions, maxInstructionsLength),
+  );
 }
 
 Map<String, dynamic> _sessionJson(WorkoutSession s) => {

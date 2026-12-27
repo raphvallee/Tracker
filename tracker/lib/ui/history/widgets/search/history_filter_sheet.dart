@@ -1,8 +1,8 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/services/history_filter.dart';
+import 'package:tracker/ui/core/ui/day_sheet.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
-import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/history/view_models/history_search.dart';
@@ -155,23 +155,19 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
     final entries = widget.data.entries;
     final first = entries.isEmpty ? today : entries.last.start;
     final from = _filter.from;
-    final range = await showDateRangePicker(
-      context: context,
-      useRootNavigator: true,
-      firstDate: DateTime(first.year, first.month, first.day),
-      lastDate: today,
-      initialDateRange: from == null
-          ? null
-          : DateTimeRange(start: from, end: _filter.to ?? from),
-      helpText: 'Pick dates',
-      saveText: 'Done',
+    final range = await showDayRangeSheet(
+      context,
+      title: 'Pick dates',
+      initial: from == null ? null : (from: from, to: _filter.to ?? from),
+      first: DateTime(first.year, first.month, first.day),
+      today: today,
     );
     if (range == null || !mounted) return;
     _set(
       _filter.copyWith(
         dates: HistoryDates.custom,
-        from: range.start,
-        to: range.end,
+        from: range.from,
+        to: range.to,
       ),
     );
   }
@@ -206,364 +202,353 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
       child: SheetSurface(
         scrollable: true,
         controller: _scroll,
-        footer: MaxWidth(
-          child: FButton(
-            onPress: _count == 0
-                ? null
-                : () => Navigator.of(context).pop(_filter),
-            child: Text(
-              _count == 0
-                  ? 'No workouts match'
-                  : 'Show ${_count == 1 ? '1 workout' : '$_count workouts'}',
-            ),
+        footer: FButton(
+          onPress: _count == 0
+              ? null
+              : () => Navigator.of(context).pop(_filter),
+          child: Text(
+            _count == 0
+                ? 'No workouts match'
+                : 'Show ${_count == 1 ? '1 workout' : '$_count workouts'}',
           ),
         ),
-        child: MaxWidth(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      'Filters',
-                      style: theme.typography.body.lg.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  FButton(
-                    variant: .ghost,
-                    size: .sm,
-                    mainAxisSize: .min,
-                    onPress: _filter.isEmpty
-                        ? null
-                        : () => _set(HistoryFilter.none),
-                    child: const Text('Reset'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (splitOptions > 1)
-                _kept.part(
-                  FilterPart.split,
-                  [data, _filter.splitIds],
-                  () => _Section(
-                    key: _keys[FilterPart.split],
-                    title: 'Split',
-                    child: _Wrap(
-                      children: <Widget>[
-                        _Choice(
-                          label: 'Any',
-                          selected: _filter.splitIds.isEmpty,
-                          onPress: () =>
-                              _set(_filter.copyWith(splitIds: const {})),
-                        ),
-                        for (final split in data.splits)
-                          _Choice(
-                            label: split.name,
-                            selected: _filter.splitIds.contains(split.id),
-                            onPress: () => _toggleSplit(split.id),
-                          ),
-                        if (data.hasFreeWorkouts)
-                          _Choice(
-                            label: 'No split',
-                            selected: _filter.splitIds.contains(null),
-                            onPress: () => _toggleSplit(null),
-                          ),
-                      ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'Filters',
+                    style: theme.typography.body.lg.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-              if (daySplits.isNotEmpty)
-                _kept.part(
-                  FilterPart.day,
-                  [data, _filter.splitIds, _filter.days, theme],
-                  () => _Section(
-                    key: _keys[FilterPart.day],
-                    title: 'Day',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        for (final split in daySplits) ...[
-                          // Days of several splits: each under its split.
-                          if (daySplits.length > 1)
-                            Padding(
-                              padding: EdgeInsets.only(
-                                top: split == daySplits.first ? 0 : 10,
-                                bottom: 6,
-                              ),
-                              child: Text(
-                                split.name,
-                                style: theme.typography.body.xs.copyWith(
-                                  color: theme.colors.mutedForeground,
-                                ),
+                FButton(
+                  variant: .ghost,
+                  size: .sm,
+                  mainAxisSize: .min,
+                  onPress: _filter.isEmpty
+                      ? null
+                      : () => _set(HistoryFilter.none),
+                  child: const Text('Reset'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (splitOptions > 1)
+              _kept.part(
+                FilterPart.split,
+                [data, _filter.splitIds],
+                () => _Section(
+                  key: _keys[FilterPart.split],
+                  title: 'Split',
+                  child: _Wrap(
+                    children: <Widget>[
+                      _Choice(
+                        label: 'Any',
+                        selected: _filter.splitIds.isEmpty,
+                        onPress: () =>
+                            _set(_filter.copyWith(splitIds: const {})),
+                      ),
+                      for (final split in data.splits)
+                        _Choice(
+                          label: split.name,
+                          selected: _filter.splitIds.contains(split.id),
+                          onPress: () => _toggleSplit(split.id),
+                        ),
+                      if (data.hasFreeWorkouts)
+                        _Choice(
+                          label: 'No split',
+                          selected: _filter.splitIds.contains(null),
+                          onPress: () => _toggleSplit(null),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            if (daySplits.isNotEmpty)
+              _kept.part(
+                FilterPart.day,
+                [data, _filter.splitIds, _filter.days, theme],
+                () => _Section(
+                  key: _keys[FilterPart.day],
+                  title: 'Day',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      for (final split in daySplits) ...[
+                        // Days of several splits: each under its split.
+                        if (daySplits.length > 1)
+                          Padding(
+                            padding: EdgeInsets.only(
+                              top: split == daySplits.first ? 0 : 10,
+                              bottom: 6,
+                            ),
+                            child: Text(
+                              split.name,
+                              style: theme.typography.body.xs.copyWith(
+                                color: theme.colors.mutedForeground,
                               ),
                             ),
-                          _Wrap(
-                            children: <Widget>[
-                              for (final day in split.days)
-                                _Choice(
-                                  label: day.name,
-                                  selected: _filter.days.contains((
-                                    splitId: split.id,
-                                    dayId: day.id,
-                                  )),
-                                  onPress: () => _set(
-                                    _filter.copyWith(
-                                      days: _toggled(_filter.days, (
-                                        splitId: split.id,
-                                        dayId: day.id,
-                                      )),
-                                    ),
-                                  ),
-                                ),
-                            ],
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              _later(
-                FilterPart.weekday,
-                1,
-                88,
-                _kept.part(
-                  FilterPart.weekday,
-                  [data, _filter.weekdays],
-                  () => _Section(
-                    key: _keys[FilterPart.weekday],
-                    title: 'Day of the week',
-                    child: _Weekdays(
-                      selected: _filter.weekdays,
-                      onToggle: (day) => _set(
-                        _filter.copyWith(
-                          weekdays: _toggled(_filter.weekdays, day),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              _later(
-                FilterPart.length,
-                1,
-                190,
-                _kept.part(
-                  FilterPart.length,
-                  [data, _filter.minMinutes, _filter.maxMinutes],
-                  () => _Section(
-                    key: _keys[FilterPart.length],
-                    title: 'Length',
-                    value:
-                        _capitalized(
-                          lengthRangeLabel(
-                            _filter.minMinutes,
-                            _filter.maxMinutes,
-                          ),
-                        ) ??
-                        'Any length',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        _RangeHistogram(
-                          counts: _lengthCounts,
-                          max: _lengthMax,
-                          step: 5,
-                          bucket: _lengthBucket,
-                          min: _filter.minMinutes,
-                          maxValue: _filter.maxMinutes,
-                          scale: const ['0', '1 h', '2 h or more'],
-                          semanticsLabel: 'Length in minutes',
-                          onChanged: (min, max) => _set(
-                            _filter.copyWith(minMinutes: min, maxMinutes: max),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
                         _Wrap(
                           children: <Widget>[
-                            for (final (min, max) in _lengthPresets)
+                            for (final day in split.days)
                               _Choice(
-                                label: _capitalized(
-                                  lengthRangeLabel(min, max),
-                                )!,
-                                selected:
-                                    _filter.minMinutes == min &&
-                                    _filter.maxMinutes == max,
+                                label: day.name,
+                                selected: _filter.days.contains((
+                                  splitId: split.id,
+                                  dayId: day.id,
+                                )),
                                 onPress: () => _set(
-                                  _filter.minMinutes == min &&
-                                          _filter.maxMinutes == max
-                                      ? _filter.copyWith(
-                                          minMinutes: null,
-                                          maxMinutes: null,
-                                        )
-                                      : _filter.copyWith(
-                                          minMinutes: min,
-                                          maxMinutes: max,
-                                        ),
+                                  _filter.copyWith(
+                                    days: _toggled(_filter.days, (
+                                      splitId: split.id,
+                                      dayId: day.id,
+                                    )),
+                                  ),
                                 ),
                               ),
                           ],
                         ),
                       ],
+                    ],
+                  ),
+                ),
+              ),
+            _later(
+              FilterPart.weekday,
+              1,
+              88,
+              _kept.part(
+                FilterPart.weekday,
+                [data, _filter.weekdays],
+                () => _Section(
+                  key: _keys[FilterPart.weekday],
+                  title: 'Day of the week',
+                  child: _Weekdays(
+                    selected: _filter.weekdays,
+                    onToggle: (day) => _set(
+                      _filter.copyWith(
+                        weekdays: _toggled(_filter.weekdays, day),
+                      ),
                     ),
                   ),
                 ),
               ),
-              _later(
+            ),
+            _later(
+              FilterPart.length,
+              1,
+              190,
+              _kept.part(
+                FilterPart.length,
+                [data, _filter.minMinutes, _filter.maxMinutes],
+                () => _Section(
+                  key: _keys[FilterPart.length],
+                  title: 'Length',
+                  value:
+                      _capitalized(
+                        lengthRangeLabel(
+                          _filter.minMinutes,
+                          _filter.maxMinutes,
+                        ),
+                      ) ??
+                      'Any length',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      _RangeHistogram(
+                        counts: _lengthCounts,
+                        max: _lengthMax,
+                        step: 5,
+                        bucket: _lengthBucket,
+                        min: _filter.minMinutes,
+                        maxValue: _filter.maxMinutes,
+                        scale: const ['0', '1 h', '2 h or more'],
+                        semanticsLabel: 'Length in minutes',
+                        onChanged: (min, max) => _set(
+                          _filter.copyWith(minMinutes: min, maxMinutes: max),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      _Wrap(
+                        children: <Widget>[
+                          for (final (min, max) in _lengthPresets)
+                            _Choice(
+                              label: _capitalized(lengthRangeLabel(min, max))!,
+                              selected:
+                                  _filter.minMinutes == min &&
+                                  _filter.maxMinutes == max,
+                              onPress: () => _set(
+                                _filter.minMinutes == min &&
+                                        _filter.maxMinutes == max
+                                    ? _filter.copyWith(
+                                        minMinutes: null,
+                                        maxMinutes: null,
+                                      )
+                                    : _filter.copyWith(
+                                        minMinutes: min,
+                                        maxMinutes: max,
+                                      ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            _later(
+              FilterPart.sets,
+              2,
+              142,
+              _kept.part(
                 FilterPart.sets,
-                2,
-                142,
-                _kept.part(
-                  FilterPart.sets,
-                  [data, _filter.minSets, _filter.maxSets],
-                  () => _Section(
-                    key: _keys[FilterPart.sets],
-                    title: 'Working sets',
-                    value:
-                        _capitalized(
-                          setRangeLabel(_filter.minSets, _filter.maxSets),
-                        ) ??
-                        'Any number',
-                    child: _RangeHistogram(
-                      counts: _setCounts,
-                      max: _setsMax,
-                      step: 1,
-                      bucket: _setsBucket,
-                      min: _filter.minSets,
-                      maxValue: _filter.maxSets,
-                      scale: const ['0', '15', '30 or more'],
-                      semanticsLabel: 'Working sets',
-                      onChanged: (min, max) =>
-                          _set(_filter.copyWith(minSets: min, maxSets: max)),
-                    ),
+                [data, _filter.minSets, _filter.maxSets],
+                () => _Section(
+                  key: _keys[FilterPart.sets],
+                  title: 'Working sets',
+                  value:
+                      _capitalized(
+                        setRangeLabel(_filter.minSets, _filter.maxSets),
+                      ) ??
+                      'Any number',
+                  child: _RangeHistogram(
+                    counts: _setCounts,
+                    max: _setsMax,
+                    step: 1,
+                    bucket: _setsBucket,
+                    min: _filter.minSets,
+                    maxValue: _filter.maxSets,
+                    scale: const ['0', '15', '30 or more'],
+                    semanticsLabel: 'Working sets',
+                    onChanged: (min, max) =>
+                        _set(_filter.copyWith(minSets: min, maxSets: max)),
                   ),
                 ),
               ),
-              _later(
+            ),
+            _later(
+              FilterPart.dates,
+              2,
+              130,
+              _kept.part(
                 FilterPart.dates,
-                2,
-                130,
+                [data, _filter.dates, _filter.from, _filter.to],
+                () => _Section(
+                  key: _keys[FilterPart.dates],
+                  title: 'Dates',
+                  child: _Wrap(
+                    children: <Widget>[
+                      for (final (dates, label) in _datePresets)
+                        _Choice(
+                          label: label,
+                          selected: _filter.dates == dates,
+                          onPress: () => _set(
+                            _filter.copyWith(
+                              dates: dates,
+                              from: null,
+                              to: null,
+                            ),
+                          ),
+                        ),
+                      _Choice(
+                        label:
+                            _filter.hasDates &&
+                                _filter.dates == HistoryDates.custom
+                            ? _capitalized(
+                                customDatesLabel(_filter.from!, _filter.to),
+                              )!
+                            : 'Pick dates',
+                        selected: _filter.dates == HistoryDates.custom,
+                        onPress: _pickDates,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (data.exercisesByUse.isNotEmpty)
+              _later(
+                FilterPart.exercises,
+                3,
+                190,
                 _kept.part(
-                  FilterPart.dates,
-                  [data, _filter.dates, _filter.from, _filter.to],
+                  FilterPart.exercises,
+                  [data, _filter.exerciseIds, _allExercises],
                   () => _Section(
-                    key: _keys[FilterPart.dates],
-                    title: 'Dates',
+                    key: _keys[FilterPart.exercises],
+                    title: 'Exercises',
+                    note: 'Shows workouts that include every exercise picked.',
                     child: _Wrap(
                       children: <Widget>[
-                        for (final (dates, label) in _datePresets)
+                        for (final id in exercises)
                           _Choice(
-                            label: label,
-                            selected: _filter.dates == dates,
+                            label: data.exerciseNames[id]!,
+                            selected: _filter.exerciseIds.contains(id),
                             onPress: () => _set(
                               _filter.copyWith(
-                                dates: dates,
-                                from: null,
-                                to: null,
+                                exerciseIds: _toggled(_filter.exerciseIds, id),
                               ),
                             ),
                           ),
-                        _Choice(
-                          label:
-                              _filter.hasDates &&
-                                  _filter.dates == HistoryDates.custom
-                              ? _capitalized(
-                                  customDatesLabel(_filter.from!, _filter.to),
-                                )!
-                              : 'Pick dates',
-                          selected: _filter.dates == HistoryDates.custom,
-                          onPress: _pickDates,
-                        ),
+                        if (hidden > 0 || _allExercises)
+                          FButton(
+                            variant: .ghost,
+                            size: .sm,
+                            mainAxisSize: .min,
+                            onPress: () =>
+                                setState(() => _allExercises = !_allExercises),
+                            child: Text(
+                              _allExercises
+                                  ? 'Show fewer'
+                                  : 'Show $hidden more',
+                            ),
+                          ),
                       ],
                     ),
                   ),
                 ),
               ),
-              if (data.exercisesByUse.isNotEmpty)
-                _later(
-                  FilterPart.exercises,
-                  3,
-                  190,
-                  _kept.part(
-                    FilterPart.exercises,
-                    [data, _filter.exerciseIds, _allExercises],
-                    () => _Section(
-                      key: _keys[FilterPart.exercises],
-                      title: 'Exercises',
-                      note:
-                          'Shows workouts that include every exercise picked.',
-                      child: _Wrap(
-                        children: <Widget>[
-                          for (final id in exercises)
-                            _Choice(
-                              label: data.exerciseNames[id]!,
-                              selected: _filter.exerciseIds.contains(id),
-                              onPress: () => _set(
-                                _filter.copyWith(
-                                  exerciseIds: _toggled(
-                                    _filter.exerciseIds,
-                                    id,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          if (hidden > 0 || _allExercises)
-                            FButton(
-                              variant: .ghost,
-                              size: .sm,
-                              mainAxisSize: .min,
-                              onPress: () => setState(
-                                () => _allExercises = !_allExercises,
-                              ),
-                              child: Text(
-                                _allExercises
-                                    ? 'Show fewer'
-                                    : 'Show $hidden more',
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              if (data.gymsByUse.length > 1)
-                _later(
+            if (data.gymsByUse.length > 1)
+              _later(
+                FilterPart.gym,
+                3,
+                88,
+                _kept.part(
                   FilterPart.gym,
-                  3,
-                  88,
-                  _kept.part(
-                    FilterPart.gym,
-                    [data, _filter.gymIds],
-                    () => _Section(
-                      key: _keys[FilterPart.gym],
-                      title: 'Gym',
-                      child: _Wrap(
-                        children: <Widget>[
+                  [data, _filter.gymIds],
+                  () => _Section(
+                    key: _keys[FilterPart.gym],
+                    title: 'Gym',
+                    child: _Wrap(
+                      children: <Widget>[
+                        _Choice(
+                          label: 'Any',
+                          selected: _filter.gymIds.isEmpty,
+                          onPress: () =>
+                              _set(_filter.copyWith(gymIds: const {})),
+                        ),
+                        for (final id in data.gymsByUse)
                           _Choice(
-                            label: 'Any',
-                            selected: _filter.gymIds.isEmpty,
-                            onPress: () =>
-                                _set(_filter.copyWith(gymIds: const {})),
-                          ),
-                          for (final id in data.gymsByUse)
-                            _Choice(
-                              label: data.gymNames[id]!,
-                              selected: _filter.gymIds.contains(id),
-                              onPress: () => _set(
-                                _filter.copyWith(
-                                  gymIds: _toggled(_filter.gymIds, id),
-                                ),
+                            label: data.gymNames[id]!,
+                            selected: _filter.gymIds.contains(id),
+                            onPress: () => _set(
+                              _filter.copyWith(
+                                gymIds: _toggled(_filter.gymIds, id),
                               ),
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

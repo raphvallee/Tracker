@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/graph_series.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 
 const _bench = 7;
 const _squat = 8;
@@ -29,25 +30,25 @@ GraphSeries _series(
   List<WorkoutSession> sessions,
   GraphMetric metric, {
   GraphTimeframe range = GraphTimeframe.all,
-  Map<int, double> multipliers = const {},
+  HomeWeights? weights,
 }) => graphSeries(
   sessions: sessions,
   exerciseId: _bench,
   metric: metric,
   range: range,
   now: _now,
-  multipliers: multipliers,
+  weights: weights ?? HomeWeights.asLogged(),
 );
 
 void main() {
   group('graphRangeStart', () {
     test('counts calendar months back from now, from the start of the day', () {
       expect(
-        graphRangeStart(GraphTimeframe.last30Days, _now),
+        graphRangeStart(GraphTimeframe.lastMonth, _now),
         DateTime(2026, 10, 11),
       );
       expect(
-        graphRangeStart(GraphTimeframe.last90Days, _now),
+        graphRangeStart(GraphTimeframe.last3Months, _now),
         DateTime(2026, 8, 11),
       );
       expect(
@@ -55,6 +56,13 @@ void main() {
         DateTime(2025, 11, 11),
       );
       expect(graphRangeStart(GraphTimeframe.all, _now), isNull);
+    });
+
+    test('a day the earlier month lacks becomes its last one', () {
+      expect(
+        graphRangeStart(GraphTimeframe.lastMonth, DateTime(2026, 3, 31)),
+        DateTime(2026, 2, 28),
+      );
     });
   });
 
@@ -126,7 +134,7 @@ void main() {
       final series = _series(
         sessions,
         GraphMetric.record1rm,
-        range: GraphTimeframe.last90Days,
+        range: GraphTimeframe.last3Months,
       );
       expect(series.bestBefore, 100);
       expect(series.sessions, hasLength(4));
@@ -145,7 +153,7 @@ void main() {
           _session(DateTime(2026, 11, 10), [_set(100, 5)]),
         ],
         GraphMetric.volume,
-        range: GraphTimeframe.last90Days,
+        range: GraphTimeframe.last3Months,
       );
       expect(series.period, GraphPeriod.week);
       // 11 Aug 2026 is a Tuesday: the range snaps back to that Monday.

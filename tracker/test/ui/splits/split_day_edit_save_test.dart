@@ -82,8 +82,8 @@ void main() {
     await pumpRounds(tester, 4);
     await tester.tap(labelled('Fixed reps'));
     await pumpRounds(tester, 2);
-    await tester.tap(labelled('More reps'));
-    await tester.tap(labelled('More reps'));
+    await tester.tap(labelled('Increase reps'));
+    await tester.tap(labelled('Increase reps'));
     await pumpRounds(tester, 2);
     await tester.tap(find.text('Done'));
     await pumpUntil(tester, find.text('1 unsaved change'));

@@ -109,6 +109,28 @@ void main() {
     expect(texts(tester, 3), ['60', '5', '80', '5', '', '']);
   });
 
+  testWidgets('a time typed over a held one survives reopening the page', (
+    tester,
+  ) async {
+    final cubit = await pumpPlan(tester);
+    cubit.startHold(1);
+    cubit.emit(cubit.state.copyWith(hold: cubit.state.hold!.stoppedAt(45)));
+    final start = cubit.state.hold!.start;
+    await tester.pumpAndSettle();
+
+    await typeSet(tester, 0, reps: '50');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    // The hold stays, so the rest before the set still ends where it began.
+    expect(cubit.state.hold!.held, 50);
+    expect(cubit.state.hold!.start, start);
+
+    Navigator.of(tester.element(weightField(0))).pop();
+    await tester.pumpAndSettle();
+    await openExercise(tester, 'Bench Press');
+    expect(textIn(tester, repsField(0)), '50');
+  });
+
   testWidgets('a logged set stays editable: a corrected rep count saves', (
     tester,
   ) async {

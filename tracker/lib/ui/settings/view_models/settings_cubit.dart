@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/graph_config.dart';
@@ -79,7 +80,7 @@ class SettingsState {
     this.showHeavyWeightWarning = true,
     this.heavyWeightConfirmed = false,
     List<GraphConfig> graphs = const [],
-    this.graphRange = GraphTimeframe.last90Days,
+    this.graphRange = GraphTimeframe.last3Months,
     this.graphScope = GraphScope.block,
     this.effectiveReps = false,
     this.restClock = RestClock.stopwatch,
@@ -102,12 +103,12 @@ class SettingsState {
   static const int initialDefaultRepRangeMax = 12;
 
   static int? _positiveInt(Object? value) =>
-      value is int && value > 0 ? value : null;
+      value is int && value > 0 && value <= maxRepTarget ? value : null;
 
   static (int, int) _repRange(Map<String, dynamic> json) {
     final min = _positiveInt(json['defaultRepRangeMin']);
     final max = _positiveInt(json['defaultRepRangeMax']);
-    if (min == null || max == null || min > max) {
+    if (min == null || max == null || min >= max || max > maxRepTarget) {
       return (initialDefaultRepRangeMin, initialDefaultRepRangeMax);
     }
     return (min, max);
@@ -175,7 +176,7 @@ class SettingsState {
       _fromV2(json).copyWith(
         graphRange:
             GraphTimeframe.values.asNameMap()[json['graphRange']] ??
-            GraphTimeframe.last90Days,
+            GraphTimeframe.last3Months,
       );
 
   static SettingsState _fromV5(Map<String, dynamic> json) => _fromV3(json)
@@ -203,6 +204,7 @@ class SettingsState {
         trainingBlocks: _trainingBlocks(json['trainingBlocks']),
         blockPromptDismissedAt: json['blockPromptDismissedAt'] is String
             ? DateTime.tryParse(json['blockPromptDismissedAt'] as String)
+                  ?.toLocal()
             : null,
       );
 
@@ -245,7 +247,7 @@ class SettingsState {
     return {
       for (final MapEntry(:key, :value) in json.entries)
         if (int.tryParse('$key') case final id?)
-          if (value is String) id: ?DateTime.tryParse(value),
+          if (value is String) id: ?DateTime.tryParse(value)?.toLocal(),
     };
   }
 
@@ -489,7 +491,7 @@ class SettingsState {
     'currentSplitId': currentSplitId,
     'splitsUsedAt': {
       for (final MapEntry(:key, :value) in splitsUsedAt.entries)
-        '$key': value.toIso8601String(),
+        '$key': value.toUtc().toIso8601String(),
     },
     'defaultRepMode': defaultRepMode.name,
     'defaultReps': defaultReps,
@@ -504,7 +506,7 @@ class SettingsState {
     'restClock': restClock.name,
     'defaultRestSeconds': defaultRestSeconds,
     'trainingBlocks': [for (final block in trainingBlocks) block.toJson()],
-    'blockPromptDismissedAt': blockPromptDismissedAt?.toIso8601String(),
+    'blockPromptDismissedAt': blockPromptDismissedAt?.toUtc().toIso8601String(),
     'oneTapExercise': oneTapExercise,
     'theme': theme.name,
     'holdFullScreen': holdFullScreen,
@@ -577,7 +579,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   void setDefaultRepRange({required int min, required int max}) {
-    if (min < 1 || max < min) return;
+    if (min < 1 || max <= min) return;
     emit(state.copyWith(defaultRepRangeMin: min, defaultRepRangeMax: max));
   }
 
@@ -585,7 +587,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   /// range. The other kind keeps its numbers for when it is picked again.
   void setDefaultSetTarget(SetTarget target) {
     final max = target.maxReps;
-    if (target.minReps < 1 || (max != null && max < target.minReps)) return;
+    if (target.minReps < 1 || (max != null && max <= target.minReps)) return;
     emit(
       max == null
           ? state.copyWith(

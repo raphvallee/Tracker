@@ -34,6 +34,16 @@ String? requiredWeight(
       : msg;
 }
 
+/// Validates a planned reps count: whole, as plans are stored, and up to the
+/// [maximumReps] a set can log.
+String? requiredPlannedReps(
+  String? value, {
+  String msg = 'Must be between 1 and 2000',
+}) {
+  final number = int.tryParse(value?.trim() ?? '');
+  return number != null && number >= 1 && number <= maximumReps ? null : msg;
+}
+
 /// Validates a typed reps count: a decimal from [minimumReps] to
 /// [maximumReps], so a partial rep can be logged.
 String? requiredReps(

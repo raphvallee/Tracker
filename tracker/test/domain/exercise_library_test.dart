@@ -148,5 +148,79 @@ void main() {
       expect(lib.search('cable abs'), [crunch]);
       expect(lib.search('zzz'), isEmpty);
     });
+
+    test('search reads gym shorthand', () {
+      final lib = ExerciseLibrary(
+        exercises: [
+          _exercise(11, 'Bench Press', [
+            Muscle.chest,
+          ], movement: MovementPattern.chestPress),
+          _exercise(
+            12,
+            'Dumbbell Bench Press',
+            [Muscle.chest],
+            equipment: [Equipment.dumbbell],
+            movement: MovementPattern.chestPress,
+          ),
+          _exercise(
+            13,
+            'Push Up',
+            [Muscle.chest],
+            equipment: [Equipment.bodyweight],
+            movement: MovementPattern.chestPress,
+          ),
+          _exercise(
+            14,
+            'Cable Fly',
+            [Muscle.chest],
+            equipment: [Equipment.cable],
+            movement: MovementPattern.chestFly,
+          ),
+          _exercise(
+            15,
+            'Dumbbell Curl',
+            [Muscle.biceps],
+            equipment: [Equipment.dumbbell],
+            movement: MovementPattern.bicepsCurl,
+          ),
+          _exercise(16, 'Romanian Deadlift', [
+            Muscle.hamstrings,
+          ], movement: MovementPattern.hipHinge),
+          _exercise(17, 'Deadlift', [
+            Muscle.lowerBack,
+          ], movement: MovementPattern.hipHinge),
+          _exercise(18, 'Overhead Press', [
+            Muscle.frontDelts,
+          ], movement: MovementPattern.shoulderPress),
+          _exercise(
+            19,
+            'Smith Squat',
+            [Muscle.quadriceps],
+            equipment: [Equipment.machine],
+            movement: MovementPattern.squat,
+          ),
+          _exercise(
+            20,
+            'Lat Pulldown',
+            [Muscle.lats],
+            equipment: [Equipment.cable],
+            movement: MovementPattern.verticalPull,
+          ),
+        ],
+        now: now,
+      );
+      List<String> titles(String query) => [
+        for (final exercise in lib.search(query)) exercise.title,
+      ];
+      expect(titles('bb bench'), ['Bench Press']);
+      expect(titles('db bench'), ['Dumbbell Bench Press']);
+      expect(titles('bw push'), ['Push Up']);
+      expect(titles('dumbell curl'), ['Dumbbell Curl']);
+      expect(titles('pulley'), ['Cable Fly', 'Lat Pulldown']);
+      expect(titles('dl'), ['Deadlift', 'Romanian Deadlift']);
+      expect(titles('rdl'), ['Romanian Deadlift']);
+      expect(titles('ohp'), ['Overhead Press']);
+      expect(titles('smith'), ['Smith Squat']);
+    });
   });
 }
