@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/data_transfer.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/backup.dart';
@@ -14,6 +15,7 @@ import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/file_export.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
@@ -145,15 +147,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     switch (mode) {
       case _RestoreMode.add:
         final merge = await restoreByAdding(repo, backup);
-        unawaited(
-          refreshGymFactors(
-            repo,
-            effectiveReps: settings?.state.effectiveReps ?? false,
-          ).catchError(
-            (Object error, StackTrace stack) =>
-                AppLog.error('gym-factors', error, stack),
-          ),
-        );
+        _refreshFactors(repo);
         _toast(
           merge.isEmpty ? 'Nothing new to add' : 'Backup added',
           _mergeSummary(merge),
@@ -179,6 +173,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         workout.forgetRestorable();
         if (here.mounted) HomePageSingleton().closeOtherPages(here);
         if (backup.settings case final saved?) settings?.restore(saved);
+        _refreshFactors(repo);
         _toast(
           'Backup restored',
           '${_count(backup.sessions.length, 'workout')}, '
@@ -187,6 +182,14 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         );
     }
   });
+
+  /// The factors a restored file carries may be older than its workouts.
+  void _refreshFactors(TrackerRepository repo) => unawaited(
+    refreshGymFactors(repo).catchError(
+      (Object error, StackTrace stack) =>
+          AppLog.error('gym-factors', error, stack),
+    ),
+  );
 
   Future<_RestoreMode?> _askMode(Backup backup) => showFSheet<_RestoreMode>(
     context: context,
@@ -209,7 +212,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
             ),
             const SizedBox(height: 2),
             Text(
-              'Made ${dateTimeLabel(backup.exportedAt)}: '
+              'Made ${dateTimeLabel(backup.exportedAt, dateFormatOf(sheetContext))}: '
               '${_count(backup.sessions.length, 'workout')}, '
               '${_count(backup.splits.length, 'split')}, '
               '${_count(backup.exercises.length, 'exercise')} and '

@@ -29,7 +29,7 @@ List<WorkoutSession> withoutTimedSets(
                     if (!timed.contains(set.exerciseId)) set,
                 ],
                 splitId: session.splitId,
-                splitDayIndex: session.splitDayIndex,
+                splitDayId: session.splitDayId,
               )..id = session.id),
   ];
 }
@@ -153,6 +153,7 @@ class AnalyticsService {
           set.weight,
           exerciseId: set.exerciseId,
           gymId: session.gymId,
+          machineId: set.machineId,
         );
         if (weight == null) continue;
         sessionVolume += weight * set.reps;
@@ -286,6 +287,7 @@ int _fingerprint(List<WorkoutSession> sessions) {
         set.weight,
         set.reps,
         set.type.index,
+        set.machineId,
       );
     }
   }

@@ -15,7 +15,7 @@ void main() {
     List<int> exercises = const [1],
     int working = 3,
     int? splitId = 1,
-    int? dayIndex = 0,
+    int? dayId = 0,
     int? gymId = 1,
     String title = 'Push',
   }) {
@@ -32,7 +32,7 @@ void main() {
       gymId: gymId,
       sets: sets,
       splitId: splitId,
-      splitDayIndex: dayIndex,
+      splitDayId: dayId,
     )..id = id;
     return HistoryEntry.of(
       session,
@@ -51,7 +51,7 @@ void main() {
       minutes: 40,
       exercises: [1, 2],
       working: 5,
-      dayIndex: 2,
+      dayId: 2,
       gymId: 2,
       title: 'Legs',
     );
@@ -59,7 +59,7 @@ void main() {
       id: 3,
       start: DateTime(2025, 12, 30, 9),
       splitId: null,
-      dayIndex: null,
+      dayId: null,
       title: 'Arms',
     );
     final all = [tuesday, friday, free];

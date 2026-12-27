@@ -27,9 +27,10 @@ class WorkoutEntry {
 
   bool get isDone => planned > 0 && workingLogged >= planned;
 
-  /// Planned sets are still open; an exercise with no plan has work left
-  /// until its first set is logged.
-  bool get hasWorkLeft => planned > 0 ? !isDone : sets.isEmpty;
+  /// Planned sets are still open. Without planned working sets that is until
+  /// every planned warm-up is logged, or one set of an exercise with no plan.
+  bool get hasWorkLeft =>
+      planned > 0 ? !isDone : sets.length < math.max(1, exercise.sets.length);
 
   /// The round of its superset its next set is in.
   int get _nextRound => supersetRound(
@@ -42,7 +43,7 @@ class WorkoutEntry {
   /// How far along the exercise is, from 0 to 1.
   double get progress => planned > 0
       ? math.min(workingLogged, planned) / planned
-      : (sets.isEmpty ? 0 : 1);
+      : math.min(1, sets.length / math.max(1, exercise.sets.length));
 }
 
 /// The running workout's exercises in card order.

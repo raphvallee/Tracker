@@ -36,7 +36,13 @@ class GraphGrid extends StatelessWidget {
     if (tiles.isEmpty) return _AddGraphTile(onPress: onAdd, wide: true);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = (constraints.maxWidth / 190).floor().clamp(2, 4);
+        // Two are too narrow for their words in very large text.
+        final least =
+            constraints.maxWidth <
+                MediaQuery.textScalerOf(context).scale(220) + _gap
+            ? 1
+            : 2;
+        final columns = (constraints.maxWidth / 190).floor().clamp(least, 4);
         final cells = [...tiles, _AddGraphTile(onPress: onAdd)];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -123,8 +129,6 @@ class _GraphTileState extends State<GraphTile> {
                   children: <Widget>[
                     Text(
                       widget.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: theme.typography.body.sm.copyWith(
                         fontWeight: FontWeight.w600,
                         height: 1.25,

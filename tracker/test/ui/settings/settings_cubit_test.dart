@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:tracker/domain/models/app_theme.dart';
+import 'package:tracker/domain/models/date_time_format.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/number_entry.dart';
@@ -47,8 +48,6 @@ void main() {
     test('malformed settings values use safe defaults', () {
       final state = SettingsState.fromJson({
         'unit': Object(),
-        'notificationsEnabled': 'bad',
-        'analyticsEnabled': null,
         'defaultReps': 'bad',
         'defaultRepRangeMin': Object(),
         'defaultRepRangeMax': 0,
@@ -132,17 +131,15 @@ void main() {
     test('legacy payloads without a version read as v1', () {
       final state = SettingsState.fromJson({
         'unit': 'pounds',
-        'notificationsEnabled': false,
+        'showHeavyWeightWarning': false,
       });
       expect(state.unit, WeightUnit.pounds);
-      expect(state.notificationsEnabled, isFalse);
+      expect(state.showHeavyWeightWarning, isFalse);
     });
 
     test('versioned payload round-trips with the v field', () {
       final state = SettingsState(
         unit: WeightUnit.pounds,
-        notificationsEnabled: false,
-        analyticsEnabled: false,
         prefillSets: false,
         numberEntry: NumberEntry.phoneKeyboard,
         effortScale: EffortScale.rir,
@@ -172,6 +169,8 @@ void main() {
         ],
         blockPromptDismissedAt: DateTime(2026, 12, 1, 10),
         theme: AppTheme.dark,
+        timeFormat: TimeFormat.twelveHour,
+        dateOrder: DateOrder.monthFirst,
       );
       final json = state.toJson();
       expect(json['v'], 13);
@@ -223,11 +222,11 @@ void main() {
       final state = SettingsState.fromJson({
         'v': 99,
         'unit': 'pounds',
-        'notificationsEnabled': false,
+        'showHeavyWeightWarning': false,
       });
       expect(state, SettingsState());
       expect(state.unit, WeightUnit.kilograms);
-      expect(state.notificationsEnabled, isTrue);
+      expect(state.showHeavyWeightWarning, isTrue);
     });
   });
 

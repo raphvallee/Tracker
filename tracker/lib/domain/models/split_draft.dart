@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/hold_time.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/superset.dart';
+import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 
@@ -116,6 +117,19 @@ class SetTarget {
   @override
   int get hashCode => Object.hash(minReps, maxReps, warmup, instructions);
 }
+
+/// The target a timed exercise starts on: half a minute held.
+const timedSetTarget = SetTarget(30);
+
+/// [sets] asking for [target] instead, warm-ups and instructions kept: for
+/// an exercise whose targets changed between reps and seconds.
+List<PlannedSet> retargeted(List<PlannedSet> sets, SetTarget target) => [
+  for (final set in sets)
+    target
+        .withWarmup(set.isWarmup)
+        .withInstructions(set.instructions ?? '')
+        .toPlanned(set.order),
+];
 
 /// "3 sets of 8-12 reps", or every target in order when they differ; warm-ups
 /// lead: "2 warm-ups, then 3 sets of 8-12 reps". For a [timed] exercise the
@@ -297,14 +311,16 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
   /// Whether no set can be added.
   bool get isFull => sets.length >= maxRowSets;
 
-  /// Adds a working set copying the last one's reps ([fallback] when there
-  /// is none), without its instructions.
+  /// Adds a working set copying the reps of the last working one (see
+  /// [setToCopy], [fallback] when there is none), without its instructions.
   ExerciseDraft addSet(SetTarget fallback) => isFull
       ? this
       : copyWith(
           sets: [
             ...sets,
-            (sets.isEmpty ? fallback : sets.last)
+            (sets.isEmpty
+                    ? fallback
+                    : setToCopy(sets, isWarmup: (set) => set.warmup))
                 .withWarmup(false)
                 .withInstructions(''),
           ],
@@ -367,6 +383,7 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
 class DayDraft {
   const DayDraft({
     required this.title,
+    this.id = 0,
     this.origin,
     this.reordered = false,
     this.description = '',
@@ -375,6 +392,7 @@ class DayDraft {
 
   factory DayDraft.fromJson(Map<String, dynamic> json) => DayDraft(
     title: json['title'] is String ? json['title'] as String : '',
+    id: json['id'] is int ? json['id'] as int : 0,
     origin: json['origin'] is int ? json['origin'] as int : null,
     reordered: json['reordered'] == true,
     description: json['description'] is String
@@ -387,6 +405,9 @@ class DayDraft {
               .toList(growable: false)
         : const [],
   );
+
+  /// [WorkoutSplitDay.id] of the saved day; 0 for one added in the draft.
+  final int id;
 
   /// Position in the saved split this day came from; null when it was added
   /// in the draft.
@@ -415,6 +436,7 @@ class DayDraft {
     List<ExerciseDraft>? exercises,
     bool? reordered,
   }) => DayDraft(
+    id: id,
     origin: origin,
     reordered: reordered ?? this.reordered,
     title: title ?? this.title,
@@ -557,6 +579,7 @@ class DayDraft {
   }
 
   Map<String, dynamic> toJson() => {
+    'id': id,
     'origin': origin,
     'reordered': reordered,
     'title': title,
@@ -567,6 +590,7 @@ class DayDraft {
   @override
   bool operator ==(Object other) =>
       other is DayDraft &&
+      id == other.id &&
       origin == other.origin &&
       // Names are saved trimmed.
       title.trim() == other.title.trim() &&
@@ -574,8 +598,13 @@ class DayDraft {
       _listEquals(exercises, other.exercises);
 
   @override
-  int get hashCode =>
-      Object.hash(origin, title.trim(), description, Object.hashAll(exercises));
+  int get hashCode => Object.hash(
+    id,
+    origin,
+    title.trim(),
+    description,
+    Object.hashAll(exercises),
+  );
 }
 
 /// An editable copy of a saved split. Days and exercises remember where they
@@ -600,6 +629,7 @@ class SplitDraft {
     days: [
       for (final (i, day) in split.splitDays.indexed)
         DayDraft(
+          id: day.id,
           origin: i,
           title: day.title,
           description: day.description,
@@ -694,6 +724,29 @@ class SplitDraft {
     return copyWith(days: [...days]..[index] = change(days[index]));
   }
 
+  /// Every set planned for [exerciseId] asking for [target] instead, warm-ups
+  /// and instructions kept: its targets changed between reps and seconds.
+  SplitDraft retargeted(int exerciseId, SetTarget target) => copyWith(
+    days: [
+      for (final day in days)
+        day.copyWith(
+          exercises: [
+            for (final row in day.exercises)
+              row.exerciseId != exerciseId
+                  ? row
+                  : row.copyWith(
+                      sets: [
+                        for (final set in row.sets)
+                          target
+                              .withWarmup(set.warmup)
+                              .withInstructions(set.instructions),
+                      ],
+                    ),
+          ],
+        ),
+    ],
+  );
+
   /// Writes this draft's content into [split], keeping its id and order.
   void writeTo(WorkoutSplit split) {
     split
@@ -702,6 +755,7 @@ class SplitDraft {
       ..splitDays = [
         for (final (i, day) in days.indexed)
           WorkoutSplitDay(
+            id: day.id,
             title: day.title.trim(),
             description: day.description,
             order: i,

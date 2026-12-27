@@ -22,15 +22,20 @@ const WorkoutSplitSchema = CollectionSchema(
       name: r'description',
       type: IsarType.string,
     ),
-    r'order': PropertySchema(id: 1, name: r'order', type: IsarType.long),
+    r'lastDayId': PropertySchema(
+      id: 1,
+      name: r'lastDayId',
+      type: IsarType.long,
+    ),
+    r'order': PropertySchema(id: 2, name: r'order', type: IsarType.long),
     r'splitDays': PropertySchema(
-      id: 2,
+      id: 3,
       name: r'splitDays',
       type: IsarType.objectList,
 
       target: r'WorkoutSplitDay',
     ),
-    r'title': PropertySchema(id: 3, name: r'title', type: IsarType.string),
+    r'title': PropertySchema(id: 4, name: r'title', type: IsarType.string),
   },
 
   estimateSize: _workoutSplitEstimateSize,
@@ -82,14 +87,15 @@ void _workoutSplitSerialize(
   Map<Type, List<int>> allOffsets,
 ) {
   writer.writeString(offsets[0], object.description);
-  writer.writeLong(offsets[1], object.order);
+  writer.writeLong(offsets[1], object.lastDayId);
+  writer.writeLong(offsets[2], object.order);
   writer.writeObjectList<WorkoutSplitDay>(
-    offsets[2],
+    offsets[3],
     allOffsets,
     WorkoutSplitDaySchema.serialize,
     object.splitDays,
   );
-  writer.writeString(offsets[3], object.title);
+  writer.writeString(offsets[4], object.title);
 }
 
 WorkoutSplit _workoutSplitDeserialize(
@@ -100,16 +106,17 @@ WorkoutSplit _workoutSplitDeserialize(
 ) {
   final object = WorkoutSplit(
     description: reader.readStringOrNull(offsets[0]) ?? "",
-    order: reader.readLongOrNull(offsets[1]) ?? -1,
+    lastDayId: reader.readLongOrNull(offsets[1]) ?? 0,
+    order: reader.readLongOrNull(offsets[2]) ?? -1,
     splitDays:
         reader.readObjectList<WorkoutSplitDay>(
-          offsets[2],
+          offsets[3],
           WorkoutSplitDaySchema.deserialize,
           allOffsets,
           WorkoutSplitDay(),
         ) ??
         const [],
-    title: reader.readStringOrNull(offsets[3]) ?? "Split",
+    title: reader.readStringOrNull(offsets[4]) ?? "Split",
   );
   object.id = id;
   return object;
@@ -125,8 +132,10 @@ P _workoutSplitDeserializeProp<P>(
     case 0:
       return (reader.readStringOrNull(offset) ?? "") as P;
     case 1:
-      return (reader.readLongOrNull(offset) ?? -1) as P;
+      return (reader.readLongOrNull(offset) ?? 0) as P;
     case 2:
+      return (reader.readLongOrNull(offset) ?? -1) as P;
+    case 3:
       return (reader.readObjectList<WorkoutSplitDay>(
                 offset,
                 WorkoutSplitDaySchema.deserialize,
@@ -135,7 +144,7 @@ P _workoutSplitDeserializeProp<P>(
               ) ??
               const [])
           as P;
-    case 3:
+    case 4:
       return (reader.readStringOrNull(offset) ?? "Split") as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -442,6 +451,61 @@ extension WorkoutSplitQueryFilter
     });
   }
 
+  QueryBuilder<WorkoutSplit, WorkoutSplit, QAfterFilterCondition>
+  lastDayIdEqualTo(int value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'lastDayId', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSplit, WorkoutSplit, QAfterFilterCondition>
+  lastDayIdGreaterThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'lastDayId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSplit, WorkoutSplit, QAfterFilterCondition>
+  lastDayIdLessThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'lastDayId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSplit, WorkoutSplit, QAfterFilterCondition>
+  lastDayIdBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'lastDayId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
   QueryBuilder<WorkoutSplit, WorkoutSplit, QAfterFilterCondition> orderEqualTo(
     int value,
   ) {
@@ -728,6 +792,18 @@ extension WorkoutSplitQuerySortBy
     });
   }
 
+  QueryBuilder<WorkoutSplit, WorkoutSplit, QAfterSortBy> sortByLastDayId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'lastDayId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<WorkoutSplit, WorkoutSplit, QAfterSortBy> sortByLastDayIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'lastDayId', Sort.desc);
+    });
+  }
+
   QueryBuilder<WorkoutSplit, WorkoutSplit, QAfterSortBy> sortByOrder() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'order', Sort.asc);
@@ -780,6 +856,18 @@ extension WorkoutSplitQuerySortThenBy
     });
   }
 
+  QueryBuilder<WorkoutSplit, WorkoutSplit, QAfterSortBy> thenByLastDayId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'lastDayId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<WorkoutSplit, WorkoutSplit, QAfterSortBy> thenByLastDayIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'lastDayId', Sort.desc);
+    });
+  }
+
   QueryBuilder<WorkoutSplit, WorkoutSplit, QAfterSortBy> thenByOrder() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'order', Sort.asc);
@@ -815,6 +903,12 @@ extension WorkoutSplitQueryWhereDistinct
     });
   }
 
+  QueryBuilder<WorkoutSplit, WorkoutSplit, QDistinct> distinctByLastDayId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'lastDayId');
+    });
+  }
+
   QueryBuilder<WorkoutSplit, WorkoutSplit, QDistinct> distinctByOrder() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'order');
@@ -841,6 +935,12 @@ extension WorkoutSplitQueryProperty
   QueryBuilder<WorkoutSplit, String, QQueryOperations> descriptionProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'description');
+    });
+  }
+
+  QueryBuilder<WorkoutSplit, int, QQueryOperations> lastDayIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'lastDayId');
     });
   }
 
@@ -887,8 +987,9 @@ const WorkoutSplitDaySchema = Schema(
 
       target: r'ExerciseItem',
     ),
-    r'order': PropertySchema(id: 2, name: r'order', type: IsarType.long),
-    r'title': PropertySchema(id: 3, name: r'title', type: IsarType.string),
+    r'id': PropertySchema(id: 2, name: r'id', type: IsarType.long),
+    r'order': PropertySchema(id: 3, name: r'order', type: IsarType.long),
+    r'title': PropertySchema(id: 4, name: r'title', type: IsarType.string),
   },
 
   estimateSize: _workoutSplitDayEstimateSize,
@@ -929,8 +1030,9 @@ void _workoutSplitDaySerialize(
     ExerciseItemSchema.serialize,
     object.exercises,
   );
-  writer.writeLong(offsets[2], object.order);
-  writer.writeString(offsets[3], object.title);
+  writer.writeLong(offsets[2], object.id);
+  writer.writeLong(offsets[3], object.order);
+  writer.writeString(offsets[4], object.title);
 }
 
 WorkoutSplitDay _workoutSplitDayDeserialize(
@@ -949,8 +1051,9 @@ WorkoutSplitDay _workoutSplitDayDeserialize(
           ExerciseItem(),
         ) ??
         const [],
-    order: reader.readLongOrNull(offsets[2]) ?? -1,
-    title: reader.readStringOrNull(offsets[3]) ?? "Split Day",
+    id: reader.readLongOrNull(offsets[2]) ?? 0,
+    order: reader.readLongOrNull(offsets[3]) ?? -1,
+    title: reader.readStringOrNull(offsets[4]) ?? "Split Day",
   );
   return object;
 }
@@ -974,8 +1077,10 @@ P _workoutSplitDayDeserializeProp<P>(
               const [])
           as P;
     case 2:
-      return (reader.readLongOrNull(offset) ?? -1) as P;
+      return (reader.readLongOrNull(offset) ?? 0) as P;
     case 3:
+      return (reader.readLongOrNull(offset) ?? -1) as P;
+    case 4:
       return (reader.readStringOrNull(offset) ?? "Split Day") as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -1174,6 +1279,61 @@ extension WorkoutSplitDayQueryFilter
         includeLower,
         upper,
         includeUpper,
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSplitDay, WorkoutSplitDay, QAfterFilterCondition>
+  idEqualTo(int value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'id', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSplitDay, WorkoutSplitDay, QAfterFilterCondition>
+  idGreaterThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSplitDay, WorkoutSplitDay, QAfterFilterCondition>
+  idLessThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WorkoutSplitDay, WorkoutSplitDay, QAfterFilterCondition>
+  idBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
       );
     });
   }

@@ -129,6 +129,7 @@ Future<BackupMerge> restoreByAdding(
   if (!merge.isEmpty) {
     await repo.putEverything(
       exercises: merge.exercises,
+      changedExercises: merge.changedExercises,
       gyms: merge.gyms,
       updatedGyms: merge.updatedGyms,
       splits: merge.splits,
@@ -170,6 +171,7 @@ Future<List<int>> importSplits(
   final exercises = [
     for (final index in plan.newExercises)
       plan.bundle.exercises[index].toExercise()
+        ..title = plan.titleOf(index)
         ..id = created[index] = exerciseId++,
   ];
   var order = splits.isEmpty

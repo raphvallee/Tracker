@@ -23,12 +23,12 @@ WorkoutSession _session(
   DateTime start,
   List<WorkoutSet> sets, {
   int? splitId,
-  int? dayIndex,
+  int? dayId,
 }) => WorkoutSession(
   startTime: start,
   sets: sets,
   splitId: splitId,
-  splitDayIndex: dayIndex,
+  splitDayId: dayId,
 );
 
 WorkoutSet _set(
@@ -75,8 +75,10 @@ void main() {
       WorkoutSplit(
         title: title,
         splitDays: [
-          for (final MapEntry(key: day, value: ids) in days.entries)
+          for (final (i, MapEntry(key: day, value: ids))
+              in days.entries.indexed)
             WorkoutSplitDay(
+              id: i + 1,
               title: day,
               exercises: [for (final id in ids) ExerciseItem(exerciseId: id)],
             ),
@@ -113,7 +115,7 @@ void main() {
           _set(1, 95, 8),
         ],
         splitId: 11,
-        dayIndex: 0,
+        dayId: 1,
       ),
       _session(now.subtract(const Duration(days: 3)), [
         _set(2, 80, 8),
@@ -145,6 +147,31 @@ void main() {
       expect(lib.search('lats'), [row, pullUp]);
       expect(lib.search('cable abs'), [crunch]);
       expect(lib.search('zzz'), isEmpty);
+    });
+
+    test('search puts names holding the text as typed first', () {
+      Exercise named(int id, String title) => _exercise(id, title, [
+        Muscle.adductors,
+      ], movement: MovementPattern.hipHinge);
+      final abduction = named(1, 'Hip Abduction');
+      final adduction = named(2, 'Hip Adduction');
+      final pulldown = named(3, 'Lat Pulldown');
+      final cyrillic = named(4, 'Жим лёжа');
+      final lib = ExerciseLibrary(
+        exercises: [abduction, adduction, pulldown, cyrillic],
+        now: now,
+      );
+
+      expect(lib.search('adduction').take(2), [adduction, abduction]);
+      expect(lib.search('down'), [pulldown]);
+      expect(lib.search('жим'), [cyrillic]);
+      expect(lib.search('жим  лёжа'), [cyrillic]);
+
+      // A machine's name counts as typed too, and says why it was found.
+      pulldown.machines = [ExerciseMachine(id: 1, name: 'Тяга Pullover')];
+      expect(lib.search('тяга'), [pulldown]);
+      expect(ExerciseLibrary.machineFoundBy('тяга', pulldown), 'Тяга Pullover');
+      expect(ExerciseLibrary.machineFoundBy('down', pulldown), isNull);
     });
 
     test('search reads gym shorthand', () {
@@ -214,6 +241,13 @@ void main() {
       expect(titles('db bench'), ['Dumbbell Bench Press']);
       expect(titles('bw push'), ['Push Up']);
       expect(titles('dumbell curl'), ['Dumbbell Curl']);
+      // The barbell ones, none for the "bb" inside "dumbbell".
+      expect(titles('bb'), [
+        'Bench Press',
+        'Deadlift',
+        'Overhead Press',
+        'Romanian Deadlift',
+      ]);
       expect(titles('pulley'), ['Cable Fly', 'Lat Pulldown']);
       expect(titles('dl'), ['Deadlift', 'Romanian Deadlift']);
       expect(titles('rdl'), ['Romanian Deadlift']);
