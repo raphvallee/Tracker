@@ -35,26 +35,6 @@ class GymRepository {
     return _isar.gyms.delete(id);
   });
 
-  /// Sets [exerciseId]'s factor at gym [gymId] by hand.
-  Future<void> setExerciseFactor(int gymId, int exerciseId, double factor) =>
-      _update(
-        gymId,
-        (gym) => gym.perExerciseMultipliers = withManualFactor(
-          gym.perExerciseMultipliers,
-          exerciseId,
-          factor,
-        ),
-      );
-
-  /// Puts [exerciseId] at gym [gymId] back on its estimate.
-  Future<void> clearExerciseFactor(int gymId, int exerciseId) => _update(
-    gymId,
-    (gym) => gym.perExerciseMultipliers = withoutManualFactor(
-      gym.perExerciseMultipliers,
-      exerciseId,
-    ),
-  );
-
   /// Sets how [exerciseId]'s machine is set up at gym [gymId]; an empty
   /// [note] removes it.
   Future<void> setMachineSetup(int gymId, int exerciseId, String note) =>

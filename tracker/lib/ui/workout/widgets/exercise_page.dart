@@ -2747,12 +2747,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
         child: GymConversionCard(
-          exerciseId: lane.exerciseId,
-          exerciseName: lane.name,
           top: top,
           date: logged.date,
           conversion: conversion,
-          homeName: atGym.home?.name,
           carryOverPercent: logged.carryOverPercent,
         ),
       ),
