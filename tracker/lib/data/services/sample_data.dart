@@ -211,7 +211,7 @@ Future<SampleData> seedSampleData(
     String title,
     List<_Planned> plan, {
     int? splitId,
-    int? dayIndex,
+    int? dayId,
   }) {
     final atAway = random.nextDouble() < 0.08;
     final start = DateTime(
@@ -272,7 +272,7 @@ Future<SampleData> seedSampleData(
       endTime: start.add(length),
       gymId: atAway ? away.id : home.id,
       splitId: splitId,
-      splitDayIndex: dayIndex,
+      splitDayId: dayId,
       sets: sets,
     );
   }
@@ -294,7 +294,14 @@ Future<SampleData> seedSampleData(
       if (index == null || skip) continue;
       final (title, plan) = _upperLower[index];
       sessions.add(
-        train(day, k, title, plan, splitId: upperLower.id, dayIndex: index),
+        train(
+          day,
+          k,
+          title,
+          plan,
+          splitId: upperLower.id,
+          dayId: upperLower.splitDays[index].id,
+        ),
       );
       lastUpperLower = day;
     } else {
@@ -314,7 +321,14 @@ Future<SampleData> seedSampleData(
       final index = rotation % _ppl.length;
       final (title, plan) = _ppl[index];
       sessions.add(
-        train(day, k, title, plan, splitId: ppl.id, dayIndex: index),
+        train(
+          day,
+          k,
+          title,
+          plan,
+          splitId: ppl.id,
+          dayId: ppl.splitDays[index].id,
+        ),
       );
       rotation++;
     }

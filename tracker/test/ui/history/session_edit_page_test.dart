@@ -122,7 +122,7 @@ void main() {
       await pumpApp(tester);
       final saved = pushEditor(
         tester,
-        pastSession(gymId: 4, splitId: 7, splitDayIndex: 2, rpe: 8),
+        pastSession(gymId: 4, splitId: 7, splitDayId: 2, rpe: 8),
       );
       await tester.pumpAndSettle();
 
@@ -137,7 +137,7 @@ void main() {
       expect(session.title, 'Pull');
       expect(session.gymId, 4);
       expect(session.splitId, 7);
-      expect(session.splitDayIndex, 2);
+      expect(session.splitDayId, 2);
       expect(session.sets.first.rpe, 8);
       expect(session.sets.first.weight, 80);
       expect(session.sets.last.isWarmup, isTrue);

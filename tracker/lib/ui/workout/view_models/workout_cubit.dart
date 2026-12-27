@@ -548,7 +548,7 @@ class WorkoutSnapshot {
     this.planTitle,
     this.splitTitle,
     this.splitId,
-    this.splitDayIndex,
+    this.splitDayId,
     this.plan = const [],
     this.sets = const [],
   });
@@ -561,7 +561,7 @@ class WorkoutSnapshot {
     planTitle: state.planTitle,
     splitTitle: state.splitTitle,
     splitId: state.splitId,
-    splitDayIndex: state.splitDayIndex,
+    splitDayId: state.splitDayId,
     plan: state.plan,
     sets: state.sets,
   );
@@ -581,7 +581,7 @@ class WorkoutSnapshot {
           ? json['splitTitle'] as String
           : null,
       splitId: WorkoutState._nullableInt(json['splitId']),
-      splitDayIndex: WorkoutState._nullableInt(json['splitDayIndex']),
+      splitDayId: WorkoutState._nullableInt(json['splitDayId']),
       plan: _parsePlan(json['plan']),
       sets: _parseSets(json['sets']),
     );
@@ -597,7 +597,7 @@ class WorkoutSnapshot {
   final String? planTitle;
   final String? splitTitle;
   final int? splitId;
-  final int? splitDayIndex;
+  final int? splitDayId;
   final List<PlanExercise> plan;
   final List<ActiveSet> sets;
 
@@ -675,7 +675,7 @@ class WorkoutSnapshot {
       planTitle: planTitle,
       splitTitle: splitTitle,
       splitId: splitId,
-      splitDayIndex: splitDayIndex,
+      splitDayId: splitDayId,
       plan: [for (final (i, row) in rows.indexed) row.withOrder(i)],
       sets: sets,
     );
@@ -732,7 +732,7 @@ class WorkoutSnapshot {
     planTitle: planTitle,
     splitTitle: splitTitle,
     splitId: splitId,
-    splitDayIndex: splitDayIndex,
+    splitDayId: splitDayId,
     plan: plan,
     sets: sets,
   );
@@ -745,7 +745,7 @@ class WorkoutSnapshot {
     'planTitle': planTitle,
     'splitTitle': splitTitle,
     'splitId': splitId,
-    'splitDayIndex': splitDayIndex,
+    'splitDayId': splitDayId,
     'plan': plan.map((e) => e.toJson()).toList(),
     'sets': sets.map((s) => s.toJson()).toList(),
   };
@@ -760,7 +760,7 @@ class WorkoutSnapshot {
       planTitle == other.planTitle &&
       splitTitle == other.splitTitle &&
       splitId == other.splitId &&
-      splitDayIndex == other.splitDayIndex &&
+      splitDayId == other.splitDayId &&
       WorkoutState._listEquals(plan, other.plan) &&
       WorkoutState._listEquals(sets, other.sets);
 
@@ -773,7 +773,7 @@ class WorkoutSnapshot {
     planTitle,
     splitTitle,
     splitId,
-    splitDayIndex,
+    splitDayId,
     Object.hashAll(plan),
     Object.hashAll(sets),
   );
@@ -793,7 +793,7 @@ class WorkoutState {
     this.planTitle,
     this.splitTitle,
     this.splitId,
-    this.splitDayIndex,
+    this.splitDayId,
     this.nextGymId,
     this.lastSetAt,
     this.restSeconds,
@@ -870,7 +870,7 @@ class WorkoutState {
             ? json['splitTitle'] as String
             : null,
         splitId: _nullableInt(json['splitId']),
-        splitDayIndex: _nullableInt(json['splitDayIndex']),
+        splitDayId: _nullableInt(json['splitDayId']),
       );
 
   static WorkoutState _fromV4(Map<String, dynamic> json) =>
@@ -937,9 +937,9 @@ class WorkoutState {
   /// Title of the split a plan workout came from; [planTitle] holds the day.
   final String? splitTitle;
 
-  /// The split and day (by position) a plan workout was started from.
+  /// The split and day (by id) a plan workout was started from.
   final int? splitId;
-  final int? splitDayIndex;
+  final int? splitDayId;
 
   /// The gym picked for the next workout; null starts it at the home gym.
   /// Starting a workout uses the pick up, so the one after is at home again.
@@ -1017,7 +1017,7 @@ class WorkoutState {
       planTitle == other.planTitle &&
       splitTitle == other.splitTitle &&
       splitId == other.splitId &&
-      splitDayIndex == other.splitDayIndex &&
+      splitDayId == other.splitDayId &&
       nextGymId == other.nextGymId &&
       lastSetAt == other.lastSetAt &&
       restSeconds == other.restSeconds &&
@@ -1041,7 +1041,7 @@ class WorkoutState {
     Object.hash(title, planTitle),
     splitTitle,
     splitId,
-    splitDayIndex,
+    splitDayId,
     nextGymId,
     lastSetAt,
     restSeconds,
@@ -1107,7 +1107,7 @@ class WorkoutState {
     'planTitle': planTitle,
     'splitTitle': splitTitle,
     'splitId': splitId,
-    'splitDayIndex': splitDayIndex,
+    'splitDayId': splitDayId,
     'nextGymId': nextGymId,
     'lastSetAt': lastSetAt?.toIso8601String(),
     'restSeconds': restSeconds,
@@ -1130,7 +1130,7 @@ class WorkoutState {
     Object? planTitle = _unset,
     Object? splitTitle = _unset,
     Object? splitId = _unset,
-    Object? splitDayIndex = _unset,
+    Object? splitDayId = _unset,
     Object? nextGymId = _unset,
     Object? lastSetAt = _unset,
     Object? restSeconds = _unset,
@@ -1160,9 +1160,9 @@ class WorkoutState {
           ? this.splitTitle
           : splitTitle as String?,
       splitId: identical(splitId, _unset) ? this.splitId : splitId as int?,
-      splitDayIndex: identical(splitDayIndex, _unset)
-          ? this.splitDayIndex
-          : splitDayIndex as int?,
+      splitDayId: identical(splitDayId, _unset)
+          ? this.splitDayId
+          : splitDayId as int?,
       nextGymId: identical(nextGymId, _unset)
           ? this.nextGymId
           : nextGymId as int?,
@@ -1224,7 +1224,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         planTitle: null,
         splitTitle: null,
         splitId: null,
-        splitDayIndex: null,
+        splitDayId: null,
         nextGymId: null,
         lastSetAt: null,
         restSeconds: null,
@@ -1237,7 +1237,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   }
 
   /// Begin a workout from a split day. [title] is the day's title and
-  /// [splitTitle] its split's; [splitId] and [splitDayIndex] (the day's
+  /// [splitTitle] its split's; [splitId] and [splitDayId] (the day's
   /// position) are written to the saved session for the Up next rotation.
   void startPlanWorkout({
     required String title,
@@ -1245,7 +1245,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     Gym? gym,
     String? splitTitle,
     int? splitId,
-    int? splitDayIndex,
+    int? splitDayId,
   }) {
     emit(
       state.copyWith(
@@ -1257,7 +1257,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         planTitle: title,
         splitTitle: splitTitle,
         splitId: splitId,
-        splitDayIndex: splitDayIndex,
+        splitDayId: splitDayId,
         nextGymId: null,
         lastSetAt: null,
         restSeconds: null,
@@ -1635,7 +1635,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         planTitle: null,
         splitTitle: null,
         splitId: null,
-        splitDayIndex: null,
+        splitDayId: null,
         saveError: null,
         plan: const [],
         sets: const [],
@@ -1665,7 +1665,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         endTime: DateTime.now(),
         gymId: s.gymId,
         splitId: s.splitId,
-        splitDayIndex: s.splitDayIndex,
+        splitDayId: s.splitDayId,
         sets: [for (final set in s.sets) set.toWorkoutSet()],
       );
 
@@ -1711,7 +1711,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         planTitle: null,
         splitTitle: null,
         splitId: null,
-        splitDayIndex: null,
+        splitDayId: null,
         saveError: null,
         plan: const [],
         sets: const [],
@@ -1771,7 +1771,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         planTitle: snapshot.planTitle,
         splitTitle: snapshot.splitTitle,
         splitId: snapshot.splitId,
-        splitDayIndex: snapshot.splitDayIndex,
+        splitDayId: snapshot.splitDayId,
         saveError: null,
         plan: snapshot.plan,
         sets: snapshot.sets,
@@ -1802,7 +1802,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         planTitle: snapshot.planTitle,
         splitTitle: snapshot.splitTitle,
         splitId: snapshot.splitId,
-        splitDayIndex: snapshot.splitDayIndex,
+        splitDayId: snapshot.splitDayId,
         saveError: null,
         plan: snapshot.plan,
         sets: snapshot.sets,
@@ -1832,7 +1832,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         planTitle: workout.planTitle,
         splitTitle: workout.splitTitle,
         splitId: workout.splitId,
-        splitDayIndex: workout.splitDayIndex,
+        splitDayId: workout.splitDayId,
         hold: ended.hold,
         saveError: null,
         plan: workout.plan,

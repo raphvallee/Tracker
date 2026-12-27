@@ -10,7 +10,7 @@ WorkoutSession _saved() => WorkoutSession(
   endTime: DateTime(2026, 11, 9, 19, 16),
   gymId: 3,
   splitId: 7,
-  splitDayIndex: 1,
+  splitDayId: 1,
   sets: [
     WorkoutSet(
       exerciseId: 1,
@@ -44,7 +44,7 @@ void main() {
       expect(written.id, 42);
       expect(written.title, 'Pull');
       expect(written.splitId, 7);
-      expect(written.splitDayIndex, 1);
+      expect(written.splitDayId, 1);
       expect(written.gymId, 3);
       expect(written.endTime, saved.endTime);
       expect([for (final s in written.sets) s.rpe], [null, 8, null, 9]);

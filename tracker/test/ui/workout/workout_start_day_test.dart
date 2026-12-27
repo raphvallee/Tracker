@@ -88,7 +88,7 @@ void main() {
           startTime: yesterday,
           endTime: yesterday.add(const Duration(minutes: 45)),
           splitId: split.id,
-          splitDayIndex: 0,
+          splitDayId: 1,
           sets: [
             WorkoutSet(exerciseId: bench, weight: 77.5, reps: 10),
             WorkoutSet(exerciseId: bench, weight: 80, reps: 8, order: 1),
@@ -103,6 +103,13 @@ void main() {
         .widget<FBottomNavigationBar>(find.byType(FBottomNavigationBar))
         .onChange!(2);
     await pumpUntil(tester, find.text('Start Pull'));
+    // The row of days marks the one that was trained, not its neighbour.
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is FTappable && w.semanticsLabel == 'Push, yesterday',
+      ),
+      findsOneWidget,
+    );
 
     // Tapping a day opens it in place; Start follows it and lands on the
     // exercise list.
@@ -115,7 +122,7 @@ void main() {
     expect(started.planTitle, 'Push');
     expect(started.splitTitle, 'PPL');
     expect(started.splitId, split.id);
-    expect(started.splitDayIndex, 0);
+    expect(started.splitDayId, 1);
     expect(started.gymName, 'Iron Temple');
     expect(started.plan.single.sets, hasLength(3));
 
@@ -131,7 +138,7 @@ void main() {
     await tester.tap(find.text('Start Legs'));
     await pumpUntil(tester, find.text('Finish'));
     expect(app.workout.state.planTitle, 'Legs');
-    expect(app.workout.state.splitDayIndex, 2);
+    expect(app.workout.state.splitDayId, 3);
     expect(app.workout.state.gymName, 'Home');
 
     await app.workout.discardWorkout();

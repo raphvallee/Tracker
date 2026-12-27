@@ -23,12 +23,12 @@ WorkoutSession _session(
   DateTime start,
   List<WorkoutSet> sets, {
   int? splitId,
-  int? dayIndex,
+  int? dayId,
 }) => WorkoutSession(
   startTime: start,
   sets: sets,
   splitId: splitId,
-  splitDayIndex: dayIndex,
+  splitDayId: dayId,
 );
 
 WorkoutSet _set(
@@ -75,8 +75,10 @@ void main() {
       WorkoutSplit(
         title: title,
         splitDays: [
-          for (final MapEntry(key: day, value: ids) in days.entries)
+          for (final (i, MapEntry(key: day, value: ids))
+              in days.entries.indexed)
             WorkoutSplitDay(
+              id: i + 1,
               title: day,
               exercises: [for (final id in ids) ExerciseItem(exerciseId: id)],
             ),
@@ -113,7 +115,7 @@ void main() {
           _set(1, 95, 8),
         ],
         splitId: 11,
-        dayIndex: 0,
+        dayId: 1,
       ),
       _session(now.subtract(const Duration(days: 3)), [
         _set(2, 80, 8),

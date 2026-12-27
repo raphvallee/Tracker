@@ -72,8 +72,9 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen {
   /// sheet: for this visit of the tab, the current split stays what it is.
   int? _shownSplitId;
 
-  /// The day opened in place of the one that is up next.
-  int? _pickedDay;
+  /// The day opened in place of the one that is up next, in the split it was
+  /// picked in.
+  ({int splitId, int dayId})? _pickedDay;
 
   /// Last session's sets by exercise: the plan's "Last 70 kg × 8".
   Map<int, PreviousPerformance> _last = const {};
@@ -212,9 +213,10 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen {
   int? _dayOf(UpNext? shown) {
     final picked = _pickedDay;
     if (shown == null || shown.dayIndex == null) return null;
-    return picked != null && picked < shown.split.splitDays.length
-        ? picked
-        : shown.dayIndex;
+    final at = picked == null || picked.splitId != shown.split.id
+        ? -1
+        : shown.split.splitDays.indexWhere((day) => day.id == picked.dayId);
+    return at < 0 ? shown.dayIndex : at;
   }
 
   @override
@@ -276,8 +278,12 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen {
                                 due: shown.dayIndex!,
                                 selected: dayIndex,
                                 lastDone: shown.lastDone,
-                                onSelect: (day) =>
-                                    setState(() => _pickedDay = day),
+                                onSelect: (day) => setState(
+                                  () => _pickedDay = (
+                                    splitId: shown.split.id,
+                                    dayId: shown.split.splitDays[day].id,
+                                  ),
+                                ),
                               ),
                               // Another day's plan crossfades in, the room
                               // moving once to its height.
@@ -420,7 +426,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen {
         exercise.sets.where((set) => !set.isWarmup).length,
     ];
     final sets = working.fold(0, (total, count) => total + count);
-    final visit = lastVisitOf(split, dayIndex, _visits);
+    final visit = lastVisitOf(split, day.id, _visits);
     final length = visit?.duration;
     final facts = visit == null
         ? 'Not done yet'
@@ -927,7 +933,7 @@ class _DayRailState extends State<_DayRail> {
                     title: day.title,
                     isDue: i == widget.due,
                     isSelected: i == widget.selected,
-                    lastDone: widget.lastDone[i],
+                    lastDone: widget.lastDone[day.id],
                     onPress: () => widget.onSelect(i),
                   ),
                 ),

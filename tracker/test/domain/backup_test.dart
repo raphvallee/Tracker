@@ -20,8 +20,10 @@ Exercise _exercise(int id, String title, {bool timed = false}) => Exercise(
 WorkoutSplit _split(int id, String title, int exerciseId) => WorkoutSplit(
   title: title,
   order: 0,
+  lastDayId: 1,
   splitDays: [
     WorkoutSplitDay(
+      id: 1,
       title: 'Push',
       order: 0,
       exercises: [
@@ -54,7 +56,7 @@ WorkoutSession _session(
   endTime: start.add(const Duration(hours: 1)),
   gymId: gymId,
   splitId: splitId,
-  splitDayIndex: splitId == null ? null : 0,
+  splitDayId: splitId == null ? null : 1,
   sets: [
     WorkoutSet(
       exerciseId: exerciseId,
@@ -259,11 +261,68 @@ void main() {
         expect(added.id, 10);
         expect(added.gymId, 5);
         expect(added.splitId, 5);
-        expect(added.splitDayIndex, 0);
+        expect(added.splitDayId, 1);
         expect(added.sets.map((s) => s.exerciseId), [5, 5]);
         expect(added.sets.map((s) => s.restBeforeSeconds), [null, 150]);
         expect(added.sets.last.loggedAt, isNotNull);
       },
     );
+  });
+
+  group('split days', () {
+    WorkoutSplit split(List<(int, String)> days) => WorkoutSplit(
+      title: 'PPL',
+      lastDayId: 3,
+      splitDays: [
+        for (final (i, (id, title)) in days.indexed)
+          WorkoutSplitDay(id: id, title: title, order: i),
+      ],
+    )..id = 1;
+    WorkoutSession workout(String title, int dayId, int day) => WorkoutSession(
+      title: title,
+      startTime: DateTime(2026, 3, day),
+      splitId: 1,
+      splitDayId: dayId,
+    )..id = day;
+    Backup backup(WorkoutSplit split, List<WorkoutSession> sessions) => Backup(
+      exportedAt: DateTime(2026, 3, 20),
+      exercises: const [],
+      gyms: const [],
+      splits: [split],
+      sessions: sessions,
+    );
+
+    test('added to the same split, workouts take its day ids', () {
+      final merge = planBackupMerge(
+        backup(split([(1, 'Push'), (2, 'Pull')]), [
+          workout('Pull', 2, 1),
+          workout('Legs', 3, 2),
+        ]),
+        backup(split([(7, 'Push'), (9, 'Pull')]), const []),
+        free: (exercise: 1, gym: 1, split: 2),
+      );
+      expect(merge.splits, isEmpty);
+      // The day removed before the export names none here.
+      expect(merge.sessions.map((s) => s.splitDayId), [9, null]);
+    });
+
+    test('a backup without day ids names only the day it can', () {
+      final json = backup(split([(1, 'Legs'), (2, 'Push')]), [
+        workout('PPL \u00b7 Push', 0, 1),
+        workout('Evening lift', 0, 2),
+      ]).toJson();
+      for (final day in (json['splits'] as List).single['days'] as List) {
+        (day as Map).remove('id');
+      }
+      for (final session in json['workouts'] as List) {
+        (session as Map)
+          ..remove('splitDayId')
+          // Position 0 held Push when these were logged.
+          ..['splitDayIndex'] = 0;
+      }
+      final read = Backup.fromJson(json);
+      expect(read.splits.single.splitDays.map((d) => d.id), [4, 5]);
+      expect(read.sessions.map((s) => s.splitDayId), [5, null]);
+    });
   });
 }

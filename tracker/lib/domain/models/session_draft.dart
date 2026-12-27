@@ -192,7 +192,7 @@ class SessionDraft {
     endTime: endTime,
     gymId: gymId,
     splitId: saved.splitId,
-    splitDayIndex: saved.splitDayIndex,
+    splitDayId: saved.splitDayId,
     sets: [for (final set in sets) set.toSet()],
   )..id = saved.id;
 }

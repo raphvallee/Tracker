@@ -357,6 +357,7 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
 class DayDraft {
   const DayDraft({
     required this.title,
+    this.id = 0,
     this.origin,
     this.reordered = false,
     this.description = '',
@@ -365,6 +366,7 @@ class DayDraft {
 
   factory DayDraft.fromJson(Map<String, dynamic> json) => DayDraft(
     title: json['title'] is String ? json['title'] as String : '',
+    id: json['id'] is int ? json['id'] as int : 0,
     origin: json['origin'] is int ? json['origin'] as int : null,
     reordered: json['reordered'] == true,
     description: json['description'] is String
@@ -377,6 +379,9 @@ class DayDraft {
               .toList(growable: false)
         : const [],
   );
+
+  /// [WorkoutSplitDay.id] of the saved day; 0 for one added in the draft.
+  final int id;
 
   /// Position in the saved split this day came from; null when it was added
   /// in the draft.
@@ -405,6 +410,7 @@ class DayDraft {
     List<ExerciseDraft>? exercises,
     bool? reordered,
   }) => DayDraft(
+    id: id,
     origin: origin,
     reordered: reordered ?? this.reordered,
     title: title ?? this.title,
@@ -519,6 +525,7 @@ class DayDraft {
   }
 
   Map<String, dynamic> toJson() => {
+    'id': id,
     'origin': origin,
     'reordered': reordered,
     'title': title,
@@ -529,6 +536,7 @@ class DayDraft {
   @override
   bool operator ==(Object other) =>
       other is DayDraft &&
+      id == other.id &&
       origin == other.origin &&
       title == other.title &&
       description == other.description &&
@@ -536,7 +544,7 @@ class DayDraft {
 
   @override
   int get hashCode =>
-      Object.hash(origin, title, description, Object.hashAll(exercises));
+      Object.hash(id, origin, title, description, Object.hashAll(exercises));
 }
 
 /// An editable copy of a saved split. Days and exercises remember where they
@@ -561,6 +569,7 @@ class SplitDraft {
     days: [
       for (final (i, day) in split.splitDays.indexed)
         DayDraft(
+          id: day.id,
           origin: i,
           title: day.title,
           description: day.description,
@@ -649,6 +658,7 @@ class SplitDraft {
       ..splitDays = [
         for (final (i, day) in days.indexed)
           WorkoutSplitDay(
+            id: day.id,
             title: day.title,
             description: day.description,
             order: i,

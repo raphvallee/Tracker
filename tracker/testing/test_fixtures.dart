@@ -114,7 +114,7 @@ Future<SweepFixtures> seedSweepFixtures(TrackerRepository repo) async {
       gymId: primaryGym.id,
       // Started from the split's first day: Up next is its second.
       splitId: split.id,
-      splitDayIndex: 0,
+      splitDayId: split.splitDays.first.id,
       sets: [
         WorkoutSet(
           exerciseId: bench.id,
@@ -211,7 +211,7 @@ void startSweepWorkout(WorkoutCubit cubit, SweepFixtures fixtures) {
     title: split.splitDays.first.title,
     splitTitle: split.title,
     splitId: split.id,
-    splitDayIndex: 0,
+    splitDayId: split.splitDays.first.id,
     exercises: planOf(split, 0, {
       fixtures.benchId: 'Bench Press',
       fixtures.inclineId: 'Incline Bench Press',

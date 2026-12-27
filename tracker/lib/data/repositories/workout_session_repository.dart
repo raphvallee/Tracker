@@ -106,20 +106,20 @@ class WorkoutSessionRepository {
     QueryBuilder<WorkoutSession, WorkoutSession, QAfterSortBy> query() =>
         _filtered()
             .splitIdIsNotNull()
-            .splitDayIndexIsNotNull()
+            .splitDayIdIsNotNull()
             .sortByStartTimeDesc();
-    final (splitIds, dayIndexes, startTimes, endTimes) = await (
+    final (splitIds, dayIds, startTimes, endTimes) = await (
       query().splitIdProperty().findAll(),
-      query().splitDayIndexProperty().findAll(),
+      query().splitDayIdProperty().findAll(),
       query().startTimeProperty().findAll(),
       query().endTimeProperty().findAll(),
     ).wait;
     return [
       for (var i = 0; i < splitIds.length; i++)
-        if (i < dayIndexes.length && i < startTimes.length)
+        if (i < dayIds.length && i < startTimes.length)
           SplitDayVisit(
             splitId: splitIds[i]!,
-            dayIndex: dayIndexes[i]!,
+            dayId: dayIds[i]!,
             startTime: startTimes[i],
             duration: i < endTimes.length
                 ? endTimes[i]?.difference(startTimes[i])

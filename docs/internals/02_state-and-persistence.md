@@ -19,6 +19,7 @@ After changing an annotation or a field, run `fvm dart run build_runner build` i
 - **Muscles are stored by position and named in backups and shared splits**: add at the end, rename none.
 - **Weights are kilograms and ratings are RPE**, whatever Settings shows. Convert at the edge of the UI, with [`weight_format.dart`](../../tracker/lib/ui/core/ui/weight_format.dart) and [`effort_format.dart`](../../tracker/lib/ui/core/ui/effort_format.dart).
 - **An exercise, gym or split id is never reused.** Isar's auto increment counts again from what is stored after a restart, and old workouts would become the new record's. [`record_ids.dart`](../../tracker/lib/data/repositories/record_ids.dart) assigns these ids: write them through the repositories, and take `freeIds()` when an id is needed before the write. A test or tool that opens the database needs `IdMarkSchema`.
+- **A workout names its split day by id, not by position**, so days can be reordered and removed. The split keeps the highest day id it ever gave and hands none out twice.
 - **A write that touches several collections is one transaction** (`TrackerRepository.putEverything`), so a restore or an import lands whole or not at all.
 
 New built-in exercises go straight into `seedExercises()`. From production on, they go in a new batch with `_libraryVersion` raised, so existing libraries get them once.

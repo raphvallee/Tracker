@@ -35,7 +35,7 @@ void main() {
           title: 'Push',
           startTime: DateTime(2026, 3, 1, 9),
           splitId: 7,
-          splitDayIndex: 0,
+          splitDayId: 1,
           sets: [
             WorkoutSet(exerciseId: 1, weight: 60, reps: 10, order: 0),
             WorkoutSet(exerciseId: 2, weight: 20, reps: 12, order: 1),
@@ -50,7 +50,7 @@ void main() {
           title: 'Pull',
           startTime: DateTime(2026, 3, 3, 9),
           splitId: 7,
-          splitDayIndex: 1,
+          splitDayId: 2,
           sets: [
             WorkoutSet(
               exerciseId: 1,
@@ -66,7 +66,7 @@ void main() {
       );
 
       final visits = await repo.sessions.getSplitVisits();
-      expect(visits.map((v) => (v.splitId, v.dayIndex)), [(7, 1), (7, 0)]);
+      expect(visits.map((v) => (v.splitId, v.dayId)), [(7, 2), (7, 1)]);
       expect(visits.first.startTime, DateTime(2026, 3, 3, 9));
 
       final bench = await repo.sessions.getPreviousPerformance(1);

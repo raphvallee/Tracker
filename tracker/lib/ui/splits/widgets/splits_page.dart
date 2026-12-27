@@ -331,7 +331,7 @@ class _SplitsPageState extends State<SplitsPage>
         trained,
         _names,
         _timed,
-        for (var day = 0; day < split.splitDays.length; day++) lastDone[day],
+        for (final day in split.splitDays) lastDone[day.id],
       ],
       () => _SplitSection(
         split: split,
@@ -531,8 +531,7 @@ class _SplitSectionState extends State<_SplitSection> {
                 fallback,
                 widget.names,
                 widget.timed,
-                for (var day = 0; day < split.splitDays.length; day++)
-                  widget.lastDone[day],
+                for (final day in split.splitDays) widget.lastDone[day.id],
               ],
               () => LaterFrame(
                 frames: 1,
@@ -722,7 +721,7 @@ class _DayList extends StatelessWidget {
                       : diff.changedDays.contains(i)
                       ? 'Edited'
                       : null,
-                  lastDone: day.origin == null ? null : lastDone[day.origin],
+                  lastDone: lastDone[day.id],
                   names: names,
                   timed: timed,
                   onDelete: () => drafts.edit(

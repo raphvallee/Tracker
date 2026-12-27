@@ -8,6 +8,7 @@ import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/split_rotation.dart' show splitDayOf;
 import 'package:tracker/domain/services/split_share.dart'
     show freeName, normalizedName;
 
@@ -81,12 +82,16 @@ class Backup {
     }
     try {
       final settings = json['settings'];
+      final splits = [for (final s in _list(json['splits'])) _splitFrom(s)];
+      final splitsById = {for (final s in splits) s.id: s};
       return Backup(
         exportedAt: _parseTime(json['exportedAt']),
         exercises: [for (final e in _list(json['exercises'])) _exerciseFrom(e)],
         gyms: [for (final g in _list(json['gyms'])) _gymFrom(g)],
-        splits: [for (final s in _list(json['splits'])) _splitFrom(s)],
-        sessions: [for (final s in _list(json['workouts'])) _sessionFrom(s)],
+        splits: splits,
+        sessions: [
+          for (final s in _list(json['workouts'])) _sessionFrom(s, splitsById),
+        ],
         settings: settings is Map ? settings.cast<String, dynamic>() : null,
       );
     } on BackupException {
@@ -148,13 +153,7 @@ String backupSetsCsv(Backup backup) {
     ..sort((a, b) => a.startTime.compareTo(b.startTime));
   for (final session in sessions) {
     final split = splits[session.splitId];
-    final dayIndex = session.splitDayIndex;
-    final days = split == null
-        ? const <WorkoutSplitDay>[]
-        : ([...split.splitDays]..sort((a, b) => a.order.compareTo(b.order)));
-    final day = dayIndex != null && dayIndex >= 0 && dayIndex < days.length
-        ? days[dayIndex].title
-        : null;
+    final day = splitDayOf(split, session.splitDayId)?.title;
     final numbers = <int, int>{};
     for (final set in [
       ...session.sets,
@@ -322,6 +321,8 @@ BackupMerge planBackupMerge(
   var splitOrder = nextId(current.splits.map((s) => s.order));
   final takenTitles = {for (final s in current.splits) normalizedName(s.title)};
   final splitMap = <int, int>{};
+  // For a split already here: its day ids by the incoming ones.
+  final dayMaps = <int, Map<int, int>>{};
   final newSplits = <WorkoutSplit>[];
   var skippedSplits = 0;
   for (final split in incoming.splits) {
@@ -333,6 +334,10 @@ BackupMerge planBackupMerge(
     );
     if (same.isNotEmpty) {
       splitMap[split.id] = same.first.id;
+      dayMaps[split.id] = {
+        for (final (i, day) in _byOrder(split.splitDays).indexed)
+          day.id: _byOrder(same.first.splitDays)[i].id,
+      };
       skippedSplits++;
       continue;
     }
@@ -343,6 +348,7 @@ BackupMerge planBackupMerge(
       description: split.description,
       splitDays: days,
       order: splitOrder++,
+      lastDayId: split.lastDayId,
     )..id = splitId++;
     splitMap[split.id] = copy.id;
     newSplits.add(copy);
@@ -365,9 +371,12 @@ BackupMerge planBackupMerge(
         endTime: session.endTime,
         gymId: gymMap[session.gymId],
         splitId: splitMap[session.splitId],
-        splitDayIndex: splitMap.containsKey(session.splitId)
-            ? session.splitDayIndex
-            : null,
+        splitDayId: switch (dayMaps[session.splitId]) {
+          // A day deleted before the backup was made names none here.
+          final days? => days[session.splitDayId],
+          null =>
+            splitMap.containsKey(session.splitId) ? session.splitDayId : null,
+        },
         sets: [
           for (final set in session.sets)
             if (exerciseMap[set.exerciseId] case final id?)
@@ -407,6 +416,7 @@ List<WorkoutSplitDay> _remapDays(
 ) => [
   for (final day in days)
     WorkoutSplitDay(
+      id: day.id,
       title: day.title,
       description: day.description,
       order: day.order,
@@ -436,15 +446,16 @@ List<WorkoutSplitDay> _remapDays(
 
 bool _sameDays(List<WorkoutSplitDay> a, List<WorkoutSplitDay> b) {
   if (a.length != b.length) return false;
-  List<WorkoutSplitDay> sorted(List<WorkoutSplitDay> days) =>
-      [...days]..sort((x, y) => x.order.compareTo(y.order));
-  final left = sorted(a);
-  final right = sorted(b);
+  final left = _byOrder(a);
+  final right = _byOrder(b);
   for (var i = 0; i < left.length; i++) {
     if (!splitDayPlanEquals(left[i], right[i])) return false;
   }
   return true;
 }
+
+List<WorkoutSplitDay> _byOrder(List<WorkoutSplitDay> days) =>
+    [...days]..sort((x, y) => x.order.compareTo(y.order));
 
 Exercise _copyExercise(Exercise e) => Exercise(
   title: e.title,
@@ -584,9 +595,11 @@ Map<String, dynamic> _splitJson(WorkoutSplit s) => {
   'title': s.title,
   'description': s.description,
   'order': s.order,
+  'lastDayId': s.lastDayId,
   'days': [
     for (final day in s.splitDays)
       {
+        'id': day.id,
         'title': day.title,
         'description': day.description,
         'order': day.order,
@@ -617,42 +630,48 @@ Map<String, dynamic> _splitJson(WorkoutSplit s) => {
 WorkoutSplit _splitFrom(Object? json) {
   final map = _map(json);
   return WorkoutSplit(
-    title: _string(map['title']),
-    description: _stringOrNull(map['description']) ?? '',
-    order: _intOrNull(map['order']) ?? -1,
-    splitDays: [
-      for (final day in _list(map['days']).map(_map))
-        WorkoutSplitDay(
-          title: _string(day['title']),
-          description: _stringOrNull(day['description']) ?? '',
-          order: _intOrNull(day['order']) ?? -1,
-          exercises: [
-            for (final item in _list(day['exercises']).map(_map))
-              ExerciseItem(
-                exerciseId: item['movement'] == null
-                    ? _int(item['exerciseId'])
-                    : null,
-                pattern: item['movement'] == null
-                    ? null
-                    : MovementPattern.values.byName(_string(item['movement'])),
-                order: _intOrNull(item['order']) ?? 0,
-                restSeconds: _intOrNull(item['restSeconds']),
-                supersetWithNext: item['supersetWithNext'] == true,
-                sets: [
-                  for (final set in _list(item['sets']).map(_map))
-                    PlannedSet(
-                      order: _intOrNull(set['order']) ?? 0,
-                      minReps: _int(set['minReps']),
-                      maxReps: _intOrNull(set['maxReps']),
-                      isWarmup: _bool(set['warmup']),
-                      instructions: _stringOrNull(set['instructions']),
-                    ),
-                ],
-              ),
-          ],
-        ),
-    ],
-  )..id = _int(map['id']);
+      title: _string(map['title']),
+      description: _stringOrNull(map['description']) ?? '',
+      order: _intOrNull(map['order']) ?? -1,
+      lastDayId: _intOrNull(map['lastDayId']) ?? 0,
+      splitDays: [
+        for (final day in _list(map['days']).map(_map))
+          WorkoutSplitDay(
+            id: _intOrNull(day['id']) ?? 0,
+            title: _string(day['title']),
+            description: _stringOrNull(day['description']) ?? '',
+            order: _intOrNull(day['order']) ?? -1,
+            exercises: [
+              for (final item in _list(day['exercises']).map(_map))
+                ExerciseItem(
+                  exerciseId: item['movement'] == null
+                      ? _int(item['exerciseId'])
+                      : null,
+                  pattern: item['movement'] == null
+                      ? null
+                      : MovementPattern.values.byName(
+                          _string(item['movement']),
+                        ),
+                  order: _intOrNull(item['order']) ?? 0,
+                  restSeconds: _intOrNull(item['restSeconds']),
+                  supersetWithNext: item['supersetWithNext'] == true,
+                  sets: [
+                    for (final set in _list(item['sets']).map(_map))
+                      PlannedSet(
+                        order: _intOrNull(set['order']) ?? 0,
+                        minReps: _int(set['minReps']),
+                        maxReps: _intOrNull(set['maxReps']),
+                        isWarmup: _bool(set['warmup']),
+                        instructions: _stringOrNull(set['instructions']),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+      ],
+    )
+    ..id = _int(map['id'])
+    ..assignDayIds();
 }
 
 Map<String, dynamic> _sessionJson(WorkoutSession s) => {
@@ -662,7 +681,7 @@ Map<String, dynamic> _sessionJson(WorkoutSession s) => {
   'endTime': s.endTime == null ? null : _time(s.endTime!),
   'gymId': s.gymId,
   'splitId': s.splitId,
-  'splitDayIndex': s.splitDayIndex,
+  'splitDayId': s.splitDayId,
   'sets': [
     for (final set in s.sets)
       {
@@ -680,7 +699,24 @@ Map<String, dynamic> _sessionJson(WorkoutSession s) => {
   ],
 };
 
-WorkoutSession _sessionFrom(Object? json) {
+/// A backup from before days had ids names a day by its position, which a
+/// later edit of the split may have moved. It is taken only when the workout
+/// is still named after that day, else the one day it is named after.
+int? _dayIdByName(Map<dynamic, dynamic> session, WorkoutSplit? split) {
+  final index = _intOrNull(session['splitDayIndex']);
+  if (split == null || index == null) return null;
+  final title = _string(session['title']);
+  bool named(WorkoutSplitDay day) =>
+      title == day.title || title.endsWith(' \u00b7 ${day.title}');
+  final days = split.splitDays;
+  if (index >= 0 && index < days.length && named(days[index])) {
+    return days[index].id;
+  }
+  final matches = days.where(named).toList();
+  return matches.length == 1 ? matches.single.id : null;
+}
+
+WorkoutSession _sessionFrom(Object? json, Map<int, WorkoutSplit> splits) {
   final map = _map(json);
   final end = map['endTime'];
   return WorkoutSession(
@@ -689,7 +725,9 @@ WorkoutSession _sessionFrom(Object? json) {
     endTime: end == null ? null : _parseTime(end),
     gymId: _intOrNull(map['gymId']),
     splitId: _intOrNull(map['splitId']),
-    splitDayIndex: _intOrNull(map['splitDayIndex']),
+    splitDayId:
+        _intOrNull(map['splitDayId']) ??
+        _dayIdByName(map, splits[_intOrNull(map['splitId'])]),
     sets: [
       for (final set in _list(map['sets']).map(_map))
         WorkoutSet(
@@ -890,12 +928,24 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
         'title': {'type': 'string'},
         'description': {'type': 'string'},
         'order': {'type': 'integer'},
+        'lastDayId': {
+          'type': 'integer',
+          'description':
+              'The highest day id ever given in this split. Absent in older '
+              'backups.',
+        },
         'days': {
           'type': 'array',
           'items': {
             'type': 'object',
             'required': ['title', 'description', 'order', 'exercises'],
             'properties': {
+              'id': {
+                'type': 'integer',
+                'description':
+                    'Unique in its split and kept through renames and '
+                    'reordering. Absent in older backups.',
+              },
               'title': {'type': 'string'},
               'description': {'type': 'string'},
               'order': {'type': 'integer'},
@@ -956,9 +1006,11 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
         'splitId': {
           'type': ['integer', 'null'],
         },
-        'splitDayIndex': {
+        'splitDayId': {
           'type': ['integer', 'null'],
-          'description': "The split day by its position in the split's days.",
+          'description':
+              'The id of the split day it logged. The split may no longer '
+              'have that day.',
         },
         'sets': {
           'type': 'array',
