@@ -902,7 +902,14 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (field == _Field.weight) {
       // A timed set's weight is optional: none is 0.
       final weightless = timed && text.trim().isEmpty;
-      final error = weightless ? null : requiredWeight(text);
+      // The stored weight left as shown stays valid: 10000 kg reads just
+      // over the pound limit.
+      final typed = parseDecimal(text, allowNegative: true);
+      final kept =
+          typed != null && formatDecimal(typed) == _displayWeight(set.weight);
+      final error = weightless || kept
+          ? null
+          : requiredWeight(text, unit: weightUnitOf(context));
       if (isOpen && error != _weightError) {
         setState(() => _weightError = error);
       }
@@ -1039,16 +1046,25 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   }
 
   /// Asks [ask] for a step, keeping the steps after it (a hold, a drag on
-  /// the ruler) from asking again meanwhile.
+  /// the ruler) from asking again meanwhile. What the other field holds is
+  /// kept first: its own question must not open under this one, which would
+  /// take its focus. False when the step must not happen.
   Future<bool> _confirmStep(
     _Field field,
     int rowId,
-    Future<EntryAnswer> Function() ask,
+    Future<EntryAnswer> Function(SetDraft set) ask,
   ) async {
     _asking = true;
     try {
-      final answer = await ask();
-      if (!mounted) return false;
+      final other = field == _Field.weight ? _Field.reps : _Field.weight;
+      final kept = await _commitField(
+        other,
+        rowId: rowId,
+        text: _controllerOf(other).text,
+      );
+      if (!kept || !mounted || _openId != rowId) return false;
+      final answer = await ask(_draft.sets[_openIndex!]);
+      if (!mounted || _openId != rowId) return false;
       if (answer != EntryAnswer.use) _turnDown(field, rowId, answer);
       return answer == EntryAnswer.use;
     } finally {
@@ -1068,24 +1084,21 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   Future<void> _step(_Field field, int direction) async {
     final rowId = _openId;
-    final index = _openIndex;
-    if (rowId == null || index == null || _asking) return;
+    if (rowId == null || _openIndex == null || _asking) return;
     final current = _stepBase(field);
     if (field == _Field.weight) {
       final unit = weightUnitOf(context);
-      final step = unit == WeightUnit.kilograms ? 2.5 : 5.0;
-      final next = (current + step * direction)
-          .clamp(minimumWeight, maximumWeight)
+      final next = (current + unit.weightStep * direction)
+          .clamp(unit.lowestWeight, unit.highestWeight)
           .toDouble();
       // Ask once, as the weight crosses into what needs a second look.
       final threshold = unit.heavyWeightThreshold;
       if ((current >= 0 && next < 0) ||
           (current <= threshold && next > threshold)) {
-        final set = _draft.sets[index];
         if (!await _confirmStep(
           field,
           rowId,
-          () => confirmWeightEntry(
+          (set) => confirmWeightEntry(
             context,
             next,
             reps: set.reps,
@@ -1119,11 +1132,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           .clamp(math.min(1.0, math.max(current, minimumReps)), maximumReps)
           .toDouble();
       if (current <= highRepsThreshold && next > highRepsThreshold) {
-        final set = _draft.sets[index];
         if (!await _confirmStep(
           field,
           rowId,
-          () => confirmRepsEntry(
+          (set) => confirmRepsEntry(
             context,
             next,
             weight: displayWeightOf(context, set.weight),
