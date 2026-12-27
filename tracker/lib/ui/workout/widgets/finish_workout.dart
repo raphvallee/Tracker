@@ -44,8 +44,8 @@ Future<void> finishWorkout(
   required ValueChanged<int> openExercise,
 }) async {
   final cubit = context.read<WorkoutCubit>();
-  // Leaving a focused set's row is what commits it: unfocus first, and let
-  // that commit land, so a just-typed row makes the save.
+  // Leaving a logged set's row commits its edit: unfocus first, and let that
+  // commit land, so a just-typed change makes the save. Only Log logs a set.
   FocusManager.instance.primaryFocus?.unfocus();
   await WidgetsBinding.instance.endOfFrame;
   if (!context.mounted || !cubit.state.isInProgress) return;
@@ -77,7 +77,7 @@ Future<void> finishWorkout(
 
 /// What the workout's exercises had to beat. Never in the way of finishing:
 /// without them the sheet only leaves the PRs out.
-Future<Map<int, PersonalBest>> _personalBests(
+Future<Map<int, ExerciseBests>> _personalBests(
   BuildContext context,
   WorkoutState state,
 ) async {
@@ -102,7 +102,7 @@ class _FinishSheet extends StatelessWidget {
   const _FinishSheet(this.bests);
 
   /// What each exercise had to beat for a PR.
-  final Map<int, PersonalBest> bests;
+  final Map<int, ExerciseBests> bests;
 
   @override
   Widget build(BuildContext context) {
@@ -234,13 +234,14 @@ typedef _Record = ({String name, WorkoutSet set, PersonalBest best});
 /// The workout's PRs, at most one per exercise.
 List<_Record> _records(
   List<WorkoutEntry> entries,
-  Map<int, PersonalBest> bests,
+  Map<int, ExerciseBests> bests,
 ) {
   final records = <_Record>[];
   for (final entry in entries) {
-    final best = bests[entry.exercise.exerciseId];
+    final beaten = bests[entry.exercise.exerciseId];
     final sets = [for (final set in entry.sets) set.toWorkoutSet()];
-    final at = best?.recordIn(sets);
+    final at = beaten?.recordIn(sets);
+    final best = at == null ? null : beaten?.on(sets[at].machineId);
     if (best == null || at == null) continue;
     records.add((name: entry.exercise.name, set: sets[at], best: best));
   }

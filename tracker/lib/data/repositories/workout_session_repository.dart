@@ -1,8 +1,10 @@
 import 'package:isar_community/isar.dart';
 
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
 
@@ -61,16 +63,6 @@ class WorkoutSessionRepository {
         .watch(fireImmediately: true);
   }
 
-  Future<List<WorkoutSession>> getBetween(DateTime start, DateTime end) {
-    if (end.isBefore(start)) {
-      throw ArgumentError.value(end, 'end', 'must not be before start');
-    }
-    return _filtered()
-        .startTimeBetween(start, end)
-        .sortByStartTimeDesc()
-        .findAll();
-  }
-
   Future<WorkoutSession?> getById(int id) => _isar.workoutSessions.get(id);
 
   Future<int> put(WorkoutSession session) =>
@@ -81,6 +73,33 @@ class WorkoutSessionRepository {
 
   Future<bool> delete(int id) =>
       _isar.writeTxn(() => _isar.workoutSessions.delete(id));
+
+  /// How many saved workouts have no gym.
+  Future<int> countWithoutGym() =>
+      _isar.workoutSessions.filter().gymIdIsNull().count();
+
+  /// Gives every workout without a gym to [gymId], in one transaction.
+  /// Returns the ids of the workouts changed.
+  Future<List<int>> addGymWhereNone(int gymId) => _isar.writeTxn(() async {
+    final sessions = await _isar.workoutSessions
+        .filter()
+        .gymIdIsNull()
+        .findAll();
+    for (final session in sessions) {
+      session.gymId = gymId;
+    }
+    return _isar.workoutSessions.putAll(sessions);
+  });
+
+  /// Takes [gymId] off those of [ids] still at it, in one transaction: the
+  /// way back from [addGymWhereNone].
+  Future<void> removeGym(int gymId, List<int> ids) => _isar.writeTxn(() async {
+    final sessions = [
+      for (final session in await _isar.workoutSessions.getAll(ids))
+        if (session != null && session.gymId == gymId) session..gymId = null,
+    ];
+    await _isar.workoutSessions.putAll(sessions);
+  });
 
   Future<int> countLoggingSessions(int exerciseId) async {
     final sessions = await _isar.workoutSessions
@@ -97,20 +116,20 @@ class WorkoutSessionRepository {
     QueryBuilder<WorkoutSession, WorkoutSession, QAfterSortBy> query() =>
         _filtered()
             .splitIdIsNotNull()
-            .splitDayIndexIsNotNull()
+            .splitDayIdIsNotNull()
             .sortByStartTimeDesc();
-    final (splitIds, dayIndexes, startTimes, endTimes) = await (
+    final (splitIds, dayIds, startTimes, endTimes) = await (
       query().splitIdProperty().findAll(),
-      query().splitDayIndexProperty().findAll(),
+      query().splitDayIdProperty().findAll(),
       query().startTimeProperty().findAll(),
       query().endTimeProperty().findAll(),
     ).wait;
     return [
       for (var i = 0; i < splitIds.length; i++)
-        if (i < dayIndexes.length && i < startTimes.length)
+        if (i < dayIds.length && i < startTimes.length)
           SplitDayVisit(
             splitId: splitIds[i]!,
-            dayIndex: dayIndexes[i]!,
+            dayId: dayIds[i]!,
             startTime: startTimes[i],
             duration: i < endTimes.length
                 ? endTimes[i]?.difference(startTimes[i])
@@ -162,6 +181,42 @@ class WorkoutSessionRepository {
     return _previousOf(session, exerciseId);
   }
 
+  /// [exercise]'s sets in the most recent (visible) session that did it on
+  /// [slot], or null when none did.
+  Future<PreviousPerformance?> getPreviousPerformanceOn(
+    Exercise exercise,
+    MachineSlot slot,
+  ) async {
+    final sessions = await _filtered()
+        .setsElement((set) => set.exerciseIdEqualTo(exercise.id))
+        .sortByStartTimeDesc()
+        .findAll();
+    for (final session in sessions) {
+      final previous = _previousOf(session, exercise.id)!.on(exercise, slot);
+      if (previous.slotOf(exercise) == slot) return previous;
+    }
+    return null;
+  }
+
+  /// The machine [exercise] was last started on at [gymId]
+  /// ([ExerciseMachine.id]); null when it has none there, or none was used.
+  Future<int?> getLastMachine(Exercise exercise, int? gymId) async {
+    final here = {
+      for (final machine in machinesAt(exercise, gymId)) machine.id,
+    };
+    if (here.isEmpty) return null;
+    final sessions = await _isar.workoutSessions
+        .filter()
+        .setsElement((set) => set.exerciseIdEqualTo(exercise.id))
+        .sortByStartTimeDesc()
+        .findAll();
+    for (final session in sessions) {
+      final id = _previousOf(session, exercise.id)!.slotOf(exercise).machineId;
+      if (here.contains(id)) return id;
+    }
+    return null;
+  }
+
   PreviousPerformance? _previousOf(WorkoutSession? session, int exerciseId) {
     if (session == null) return null;
     final sets = [
@@ -184,9 +239,6 @@ class WorkoutSessionRepository {
     final found = await Future.wait(ids.map(getPreviousPerformance));
     return {for (final (i, previous) in found.indexed) ids[i]: ?previous};
   }
-
-  Stream<List<WorkoutSession>> watchAll() =>
-      _visibleSortedByStartTimeDesc().watch(fireImmediately: true);
 
   /// Fires after every change to the sessions collection.
   Stream<void> watchChanges() => _isar.workoutSessions.watchLazy();
@@ -231,28 +283,6 @@ class WorkoutSessionRepository {
       for (final session in sessions)
         for (final set in session.sets.reversed) ?set.setNote?.text,
     ]);
-  }
-
-  /// (Visible) sessions starting on [day]'s local calendar date, newest
-  /// first.
-  ///
-  /// The query window is padded by a day on each side and the results are
-  /// matched on their local date, so 23 h and 25 h DST days are exact.
-  List<WorkoutSession> getOnLocalDaySync(DateTime day) {
-    final sessions = _filtered()
-        .startTimeBetween(
-          DateTime.utc(day.year, day.month, day.day - 1),
-          DateTime.utc(day.year, day.month, day.day + 2),
-        )
-        .sortByStartTimeDesc()
-        .findAllSync();
-    return [
-      for (final session in sessions)
-        if (session.startTime.year == day.year &&
-            session.startTime.month == day.month &&
-            session.startTime.day == day.day)
-          session,
-    ];
   }
 
   /// The scope filter alone: sessions starting at or after [_since]. Only

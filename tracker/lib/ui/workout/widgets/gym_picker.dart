@@ -9,6 +9,7 @@ import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 class NoGym {
@@ -134,6 +135,7 @@ Future<Gym?> promptAddGym(BuildContext context, List<Gym> gyms) async {
   final created = edit?.gym;
   if (created != null && repo != null) {
     await repo.gyms.put(created);
+    if (context.mounted) await askPastWorkoutsGym(context, created);
   }
   return created;
 }

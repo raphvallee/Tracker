@@ -16,6 +16,7 @@ import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
+import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
 
 /// The gyms trained at, what each does to a machine's weight, and how
 /// machines are compared.
@@ -72,6 +73,7 @@ class _GymsPageState extends State<GymsPage> {
     );
     if (created != null && repo != null) {
       await repo.gyms.put(created.gym);
+      if (mounted) await askPastWorkoutsGym(context, created.gym);
     }
   }
 
@@ -245,7 +247,7 @@ class _GymCard extends StatelessWidget {
           prefix: Icon(
             gym.isPrimary ? FLucideIcons.house : FLucideIcons.mapPin,
           ),
-          title: Text(gym.name),
+          title: Text(gym.name, softWrap: true, overflow: TextOverflow.visible),
           subtitle: wrappingText(
             [
               gym.isPrimary

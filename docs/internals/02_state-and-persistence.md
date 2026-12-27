@@ -19,13 +19,14 @@ After changing an annotation or a field, run `fvm dart run build_runner build` i
 - **Muscles are stored by position and named in backups and shared splits**: add at the end, rename none.
 - **Weights are kilograms and ratings are RPE**, whatever Settings shows. Convert at the edge of the UI, with [`weight_format.dart`](../../tracker/lib/ui/core/ui/weight_format.dart) and [`effort_format.dart`](../../tracker/lib/ui/core/ui/effort_format.dart).
 - **An exercise, gym or split id is never reused.** Isar's auto increment counts again from what is stored after a restart, and old workouts would become the new record's. [`record_ids.dart`](../../tracker/lib/data/repositories/record_ids.dart) assigns these ids: write them through the repositories, and take `freeIds()` when an id is needed before the write. A test or tool that opens the database needs `IdMarkSchema`.
+- **A workout names its split day by id, not by position**, so days can be reordered and removed. The split keeps the highest day id it ever gave and hands none out twice.
 - **A write that touches several collections is one transaction** (`TrackerRepository.putEverything`), so a restore or an import lands whole or not at all.
 
 New built-in exercises go straight into `seedExercises()`. From production on, they go in a new batch with `_libraryVersion` raised, so existing libraries get them once.
 
 ## Hydrated cubits
 
-`WorkoutCubit`, `SettingsCubit` and `SplitDraftsCubit` are app-wide and saved as JSON after every change. Each payload carries a version, `v`:
+`WorkoutCubit`, `SettingsCubit` and `SplitDraftsCubit` are app-wide and saved after every change. Each payload carries a version, `v`:
 
 - Reading never throws. An unknown version, a missing key or a value of the wrong type falls back to a safe default. Never loosen a cast to make a payload parse.
 - Until production, a new shape needs no parser for the old one, as long as old JSON lands on safe defaults. From then on, each version keeps its own parser.
@@ -52,4 +53,4 @@ When you add a write, look for every page that shows the data. When you add a pa
 
 ## Test mode
 
-Test mode (a switch at the foot of Settings in dev builds, five taps on the footer in production builds) runs the app on fourteen months of sample data in a throwaway database, with cubits that save to memory. The real data is closed off and untouched. The same day always gives the same data, and it starts over on every launch. A feature that stores something new adds it to [`sample_data.dart`](../../tracker/lib/data/services/sample_data.dart), or nobody will see it there.
+Test mode (a switch at the foot of Settings in dev builds, five taps on the footer in production builds) runs the app on fourteen months of sample data in a throwaway database, with cubits that save to memory. The real data is closed off and untouched: a launch in test mode does not even open the real database. Preferences (theme, units, number entry) carry over, training blocks do not, since a real one would hide the sample history. The same day always gives the same data, and it starts over on every launch. A feature that stores something new adds it to [`sample_data.dart`](../../tracker/lib/data/services/sample_data.dart), or nobody will see it there.

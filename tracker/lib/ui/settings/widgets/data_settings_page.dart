@@ -14,6 +14,7 @@ import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/file_export.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
@@ -204,7 +205,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
             ),
             const SizedBox(height: 2),
             Text(
-              'Made ${dateTimeLabel(backup.exportedAt)}: '
+              'Made ${dateTimeLabel(backup.exportedAt, dateFormatOf(sheetContext))}: '
               '${_count(backup.sessions.length, 'workout')}, '
               '${_count(backup.splits.length, 'split')}, '
               '${_count(backup.exercises.length, 'exercise')} and '

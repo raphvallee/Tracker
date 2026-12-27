@@ -7,7 +7,7 @@ environment:
   sdk: ^3.14.0
 
 # Pinned: the analysis server resolves this package on its own, without its
-# pubspec.lock. The four move together, and with the Dart SDK.
+# pubspec.lock. The three move together, and with the Dart SDK.
 dependencies:
   analysis_server_plugin: 0.3.27
   analyzer: 14.8.0

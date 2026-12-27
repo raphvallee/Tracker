@@ -26,7 +26,7 @@ class Gym {
   /// factor at all (see `gym_equivalence.dart`).
   List<GymExerciseMultiplier> perExerciseMultipliers;
 
-  /// How each machine is set up here (seat 4, pad 2), one per exercise.
+  /// How each machine is set up here (seat 4, pad 2), one per machine.
   List<GymMachineSetup> machineSetups;
 
   /// The exercises (by id) that cannot be done here: a machine this gym
@@ -56,8 +56,12 @@ class GymExerciseMultiplier {
 
 @embedded
 class GymMachineSetup {
-  GymMachineSetup({this.exerciseId = 0, this.note = ''});
+  GymMachineSetup({this.exerciseId = 0, this.note = '', this.machineId});
 
   int exerciseId;
+
+  /// Which of the exercise's machines; null for the one that has no name, or
+  /// that had none (`ExerciseMachine.earlier`).
+  int? machineId;
   String note;
 }
