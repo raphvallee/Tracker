@@ -170,8 +170,11 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         );
         if (!confirmed || !mounted) return;
         final drafts = context.read<SplitDraftsCubit>();
+        final workout = context.read<WorkoutCubit>();
         await restoreByReplacing(repo, backup);
+        // What was kept from before names records that are gone.
         drafts.discardAll();
+        workout.forgetRestorable();
         if (backup.settings case final saved?) settings?.restore(saved);
         _toast(
           'Backup restored',

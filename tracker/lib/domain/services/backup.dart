@@ -6,6 +6,9 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/id_mark.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
+import 'package:tracker/domain/models/rep_limits.dart';
+import 'package:tracker/domain/models/settings_version.dart';
+import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -68,7 +71,11 @@ class Backup {
   String toJsonText() => const JsonEncoder.withIndent('  ').convert(toJson());
 
   /// Throws [BackupException] when [json] is not a backup this version can
-  /// read.
+  /// read. Everything is checked here, so a restore that gets a [Backup] has
+  /// nothing left to refuse.
+  ///
+  /// A value no editor takes is brought to the nearest one that does, so no
+  /// logged set is lost over it. Refused is what cannot be understood.
   static Backup fromJson(Object? json) {
     if (json is! Map || json['format'] != backupFormat) {
       throw const BackupException("This file isn't a Tracker backup.");
@@ -77,22 +84,43 @@ class Backup {
     if (version is! int) {
       throw const BackupException("This file isn't a Tracker backup.");
     }
-    if (version > backupFormatVersion) {
+    if (version > backupFormatVersion) throw _newer;
+    if (version < backupFormatVersion) {
       throw const BackupException(
-        'This backup was made by a newer version of Tracker. Update the app '
-        'to restore it.',
+        'This backup was made by an older version of Tracker and can no '
+        'longer be restored.',
       );
     }
     try {
       final settings = json['settings'];
-      return Backup(
+      if (settings case {'v': final int v} when v > settingsVersion) {
+        throw _newer;
+      }
+      final exercises = [
+        for (final e in _section(json['exercises'])) _exerciseFrom(e),
+      ];
+      final timed = {for (final e in exercises) e.id: e.timed};
+      final gyms = [for (final g in _section(json['gyms'])) _gymFrom(g)];
+      // One home gym, the first, as the lookups by primary gym take it.
+      for (final gym in gyms.where((g) => g.isPrimary).skip(1)) {
+        gym.isPrimary = false;
+      }
+      final backup = Backup(
         exportedAt: _parseTime(json['exportedAt']),
-        exercises: [for (final e in _list(json['exercises'])) _exerciseFrom(e)],
-        gyms: [for (final g in _list(json['gyms'])) _gymFrom(g)],
-        splits: [for (final s in _list(json['splits'])) _splitFrom(s)],
-        sessions: [for (final s in _list(json['workouts'])) _sessionFrom(s)],
+        exercises: exercises,
+        gyms: gyms,
+        splits: [for (final s in _section(json['splits'])) _splitFrom(s)],
+        sessions: [
+          for (final s in _section(json['workouts'])) _sessionFrom(s, timed),
+        ],
         settings: settings is Map ? settings.cast<String, dynamic>() : null,
       );
+      // Two records under one id would be written over each other.
+      _checkIds(backup.exercises.map((e) => e.id));
+      _checkIds(backup.gyms.map((g) => g.id));
+      _checkIds(backup.splits.map((s) => s.id));
+      _checkIds(backup.sessions.map((s) => s.id));
+      return backup;
     } on BackupException {
       rethrow;
     } catch (_) {
@@ -373,6 +401,9 @@ BackupMerge planBackupMerge(
   final starts = {for (final s in current.sessions) _minute(s.startTime)};
   final newSessions = <WorkoutSession>[];
   var skippedSessions = 0;
+  // An exercise the backup names but does not hold keeps its sets, under an
+  // id of its own that no exercise here has.
+  int unlisted(int id) => exerciseMap[id] ??= exerciseId++;
   for (final session in incoming.sessions) {
     if (!starts.add(_minute(session.startTime))) {
       skippedSessions++;
@@ -390,19 +421,18 @@ BackupMerge planBackupMerge(
             : null,
         sets: [
           for (final set in session.sets)
-            if (exerciseMap[set.exerciseId] case final id?)
-              WorkoutSet(
-                exerciseId: id,
-                weight: set.weight,
-                reps: set.reps,
-                type: set.type,
-                order: set.order,
-                rpe: set.rpe,
-                loggedAt: set.loggedAt,
-                restBeforeSeconds: set.restBeforeSeconds,
-                note: set.note,
-                noteNextTime: set.noteNextTime,
-              ),
+            WorkoutSet(
+              exerciseId: unlisted(set.exerciseId),
+              weight: set.weight,
+              reps: set.reps,
+              type: set.type,
+              order: set.order,
+              rpe: set.rpe,
+              loggedAt: set.loggedAt,
+              restBeforeSeconds: set.restBeforeSeconds,
+              note: set.note,
+              noteNextTime: set.noteNextTime,
+            ),
         ],
       )..id = sessionId++,
     );
@@ -733,6 +763,20 @@ DateTime _parseTime(Object? json) {
   return DateTime.parse(json).toLocal();
 }
 
+const _newer = BackupException(
+  'This backup was made by a newer version of Tracker. Update the app to '
+  'restore it.',
+);
+
+/// One of the backup's collections, which every backup has.
+List<Object?> _section(Object? json) =>
+    json is List ? json : throw const FormatException('section');
+
+void _checkIds(Iterable<int> ids) {
+  final seen = <int>{};
+  if (!ids.every(seen.add)) throw const FormatException('duplicate id');
+}
+
 List<Object?> _list(Object? json) {
   if (json == null) return const [];
   if (json is! List) throw const FormatException('list');
@@ -763,9 +807,6 @@ List<T> _enums<T extends Enum>(Object? json, List<T> values) => [
   for (final name in _list(json))
     ?values.where((v) => v.name == name).firstOrNull,
 ];
-
-T _enum<T extends Enum>(Object? json, List<T> values, T fallback) =>
-    values.where((v) => v.name == json).firstOrNull ?? fallback;
 
 Map<String, dynamic> _exerciseJson(Exercise e) => {
   'id': e.id,
@@ -908,7 +949,9 @@ WorkoutSplit _splitFrom(Object? json) {
           title: _clipped(day['title'], maxNameLength),
           description: _clipped(day['description'] ?? '', maxDescriptionLength),
           order: _intOrNull(day['order']) ?? -1,
-          exercises: [
+          // A movement this app does not know is left out, as in an
+          // exercise's own movements.
+          exercises: keptExerciseRows([
             for (final item in _list(
               day['exercises'],
             ).take(maxDayRows).map(_map))
@@ -918,7 +961,9 @@ WorkoutSplit _splitFrom(Object? json) {
                     : null,
                 pattern: item['movement'] == null
                     ? null
-                    : MovementPattern.values.byName(_string(item['movement'])),
+                    : MovementPattern.values.asNameMap()[_string(
+                        item['movement'],
+                      )],
                 order: _intOrNull(item['order']) ?? 0,
                 restSeconds: _intOrNull(item['restSeconds']),
                 supersetWithNext: item['supersetWithNext'] == true,
@@ -929,7 +974,7 @@ WorkoutSplit _splitFrom(Object? json) {
                     _plannedSetFrom(set),
                 ],
               ),
-          ],
+          ], keeps: (row) => row.pattern != null || row.exerciseId != null),
         ),
     ],
   )..id = _int(map['id']);
@@ -976,7 +1021,8 @@ Map<String, dynamic> _sessionJson(WorkoutSession s) => {
   ],
 };
 
-WorkoutSession _sessionFrom(Object? json) {
+/// [timed] says by exercise id whether a set's reps are seconds held.
+WorkoutSession _sessionFrom(Object? json, Map<int, bool> timed) {
   final map = _map(json);
   final end = map['endTime'];
   return WorkoutSession(
@@ -987,23 +1033,31 @@ WorkoutSession _sessionFrom(Object? json) {
     splitId: _intOrNull(map['splitId']),
     splitDayIndex: _intOrNull(map['splitDayIndex']),
     sets: [
-      for (final set in _list(map['sets']).map(_map))
-        WorkoutSet(
-          exerciseId: _int(set['exerciseId']),
-          order: _intOrNull(set['order']) ?? 0,
-          type: _enum(set['type'], SetType.values, SetType.working),
-          weight: _double(set['weightKg']),
-          reps: _double(set['reps']),
-          rpe: _doubleOrNull(set['rpe']),
-          loggedAt: set['loggedAt'] == null
-              ? null
-              : _parseTime(set['loggedAt']),
-          restBeforeSeconds: _intOrNull(set['restBeforeSeconds']),
-          note: _stringOrNull(set['note']),
-          noteNextTime: set['noteNextTime'] == true,
-        ),
+      for (final set in _list(map['sets']).map(_map)) _setFrom(set, timed),
     ],
   )..id = _int(map['id']);
+}
+
+WorkoutSet _setFrom(Map<dynamic, dynamic> set, Map<int, bool> timed) {
+  final exerciseId = _int(set['exerciseId']);
+  final rpe = _doubleOrNull(set['rpe']);
+  final rest = _intOrNull(set['restBeforeSeconds']);
+  // Of an exercise the file does not hold, the longer limit.
+  final mostReps = timed[exerciseId] ?? true ? maximumHoldSeconds : maximumReps;
+  return WorkoutSet(
+    exerciseId: exerciseId,
+    order: _intOrNull(set['order']) ?? 0,
+    // Guessed, it would change what counts in volume and records.
+    type: SetType.values.byName(_string(set['type'])),
+    weight: _double(set['weightKg']).clamp(minimumWeight, maximumWeight),
+    reps: _double(set['reps']).clamp(minimumReps, mostReps),
+    // A rating off the scale says nothing: not rated.
+    rpe: rpe != null && rpe >= 0 && rpe <= 10 ? rpe : null,
+    loggedAt: set['loggedAt'] == null ? null : _parseTime(set['loggedAt']),
+    restBeforeSeconds: rest != null && rest >= 0 ? rest : null,
+    note: _stringOrNull(set['note']),
+    noteNextTime: set['noteNextTime'] == true,
+  );
 }
 
 // -- Schema -------------------------------------------------------------------
@@ -1166,14 +1220,17 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
       'required': ['order', 'minReps', 'warmup'],
       'properties': {
         'order': {'type': 'integer'},
-        'minReps': {'type': 'integer'},
+        'minReps': {'type': 'integer', 'minimum': 1, 'maximum': maxHoldTarget},
         'maxReps': {
           'type': ['integer', 'null'],
+          'minimum': 1,
+          'maximum': maxHoldTarget,
           'description': 'Set for a rep range: minReps to maxReps.',
         },
         'warmup': {'type': 'boolean'},
         'instructions': {
           'type': ['string', 'null'],
+          'maxLength': maxInstructionsLength,
           'description': 'How to do the set.',
         },
       },
@@ -1268,10 +1325,20 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
                 'type': 'string',
                 'enum': [for (final t in SetType.values) t.name],
               },
-              'weightKg': {'type': 'number'},
-              'reps': {'type': 'number'},
+              'weightKg': {
+                'type': 'number',
+                'minimum': minimumWeight,
+                'maximum': maximumWeight,
+              },
+              'reps': {
+                'type': 'number',
+                'minimum': minimumReps,
+                'maximum': maximumHoldSeconds,
+              },
               'rpe': {
                 'type': ['number', 'null'],
+                'minimum': 0,
+                'maximum': 10,
                 'description': 'Effort, 0 to 10. Reps in reserve = 10 - rpe.',
               },
               'loggedAt': {

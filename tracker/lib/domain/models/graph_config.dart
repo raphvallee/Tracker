@@ -69,11 +69,11 @@ class GraphConfig {
     // Graphs saved before every graph had its own exercise ("All
     // exercises") carry no id and are dropped by the caller.
     final exerciseId = json['exerciseId'];
-    if (exerciseId is! num) {
+    if (exerciseId is! int || exerciseId <= 0) {
       throw const FormatException('Graph exercise is required');
     }
     return GraphConfig(
-      exerciseId: exerciseId.toInt(),
+      exerciseId: exerciseId,
       metric:
           GraphMetric.values.asNameMap()[json['metric']] ?? GraphMetric.best1rm,
     );

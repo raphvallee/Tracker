@@ -2120,6 +2120,21 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     );
   }
 
+  /// Forgets every workout that could still be brought back, and the gym
+  /// picked for the next one. For when the stored data they name was replaced:
+  /// their ids are other records' now.
+  void forgetRestorable() => emit(
+    state.copyWith(
+      nextGymId: null,
+      savedSnapshot: null,
+      savedSessionId: null,
+      savedAt: null,
+      discardedSnapshot: null,
+      discardedAt: null,
+      endedEmpty: null,
+    ),
+  );
+
   void restoreDiscardedWorkout({int defaultRest = initialDefaultRestSeconds}) {
     final s = state;
     final snapshot = s.discardedSnapshot;

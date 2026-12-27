@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/data_transfer.dart';
+import 'package:tracker/data/services/seed.dart';
+import 'package:tracker/domain/services/backup.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/muscle.dart';
@@ -73,5 +75,19 @@ void main() {
     expect(sessions.single.sets.single.rpe, 8);
     expect(sessions.single.startTime, DateTime(2026, 11, 10, 18));
     expect((await repo.splits.getAll()).single.title, 'Legs');
+
+    // A backup without exercises leaves none, at the next launch too.
+    await restoreByReplacing(
+      repo,
+      Backup(
+        exportedAt: DateTime(2026, 11, 13),
+        exercises: const [],
+        gyms: const [],
+        splits: const [],
+        sessions: const [],
+      ),
+    );
+    await seedExercisesIfNeeded(repo);
+    expect(await repo.exercises.getAll(), isEmpty);
   });
 }

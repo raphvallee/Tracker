@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/day_sheet.dart';
@@ -63,7 +64,11 @@ class _NewBlockSheetState extends State<_NewBlockSheet> {
   /// The custom percentage, when typed and between 10 and 100 inclusive.
   int? get _customPercent {
     final percent = int.tryParse(_percentage.text.trim());
-    return percent != null && percent >= 10 && percent <= 100 ? percent : null;
+    return percent != null &&
+            percent >= TrainingBlock.minCarryOverPercent &&
+            percent <= TrainingBlock.maxCarryOverPercent
+        ? percent
+        : null;
   }
 
   /// What the block carries over, as saved: null starts fresh.

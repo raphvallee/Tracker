@@ -10,6 +10,7 @@ import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/superset_layout.dart';
+import 'package:tracker/domain/models/settings_version.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
@@ -32,7 +33,8 @@ class SettingsState {
     // fills the screen. v13 adds how a superset is laid out in a workout.
     // Unknown future
     // versions fall back to defaults instead of crashing.
-    switch (json['v'] as int? ?? 1) {
+    final v = json['v'];
+    switch (v is int ? v : 1) {
       case 1:
         return _fromV1(json);
       case 2:
@@ -194,7 +196,7 @@ class SettingsState {
           RestClock.stopwatch,
       defaultRestSeconds:
           rest is int && rest >= minRestSeconds && rest <= maxRestSeconds
-          ? rest
+          ? clampRest(rest)
           : initialDefaultRestSeconds,
     );
   }
@@ -235,7 +237,12 @@ class SettingsState {
 
   static List<TrainingBlock> _trainingBlocks(Object? json) {
     if (json is! List) return const [];
-    return [for (final entry in json) ?TrainingBlock.tryFromJson(entry)];
+    // One block per start, the later entry, as [currentBlockOf] takes it.
+    final blocks = [
+      for (final entry in json) ?TrainingBlock.tryFromJson(entry),
+    ];
+    final byStart = {for (final block in blocks) block.start: block};
+    return [...byStart.values];
   }
 
   /// [blocks] by start, the order they are kept in.
@@ -481,7 +488,7 @@ class SettingsState {
   }
 
   Map<String, dynamic> toJson() => {
-    'v': 13,
+    'v': settingsVersion,
     'unit': unit.name,
     'notificationsEnabled': notificationsEnabled,
     'analyticsEnabled': analyticsEnabled,
@@ -697,16 +704,18 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
-  /// Undo recording a new block: drops the latest one (the current block),
-  /// so the previous block, or everything, is back in view.
+  /// Undo recording a new block: drops the current one, so the previous
+  /// block, or everything, is back in view. One that starts later (restored,
+  /// or the clock moved) stays.
   void undoTrainingBlock() {
-    if (state.trainingBlocks.isEmpty) return;
+    final current = state.currentBlockAt(_now());
+    if (current == null) return;
     emit(
       state.copyWith(
-        trainingBlocks: state.trainingBlocks.sublist(
-          0,
-          state.trainingBlocks.length - 1,
-        ),
+        trainingBlocks: [
+          for (final block in state.trainingBlocks)
+            if (block != current) block,
+        ],
       ),
     );
   }

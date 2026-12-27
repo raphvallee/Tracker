@@ -5,6 +5,9 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
+import 'package:tracker/domain/models/rep_limits.dart';
+import 'package:tracker/domain/models/settings_version.dart';
+import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -203,7 +206,7 @@ void main() {
     );
     expect(
       () => Backup.parse(
-        '{"format":"tracker.backup","version":1,"exportedAt":"x"}',
+        '{"format":"tracker.backup","version":2,"exportedAt":"x"}',
       ),
       throwsA(
         isA<BackupException>().having(
@@ -213,6 +216,43 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('a value no editor takes is brought in range, its set kept', () {
+    final backup = _backup();
+    backup.sessions.first.sets.last
+      ..weight = 999999
+      ..reps = -3
+      ..rpe = 42;
+    backup.sessions.last.sets.last.reps = 5000;
+    backup.gyms.last.isPrimary = true;
+    final read = Backup.parse(backup.toJsonText());
+    final set = read.sessions.first.sets.last;
+    expect((set.weight, set.reps, set.rpe), (maximumWeight, minimumReps, null));
+    // Held for a time: the longer limit.
+    expect(read.sessions.last.sets.last.reps, 5000);
+    expect(read.gyms.map((g) => g.isPrimary), [true, false]);
+  });
+
+  test('a backup is refused for what cannot be understood', () {
+    void refused(void Function(Map<String, dynamic> json) damage) {
+      final json = jsonDecode(_backup().toJsonText()) as Map<String, dynamic>;
+      damage(json);
+      expect(() => Backup.fromJson(json), throwsA(isA<BackupException>()));
+    }
+
+    refused((json) => json['version'] = 1);
+    refused((json) => json.remove('workouts'));
+    refused((json) => json['settings'] = {'v': settingsVersion + 1});
+    refused((json) => json['workouts'][0]['sets'][0]['type'] = 'drop');
+    refused((json) => json['exercises'][1]['id'] = 1);
+  });
+
+  test('a split row of an unknown movement is left out', () {
+    final json = jsonDecode(_backup().toJsonText()) as Map<String, dynamic>;
+    json['splits'][0]['days'][0]['exercises'][1]['movement'] = 'levitation';
+    final rows = Backup.fromJson(json).splits.single.splitDays.single.exercises;
+    expect((rows.single.exerciseId, rows.single.supersetWithNext), (1, false));
   });
 
   test('sets.csv has a row per set, quoted where needed', () {
@@ -295,6 +335,28 @@ void main() {
         expect(added.sets.last.loggedAt, isNotNull);
       },
     );
+
+    test('keeps the sets of an exercise the backup does not hold', () {
+      final backup = _backup();
+      backup.sessions.first.sets.last.exerciseId = 99;
+      final merge = planBackupMerge(
+        backup,
+        Backup(
+          exportedAt: DateTime.utc(2026),
+          exercises: const [],
+          gyms: const [],
+          splits: const [],
+          sessions: const [],
+        ),
+        free: (exercise: 1, gym: 1, split: 1),
+      );
+      final sets = merge.sessions.first.sets;
+      expect(sets, hasLength(2));
+      expect(
+        merge.exercises.map((e) => e.id),
+        isNot(contains(sets.last.exerciseId)),
+      );
+    });
 
     test('keeps gyms apart unless the records say they are one', () {
       Backup phone({

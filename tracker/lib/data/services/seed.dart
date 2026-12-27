@@ -3,7 +3,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 
-/// Inserts the built-in exercise library when the collection is empty.
+/// Inserts the built-in exercise library into a new, empty one.
 ///
 /// The check and insert share one Isar write transaction so concurrent startup
 /// attempts cannot duplicate the seed. An empty collection remains retryable if

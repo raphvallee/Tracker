@@ -559,6 +559,17 @@ void main() {
     });
   });
 
+  test('nothing is restorable once forgotten', () async {
+    final cubit = WorkoutCubit();
+    addTearDown(cubit.close);
+    cubit.startWorkout();
+    cubit.logSet(exerciseId: 1, exerciseName: 'Bench', weight: 60, reps: 8);
+    await cubit.discardWorkout();
+    cubit.forgetRestorable();
+    cubit.restoreDiscardedWorkout();
+    expect(cubit.state.isInProgress, isFalse);
+  });
+
   group('WorkoutCubit without a repository', () {
     late WorkoutCubit cubit;
 
