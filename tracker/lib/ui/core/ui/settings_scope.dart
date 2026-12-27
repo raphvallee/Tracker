@@ -46,6 +46,9 @@ enum DisplaySetting {
   numberEntry,
   defaultTarget,
 
+  /// The clock times are written on, and the order of dates.
+  dates,
+
   /// The graphs, their range, and the training block they lead with.
   graphs;
 
@@ -61,6 +64,7 @@ enum DisplaySetting {
       state.defaultRepRangeMin,
       state.defaultRepRangeMax,
     ),
+    dates => (state.timeFormat, state.dateOrder),
     graphs => (state.graphRange, state.graphScope, state.currentBlock),
   };
 

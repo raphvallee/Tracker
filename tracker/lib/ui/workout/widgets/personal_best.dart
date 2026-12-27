@@ -23,14 +23,14 @@ class WithPersonalBest extends StatefulWidget {
   });
 
   final int exerciseId;
-  final Widget Function(BuildContext context, PersonalBest? best) builder;
+  final Widget Function(BuildContext context, ExerciseBests? bests) builder;
 
   @override
   State<WithPersonalBest> createState() => _WithPersonalBestState();
 }
 
 class _WithPersonalBestState extends State<WithPersonalBest> with DataRefresh {
-  PersonalBest? _best;
+  ExerciseBests? _best;
 
   /// What [_best] was last read for.
   (int, int?, DateTime?, WeightUnit)? _readFor;

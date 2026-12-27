@@ -164,21 +164,28 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
                   _kept.part(
                     'search',
                     const [],
-                    () => FTextField(
-                      hint: 'Search exercises',
-                      control: FTextFieldControl.managed(
-                        controller: _search,
-                        onChange: _onSearch,
+                    () => Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      onFocusChange: (focused) {
+                        if (focused) _library.prepareSearch();
+                      },
+                      child: FTextField(
+                        hint: 'Search exercises',
+                        control: FTextFieldControl.managed(
+                          controller: _search,
+                          onChange: _onSearch,
+                        ),
+                        textInputAction: TextInputAction.search,
+                        prefixBuilder: (context, style, variants) =>
+                            FTextField.prefixIconBuilder(
+                              context,
+                              style,
+                              variants,
+                              const Icon(FLucideIcons.search),
+                            ),
+                        clearable: (value) => value.text.isNotEmpty,
                       ),
-                      textInputAction: TextInputAction.search,
-                      prefixBuilder: (context, style, variants) =>
-                          FTextField.prefixIconBuilder(
-                            context,
-                            style,
-                            variants,
-                            const Icon(FLucideIcons.search),
-                          ),
-                      clearable: (value) => value.text.isNotEmpty,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -223,7 +230,10 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
               itemCount: count,
               findChildIndexCallback: (key) =>
                   key is ValueKey<int> ? places[key.value] : null,
-              itemBuilder: (context, index) => _row(shown[index]),
+              itemBuilder: (context, index) => _row(
+                shown[index],
+                ExerciseLibrary.machineFoundBy(_query, shown[index]),
+              ),
             ),
           ),
         const KeyboardRoom(),
@@ -231,12 +241,18 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
     );
   }
 
-  /// Kept by its exercise: one read again is another object.
-  Widget _row(Exercise exercise) {
+  /// Kept by its exercise: one read again is another object. [foundBy] is
+  /// the machine it was found by, when its name does not say why it is here.
+  Widget _row(Exercise exercise, String? foundBy) {
     final taken = widget.taken.contains(exercise.id);
     return _kept.part(
       ('row', exercise.id),
-      [identityHashCode(exercise), exercise.id == widget.selectedId, taken],
+      [
+        identityHashCode(exercise),
+        exercise.id == widget.selectedId,
+        taken,
+        foundBy,
+      ],
       () => MaxWidth(
         key: ValueKey<int>(exercise.id),
         child: FItem(
@@ -252,6 +268,8 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
           subtitle: Text(
             taken
                 ? widget.takenNote
+                : foundBy != null
+                ? 'Has $foundBy'
                 : exercise.primaryMuscle
                       .map((muscle) => muscle.scientificName)
                       .join(', '),

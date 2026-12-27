@@ -1,4 +1,5 @@
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/muscle.dart';
@@ -38,6 +39,57 @@ class SweepFixtures {
 // Single captured 'now': all seeded session times are fixed offsets from it so
 // timestamps don't drift between capture sizes (pixel-diff determinism).
 final _fixtureNow = DateTime.now();
+
+/// Three machines at [gymId] for Machine Chest Press: two that were logged
+/// on and compare, and one not used yet. An incline one compares roughly.
+Future<List<WorkoutSession>> _machineSessions(
+  TrackerRepository repo,
+  int gymId,
+  DateTime now,
+) async {
+  final library = await repo.exercises.getAll();
+  int idOf(String title) => library.firstWhere((e) => e.title == title).id;
+  final press = idOf('Machine Chest Press');
+  final machines = [
+    for (final (name, loading) in const [
+      ('Life Fitness', MachineLoading.stack),
+      ('Hammer Strength', MachineLoading.plates),
+      ('Technogym', MachineLoading.cable),
+    ])
+      (await repo.exercises.addMachine(
+        press,
+        name: name,
+        loading: loading,
+        gymId: gymId,
+      ))!,
+  ];
+  return [
+    for (final (i, (id, machineId, weight)) in [
+      (press, machines[0], 60.0),
+      (press, machines[1], 72.5),
+      (press, machines[0], 62.5),
+      (idOf('Incline Machine Chest Press'), null, 45.0),
+      (press, machines[1], 77.5),
+      (press, machines[0], 65.0),
+    ].indexed)
+      WorkoutSession(
+        title: 'Chest',
+        startTime: now.subtract(Duration(days: 110 - 10 * i, hours: 1)),
+        endTime: now.subtract(Duration(days: 110 - 10 * i)),
+        gymId: gymId,
+        sets: [
+          for (var k = 0; k < 3; k++)
+            WorkoutSet(
+              exerciseId: id,
+              machineId: machineId,
+              weight: weight,
+              reps: 10,
+              order: k,
+            ),
+        ],
+      ),
+  ];
+}
 
 Future<SweepFixtures> seedSweepFixtures(TrackerRepository repo) async {
   final exercises = await repo.exercises.getAll();
@@ -181,13 +233,15 @@ Future<SweepFixtures> seedSweepFixtures(TrackerRepository repo) async {
         ),
       ],
     ),
+    ...(await _machineSessions(repo, primaryGym.id, now)).reversed,
   ];
   for (final s in sessions) {
     await repo.sessions.put(s);
   }
+  await refreshGymFactors(repo, now: now);
 
   return SweepFixtures(
-    exercises: exercises,
+    exercises: await repo.exercises.getAll(),
     bench: bench,
     benchId: bench.id,
     inclineId: incline.id,

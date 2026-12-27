@@ -117,7 +117,7 @@ void main() {
       await enterSet(tester, weight: '10001');
       await addSet(tester);
 
-      expect(find.text('Must be between -1000 and 10000'), findsOneWidget);
+      expect(find.text('Must be between -1000 and 10000 kg'), findsOneWidget);
       expect(find.byType(ConfirmSheet), findsNothing);
       expect(cubit.state.sets, isEmpty);
     });

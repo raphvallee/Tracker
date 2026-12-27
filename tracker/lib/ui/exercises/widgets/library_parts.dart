@@ -52,7 +52,9 @@ String exerciseSubtitle(Exercise exercise) {
       muscleLabel(muscle).toLowerCase(),
   ]);
   return [
-    if (exercise.equipment.isNotEmpty)
+    if (exercise.machines.length > 1)
+      '${exercise.machines.length} machines'
+    else if (exercise.equipment.isNotEmpty)
       exercise.equipment.map((e) => e.displayName).join(', '),
     if (worked.isNotEmpty) worked,
   ].join(', ');
@@ -116,10 +118,12 @@ BoxDecoration tileDecoration(BuildContext context, {bool selected = false}) {
 FItem exerciseItem(
   BuildContext context,
   ExerciseLibrary library,
-  Exercise exercise,
-) {
+  Exercise exercise, {
+  String search = '',
+}) {
   final theme = context.theme;
   final activity = library.activityOf(exercise);
+  final foundBy = ExerciseLibrary.machineFoundBy(search, exercise);
   final quiet = theme.typography.body.xs.copyWith(
     color: theme.colors.mutedForeground,
   );
@@ -139,7 +143,7 @@ FItem exerciseItem(
       ],
     ),
     subtitle: Text(
-      exerciseSubtitle(exercise),
+      foundBy == null ? exerciseSubtitle(exercise) : 'Has $foundBy',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     ),
@@ -175,6 +179,7 @@ class ExerciseRows extends StatefulWidget {
     required this.library,
     required this.exercises,
     this.run,
+    this.search = '',
     this.arriving = false,
   });
 
@@ -183,6 +188,9 @@ class ExerciseRows extends StatefulWidget {
 
   /// Names the list, for one that changes in place: see [SteppedRows.run].
   final Object? run;
+
+  /// What was searched for: a row found by one of its machines names it.
+  final String search;
 
   /// Whether the card fades in: nobody sees its first frames.
   final bool arriving;
@@ -245,7 +253,9 @@ class _ExerciseRowsState extends State<ExerciseRows> {
           divider: .full,
           children: [
             for (final exercise in widget.exercises.take(count))
-              _kept.part(exercise.id, const [], () => _row(exercise)) as FItem,
+              _kept.part(exercise.id, [
+                ExerciseLibrary.machineFoundBy(widget.search, exercise),
+              ], () => _row(exercise)) as FItem,
           ],
         ),
         // About the room of the rows still to come.
@@ -255,7 +265,7 @@ class _ExerciseRowsState extends State<ExerciseRows> {
   );
 
   FItem _row(Exercise exercise) =>
-      exerciseItem(context, widget.library, exercise);
+      exerciseItem(context, widget.library, exercise, search: widget.search);
 }
 
 /// The small outlined "In split" mark beside an exercise the current split

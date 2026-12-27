@@ -52,13 +52,15 @@ The words the code and the UI share. How things behave is in the other pages; th
 | Training block | A point in time from which everything shown starts over. A filter, nothing is deleted. |
 | Carry-over | The percentage of the last block's weights a new block starts from. |
 | Home gym | The gym weights are measured against. The code says primary (`Gym.isPrimary`). |
-| Factor | Home kilograms per kilogram on one machine at another gym. |
-| Measured | A machine is measured at a gym once it has a factor there, estimated or set by hand. |
+| Machine | One of the machines an exercise is done on, named by the person. Without a name, a gym counts as having one. |
+| Baseline | The machine an exercise's others are measured against: the one used most at the home gym. |
+| Factor | Baseline kilograms per kilogram on one other machine. |
+| Measured | A machine is measured once logged workouts on it and on the baseline give it a factor. Nothing else measures it. |
 
 ## The app
 
 | Term | Meaning |
 | --- | --- |
 | Test mode | Runs the app on a throwaway database full of sample data. Hidden in production builds until five taps on the Settings footer. |
-| Hydrated state | A cubit's state saved as JSON and read back at launch. |
+| Hydrated state | A cubit's state saved on the device and read back at launch. |
 | Sweep | The test that renders every page to a PNG. |

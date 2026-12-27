@@ -992,8 +992,8 @@ class _DoneMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => WithPersonalBest(
     exerciseId: entry.exercise.exerciseId,
-    builder: (context, best) {
-      final record = best?.recordIn([
+    builder: (context, bests) {
+      final record = bests?.recordIn([
         for (final set in entry.sets) set.toWorkoutSet(),
       ]);
       return Semantics(

@@ -17,6 +17,7 @@ import 'package:tracker/domain/models/hold_time.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/utils/duration_input.dart';
 import 'package:tracker/utils/form_validators.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 /// What the set target sheet hands back: a new target (for this set, or
 /// every set of its type), or a request to delete the set.
@@ -417,9 +418,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
                 maxLines: 4,
                 keyboardType: TextInputType.multiline,
                 textCapitalization: TextCapitalization.sentences,
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(maxInstructionsLength),
-                ],
+                inputFormatters: [TextLimitFormatter(maxInstructionsLength)],
               ),
             ),
           if (widget.allowWarmup)

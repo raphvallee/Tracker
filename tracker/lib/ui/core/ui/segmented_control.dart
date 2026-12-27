@@ -103,9 +103,12 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>> {
   Widget _label(Segment<T> segment) {
     final minScale = widget.minLabelScale;
     if (minScale == null) {
-      return FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(segment.label, maxLines: 1),
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(segment.label, maxLines: 1),
+        ),
       );
     }
     return Padding(

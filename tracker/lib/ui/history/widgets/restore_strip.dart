@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
@@ -27,10 +28,11 @@ class RestoreStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final accents = TrackerAccents.of(context);
-    final day = dayLabel(discardedAt);
+    final format = dateFormatOf(context);
+    final day = dayLabel(discardedAt, format);
     final when =
         '${day[0].toUpperCase()}${day.substring(1)} at '
-        '${timeLabel(discardedAt)}';
+        '${timeLabel(discardedAt, format)}';
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
       decoration: BoxDecoration(
