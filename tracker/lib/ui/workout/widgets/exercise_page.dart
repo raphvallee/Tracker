@@ -54,6 +54,7 @@ import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/decimal_input.dart';
 import 'package:tracker/utils/duration_input.dart';
@@ -66,6 +67,7 @@ import 'exercise_at_gym.dart';
 import 'finish_workout.dart';
 import 'gym_conversion_card.dart';
 import 'hold_clock.dart';
+import 'machine_picker.dart';
 import 'machine_setup.dart';
 import 'personal_best.dart';
 import 'plan_bar.dart';
@@ -155,7 +157,7 @@ class _ExercisePageState extends State<ExercisePage> {
                   (
                     entry: entry,
                     atGym: loaded[i].atGym?.beside(entry.exercise),
-                    best: loaded[i].best,
+                    bests: loaded[i].bests,
                   ),
               ],
               run: run,
@@ -221,7 +223,7 @@ class _ExercisePageState extends State<ExercisePage> {
 
 /// What an exercise brings to the workout's gym and has to beat for a PR:
 /// null until each has loaded.
-typedef _Loaded = ({ExerciseAtGym? atGym, PersonalBest? best});
+typedef _Loaded = ({ExerciseAtGym? atGym, ExerciseBests? bests});
 
 /// Builds with what each of [entries] brings to a workout at [gymId], in
 /// their order.
@@ -245,10 +247,11 @@ class _WithExercisesAtGym extends StatelessWidget {
     return WithExerciseAtGym(
       exerciseId: id,
       gymId: gymId,
+      machineId: entries[loaded.length].exercise.machineId,
       builder: (context, atGym) => WithPersonalBest(
         exerciseId: id,
-        builder: (context, best) =>
-            _from(context, [...loaded, (atGym: atGym, best: best)]),
+        builder: (context, bests) =>
+            _from(context, [...loaded, (atGym: atGym, bests: bests)]),
       ),
     );
   }
@@ -268,7 +271,7 @@ typedef _LaneView = ({
 typedef _LaneData = ({
   WorkoutEntry entry,
   ExerciseAtGym? atGym,
-  PersonalBest? best,
+  ExerciseBests? bests,
 });
 
 /// One exercise's sets on the page. A superset's page has a lane for each of
@@ -277,7 +280,7 @@ class _Lane {
   _Lane(_LaneData data, {required this.cubit})
     : entry = data.entry,
       atGym = data.atGym,
-      best = data.best,
+      bests = data.bests,
       toRestore = [...data.entry.exercise.typed];
 
   final WorkoutCubit cubit;
@@ -287,8 +290,33 @@ class _Lane {
   /// setup there.
   ExerciseAtGym? atGym;
 
-  /// The best ever before this workout, which a PR beats.
-  PersonalBest? best;
+  /// The bests ever before this workout, one of which a PR beats.
+  ExerciseBests? bests;
+
+  /// The machine the next set is done on; null while they have no names.
+  int? get machineId => atGym?.machine?.id;
+
+  /// The machine of the set at [index]: its own once logged.
+  int? machineAt(int index) {
+    final sets = liveSets;
+    return index >= 0 && index < sets.length
+        ? sets[index].machineId
+        : machineId;
+  }
+
+  /// What the set at [index] has to beat for a PR.
+  PersonalBest? bestAt(int index) => bests?.on(machineAt(index));
+
+  /// Last time's set beside the row at [index]; null without one, and for a
+  /// set logged on another machine than the one last time's now read for.
+  WorkoutSet? lastAt(int index) {
+    final last = previous?.sets;
+    if (last == null || index < 0 || index >= last.length) return null;
+    final sets = liveSets;
+    return index < sets.length && !(atGym?.isOnMachine(sets[index]) ?? true)
+        ? null
+        : last[index];
+  }
 
   /// Whether the rows are prefilled with last time's sets (the setting).
   bool prefill = true;
@@ -772,7 +800,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       lane
         ..entry = widget.lanes[i].entry
         ..atGym = widget.lanes[i].atGym
-        ..best = widget.lanes[i].best
+        ..bests = widget.lanes[i].bests
         ..prefill = widget.prefill
         ..hold = widget.hold?.exerciseId == lane.exerciseId
             ? widget.hold
@@ -1033,10 +1061,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final lead = lane.lead;
     double? previousWeight;
     double? previousReps;
+    // Weights logged on another machine say nothing about the next set's.
+    final here = sets.isEmpty || (lane.atGym?.isOnMachine(sets.last) ?? true)
+        ? sets
+        : const <ActiveSet>[];
     for (var i = 0; i < lane.rows.length; i++) {
       if (i < sets.length) {
         ghosts.add(SetGhost.none);
-        previousWeight = sets[i].weight;
+        previousWeight = here.isEmpty ? null : sets[i].weight;
         previousReps = sets[i].reps;
         continue;
       }
@@ -1052,7 +1084,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 previousReps: previousReps,
               ),
               index: i,
-              logged: sets,
+              logged: here,
               atGym: lane.atGym,
               unit: weightUnitOf(context),
             )
@@ -1100,18 +1132,21 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// The row of [lane] holding this workout's PR, or null.
   int? _recordIndex(_Lane lane, List<ActiveSet> sets) =>
-      lane.best?.recordIn([for (final set in sets) set.toWorkoutSet()]);
+      lane.bests?.recordIn([for (final set in sets) set.toWorkoutSet()]);
 
   /// What the set at [index] has to beat: the best ever, this workout's
   /// other sets included.
   PersonalBest? _bestFor(_Lane lane, int index, List<ActiveSet> sets) {
-    final best = lane.best;
-    if (best == null) return null;
+    final best = lane.bestAt(index);
+    final bests = lane.bests;
+    if (best == null || bests == null) return null;
+    final machineId = lane.machineAt(index);
     final others = [
       for (final (i, set) in sets.indexed)
-        if (i != index) set.toWorkoutSet(),
+        if (i != index && (!bests.perMachine || set.machineId == machineId))
+          set.toWorkoutSet(),
     ];
-    final record = best.recordIn(others);
+    final record = bests.recordIn(others);
     if (record == null) return best;
     final set = others[record];
     return PersonalBest(best.timed ? set.reps : set.weight, timed: best.timed);
@@ -1514,10 +1549,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final ruler = entry == NumberEntry.keypadRuler;
     final value = _stepBase(field.row, field.kind, ghost);
     void onStep(int steps) => _step(field.row, field.kind, steps);
-    final previous = lane.previous?.sets;
-    final last = previous == null || index >= previous.length
-        ? null
-        : previous[index];
+    final last = lane.lastAt(index);
     return field.kind == _Kind.weight
         ? KeypadSteps.weight(
             ruler: ruler,
@@ -1682,10 +1714,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// The set at [index] last time, to hold a doubtful value against.
   ConfirmValue? _lastTimeAt(_Lane lane, int index) {
-    final previous = lane.previous;
-    if (previous == null || index >= previous.sets.length) return null;
-    final set = previous.sets[index];
-    final percent = previous.carryOverPercent;
+    final set = lane.lastAt(index);
+    if (set == null) return null;
+    final percent = lane.previous?.carryOverPercent;
     return (
       value:
           '${lane.atGym?.converted ?? false ? '≈ ' : ''}'
@@ -1861,6 +1892,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         type: warmup ? SetType.warmup : SetType.working,
         rpe: row.rpe,
         note: row.note,
+        machineId: lane.machineId,
       );
       isRecord ? Haptics.record() : Haptics.success();
       // Logging into a row past the base rows keeps the row count.
@@ -2466,7 +2498,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   List<Object?> _gymSide(_Lane lane) => [
     lane.atGym?.exercise,
     lane.atGym?.gym,
-    lane.atGym?.home,
+    lane.atGym?.machine,
+    lane.atGym?.machines.length,
     lane.atGym?.logged,
     lane.atGym?.conversion,
     lane.entry.exercise.pattern,
@@ -2489,6 +2522,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           ..._swapNotice(context, lane),
+          ..._machine(context, lane),
           ..._conversion(context, lane),
           ..._machineSetup(context, lane),
           ..._carryOverNote(context, lane),
@@ -2541,6 +2575,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           children: <Widget>[
             for (final lane in _lanes) ...[
               ..._swapNotice(context, lane),
+              ..._machine(context, lane),
               ..._conversion(context, lane),
               if (lane.atGym?.setupNote != null)
                 ..._machineSetup(context, lane),
@@ -2653,9 +2688,19 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 gymName: gym.name,
                 exerciseId: lane.exerciseId,
                 exerciseName: lane.name,
+                machine: lane.atGym?.machine,
               ),
             ),
         ],
+        if (lane.atGym case final atGym?
+            when atGym.isMachine && atGym.machines.isEmpty)
+          MenuAction(
+            icon: machineIcon,
+            label: _isSuperset
+                ? 'Another machine for ${lane.name}'
+                : 'On a different machine',
+            onPress: () => _pickMachine(lane),
+          ),
         if (_isSuperset)
           MenuAction(
             icon: FLucideIcons.unlink2,
@@ -2705,14 +2750,60 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     ];
   }
 
-  /// Last time's weights converted from another gym's machine.
+  /// Which of the exercise's machines the next sets are on.
+  List<Widget> _machine(BuildContext context, _Lane lane) {
+    final machine = lane.atGym?.machine;
+    if (machine == null) return const [];
+    return <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+        child: SwapNotice(
+          icon: machineIcon,
+          text: _inOrder
+              ? '${lane.name}: ${machineLabel(machine)}'
+              : machineLabel(machine),
+          action: 'Change',
+          onPress: () => _pickMachine(lane),
+        ),
+      ),
+    ];
+  }
+
+  /// Asks which machine the next sets are on, or for a new one's name while
+  /// there is none to choose from.
+  Future<void> _pickMachine(_Lane lane) async {
+    final atGym = lane.atGym;
+    final exercise = atGym?.exercise;
+    if (atGym == null || exercise == null) return;
+    _unfocus();
+    // The gym may be one deleted since the workout started.
+    final gymId = atGym.gym?.id;
+    final loggedEarlier = lane.liveSets.any((set) => set.machineId == null);
+    final id = atGym.machines.isEmpty
+        ? await showAddMachineSheet(
+            context,
+            exercise: exercise,
+            gymId: gymId,
+            loggedEarlier: loggedEarlier,
+          )
+        : await showMachinePicker(
+            context,
+            exercise: exercise,
+            gymId: gymId,
+            selectedId: atGym.machine?.id,
+            last: atGym.logged,
+            loggedEarlier: loggedEarlier,
+          );
+    if (id != null && mounted) _cubit.pickMachine(lane.exerciseId, id);
+  }
+
+  /// Last time's weights converted from another machine.
   List<Widget> _conversion(BuildContext context, _Lane lane) {
     final atGym = lane.atGym;
     final conversion = atGym?.conversion;
     final logged = atGym?.logged;
     final top = logged?.topSet;
     if (atGym == null ||
-        atGym.gym == null ||
         !atGym.isMachine ||
         conversion == null ||
         !conversion.isKnown ||
@@ -2756,6 +2847,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           gymName: gym.name,
           exerciseId: lane.exerciseId,
           exerciseName: lane.name,
+          machine: atGym.machine,
           note: atGym.setupNote,
           showsName: _inOrder,
         ),
@@ -2854,9 +2946,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// null when there is none, or when [ghost] already shows it as the
   /// placeholder.
   String? _lastValue(_Lane lane, int index, _Kind kind, {SetGhost? ghost}) {
-    final sets = lane.previous?.sets;
-    if (sets == null || index >= sets.length) return null;
-    final set = sets[index];
+    final set = lane.lastAt(index);
+    if (set == null) return null;
     // A timed set held without weight has none to recall.
     if (kind == _Kind.weight && lane.timed && set.weight == 0) return null;
     final value = kind == _Kind.weight
@@ -2981,7 +3072,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       (_inOrder, tiedAbove, tiedBelow, gap),
       _rpeAt(lane, index, sets),
       (_noteAt(lane, index, sets), lane.lastNotes[index]),
-      (comparison != null, record, lane.best),
+      (comparison != null, record, lane.bestAt(index)),
       (
         _lastValue(lane, index, _Kind.weight),
         _lastValue(lane, index, _Kind.reps),
@@ -3075,7 +3166,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           logged: index < sets.length,
           comparing: comparison != null,
           record: record,
-          best: lane.best,
+          best: lane.bestAt(index),
           still: _still,
           onOpening: _followOpening,
           builder: (context, motion, looks) => _setRow(
@@ -3668,7 +3759,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final theme = context.theme;
     final colors = theme.colors;
     final error = row.weightError ?? row.repsError;
-    final best = row.lane.best;
+    final best = row.lane.bestAt(row.index);
     final lit = motion.litAt(0.26);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3922,7 +4013,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final holding = hold?.isRunning ?? false;
     final t = motion.open;
     final lit = motion.litAt(0.26);
-    final best = lane.best;
+    final best = lane.bestAt(index);
     final shown = open || t > 0;
     final hasTime = logged || row.reps.text.isNotEmpty;
     final last = _lastValue(lane, index, _Kind.reps);
@@ -4224,8 +4315,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   bool _isLastWarmup(_Lane lane, int index) {
-    final sets = lane.previous?.sets;
-    return sets != null && index < sets.length && sets[index].isWarmup;
+    return lane.lastAt(index)?.isWarmup ?? false;
   }
 
   void _onTyped() {
@@ -4290,9 +4380,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         );
       }
     }
-    final sets = lane.previous?.sets;
-    if (sets == null || index >= sets.length) return null;
-    final last = sets[index];
+    final last = lane.lastAt(index);
+    if (last == null) return null;
     if (last.isWarmup != warmup) return null;
     return compareWithLast(
       timed: lane.timed,
@@ -4397,7 +4486,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final opened = last == null
         ? (kind == _Kind.weight ? weightUnitOf(context).symbol : 'reps')
         : 'last $last';
-    final best = lane.best;
+    final best = lane.bestAt(index);
 
     Widget? stepper(int direction) => bare || !large
         ? null
@@ -4659,7 +4748,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     String label, {
     required double lit,
   }) {
-    final best = row.lane.best;
+    final best = row.lane.bestAt(row.index);
     final logged = _spoken(
       row,
       label == 'W' ? 'Warm-up logged' : 'Set $label logged',

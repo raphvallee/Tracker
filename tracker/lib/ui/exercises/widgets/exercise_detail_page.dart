@@ -29,6 +29,7 @@ import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/exercises/widgets/across_gyms.dart';
+import 'package:tracker/ui/exercises/widgets/exercise_machines.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
 
 class ExerciseDetailPage extends StatefulWidget {
@@ -299,6 +300,14 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                   ),
                   const SizedBox(height: 8),
                   if (best1rm != null) GraphPanel(series: best1rm),
+                  if (convertsAcrossGyms(exercise)) ...[
+                    const SizedBox(height: 24),
+                    ExerciseMachines(
+                      exercise: exercise,
+                      sessions: _allSessions,
+                      gyms: _gyms,
+                    ),
+                  ],
                   if (AcrossGyms.showsFor(exercise, _gyms)) ...[
                     const SizedBox(height: 24),
                     AcrossGyms(
