@@ -214,7 +214,9 @@ class MyApp extends StatelessWidget {
     return SettingsScope(
       child: PersonalRecordsScope(
         child: MaterialApp(
-          supportedLocales: FLocalizations.supportedLocales,
+          // Only the languages the app is translated into. Before adding one that
+          // reads right to left, handle TabGlow, which measures from the left.
+          supportedLocales: const [Locale('en')],
           localizationsDelegates: const [
             ...FLocalizations.localizationsDelegates,
             GlobalMaterialLocalizations.delegate,
