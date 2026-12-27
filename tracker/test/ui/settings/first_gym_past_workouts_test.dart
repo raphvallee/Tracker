@@ -16,6 +16,7 @@ import 'package:tracker/ui/settings/widgets/gyms_page.dart';
 
 import '../../../testing/fakes/in_memory_storage.dart';
 import '../../../testing/isar_app_helpers.dart';
+import '../../../testing/session_edit_helpers.dart';
 import '../../../testing/test_helpers.dart';
 
 void main() {
@@ -46,8 +47,8 @@ void main() {
       ]);
     });
     Future<List<int?>> gymIds() async {
-      final sessions = await tester.runAsync(repo.sessions.getAll);
-      sessions!.sort((a, b) => a.title.compareTo(b.title));
+      final sessions = await runWithApp(tester, repo.sessions.getAll);
+      sessions.sort((a, b) => a.title.compareTo(b.title));
       return [for (final session in sessions) session.gymId];
     }
 
@@ -71,12 +72,17 @@ void main() {
     await pumpRounds(tester);
     await tester.tap(find.text('Yes, add 2 workouts'));
     await pumpUntil(tester, find.text('Undo'));
-    final gym = (await tester.runAsync(repo.gyms.getAll))!.single;
+    final gym = (await runWithApp(tester, repo.gyms.getAll)).single;
     expect(await gymIds(), [gym.id, gym.id, 99]);
 
     // The toast slides in before it takes taps.
     await pumpRounds(tester);
     await tester.tap(find.widgetWithText(FButton, 'Undo'));
+    await waitForRealIo(
+      tester,
+      () async =>
+          (await repo.sessions.getAll()).every((s) => s.gymId != gym.id),
+    );
     await pumpRounds(tester, 10);
     expect(find.text('Undo'), findsNothing);
     expect(await gymIds(), [null, null, 99]);
