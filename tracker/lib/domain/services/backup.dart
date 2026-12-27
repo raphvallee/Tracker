@@ -222,6 +222,7 @@ class BackupMerge {
     required this.skippedSplits,
     this.updatedGyms = const [],
     this.droppedFactors = 0,
+    this.numberedGyms = const [],
   });
 
   final List<Exercise> exercises;
@@ -241,6 +242,9 @@ class BackupMerge {
   /// Factors set by hand left out: nothing links the home gym they were
   /// measured against to the one here.
   final int droppedFactors;
+
+  /// The names new gyms got because theirs was taken by another gym here.
+  final List<String> numberedGyms;
 
   bool get isEmpty =>
       exercises.isEmpty &&
@@ -346,7 +350,7 @@ BackupMerge planBackupMerge(
         if (!claimed.contains(s.id) && samePlan(s, entry)) s,
     ];
     final renamed =
-        alike.where((s) => _isNumbered(s.title, name)).firstOrNull ??
+        alike.where((s) => _isNumbered(s.title, split.title)).firstOrNull ??
         (entry.days.any((d) => d.exercises.isNotEmpty)
             ? alike.firstOrNull
             : null);
@@ -413,6 +417,7 @@ BackupMerge planBackupMerge(
     gyms: gyms.added,
     updatedGyms: gyms.updated,
     droppedFactors: gyms.droppedFactors,
+    numberedGyms: gyms.numbered,
     splits: newSplits,
     sessions: newSessions,
     skippedSessions: skippedSessions,
@@ -424,9 +429,10 @@ BackupMerge planBackupMerge(
 /// new. Two never share one.
 ///
 /// A gym is one here when the workouts already here say so, under any name.
-/// Without that, the name and description must agree, and one of the two
-/// must hold nothing or both the same setups and marks. Two gyms that each
-/// hold their own records stay apart, however alike their names.
+/// Without that, the only gym of a name on each side is the same one, unless
+/// both are described and differently. Of several with a name, the
+/// descriptions must agree, and no workouts be at either, or one of the two
+/// hold nothing, or both the same setups and marks.
 Map<int, Gym> _matchGyms(
   Backup incoming,
   Backup current,
@@ -453,7 +459,7 @@ Map<int, Gym> _matchGyms(
   int most(Gym gym) => shared[gym.id]?.values.fold<int>(0, math.max) ?? 0;
   bool named(Gym other, Gym gym) =>
       normalizedName(other.name) == normalizedName(gym.name) ||
-      _isNumbered(other.name, normalizedName(gym.name));
+      _isNumbered(other.name, gym.name);
   for (final gym in [...incoming.gyms]..sort((a, b) => most(b) - most(a))) {
     final counts = shared[gym.id];
     if (counts == null) continue;
@@ -481,13 +487,39 @@ Map<int, Gym> _matchGyms(
     for (final row in gym.perExerciseMultipliers)
       if (row.manual) ('factor', idHere(row.exerciseId)),
   };
-  bool same(Gym gym, Gym other) {
-    if ((gym.description ?? '').trim() != (other.description ?? '').trim()) {
-      return false;
+  String about(Gym gym) => (gym.description ?? '').trim();
+  List<Gym> called(List<Gym> gyms, String name) => [
+    for (final g in gyms)
+      if (normalizedName(g.name) == name) g,
+  ];
+  for (final gym in incoming.gyms) {
+    if (matches.containsKey(gym.id)) continue;
+    final name = normalizedName(gym.name);
+    final ours = called(current.gyms, name);
+    if (ours.length != 1 || called(incoming.gyms, name).length != 1) continue;
+    final other = ours.single;
+    if (claimed.contains(other.id) ||
+        (about(gym).isNotEmpty &&
+            about(other).isNotEmpty &&
+            about(gym) != about(other))) {
+      continue;
     }
+    matches[gym.id] = other;
+    claimed.add(other.id);
+  }
+
+  bool same(Gym gym, Gym other) {
+    if (about(gym) != about(other)) return false;
     final theirs = marks(gym, (id) => exerciseMap[id]);
     final ours = marks(other, (id) => id);
-    return (theirs.isEmpty && !workouts.containsKey(gym.id)) ||
+    // An earlier add left out what it could not convert, so without
+    // workouts there this gym may hold less here than in the backup.
+    final unused =
+        !workouts.containsKey(gym.id) &&
+        (!trained.contains(other.id) ||
+            (ours.isNotEmpty && theirs.containsAll(ours)));
+    return unused ||
+        (theirs.isEmpty && !workouts.containsKey(gym.id)) ||
         (ours.isEmpty && !trained.contains(other.id)) ||
         (theirs.isNotEmpty &&
             theirs.length == ours.length &&
@@ -497,9 +529,12 @@ Map<int, Gym> _matchGyms(
   for (final gym in incoming.gyms) {
     if (matches.containsKey(gym.id)) continue;
     final name = normalizedName(gym.name);
+    final plain = called(current.gyms, name);
+    // "Fitness 24" is a numbered "Fitness" only beside a "Fitness".
     final candidates = [
-      ...current.gyms.where((g) => normalizedName(g.name) == name),
-      ...current.gyms.where((g) => _isNumbered(g.name, name)),
+      ...plain,
+      if (plain.isNotEmpty)
+        ...current.gyms.where((g) => _isNumbered(g.name, gym.name)),
     ];
     for (final other in candidates) {
       if (claimed.contains(other.id) || !same(gym, other)) continue;
@@ -518,7 +553,13 @@ Map<int, Gym> _matchGyms(
 /// is turned into this home's, as `rebasedOn` does: through the factor
 /// between the two homes for that machine, from either side. Without one it
 /// is left out. Estimates are worked out again after an add.
-({Map<int, int> ids, List<Gym> added, List<Gym> updated, int droppedFactors})
+({
+  Map<int, int> ids,
+  List<Gym> added,
+  List<Gym> updated,
+  int droppedFactors,
+  List<String> numbered,
+})
 _mergeGyms(
   Backup incoming,
   Backup current,
@@ -529,6 +570,7 @@ _mergeGyms(
   final ids = {for (final e in matches.entries) e.key: e.value.id};
   final added = <Gym>[];
   final updated = <Gym>[];
+  final numbered = <String>[];
   final taken = {for (final g in current.gyms) normalizedName(g.name)};
   var id = freeId;
   var order = current.gyms.fold(0, (last, g) => math.max(last, g.order)) + 1;
@@ -551,7 +593,7 @@ _mergeGyms(
     int? Function(int id) idHere,
   ) => {
     for (final row in gym?.perExerciseMultipliers ?? const [])
-      ?idHere(row.exerciseId): row,
+      if (_isFactor(row.multiplier)) ?idHere(row.exerciseId): row,
   };
   final back = rowsOf(ourHomeThere, (id) => exerciseMap[id]);
   final forth = rowsOf(theirHomeHere, (id) => id);
@@ -574,26 +616,22 @@ _mergeGyms(
     final setups = [...?match?.machineSetups];
     final unavailable = [...?match?.unavailableExercises];
     var changed = false;
+    // A row here stays as it is: its factor may be back on the estimate.
     void factor(GymExerciseMultiplier row) {
-      final kept = rows[row.exerciseId];
-      if (kept != null && (kept.manual || !row.manual)) return;
-      // A factor set by hand is what this device lacks; its estimate stays.
-      rows[row.exerciseId] = GymExerciseMultiplier(
-        exerciseId: row.exerciseId,
-        multiplier: row.multiplier,
-        manual: row.manual,
-        estimate: kept?.estimate ?? row.estimate,
-        samples: kept?.samples ?? row.samples,
-        spread: kept?.spread ?? row.spread,
-      );
+      if (rows.containsKey(row.exerciseId) || !_isFactor(row.multiplier)) {
+        return;
+      }
+      rows[row.exerciseId] = row;
       changed = true;
     }
 
     final isOurHome = home != null && ids[gym.id] == home.id;
     for (final row in gym.perExerciseMultipliers) {
       final exercise = exerciseMap[row.exerciseId];
-      if (exercise == null) continue;
+      if (exercise == null || !_isFactor(row.multiplier)) continue;
       if (sameHome) {
+        // An estimate is worked out again after the add.
+        if (!row.manual && match != null) continue;
         factor(_factorRow(exercise, row.multiplier, from: row));
       } else if (!row.manual) {
         continue;
@@ -602,7 +640,7 @@ _mergeGyms(
         if (theirHome == null) dropped++;
       } else if (link(exercise) case final ratio?) {
         factor(_factorRow(exercise, row.multiplier * ratio));
-      } else if (!(rows[exercise]?.manual ?? false)) {
+      } else if (!rows.containsKey(exercise)) {
         dropped++;
       }
     }
@@ -627,12 +665,22 @@ _mergeGyms(
       unavailable.add(exercise);
       changed = true;
     }
+    if (match != null &&
+        (match.description ?? '').trim().isEmpty &&
+        (gym.description ?? '').trim().isNotEmpty) {
+      changed = true;
+    }
     if (match != null && !changed) continue;
     final name = match?.name ?? freeName(gym.name, taken);
+    if (match == null && name != clipText(gym.name, maxNameLength).trim()) {
+      numbered.add(name);
+    }
     taken.add(normalizedName(name));
     final merged = Gym(
       name: name,
-      description: match == null ? gym.description : match.description,
+      description: match == null || (match.description ?? '').trim().isEmpty
+          ? gym.description
+          : match.description,
       // A new one never takes over as the primary gym.
       isPrimary: match?.isPrimary ?? (current.gyms.isEmpty && gym.isPrimary),
       order: match?.order ?? order++,
@@ -642,7 +690,13 @@ _mergeGyms(
     )..id = ids[gym.id]!;
     (match == null ? added : updated).add(merged);
   }
-  return (ids: ids, added: added, updated: updated, droppedFactors: dropped);
+  return (
+    ids: ids,
+    added: added,
+    updated: updated,
+    droppedFactors: dropped,
+    numbered: numbered,
+  );
 }
 
 /// A factor row for [exerciseId]: [from] with its estimate, or without one,
@@ -655,16 +709,27 @@ GymExerciseMultiplier _factorRow(
   exerciseId: exerciseId,
   multiplier: multiplier,
   manual: from?.manual ?? true,
-  estimate: from?.estimate,
+  estimate: _isFactor(from?.estimate ?? 0) ? from?.estimate : null,
   samples: from?.samples ?? 0,
-  spread: from?.spread ?? 0,
+  spread: (from?.spread ?? 0).isFinite ? from?.spread ?? 0 : 0,
 );
 
-/// Whether [title] is [name] (normalized) numbered by [freeName].
+/// Anything else is stored as it is and breaks later exports.
+bool _isFactor(double value) => value.isFinite && value > 0;
+
+/// Whether [title] is [name] numbered by [freeName], which clips a long name
+/// to make room for the number.
 bool _isNumbered(String title, String name) {
   final other = normalizedName(title);
-  return other.startsWith('$name ') &&
-      int.tryParse(other.substring(name.length + 1)) != null;
+  final space = other.lastIndexOf(' ');
+  if (space < 0 || int.tryParse(other.substring(space + 1)) == null) {
+    return false;
+  }
+  final base = clipText(
+    clipText(name, maxNameLength).trim(),
+    maxNameLength - (other.length - space),
+  );
+  return other.substring(0, space) == normalizedName(base);
 }
 
 int _minute(DateTime time) =>

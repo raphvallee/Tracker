@@ -440,5 +440,80 @@ void main() {
         isEmpty,
       );
     });
+
+    test('takes the only gym of a name for the same, and adds it once', () {
+      Backup phone({
+        required List<Gym> gyms,
+        List<WorkoutSession> sessions = const [],
+      }) => Backup(
+        exportedAt: DateTime.utc(2026, 11, 17),
+        exercises: [_exercise(1, 'Chest press'), _exercise(2, 'Pec deck')],
+        gyms: gyms,
+        splits: const [],
+        sessions: sessions,
+      );
+      Gym gym(
+        int id,
+        String name, {
+        bool isPrimary = false,
+        String? description,
+        List<int> manual = const [],
+      }) => Gym(
+        name: name,
+        description: description,
+        isPrimary: isPrimary,
+        perExerciseMultipliers: [
+          for (final exercise in manual)
+            GymExerciseMultiplier(
+              exerciseId: exercise,
+              multiplier: 0.5,
+              manual: true,
+            ),
+        ],
+      )..id = id;
+      BackupMerge add(Backup from, Backup to) =>
+          planBackupMerge(from, to, free: (exercise: 3, gym: 9, split: 1));
+
+      // Both trained at their home gym, never on the same day.
+      final home = add(
+        phone(
+          gyms: [gym(1, 'Gym', isPrimary: true)],
+          sessions: [_session(1, DateTime.utc(2026, 11, 2), 1, gymId: 1)],
+        ),
+        phone(
+          gyms: [gym(4, 'Gym', isPrimary: true)],
+          sessions: [_session(1, DateTime.utc(2026, 11, 6), 1, gymId: 4)],
+        ),
+      );
+      expect(home.gyms, isEmpty);
+      expect(home.sessions.single.gymId, 4);
+
+      // Another "Hotel", with one factor that converts and one that cannot.
+      final theirs = phone(
+        gyms: [
+          gym(1, 'A', isPrimary: true),
+          gym(2, 'Bee', manual: [1]),
+          gym(3, 'Hotel', description: 'Paris', manual: [1, 2]),
+        ],
+      );
+      final ours = phone(
+        gyms: [
+          gym(1, 'Bee', isPrimary: true),
+          gym(2, 'Hotel', description: 'Berlin'),
+        ],
+      );
+      final first = add(theirs, ours);
+      expect(first.numberedGyms, ['Hotel 2']);
+      expect(first.droppedFactors, 1);
+      final again = add(theirs, phone(gyms: [...ours.gyms, ...first.gyms]));
+      expect(again.isEmpty, isTrue);
+
+      // "Fitness 24" is not a numbered "Fitness" with no "Fitness" here.
+      final other = add(
+        phone(gyms: [gym(1, 'Fitness')]),
+        phone(gyms: [gym(1, 'Fitness 24')]),
+      );
+      expect(other.gyms.single.name, 'Fitness');
+    });
   });
 }

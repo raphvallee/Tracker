@@ -320,6 +320,8 @@ String _mergeSummary(BackupMerge merge) {
       : ' ${_count(dropped, 'weight factor')} set by hand left out: '
             "${dropped == 1 ? "it can't" : "they can't"} be compared with "
             'your home gym.';
+  final numbered = merge.numberedGyms;
+  final addedAs = numbered.isEmpty ? '' : ' Added as ${_and(numbered)}.';
   final skipped = merge.skippedSessions + merge.skippedSplits;
   final already = skipped == 0
       ? ''
@@ -330,8 +332,9 @@ String _mergeSummary(BackupMerge merge) {
         ? 'Everything in it is already here.'
         : leftOut.trimLeft();
   }
-  final list = added.length == 1
-      ? added.single
-      : '${added.sublist(0, added.length - 1).join(', ')} and ${added.last}';
-  return 'Added $list.$already$leftOut';
+  return 'Added ${_and(added)}.$addedAs$already$leftOut';
 }
+
+String _and(List<String> items) => items.length == 1
+    ? items.single
+    : '${items.sublist(0, items.length - 1).join(', ')} and ${items.last}';
