@@ -59,8 +59,8 @@ class _EffortSheet extends StatelessWidget {
         ? accents.liveForeground
         : theme.colors.background;
 
-    Widget value(int n) {
-      final stored = scale.toRpe(n.toDouble());
+    Widget value(double n) {
+      final stored = scale.toRpe(n);
       final label = formatEffort(scale, stored);
       final selected = current == label;
       return FTappable(
@@ -84,24 +84,42 @@ class _EffortSheet extends StatelessWidget {
             color: selected ? selectedFill : theme.colors.muted,
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Text(
-            label,
-            style: theme.typography.body.md.copyWith(
-              fontWeight: FontWeight.w700,
-              color: selected ? selectedText : null,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: theme.typography.body.md.copyWith(
+                fontWeight: FontWeight.w700,
+                color: selected ? selectedText : null,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ),
       );
     }
 
-    // Six even columns: 0 to 5, then for RPE 6 to 10 nearer the thumb.
-    Widget row(int from, int to) => Row(
+    // A half step (imported or sample data) gets a button of its own, in
+    // order, so it shows as marked and can be cleared.
+    final rated = rpe == null ? null : scale.fromRpe(rpe!);
+    final last = scale == EffortScale.rpe ? 10 : EffortScale.openRir;
+    final values = <double>[
+      for (var n = 0; n <= last; n++) n.toDouble(),
+      if (rated != null && !isOpenRir(scale, rpe!) && rated % 1 != 0) rated,
+    ]..sort();
+    // RIR stays on one row. RPE takes two of six, the high end nearer the
+    // thumb.
+    final columns = scale == EffortScale.rpe ? 6 : values.length;
+
+    Widget row(int from) => Row(
       children: <Widget>[
-        for (var n = from; n < from + 6; n++) ...[
-          if (n > from) const SizedBox(width: 6),
-          Expanded(child: n <= to ? value(n) : const SizedBox.shrink()),
+        for (var i = from; i < from + columns; i++) ...[
+          if (i > from) const SizedBox(width: 6),
+          Expanded(
+            child: i < values.length
+                ? value(values[i])
+                : const SizedBox.shrink(),
+          ),
         ],
       ],
     );
@@ -125,10 +143,9 @@ class _EffortSheet extends StatelessWidget {
             style: muted,
           ),
           const SizedBox(height: 14),
-          row(0, 5),
-          if (scale == EffortScale.rpe) ...[
-            const SizedBox(height: 6),
-            row(6, 10),
+          for (var from = 0; from < values.length; from += columns) ...[
+            if (from > 0) const SizedBox(height: 6),
+            row(from),
           ],
           const SizedBox(height: 12),
           Text(

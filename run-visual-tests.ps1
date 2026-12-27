@@ -2,7 +2,7 @@
 #
 #Usage:  pwsh ./run-visual-tests.ps1 [-NoClean] [-Size 375x667]
 #
-#Renders every app page/dialog at 375x667 (iPhone SE, 2nd gen), 320x568,
+#Renders every app page/sheet at 375x667 (iPhone SE, 2nd gen), 320x568,
 #800x600 and 1280x720 with real Inter text and Lucide/Material icon fonts,
 #writing PNGs plus manifest.json to tracker/build/test_screenshots/
 #(gitignored). CI runs only the 375x667 sweep; the other sizes are manual.

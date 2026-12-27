@@ -19,6 +19,7 @@ class WorkoutSplitRepository {
 
   Future<int> put(WorkoutSplit split) => _isar.writeTxn(() async {
     await RecordIds(_isar).assign(splits: [split]);
+    split.assignDayIds();
     return _isar.workoutSplits.put(split);
   });
 

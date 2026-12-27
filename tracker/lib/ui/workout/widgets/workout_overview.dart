@@ -265,7 +265,10 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
     final cubit = context.read<WorkoutCubit>();
     final exercise = await pushTo<Exercise>(
       context,
-      const ExercisePickerPage(),
+      ExercisePickerPage(
+        taken: takenIn(cubit.state),
+        takenNote: takenInWorkout,
+      ),
     );
     if (exercise == null || !context.mounted) return;
     final added = cubit.addExercise(
@@ -776,7 +779,10 @@ class _EntryTile extends StatelessWidget {
       subtitle = _WithPrevious(
         exerciseId: entry.exercise.exerciseId,
         builder: (context, atGym) {
-          final top = entry.sets.isEmpty ? atGym?.previous?.topSet : null;
+          final held = atGym?.exercise?.timed ?? false;
+          final top = entry.sets.isEmpty
+              ? atGym?.previous?.topSet(timed: held)
+              : null;
           final detail = _upcomingDetail(
             entry,
             timed: atGym?.exercise?.timed ?? false,
@@ -993,8 +999,8 @@ class _DoneMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => WithPersonalBest(
     exerciseId: entry.exercise.exerciseId,
-    builder: (context, best) {
-      final record = best?.recordIn([
+    builder: (context, bests) {
+      final record = bests?.recordIn([
         for (final set in entry.sets) set.toWorkoutSet(),
       ]);
       return Semantics(

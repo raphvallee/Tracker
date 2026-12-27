@@ -26,6 +26,18 @@ SetTarget defaultSetTargetOf(BuildContext context) => defaultSetTarget(
   settingsOf(context, DisplaySetting.defaultTarget) ?? SettingsState(),
 );
 
+/// What planned sets ask for instead when the exercise doing them goes from
+/// reps to time ([to] true) or back; null when its kind stays.
+SetTarget? retargetFor(
+  BuildContext context, {
+  required bool from,
+  required bool to,
+}) => from == to
+    ? null
+    : to
+    ? timedSetTarget
+    : defaultSetTargetOf(context);
+
 /// The gym a new workout starts at: the home (primary) gym, unless another
 /// one was picked for this workout ([pickedGymId]); the first gym when none
 /// is home, null when no gym is saved.
@@ -149,7 +161,7 @@ Future<void> startSplitDay(
     title: split.splitDays[dayIndex].title,
     splitTitle: split.title,
     splitId: split.id,
-    splitDayIndex: dayIndex,
+    splitDayId: split.splitDays[dayIndex].id,
     gym: startGymOf(gyms, cubit.state.nextGymId),
     exercises: planOf(split, dayIndex, names, fallback: fallback),
   );

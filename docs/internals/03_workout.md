@@ -27,7 +27,7 @@ Starting a day copies it. Adding or deleting a set, swapping an exercise, taking
 
 ## What a row suggests
 
-A pending row shows last time's values in grey, or the plan's target. Last time means last time in the current training block, else the block's carry-over ([training blocks](./07_training-blocks.md)), converted when the machine was used at another gym ([gym factors](./06_gym-factors.md)). A machine that is not measured at both gyms suggests nothing: no number is better than a wrong one.
+A pending row shows last time's values in grey, or the plan's target. Last time means last time in the current training block, else the block's carry-over ([training blocks](./07_training-blocks.md)), converted when it was done on another machine ([gym factors](./06_gym-factors.md)). A machine that is not measured at both gyms suggests nothing: no number is better than a wrong one.
 
 Once a working set is logged at another weight than last time's, the rows after it continue from there. The rules are in [`set_prefill.dart`](../../tracker/lib/domain/services/set_prefill.dart).
 
@@ -48,6 +48,8 @@ A plank's sets are held, not counted: `reps` holds the seconds. Everything that 
 
 The clock of a hold is part of the saved workout, so leaving the page or restarting the app never stops it. Stopping a hold does not log it. The person sees the time first, then logs it or does it again.
 
+A number means seconds or reps only by its exercise's flag, so an exercise with logged sets cannot switch. One without can, and its planned sets (splits, drafts, the running plan) then take the default target of the new kind instead of being reread. A swap across kinds does the same in the workout, and keeps the sets of the other kind, which come back with it while their number is unchanged.
+
 ## Rest
 
 The rest clock counts from the last logged set (`lastSetAt`), so deleting that set ends the rest, and undoing that brings it back. Its two alarms (rest over, hold at its target) sit around `WorkoutPage`, which lives as long as the app does, so they work on any screen. A rest that ran out while the app slept does not buzz late.
@@ -60,7 +62,7 @@ The rules are in [`personal_best.dart`](../../tracker/lib/domain/services/person
 - Training blocks do not matter: a PR is over the whole history.
 - One set of a workout holds the PR. A heavier one logged later takes it over.
 - A PR stays one after a later workout beats it.
-- A machine at another gym counts converted, or not at all when it is not measured.
+- A set on another machine counts converted, or not at all when it is not measured. A set has to beat the best of its own machine.
 
 ## Finishing
 

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_env.dart';
 import 'package:tracker/data/services/build_info.dart';
 import 'package:tracker/domain/models/app_theme.dart';
+import 'package:tracker/domain/models/date_time_format.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
@@ -14,6 +15,7 @@ import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
@@ -37,6 +39,18 @@ const _themeSegments = <Segment<AppTheme>>[
   Segment(AppTheme.system, 'System', semantics: 'Follow the device'),
   Segment(AppTheme.light, 'Light'),
   Segment(AppTheme.dark, 'Dark'),
+];
+
+const _timeSegments = <Segment<TimeFormat>>[
+  Segment(TimeFormat.system, 'System', semantics: 'Follow the device'),
+  Segment(TimeFormat.twelveHour, '6:04 PM', semantics: '12-hour'),
+  Segment(TimeFormat.twentyFourHour, '18:04', semantics: '24-hour'),
+];
+
+const _dateSegments = <Segment<DateOrder>>[
+  Segment(DateOrder.system, 'System', semantics: 'Follow the device'),
+  Segment(DateOrder.dayFirst, '9 Nov', semantics: 'Day first'),
+  Segment(DateOrder.monthFirst, 'Nov 9', semantics: 'Month first'),
 ];
 
 /// The settings home. What moves as you train is on top: the training block
@@ -90,7 +104,6 @@ class _SettingsPageState extends State<SettingsPage> with NewDay {
       index: 0,
       allowWarmup: false,
       allowInstructions: false,
-      saveOnClose: true,
     );
     if (result?.target case final target?) cubit.setDefaultSetTarget(target);
   }
@@ -203,6 +216,26 @@ class _SettingsPageState extends State<SettingsPage> with NewDay {
                 width: 200,
               ),
             ),
+            SettingsPart(
+              select: (state) => state.timeFormat,
+              builder: (_, format) => SettingsSegmentItem<TimeFormat>(
+                title: 'Time',
+                segments: _timeSegments,
+                value: format,
+                onChanged: cubit.setTimeFormat,
+                width: 200,
+              ),
+            ),
+            SettingsPart(
+              select: (state) => state.dateOrder,
+              builder: (_, order) => SettingsSegmentItem<DateOrder>(
+                title: 'Date',
+                segments: _dateSegments,
+                value: order,
+                onChanged: cubit.setDateOrder,
+                width: 200,
+              ),
+            ),
           ],
         ),
         SettingsSection(
@@ -275,7 +308,7 @@ class _BuildFooterState extends State<_BuildFooter> {
         ? 'Local build'
         : date == null
         ? commit
-        : '$commit · ${dateTimeLabel(date)}';
+        : '$commit · ${dateTimeLabel(date, dateFormatOf(context))}';
     final footer = Column(
       children: <Widget>[
         Text(

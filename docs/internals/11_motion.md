@@ -117,6 +117,7 @@ short because the room was not there yet.
 
 | Kind | Duration | Curve |
 |---|---|---|
+| The app fading from one theme to the other (`Motion.look`) | 200 ms | linear |
 | Press feedback, label crossfade | 100 to 150 ms | `easeOutCubic` in, `easeInCubic` out |
 | A state change in place (open, fold, tint, tick) | 220 ms | `easeOutCubic`, reverse `easeInCubic` |
 | A panel sliding in and out (sheet, bar) | 240 ms in, 170 ms out | `easeOutCubic` in, `easeInCubic` out |
@@ -139,6 +140,18 @@ Every animation checks `MediaQuery.disableAnimationsOf(context)` and jumps
 to its end state when it is set: `Duration.zero` for implicit widgets,
 `controller.value = target` for controllers. Scrolls jump instead of
 animating.
+
+## M13. Cheap frames
+
+Animate with transitions (`FadeTransition`, `SizeTransition`,
+`SlideTransition`) or with values read in a builder low in the tree. Never
+rebuild the whole app or a whole page per frame (see `KeyboardReveal`),
+never derive a theme from an animating value, and avoid an `Opacity` on a
+large subtree that animates for long. A change of theme fades a picture of the
+old look out over the new one (`LookFade`). Where text fields or many labels
+move, lay them out once and let a render object read the animation and place,
+clip and fade them (`set_row_motion.dart`). What an action changes away from
+the finger can be built in the frames after it, one part a frame.
 
 ## M14. What the finger drags follows it
 
@@ -188,15 +201,3 @@ the screen, the one in the hand from where it was let go (`slide_scope.dart`,
 
 Without it: the page lags or leads the finger, jumps when it is let go, or a
 swipe meant for a row or a chart closes the page.
-
-## M13. Cheap frames
-
-Animate with transitions (`FadeTransition`, `SizeTransition`,
-`SlideTransition`) or with values read in a builder low in the tree. Never
-rebuild the whole app or a whole page per frame (see `KeyboardReveal`),
-never derive a theme from an animating value, and avoid an `Opacity` on a
-large subtree that animates for long. A change of theme fades a picture of the
-old look out over the new one (`LookFade`). Where text fields or many labels
-move, lay them out once and let a render object read the animation and place,
-clip and fade them (`set_row_motion.dart`). What an action changes away from
-the finger can be built in the frames after it, one part a frame.

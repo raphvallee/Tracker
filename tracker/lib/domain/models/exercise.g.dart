@@ -28,26 +28,33 @@ const ExerciseSchema = CollectionSchema(
       type: IsarType.byteList,
       enumMap: _ExerciseequipmentEnumValueMap,
     ),
-    r'movementPatterns': PropertySchema(
+    r'machines': PropertySchema(
       id: 2,
+      name: r'machines',
+      type: IsarType.objectList,
+
+      target: r'ExerciseMachine',
+    ),
+    r'movementPatterns': PropertySchema(
+      id: 3,
       name: r'movementPatterns',
       type: IsarType.stringList,
       enumMap: _ExercisemovementPatternsEnumValueMap,
     ),
     r'primaryMuscle': PropertySchema(
-      id: 3,
+      id: 4,
       name: r'primaryMuscle',
       type: IsarType.byteList,
       enumMap: _ExerciseprimaryMuscleEnumValueMap,
     ),
     r'secondaryMuscle': PropertySchema(
-      id: 4,
+      id: 5,
       name: r'secondaryMuscle',
       type: IsarType.byteList,
       enumMap: _ExercisesecondaryMuscleEnumValueMap,
     ),
-    r'timed': PropertySchema(id: 5, name: r'timed', type: IsarType.bool),
-    r'title': PropertySchema(id: 6, name: r'title', type: IsarType.string),
+    r'timed': PropertySchema(id: 6, name: r'timed', type: IsarType.bool),
+    r'title': PropertySchema(id: 7, name: r'title', type: IsarType.string),
   },
 
   estimateSize: _exerciseEstimateSize,
@@ -57,7 +64,7 @@ const ExerciseSchema = CollectionSchema(
   idName: r'id',
   indexes: {},
   links: {},
-  embeddedSchemas: {},
+  embeddedSchemas: {r'ExerciseMachine': ExerciseMachineSchema},
 
   getId: _exerciseGetId,
   getLinks: _exerciseGetLinks,
@@ -78,6 +85,18 @@ int _exerciseEstimateSize(
     }
   }
   bytesCount += 3 + object.equipment.length;
+  bytesCount += 3 + object.machines.length * 3;
+  {
+    final offsets = allOffsets[ExerciseMachine]!;
+    for (var i = 0; i < object.machines.length; i++) {
+      final value = object.machines[i];
+      bytesCount += ExerciseMachineSchema.estimateSize(
+        value,
+        offsets,
+        allOffsets,
+      );
+    }
+  }
   bytesCount += 3 + object.movementPatterns.length * 3;
   {
     for (var i = 0; i < object.movementPatterns.length; i++) {
@@ -107,20 +126,26 @@ void _exerciseSerialize(
     offsets[1],
     object.equipment.map((e) => e.index).toList(),
   );
-  writer.writeStringList(
+  writer.writeObjectList<ExerciseMachine>(
     offsets[2],
+    allOffsets,
+    ExerciseMachineSchema.serialize,
+    object.machines,
+  );
+  writer.writeStringList(
+    offsets[3],
     object.movementPatterns.map((e) => e.name).toList(),
   );
   writer.writeByteList(
-    offsets[3],
+    offsets[4],
     object.primaryMuscle.map((e) => e.index).toList(),
   );
   writer.writeByteList(
-    offsets[4],
+    offsets[5],
     object.secondaryMuscle?.map((e) => e.index).toList(),
   );
-  writer.writeBool(offsets[5], object.timed);
-  writer.writeString(offsets[6], object.title);
+  writer.writeBool(offsets[6], object.timed);
+  writer.writeString(offsets[7], object.title);
 }
 
 Exercise _exerciseDeserialize(
@@ -139,9 +164,17 @@ Exercise _exerciseDeserialize(
             )
             .toList() ??
         [],
+    machines:
+        reader.readObjectList<ExerciseMachine>(
+          offsets[2],
+          ExerciseMachineSchema.deserialize,
+          allOffsets,
+          ExerciseMachine(),
+        ) ??
+        const [],
     movementPatterns:
         reader
-            .readStringList(offsets[2])
+            .readStringList(offsets[3])
             ?.map(
               (e) =>
                   _ExercisemovementPatternsValueEnumMap[e] ??
@@ -151,20 +184,20 @@ Exercise _exerciseDeserialize(
         const [],
     primaryMuscle:
         reader
-            .readByteList(offsets[3])
+            .readByteList(offsets[4])
             ?.map(
               (e) => _ExerciseprimaryMuscleValueEnumMap[e] ?? Muscle.abdominals,
             )
             .toList() ??
         [],
     secondaryMuscle: reader
-        .readByteList(offsets[4])
+        .readByteList(offsets[5])
         ?.map(
           (e) => _ExercisesecondaryMuscleValueEnumMap[e] ?? Muscle.abdominals,
         )
         .toList(),
-    timed: reader.readBoolOrNull(offsets[5]) ?? false,
-    title: reader.readString(offsets[6]),
+    timed: reader.readBoolOrNull(offsets[6]) ?? false,
+    title: reader.readString(offsets[7]),
   );
   object.id = id;
   return object;
@@ -190,6 +223,15 @@ P _exerciseDeserializeProp<P>(
               [])
           as P;
     case 2:
+      return (reader.readObjectList<ExerciseMachine>(
+                offset,
+                ExerciseMachineSchema.deserialize,
+                allOffsets,
+                ExerciseMachine(),
+              ) ??
+              const [])
+          as P;
+    case 3:
       return (reader
                   .readStringList(offset)
                   ?.map(
@@ -200,7 +242,7 @@ P _exerciseDeserializeProp<P>(
                   .toList() ??
               const [])
           as P;
-    case 3:
+    case 4:
       return (reader
                   .readByteList(offset)
                   ?.map(
@@ -211,7 +253,7 @@ P _exerciseDeserializeProp<P>(
                   .toList() ??
               [])
           as P;
-    case 4:
+    case 5:
       return (reader
               .readByteList(offset)
               ?.map(
@@ -221,9 +263,9 @@ P _exerciseDeserializeProp<P>(
               )
               .toList())
           as P;
-    case 5:
-      return (reader.readBoolOrNull(offset) ?? false) as P;
     case 6:
+      return (reader.readBoolOrNull(offset) ?? false) as P;
+    case 7:
       return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -800,6 +842,57 @@ extension ExerciseQueryFilter
           upper: upper,
           includeUpper: includeUpper,
         ),
+      );
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition> machinesLengthEqualTo(
+    int length,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'machines', length, true, length, true);
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition> machinesIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'machines', 0, true, 0, true);
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition> machinesIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'machines', 0, false, 999999, true);
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  machinesLengthLessThan(int length, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'machines', 0, true, length, include);
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition>
+  machinesLengthGreaterThan(int length, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'machines', length, include, 999999, true);
+    });
+  }
+
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition> machinesLengthBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'machines',
+        lower,
+        includeLower,
+        upper,
+        includeUpper,
       );
     });
   }
@@ -1405,7 +1498,15 @@ extension ExerciseQueryFilter
 }
 
 extension ExerciseQueryObject
-    on QueryBuilder<Exercise, Exercise, QFilterCondition> {}
+    on QueryBuilder<Exercise, Exercise, QFilterCondition> {
+  QueryBuilder<Exercise, Exercise, QAfterFilterCondition> machinesElement(
+    FilterQuery<ExerciseMachine> q,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.object(q, r'machines');
+    });
+  }
+}
 
 extension ExerciseQueryLinks
     on QueryBuilder<Exercise, Exercise, QFilterCondition> {}
@@ -1569,6 +1670,13 @@ extension ExerciseQueryProperty
     });
   }
 
+  QueryBuilder<Exercise, List<ExerciseMachine>, QQueryOperations>
+  machinesProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'machines');
+    });
+  }
+
   QueryBuilder<Exercise, List<MovementPattern>, QQueryOperations>
   movementPatternsProperty() {
     return QueryBuilder.apply(this, (query) {
@@ -1602,3 +1710,815 @@ extension ExerciseQueryProperty
     });
   }
 }
+
+// **************************************************************************
+// IsarEmbeddedGenerator
+// **************************************************************************
+
+// coverage:ignore-file
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types, experimental_member_use
+
+const ExerciseMachineSchema = Schema(
+  name: r'ExerciseMachine',
+  id: -6745582524990238588,
+  properties: {
+    r'earlier': PropertySchema(id: 0, name: r'earlier', type: IsarType.bool),
+    r'factor': PropertySchema(id: 1, name: r'factor', type: IsarType.double),
+    r'gymId': PropertySchema(id: 2, name: r'gymId', type: IsarType.long),
+    r'id': PropertySchema(id: 3, name: r'id', type: IsarType.long),
+    r'isBaseline': PropertySchema(
+      id: 4,
+      name: r'isBaseline',
+      type: IsarType.bool,
+    ),
+    r'loading': PropertySchema(
+      id: 5,
+      name: r'loading',
+      type: IsarType.string,
+      enumMap: _ExerciseMachineloadingEnumValueMap,
+    ),
+    r'name': PropertySchema(id: 6, name: r'name', type: IsarType.string),
+    r'samples': PropertySchema(id: 7, name: r'samples', type: IsarType.long),
+    r'spread': PropertySchema(id: 8, name: r'spread', type: IsarType.double),
+  },
+
+  estimateSize: _exerciseMachineEstimateSize,
+  serialize: _exerciseMachineSerialize,
+  deserialize: _exerciseMachineDeserialize,
+  deserializeProp: _exerciseMachineDeserializeProp,
+);
+
+int _exerciseMachineEstimateSize(
+  ExerciseMachine object,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  var bytesCount = offsets.last;
+  {
+    final value = object.loading;
+    if (value != null) {
+      bytesCount += 3 + value.name.length * 3;
+    }
+  }
+  bytesCount += 3 + object.name.length * 3;
+  return bytesCount;
+}
+
+void _exerciseMachineSerialize(
+  ExerciseMachine object,
+  IsarWriter writer,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  writer.writeBool(offsets[0], object.earlier);
+  writer.writeDouble(offsets[1], object.factor);
+  writer.writeLong(offsets[2], object.gymId);
+  writer.writeLong(offsets[3], object.id);
+  writer.writeBool(offsets[4], object.isBaseline);
+  writer.writeString(offsets[5], object.loading?.name);
+  writer.writeString(offsets[6], object.name);
+  writer.writeLong(offsets[7], object.samples);
+  writer.writeDouble(offsets[8], object.spread);
+}
+
+ExerciseMachine _exerciseMachineDeserialize(
+  Id id,
+  IsarReader reader,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  final object = ExerciseMachine(
+    earlier: reader.readBoolOrNull(offsets[0]) ?? false,
+    factor: reader.readDoubleOrNull(offsets[1]),
+    gymId: reader.readLongOrNull(offsets[2]),
+    id: reader.readLongOrNull(offsets[3]) ?? 0,
+    isBaseline: reader.readBoolOrNull(offsets[4]) ?? false,
+    loading:
+        _ExerciseMachineloadingValueEnumMap[reader.readStringOrNull(
+          offsets[5],
+        )],
+    name: reader.readStringOrNull(offsets[6]) ?? '',
+    samples: reader.readLongOrNull(offsets[7]) ?? 0,
+    spread: reader.readDoubleOrNull(offsets[8]) ?? 0,
+  );
+  return object;
+}
+
+P _exerciseMachineDeserializeProp<P>(
+  IsarReader reader,
+  int propertyId,
+  int offset,
+  Map<Type, List<int>> allOffsets,
+) {
+  switch (propertyId) {
+    case 0:
+      return (reader.readBoolOrNull(offset) ?? false) as P;
+    case 1:
+      return (reader.readDoubleOrNull(offset)) as P;
+    case 2:
+      return (reader.readLongOrNull(offset)) as P;
+    case 3:
+      return (reader.readLongOrNull(offset) ?? 0) as P;
+    case 4:
+      return (reader.readBoolOrNull(offset) ?? false) as P;
+    case 5:
+      return (_ExerciseMachineloadingValueEnumMap[reader.readStringOrNull(
+            offset,
+          )])
+          as P;
+    case 6:
+      return (reader.readStringOrNull(offset) ?? '') as P;
+    case 7:
+      return (reader.readLongOrNull(offset) ?? 0) as P;
+    case 8:
+      return (reader.readDoubleOrNull(offset) ?? 0) as P;
+    default:
+      throw IsarError('Unknown property with id $propertyId');
+  }
+}
+
+const _ExerciseMachineloadingEnumValueMap = {
+  r'stack': r'stack',
+  r'plates': r'plates',
+  r'cable': r'cable',
+};
+const _ExerciseMachineloadingValueEnumMap = {
+  r'stack': MachineLoading.stack,
+  r'plates': MachineLoading.plates,
+  r'cable': MachineLoading.cable,
+};
+
+extension ExerciseMachineQueryFilter
+    on QueryBuilder<ExerciseMachine, ExerciseMachine, QFilterCondition> {
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  earlierEqualTo(bool value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'earlier', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  factorIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'factor'),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  factorIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'factor'),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  factorEqualTo(double? value, {double epsilon = Query.epsilon}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'factor',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  factorGreaterThan(
+    double? value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'factor',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  factorLessThan(
+    double? value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'factor',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  factorBetween(
+    double? lower,
+    double? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'factor',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  gymIdIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'gymId'),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  gymIdIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'gymId'),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  gymIdEqualTo(int? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'gymId', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  gymIdGreaterThan(int? value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'gymId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  gymIdLessThan(int? value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'gymId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  gymIdBetween(
+    int? lower,
+    int? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'gymId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  idEqualTo(int value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'id', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  idGreaterThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  idLessThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  idBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  isBaselineEqualTo(bool value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'isBaseline', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  loadingIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'loading'),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  loadingIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'loading'),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  loadingEqualTo(MachineLoading? value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'loading',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  loadingGreaterThan(
+    MachineLoading? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'loading',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  loadingLessThan(
+    MachineLoading? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'loading',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  loadingBetween(
+    MachineLoading? lower,
+    MachineLoading? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'loading',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  loadingStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'loading',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  loadingEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'loading',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  loadingContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'loading',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  loadingMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'loading',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  loadingIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'loading', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  loadingIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'loading', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  nameEqualTo(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'name',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  nameGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'name',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  nameLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'name',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  nameBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'name',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  nameStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'name',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  nameEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'name',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  nameContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'name',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  nameMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'name',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  nameIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'name', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  nameIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'name', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  samplesEqualTo(int value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'samples', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  samplesGreaterThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'samples',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  samplesLessThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'samples',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  samplesBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'samples',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  spreadEqualTo(double value, {double epsilon = Query.epsilon}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'spread',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  spreadGreaterThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'spread',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  spreadLessThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'spread',
+          value: value,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseMachine, ExerciseMachine, QAfterFilterCondition>
+  spreadBetween(
+    double lower,
+    double upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'spread',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+
+          epsilon: epsilon,
+        ),
+      );
+    });
+  }
+}
+
+extension ExerciseMachineQueryObject
+    on QueryBuilder<ExerciseMachine, ExerciseMachine, QFilterCondition> {}
