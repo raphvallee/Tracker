@@ -144,7 +144,7 @@ void main() {
   });
 
   group('gymFactorOf', () {
-    test('home is 1; else set by hand, the estimate, or unknown', () {
+    test('home is 1; else the estimate, or unknown', () {
       expect(
         gymFactorOf(_gym(_home, primary: true), _legPress).source,
         FactorSource.home,
@@ -155,15 +155,8 @@ void main() {
           GymExerciseMultiplier(
             exerciseId: _legPress,
             multiplier: 0.9,
-            estimate: 0.9,
             samples: 6,
             spread: 0.02,
-          ),
-          GymExerciseMultiplier(
-            exerciseId: 11,
-            multiplier: 1.1,
-            manual: true,
-            estimate: 1.05,
           ),
         ],
       );
@@ -171,10 +164,6 @@ void main() {
       expect(estimated.value, 0.9);
       expect(estimated.source, FactorSource.estimated);
       expect(estimated.samples, 6);
-      final manual = gymFactorOf(hotel, 11);
-      expect(manual.value, 1.1);
-      expect(manual.source, FactorSource.manual);
-      expect(manual.estimate, 1.05);
       // Another machine's factor says nothing about this one: no gym-wide
       // fallback.
       expect(gymFactorOf(hotel, 12).isKnown, isFalse);
@@ -189,7 +178,6 @@ void main() {
         GymExerciseMultiplier(
           exerciseId: _legPress,
           multiplier: 0.9,
-          estimate: 0.9,
           samples: 6,
           spread: 0.02,
         ),
@@ -242,92 +230,35 @@ void main() {
     });
   });
 
-  group('refreshedFactors', () {
-    final sessions = _progressing(
-      homeDays: [for (var d = 0; d <= 60; d += 3) d],
-      hotelDays: [20, 40],
+  test('estimatedFactors has no row for a machine without workouts', () {
+    final rows = estimatedFactors(
+      _hotel,
+      _progressing(
+        homeDays: [for (var d = 0; d <= 60; d += 3) d],
+        hotelDays: [20, 40],
+      ),
+      homeGymId: _home,
+      exerciseIds: [_legPress, 11],
     );
-
-    test('keeps a factor set by hand and learns the estimate beside it', () {
-      final hotel = _gym(
-        _hotel,
-        rows: [
-          GymExerciseMultiplier(
-            exerciseId: _legPress,
-            multiplier: 1.2,
-            manual: true,
-          ),
-        ],
-      );
-      final rows = refreshedFactors(
-        hotel,
-        sessions,
-        homeGymId: _home,
-        exerciseIds: [_legPress],
-      );
-      expect(rows, hasLength(1));
-      expect(rows.single.manual, isTrue);
-      expect(rows.single.multiplier, 1.2);
-      expect(rows.single.estimate, closeTo(0.9, 0.01));
-      expect(rows.single.samples, 2);
-    });
-
-    test('replaces an estimate and drops one with nothing behind it', () {
-      final hotel = _gym(
-        _hotel,
-        rows: [
-          GymExerciseMultiplier(exerciseId: _legPress, multiplier: 0.5),
-          GymExerciseMultiplier(exerciseId: 11, multiplier: 0.7),
-        ],
-      );
-      final rows = refreshedFactors(
-        hotel,
-        sessions,
-        homeGymId: _home,
-        exerciseIds: [_legPress, 11],
-      );
-      expect(rows.map((row) => row.exerciseId), [_legPress]);
-      expect(rows.single.multiplier, closeTo(0.9, 0.01));
-    });
+    expect(rows.map((row) => row.exerciseId), [_legPress]);
+    expect(rows.single.multiplier, closeTo(0.9, 0.01));
+    expect(rows.single.samples, 2);
   });
 
-  group('rebasedOn', () {
-    test('measures every factor against the new primary gym', () {
-      final home = _gym(_home, primary: true);
-      final hotel = _gym(
-        _hotel,
-        rows: [
-          GymExerciseMultiplier(
-            exerciseId: _legPress,
-            multiplier: 0.8,
-            manual: true,
-          ),
-          // Nothing links this one to the new home: it goes.
-          GymExerciseMultiplier(exerciseId: 11, multiplier: 1.3, manual: true),
-        ],
-      );
-      final coast = _gym(
-        3,
-        rows: [
-          GymExerciseMultiplier(
-            exerciseId: _legPress,
-            multiplier: 1.1,
-            manual: true,
-          ),
-        ],
-      );
-      rebasedOn([home, hotel, coast], 3);
-      expect(coast.isPrimary, isTrue);
-      expect(coast.perExerciseMultipliers, isEmpty);
-      expect(home.isPrimary, isFalse);
-      expect(
-        home.perExerciseMultipliers.single.multiplier,
-        closeTo(1 / 1.1, 0.0001),
-      );
-      expect(
-        hotel.perExerciseMultipliers.single.multiplier,
-        closeTo(0.8 / 1.1, 0.0001),
-      );
-    });
+  test('withHomeGym drops factors measured against the old home', () {
+    final home = _gym(_home, primary: true);
+    final hotel = _gym(
+      _hotel,
+      rows: [GymExerciseMultiplier(exerciseId: _legPress, multiplier: 0.8)],
+    );
+    final coast = _gym(
+      3,
+      rows: [GymExerciseMultiplier(exerciseId: _legPress, multiplier: 1.1)],
+    );
+    withHomeGym([home, hotel, coast], 3);
+    expect(coast.isPrimary, isTrue);
+    expect(home.isPrimary, isFalse);
+    expect(hotel.perExerciseMultipliers, isEmpty);
+    expect(coast.perExerciseMultipliers, isEmpty);
   });
 }

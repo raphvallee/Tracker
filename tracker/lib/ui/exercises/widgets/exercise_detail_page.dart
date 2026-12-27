@@ -304,7 +304,6 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                       exercise: exercise,
                       sessions: _allSessions,
                       gyms: _gyms,
-                      onChanged: _load,
                     ),
                   ],
                 ],

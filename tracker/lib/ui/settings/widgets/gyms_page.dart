@@ -128,7 +128,7 @@ class _GymsPageState extends State<GymsPage> {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null || !mounted) return;
     final effectiveReps = countsEffectiveReps(context);
-    await repo.gyms.updateAll((gyms) => rebasedOn(gyms, gym.id));
+    await repo.gyms.updateAll((gyms) => withHomeGym(gyms, gym.id));
     await refreshGymFactors(repo, effectiveReps: effectiveReps);
   }
 
@@ -142,11 +142,7 @@ class _GymsPageState extends State<GymsPage> {
     }
     await refreshGymFactors(repo, effectiveReps: effectiveReps);
     final fresh = await repo.gyms.getById(gym.id);
-    final count =
-        fresh?.perExerciseMultipliers
-            .where((row) => row.estimate != null)
-            .length ??
-        0;
+    final count = fresh?.perExerciseMultipliers.length ?? 0;
     _snack(
       count == 0
           ? 'No machine or cable workouts here to compare yet.'
@@ -210,8 +206,8 @@ class _GymsPageState extends State<GymsPage> {
           SettingsBlock(
             footer:
                 'Each machine and cable is measured on its own, from your '
-                'workouts at both gyms or set by hand: two gyms\' machines '
-                'share no single ratio. Plates and dumbbells weigh the same '
+                'workouts at both gyms: two gyms\' machines share no single '
+                'ratio. Plates and dumbbells weigh the same '
                 'everywhere.',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
