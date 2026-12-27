@@ -31,7 +31,7 @@ void main() {
     final repo = seeded.repo;
     final id = seeded.session.id;
     final gym = Gym(name: 'First', isPrimary: true);
-    await tester.runAsync(() async {
+    await runWithApp(tester, () async {
       await repo.sessions.put(seeded.session..gymId = null);
       for (final seededGym in await repo.gyms.getAll()) {
         await repo.gyms.delete(seededGym.id);
