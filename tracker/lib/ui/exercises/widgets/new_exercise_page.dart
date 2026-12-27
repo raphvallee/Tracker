@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
-import 'package:isar_community/isar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
@@ -149,7 +148,8 @@ class _NewExercisePageState extends State<NewExercisePage> {
       title: name,
       primaryMuscle: const [],
       equipment: const [],
-    )..id = widget.exercise?.id ?? Isar.autoIncrement;
+    );
+    if (widget.exercise?.id case final id?) exercise.id = id;
     exercise
       ..title = name
       ..description = _description.text.trim().isEmpty

@@ -643,10 +643,13 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     );
     if (exercise == null || !mounted) return;
     _names[exercise.id] = exercise.title;
-    if (exercise.timed) _timed.add(exercise.id);
     if (_draft.sets.any((set) => set.exerciseId == exercise.id)) {
       _addSet(exercise.id);
       return;
+    }
+    exercise.timed ? _timed.add(exercise.id) : _timed.remove(exercise.id);
+    if (!widget.session.sets.any((set) => set.exerciseId == exercise.id)) {
+      _addedKinds[exercise.id] = exercise.timed;
     }
     // Start from last time's top set (inside the current block, or carried
     // over from the last block), so the new set needs a nudge at most.
@@ -1338,6 +1341,22 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     });
   }
 
+  /// The kind (timed or not) of each exercise added here, as its sets were
+  /// typed. Nothing is logged for it yet, so it can still be switched.
+  final Map<int, bool> _addedKinds = {};
+
+  /// The name of an added exercise that was switched between timed and
+  /// counted since, which would turn reps into seconds or back.
+  Future<String?> _switched(TrackerRepository repo) async {
+    final held = {for (final set in _draft.sets) set.exerciseId};
+    for (final MapEntry(key: id, value: timed) in _addedKinds.entries) {
+      if (!held.contains(id)) continue;
+      final now = await repo.exercises.getById(id);
+      if (now != null && now.timed != timed) return now.title;
+    }
+    return null;
+  }
+
   Future<void> _save() async {
     if (_busy) return;
     // A value still in its field is part of the draft: commit it first (it
@@ -1348,6 +1367,20 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final effectiveReps = countsEffectiveReps(context);
     setState(() => _busy = true);
     try {
+      final switched = repo == null ? null : await _switched(repo);
+      if (switched != null) {
+        if (!mounted) return;
+        setState(() => _busy = false);
+        showFToast(
+          context: context,
+          title: Text(
+            '$switched changed between timed and counted. Remove its sets '
+            'and add it again to save.',
+          ),
+          duration: const Duration(seconds: 6),
+        );
+        return;
+      }
       await repo?.sessions.put(updated);
     } catch (error, stackTrace) {
       AppLog.error('history-edit', error, stackTrace);

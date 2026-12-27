@@ -547,6 +547,7 @@ class SplitImportPlan {
     required this.existing,
     required this.newExercises,
     this.newTitles = const {},
+    this.repeats = const {},
   });
 
   final SplitBundle bundle;
@@ -565,6 +566,10 @@ class SplitImportPlan {
   /// numbered when this library has one of that name of the other kind.
   final Map<int, String> newTitles;
 
+  /// A new shared exercise (by place) that is an earlier one again -> the
+  /// place of that one, which is the only one added.
+  final Map<int, int> repeats;
+
   String titleOf(int exercise) =>
       newTitles[exercise] ?? bundle.exercises[exercise].title;
 
@@ -581,7 +586,8 @@ class SplitImportPlan {
         exercises: [
           for (final (j, item) in day.items.indexed)
             if ((
-                  existing[item.exercise] ?? created[item.exercise],
+                  existing[item.exercise] ??
+                      created[repeats[item.exercise] ?? item.exercise],
                   item.movement,
                 )
                 case (final id, final movement)
@@ -627,13 +633,19 @@ SplitImportPlan planSplitImport(
   final existing = <int, int>{};
   final newExercises = <int>[];
   final newTitles = <int, String>{};
+  final repeats = <int, int>{};
   for (final (i, exercise) in bundle.exercises.indexed) {
     final match = matchExercise(exercise.title, exercise.timed, byName);
-    if (match.id case final id?) {
+    // An id below zero stands for one this import adds, by its place.
+    if (match.id case final id? when id >= 0) {
       existing[i] = id;
+    } else if (match.id case final added?) {
+      repeats[i] = -1 - added;
+      newTitles[i] = match.title;
     } else {
       newExercises.add(i);
       newTitles[i] = match.title;
+      byName[normalizedName(match.title)] = (id: -1 - i, timed: exercise.timed);
     }
   }
   final taken = {for (final title in splitTitles) normalizedName(title)};
@@ -649,6 +661,7 @@ SplitImportPlan planSplitImport(
     existing: existing,
     newExercises: newExercises,
     newTitles: newTitles,
+    repeats: repeats,
   );
 }
 
