@@ -63,8 +63,8 @@ final Map<String, CaptureScenario> scenarios = {
     await s.closePage();
   },
 
-  // The sets still to do under the open one, and in video a tap that opens
-  // the last of them.
+  // The sets still to do under the open one. In video, a tap opens the last
+  // of them, another goes back to the first, and that one is logged.
   'exercise-waiting-sets': (s) async {
     await s.openPage(
       ExercisePage(exerciseId: s.fixtures.inclineId),
@@ -73,8 +73,13 @@ final Map<String, CaptureScenario> scenarios = {
     await s.hold(const Duration(milliseconds: 600));
     await s.shot('Exercise page (waiting sets)');
     if (s.isVideo) {
-      await s.tap(find.text('3'));
-      await s.hold(const Duration(milliseconds: 1200));
+      // Its badge would make it a warm-up.
+      await s.tap(find.text('×').last);
+      await s.hold(const Duration(milliseconds: 1000));
+      await s.tap(find.text('×').first);
+      await s.hold(const Duration(milliseconds: 1000));
+      await s.tap(find.textContaining('Log 60'));
+      await s.hold(const Duration(milliseconds: 1500));
     }
     await s.closePage();
   },
