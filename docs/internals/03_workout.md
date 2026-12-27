@@ -31,11 +31,15 @@ A pending row shows last time's values in grey, or the plan's target. Last time 
 
 Once a working set is logged at another weight than last time's, the rows after it continue from there. The rules are in [`set_prefill.dart`](../../tracker/lib/domain/services/set_prefill.dart).
 
+## Warm-ups
+
+Set counts and progress are working sets; where warm-ups are shown they are named beside them. An exercise is done once its planned working sets are logged, on every screen: a warm-up still open does not keep it open, though its row can still be logged.
+
 ## Supersets
 
 A superset is not an object. It is a run of rows next to each other, each linked to the next by `supersetWithNext`. Every edit of a plan, in a split or in a workout, goes through the `SupersetRows` helpers in [`superset.dart`](../../tracker/lib/domain/models/superset.dart), which keep the other supersets whole. Moving or removing rows by hand breaks them.
 
-- Sets are done warm-ups first, then round after round. Rest starts only when a round is done, and lasts as long as the superset's **first** exercise plans.
+- Sets are done warm-ups first, then round after round. Rest starts only when a round is done, the warm-ups' round too, and lasts as long as the superset's **first** exercise plans.
 - All its exercises share one page, as a list or as tabs. Both layouts are the same rows, so a change to one must be checked in the other.
 
 ## Timed exercises

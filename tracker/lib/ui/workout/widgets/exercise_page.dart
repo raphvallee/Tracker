@@ -1156,18 +1156,33 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       (row: _lanes[set.lane].rows[set.row], round: set.round),
   ];
 
-  /// The first set of [lane] not logged yet.
+  /// The first set of [lane] not logged yet; none once the exercise is done,
+  /// whatever warm-up it skipped.
   _Row? _pendingIn(_Lane lane) {
+    if (_isDone(lane)) return null;
     final logged = lane.liveSets.length;
     return logged < lane.rows.length ? lane.rows[logged] : null;
   }
+
+  /// As the overview and the finish sheet count it (see [WorkoutEntry.isDone]),
+  /// by the cubit's plan and sets of this moment.
+  bool _isDone(_Lane lane) => WorkoutEntry(
+    exercise:
+        _cubit.state.plan
+            .where((e) => e.exerciseId == lane.exerciseId)
+            .firstOrNull ??
+        lane.entry.exercise,
+    sets: lane.liveSets,
+  ).isDone;
 
   /// The set to do next: in a superset, the first one not logged in the
   /// order they are done.
   _Row? _nextDue() {
     if (!_isSuperset) return _pendingIn(_lanes.single);
     for (final (:row, round: _) in _order()) {
-      if (row.index >= row.lane.liveSets.length) return row;
+      if (row.index >= row.lane.liveSets.length && !_isDone(row.lane)) {
+        return row;
+      }
     }
     return null;
   }
@@ -1983,12 +1998,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (index < 0) return;
     final sets = lane.liveSets;
     final warmup = !_isWarmup(lane, index, sets, _ghosts(lane, sets));
-    if (index < sets.length) {
-      _cubit.updateSet(
-        sets[index].order,
-        type: warmup ? SetType.warmup : SetType.working,
-      );
-    }
+    final planBefore = _cubit.state.plan
+        .where((e) => e.exerciseId == lane.exerciseId)
+        .firstOrNull;
     if (lane.plan.isNotEmpty) {
       // The plan asks for as many working sets as there are working rows.
       _editPlan(lane, (sets, _) {
@@ -1999,6 +2011,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     } else if (index >= sets.length) {
       setState(() => row.warmup = warmup);
       _keepTyped();
+    }
+    if (index < sets.length) {
+      // After the plan, which the rest is worked out from.
+      _cubit.updateSet(
+        sets[index].order,
+        type: warmup ? SetType.warmup : SetType.working,
+        planBefore: planBefore,
+      );
     }
   }
 

@@ -51,6 +51,20 @@ class ActiveSet {
     note: _noteFrom(json),
   );
 
+  /// The set with [seconds] as its [restBeforeSeconds], null included.
+  ActiveSet withRest(int? seconds) => ActiveSet(
+    exerciseId: exerciseId,
+    exerciseName: exerciseName,
+    weight: weight,
+    reps: reps,
+    type: type,
+    order: order,
+    rpe: rpe,
+    loggedAt: loggedAt,
+    restBeforeSeconds: seconds,
+    note: note,
+  );
+
   /// The set as a saved workout keeps it.
   WorkoutSet toWorkoutSet() => WorkoutSet(
     exerciseId: exerciseId,
@@ -863,6 +877,7 @@ class RemovedSet {
     required this.wasLatest,
     required this.lastSetAt,
     required this.restSeconds,
+    required this.next,
     required this.place,
     required this.openPlace,
     required this.planBefore,
@@ -883,6 +898,9 @@ class RemovedSet {
   final bool wasLatest;
   final DateTime? lastSetAt;
   final int? restSeconds;
+
+  /// The set logged after it, as it was.
+  final ActiveSet? next;
 
   /// Its place among its exercise's logged sets, and the one its planned set
   /// moved to: the first of those still to do.
@@ -1636,33 +1654,40 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   }
 
   /// Whether a set of [exerciseId], the last of [sets], is rested after, and
-  /// for how long: a superset rests once its round is done, for as long as
-  /// its first exercise plans.
+  /// for how long: a superset rests once its round is done, the warm-up round
+  /// too, for as long as its first exercise plans.
   ({bool rests, int? seconds}) _restAfter(
     int exerciseId,
     List<ActiveSet> sets,
-    SetType type,
-  ) {
-    final plan = state.plan;
+    SetType type, {
+    List<PlanExercise>? rows,
+  }) {
+    final plan = rows ?? state.plan;
     final index = plan.indexWhere((e) => e.exerciseId == exerciseId);
     if (index < 0) return (rests: true, seconds: null);
     final run = plan.runOf(index);
     final seconds = plan[run.start].restSeconds;
-    if (!run.isSuperset || type == SetType.warmup) {
-      return (rests: true, seconds: seconds);
-    }
-    int logged(int id) =>
-        sets.where((s) => s.exerciseId == id && !s.isWarmup).length;
+    if (!run.isSuperset) return (rests: true, seconds: seconds);
+    int logged(int id, {bool warmup = false}) =>
+        sets.where((s) => s.exerciseId == id && s.isWarmup == warmup).length;
+    // A warm-up counts for the furthest round any of them has started: one
+    // turned warm-up mid-round leaves that round open.
+    final round = type == SetType.warmup
+        ? [for (var i = run.start; i < run.end; i++) logged(plan[i].exerciseId)]
+              .reduce(math.max)
+        : supersetRound(workingBefore: logged(exerciseId) - 1, isWarmup: false);
     return (
       rests: endsRound(
-        logged(exerciseId),
-        others: [
+        round,
+        exercises: [
           for (var i = run.start; i < run.end; i++)
-            if (i != index)
-              (
-                logged: logged(plan[i].exerciseId),
-                planned: plan[i].sets.where((s) => !s.isWarmup).length,
-              ),
+            (
+              logged: logged(plan[i].exerciseId),
+              planned: plan[i].sets.where((s) => !s.isWarmup).length,
+              warmupsLeft:
+                  logged(plan[i].exerciseId, warmup: true) <
+                  warmupsBy(round, [for (final s in plan[i].sets) s.isWarmup]),
+            ),
         ],
       ),
       seconds: seconds,
@@ -1725,6 +1750,17 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         .firstOrNull;
     final endsRest = at == before.sets.length - 1;
     final sets = [...before.sets]..removeAt(at);
+    // The next set's rest is now measured from the set before this one.
+    final next = at < sets.length ? sets[at] : null;
+    if (next?.restBeforeSeconds case final rest?) {
+      final from = at == 0 ? null : sets[at - 1].loggedAt;
+      sets[at] = next!.withRest(switch (set.loggedAt) {
+        _ when at == 0 => null,
+        final loggedAt? when from != null =>
+          rest + loggedAt.difference(from).inSeconds,
+        _ => rest,
+      });
+    }
     emit(
       before.copyWith(
         sets: _inOrder(sets),
@@ -1740,6 +1776,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
       wasLatest: endsRest,
       lastSetAt: before.lastSetAt,
       restSeconds: before.restSeconds,
+      next: next,
       place: own.indexOf(set),
       openPlace: own.length - 1,
       planBefore: planBefore ?? planned,
@@ -1769,30 +1806,31 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
       at--;
     }
     final sets = [...s.sets];
-    if (removed.wasLatest && at < sets.length) {
-      // The next one was logged without it: its rest was measured from the
-      // set before both.
+    if (at < sets.length) {
       final next = sets[at];
       final from = at == 0 ? null : sets[at - 1].loggedAt;
-      if ((from, set.loggedAt, next.restBeforeSeconds) case (
+      if (next.loggedAt == removed.next?.loggedAt) {
+        // What it was measured from is back: so is its own figure.
+        sets[at] = next.withRest(removed.next?.restBeforeSeconds);
+      } else if ((from, set.loggedAt, next.restBeforeSeconds) case (
         final from?,
         final loggedAt?,
         final rest?,
       )) {
-        sets[at] = next.copyWith(
-          restBeforeSeconds: math.max(
-            0,
-            rest - loggedAt.difference(from).inSeconds,
-          ),
+        // Logged or moved up since, measured from the set before both.
+        sets[at] = next.withRest(
+          math.max(0, rest - loggedAt.difference(from).inSeconds),
         );
       }
     }
+    // A workout's first set has no rest before it.
+    final placed = at == 0 ? set.withRest(null) : set;
     var rest = (since: s.lastSetAt, seconds: s.restSeconds);
     if (at < sets.length) {
       // A set logged since may have waited for it to finish a round.
       final last = sets.last;
       final without = _restAfter(last.exerciseId, sets, last.type);
-      sets.insert(at, set);
+      sets.insert(at, placed);
       final withIt = _restAfter(last.exerciseId, sets, last.type);
       if (removed.latestAt case final latestAt?
           when without != withIt &&
@@ -1803,7 +1841,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         );
       }
     } else {
-      sets.add(set);
+      sets.add(placed);
       if (removed.wasLatest) {
         rest = (since: removed.lastSetAt, seconds: removed.restSeconds);
       }
@@ -1847,16 +1885,50 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     ),
   );
 
-  void updateSet(int order, {double? weight, double? reps, SetType? type}) {
+  /// Changes the set at [order]. A new type can finish or reopen a superset's
+  /// round, so the rest follows; [planBefore] is its exercise's row as it was
+  /// under the old type, when its planned set has already changed with it.
+  void updateSet(
+    int order, {
+    double? weight,
+    double? reps,
+    SetType? type,
+    PlanExercise? planBefore,
+  }) {
+    final sets = [
+      for (final set in state.sets)
+        if (set.order == order)
+          set.copyWith(weight: weight, reps: reps, type: type)
+        else
+          set,
+    ];
+    var rest = (since: state.lastSetAt, seconds: state.restSeconds);
+    if (type != null && sets.isNotEmpty) {
+      final old = state.sets.last;
+      final last = sets.last;
+      final before = _restAfter(
+        old.exerciseId,
+        state.sets,
+        old.type,
+        rows: [
+          for (final e in state.plan)
+            e.exerciseId == planBefore?.exerciseId ? planBefore! : e,
+        ],
+      );
+      final after = _restAfter(last.exerciseId, sets, last.type);
+      // A clock the rule would run but that is off stays off.
+      if (before != after && (rest.since != null || !before.rests)) {
+        rest = (
+          since: after.rests ? last.loggedAt : null,
+          seconds: after.seconds,
+        );
+      }
+    }
     emit(
       state.copyWith(
-        sets: [
-          for (final set in state.sets)
-            if (set.order == order)
-              set.copyWith(weight: weight, reps: reps, type: type)
-            else
-              set,
-        ],
+        sets: sets,
+        lastSetAt: rest.since,
+        restSeconds: rest.seconds,
       ),
     );
   }
