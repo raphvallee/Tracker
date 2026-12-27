@@ -10,9 +10,9 @@ class _Turn {
 final _turns = Expando<_Turn>();
 
 /// Works every gym's machine and cable factors out again from all sessions
-/// (see [estimatedFactors]). Runs when a workout is saved, edited or deleted, and when
-/// the primary gym changes: a workout at home moves the trend every other
-/// gym is measured against.
+/// (see [estimatedFactors]). Call it after anything that changes past workouts,
+/// which exercises convert or which gym is home: a workout at home moves the
+/// trend every other gym is measured against.
 ///
 /// Runs take turns, so an older one never writes over a newer one. Those
 /// asked for while one waits are that one.

@@ -141,17 +141,16 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
   /// or nothing when it deleted the exercise (verified against the repository,
   /// since cancelling also pops without a result).
   Future<void> _edit() async {
-    final updated = await pushTo<Exercise>(
-      context,
-      NewExercisePage(exercise: _exercise),
-    );
+    await pushTo<Exercise>(context, NewExercisePage(exercise: _exercise));
     if (!mounted) return;
     final repo = RepositoryScope.maybeOf(context);
     final fresh = await repo?.exercises.getById(_exercise.id);
     if (!mounted) return;
     if (fresh == null) {
       Navigator.of(context).pop();
-    } else if (updated != null) {
+    } else {
+      // Also without a save: a failed one has already changed the object the
+      // editor was given.
       final retimed = fresh.timed != _exercise.timed;
       setState(() => _exercise = fresh);
       // Its sets now read as reps or as seconds: the graph changes measure.
