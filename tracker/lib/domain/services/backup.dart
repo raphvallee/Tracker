@@ -221,7 +221,6 @@ class BackupMerge {
     required this.skippedSessions,
     required this.skippedSplits,
     this.updatedGyms = const [],
-    this.droppedFactors = 0,
     this.numberedGyms = const [],
   });
 
@@ -238,10 +237,6 @@ class BackupMerge {
 
   /// Gyms already here, with what only the backup knew about them added.
   final List<Gym> updatedGyms;
-
-  /// Factors set by hand left out: nothing links the home gym they were
-  /// measured against to the one here.
-  final int droppedFactors;
 
   /// The names new gyms got because theirs was taken by another gym here.
   final List<String> numberedGyms;
@@ -416,7 +411,6 @@ BackupMerge planBackupMerge(
     exercises: newExercises,
     gyms: gyms.added,
     updatedGyms: gyms.updated,
-    droppedFactors: gyms.droppedFactors,
     numberedGyms: gyms.numbered,
     splits: newSplits,
     sessions: newSessions,
@@ -429,10 +423,11 @@ BackupMerge planBackupMerge(
 /// new. Two never share one.
 ///
 /// A gym is one here when the workouts already here say so, under any name.
-/// Without that, the only gym of a name on each side is the same one, unless
-/// both are described and differently. Of several with a name, the
-/// descriptions must agree, and no workouts be at either, or one of the two
-/// hold nothing, or both the same setups and marks.
+/// Without that, one of its name and description is it. Then the only gym of
+/// a name on each side is the same one, unless both are described and
+/// differently. Of several with a name, the descriptions must agree, and no
+/// workouts be at either, or one of the two hold nothing, or both the same
+/// setups and marks.
 Map<int, Gym> _matchGyms(
   Backup incoming,
   Backup current,
@@ -457,23 +452,30 @@ Map<int, Gym> _matchGyms(
     (shared[from] ??= {}).update(to!, (n) => n + 1, ifAbsent: () => 1);
   }
   int most(Gym gym) => shared[gym.id]?.values.fold<int>(0, math.max) ?? 0;
+  // Clipped as a stored name is, so a longer one in a file still matches.
+  String key(Gym gym) =>
+      normalizedName(clipText(gym.name, maxNameLength).trim());
   bool named(Gym other, Gym gym) =>
-      normalizedName(other.name) == normalizedName(gym.name) ||
-      _isNumbered(other.name, gym.name);
+      key(other) == key(gym) || _isNumbered(other.name, gym.name);
   for (final gym in [...incoming.gyms]..sort((a, b) => most(b) - most(a))) {
     final counts = shared[gym.id];
     if (counts == null) continue;
-    final top = [
-      for (final MapEntry(:key, :value) in counts.entries)
-        if (value == most(gym) && !claimed.contains(key)) here[key]!,
-    ];
-    var match = top.where((g) => named(g, gym)).firstOrNull;
+    // Most shared first. The name counts among all of them: most may have
+    // been moved to another gym since.
+    final sharing = [
+      for (final entry in counts.entries)
+        if (!claimed.contains(entry.key)) entry,
+    ]..sort((a, b) => b.value - a.value);
+    var match = sharing
+        .map((e) => here[e.key]!)
+        .where((g) => named(g, gym))
+        .firstOrNull;
     // Renamed here: only when its shared workouts all agree and are no
     // minority, so one moved to another gym does not take the rest along.
     if (match == null &&
         counts.length == 1 &&
         most(gym) * 2 >= workouts[gym.id]!) {
-      match = top.firstOrNull;
+      match = sharing.map((e) => here[e.key]!).firstOrNull;
     }
     if (match == null) continue;
     matches[gym.id] = match;
@@ -484,17 +486,36 @@ Map<int, Gym> _matchGyms(
   Set<Object> marks(Gym gym, int? Function(int id) idHere) => {
     for (final s in gym.machineSetups) ('setup', idHere(s.exerciseId), s.note),
     for (final id in gym.unavailableExercises) ('missing', idHere(id)),
-    for (final row in gym.perExerciseMultipliers)
-      if (row.manual) ('factor', idHere(row.exerciseId)),
   };
   String about(Gym gym) => (gym.description ?? '').trim();
   List<Gym> called(List<Gym> gyms, String name) => [
     for (final g in gyms)
-      if (normalizedName(g.name) == name) g,
+      if (key(g) == name) g,
   ];
+  // The gyms here [gym] can be by its name.
+  List<Gym> namesakes(Gym gym) {
+    final plain = called(current.gyms, key(gym));
+    return [
+      ...plain,
+      // "Fitness 24" is a numbered "Fitness" only beside a "Fitness".
+      if (plain.isNotEmpty)
+        ...current.gyms.where((g) => _isNumbered(g.name, gym.name)),
+    ];
+  }
+
+  // The same description says which one, whatever each holds by now.
+  for (final gym in incoming.gyms) {
+    if (matches.containsKey(gym.id) || about(gym).isEmpty) continue;
+    for (final other in namesakes(gym)) {
+      if (claimed.contains(other.id) || about(other) != about(gym)) continue;
+      matches[gym.id] = other;
+      claimed.add(other.id);
+      break;
+    }
+  }
   for (final gym in incoming.gyms) {
     if (matches.containsKey(gym.id)) continue;
-    final name = normalizedName(gym.name);
+    final name = key(gym);
     final ours = called(current.gyms, name);
     if (ours.length != 1 || called(incoming.gyms, name).length != 1) continue;
     final other = ours.single;
@@ -512,13 +533,7 @@ Map<int, Gym> _matchGyms(
     if (about(gym) != about(other)) return false;
     final theirs = marks(gym, (id) => exerciseMap[id]);
     final ours = marks(other, (id) => id);
-    // An earlier add left out what it could not convert, so without
-    // workouts there this gym may hold less here than in the backup.
-    final unused =
-        !workouts.containsKey(gym.id) &&
-        (!trained.contains(other.id) ||
-            (ours.isNotEmpty && theirs.containsAll(ours)));
-    return unused ||
+    return (!workouts.containsKey(gym.id) && !trained.contains(other.id)) ||
         (theirs.isEmpty && !workouts.containsKey(gym.id)) ||
         (ours.isEmpty && !trained.contains(other.id)) ||
         (theirs.isNotEmpty &&
@@ -528,15 +543,7 @@ Map<int, Gym> _matchGyms(
 
   for (final gym in incoming.gyms) {
     if (matches.containsKey(gym.id)) continue;
-    final name = normalizedName(gym.name);
-    final plain = called(current.gyms, name);
-    // "Fitness 24" is a numbered "Fitness" only beside a "Fitness".
-    final candidates = [
-      ...plain,
-      if (plain.isNotEmpty)
-        ...current.gyms.where((g) => _isNumbered(g.name, gym.name)),
-    ];
-    for (final other in candidates) {
+    for (final other in namesakes(gym)) {
       if (claimed.contains(other.id) || !same(gym, other)) continue;
       matches[gym.id] = other;
       claimed.add(other.id);
@@ -549,17 +556,9 @@ Map<int, Gym> _matchGyms(
 /// [incoming]'s gyms added to [current]'s: new ones, and what a gym already
 /// here lacks. What it has stays.
 ///
-/// A factor counts home kilograms, so one measured against another home gym
-/// is turned into this home's, as `rebasedOn` does: through the factor
-/// between the two homes for that machine, from either side. Without one it
-/// is left out. Estimates are worked out again after an add.
-({
-  Map<int, int> ids,
-  List<Gym> added,
-  List<Gym> updated,
-  int droppedFactors,
-  List<String> numbered,
-})
+/// No ratio is copied: the refresh that follows an add works every one out
+/// from the workouts, against the home gym here.
+({Map<int, int> ids, List<Gym> added, List<Gym> updated, List<String> numbered})
 _mergeGyms(
   Backup incoming,
   Backup current,
@@ -578,79 +577,11 @@ _mergeGyms(
     if (!ids.containsKey(gym.id)) ids[gym.id] = id++;
   }
 
-  final theirHome = incoming.gyms.where((g) => g.isPrimary).firstOrNull;
-  final home = current.gyms.where((g) => g.isPrimary).firstOrNull;
-  final sameHome =
-      current.gyms.isEmpty ||
-      (home != null && theirHome != null && ids[theirHome.id] == home.id);
-  // This home as the backup has it, and their home as it is here.
-  final ourHomeThere = incoming.gyms
-      .where((g) => home != null && ids[g.id] == home.id)
-      .firstOrNull;
-  final theirHomeHere = theirHome == null ? null : matches[theirHome.id];
-  Map<int, GymExerciseMultiplier> rowsOf(
-    Gym? gym,
-    int? Function(int id) idHere,
-  ) => {
-    for (final row in gym?.perExerciseMultipliers ?? const [])
-      if (_isFactor(row.multiplier)) ?idHere(row.exerciseId): row,
-  };
-  final back = rowsOf(ourHomeThere, (id) => exerciseMap[id]);
-  final forth = rowsOf(theirHomeHere, (id) => id);
-  // Their home's factor here, per exercise.
-  double? link(int exercise) => home == null || theirHome == null
-      ? null
-      : switch ((back[exercise], forth[exercise])) {
-          (final row?, _) => 1 / row.multiplier,
-          (_, final row?) => row.multiplier,
-          _ => null,
-        };
-
-  var dropped = 0;
   for (final gym in incoming.gyms) {
     final match = matches[gym.id];
-    final rows = <int, GymExerciseMultiplier>{
-      for (final row in match?.perExerciseMultipliers ?? const [])
-        row.exerciseId: row,
-    };
     final setups = [...?match?.machineSetups];
     final unavailable = [...?match?.unavailableExercises];
     var changed = false;
-    // A row here stays as it is: its factor may be back on the estimate.
-    void factor(GymExerciseMultiplier row) {
-      if (rows.containsKey(row.exerciseId) || !_isFactor(row.multiplier)) {
-        return;
-      }
-      rows[row.exerciseId] = row;
-      changed = true;
-    }
-
-    final isOurHome = home != null && ids[gym.id] == home.id;
-    for (final row in gym.perExerciseMultipliers) {
-      final exercise = exerciseMap[row.exerciseId];
-      if (exercise == null || !_isFactor(row.multiplier)) continue;
-      if (sameHome) {
-        // An estimate is worked out again after the add.
-        if (!row.manual && match != null) continue;
-        factor(_factorRow(exercise, row.multiplier, from: row));
-      } else if (!row.manual) {
-        continue;
-      } else if (isOurHome) {
-        // Home is 1: it is turned around onto their home below.
-        if (theirHome == null) dropped++;
-      } else if (link(exercise) case final ratio?) {
-        factor(_factorRow(exercise, row.multiplier * ratio));
-      } else if (!rows.containsKey(exercise)) {
-        dropped++;
-      }
-    }
-    if (!sameHome && home != null && gym.id == theirHome?.id) {
-      for (final MapEntry(key: exercise, value: row) in back.entries) {
-        if (row.manual) {
-          factor(_factorRow(exercise, 1 / row.multiplier));
-        }
-      }
-    }
     for (final setup in gym.machineSetups) {
       final exercise = exerciseMap[setup.exerciseId];
       if (exercise == null || setups.any((s) => s.exerciseId == exercise)) {
@@ -684,38 +615,14 @@ _mergeGyms(
       // A new one never takes over as the primary gym.
       isPrimary: match?.isPrimary ?? (current.gyms.isEmpty && gym.isPrimary),
       order: match?.order ?? order++,
-      perExerciseMultipliers: [...rows.values],
+      perExerciseMultipliers: [...?match?.perExerciseMultipliers],
       machineSetups: setups,
       unavailableExercises: unavailable,
     )..id = ids[gym.id]!;
     (match == null ? added : updated).add(merged);
   }
-  return (
-    ids: ids,
-    added: added,
-    updated: updated,
-    droppedFactors: dropped,
-    numbered: numbered,
-  );
+  return (ids: ids, added: added, updated: updated, numbered: numbered);
 }
-
-/// A factor row for [exerciseId]: [from] with its estimate, or without one,
-/// set by hand.
-GymExerciseMultiplier _factorRow(
-  int exerciseId,
-  double multiplier, {
-  GymExerciseMultiplier? from,
-}) => GymExerciseMultiplier(
-  exerciseId: exerciseId,
-  multiplier: multiplier,
-  manual: from?.manual ?? true,
-  estimate: _isFactor(from?.estimate ?? 0) ? from?.estimate : null,
-  samples: from?.samples ?? 0,
-  spread: (from?.spread ?? 0).isFinite ? from?.spread ?? 0 : 0,
-);
-
-/// Anything else is stored as it is and breaks later exports.
-bool _isFactor(double value) => value.isFinite && value > 0;
 
 /// Whether [title] is [name] numbered by [freeName], which clips a long name
 /// to make room for the number.
@@ -876,8 +783,6 @@ Map<String, dynamic> _gymJson(Gym g) => {
       {
         'exerciseId': m.exerciseId,
         'multiplier': m.multiplier,
-        'manual': m.manual,
-        'estimate': m.estimate,
         'samples': m.samples,
         'spread': m.spread,
       },
@@ -901,8 +806,6 @@ Gym _gymFrom(Object? json) {
         GymExerciseMultiplier(
           exerciseId: _int(m['exerciseId']),
           multiplier: _doubleOrNull(m['multiplier']) ?? 1,
-          manual: _bool(m['manual']),
-          estimate: _doubleOrNull(m['estimate']),
           samples: _intOrNull(m['samples']) ?? 0,
           spread: _doubleOrNull(m['spread']) ?? 0,
         ),
@@ -1193,14 +1096,10 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
           'type': 'array',
           'items': {
             'type': 'object',
-            'required': ['exerciseId', 'multiplier', 'manual'],
+            'required': ['exerciseId', 'multiplier'],
             'properties': {
               'exerciseId': {'type': 'integer'},
               'multiplier': {'type': 'number'},
-              'manual': {'type': 'boolean'},
-              'estimate': {
-                'type': ['number', 'null'],
-              },
               'samples': {'type': 'integer'},
               'spread': {'type': 'number'},
             },

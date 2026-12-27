@@ -8,33 +8,25 @@ import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 
 import 'exercise_at_gym.dart';
-import 'gym_factor_sheet.dart';
 import 'gym_picker.dart';
 
 /// Last time's top set at another gym and what it comes to here: the weight
-/// converted by the machine's factors, the range it likely sits in, where
-/// the factor comes from, and Adjust to set it by hand. Only for a machine
-/// measured at both gyms ([GymConversion.isKnown]).
+/// converted by the machine's factors, the range it likely sits in, and
+/// where the factor comes from. Only for a machine measured at both gyms
+/// ([GymConversion.isKnown]).
 class GymConversionCard extends StatelessWidget {
   const GymConversionCard({
     super.key,
-    required this.exerciseId,
-    required this.exerciseName,
     required this.top,
     required this.date,
     required this.conversion,
-    this.homeName,
     this.carryOverPercent,
   });
-
-  final int exerciseId;
-  final String exerciseName;
 
   /// Last time's top set, as logged at [GymConversion.from].
   final WorkoutSet top;
   final DateTime date;
   final GymConversion conversion;
-  final String? homeName;
 
   /// Set when [top] is a previous block's performance carried over at this
   /// percent, so the card names that instead of a date.
@@ -160,30 +152,9 @@ class GymConversionCard extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 4),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    conversionSourceLabel(conversion),
-                    style: theme.typography.body.xs,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FButton(
-                  variant: .outline,
-                  size: .sm,
-                  mainAxisSize: .min,
-                  onPress: () => showGymFactorSheet(
-                    context,
-                    exerciseId: exerciseId,
-                    exerciseName: exerciseName,
-                    conversion: conversion,
-                    fromKilograms: top.weight,
-                    homeName: homeName,
-                  ),
-                  child: const Text('Adjust'),
-                ),
-              ],
+            Text(
+              conversionSourceLabel(conversion),
+              style: theme.typography.body.xs,
             ),
           ],
         ),
@@ -193,13 +164,12 @@ class GymConversionCard extends StatelessWidget {
 }
 
 /// Where the factor a conversion hangs on comes from: "Hotel gym ×0.90,
-/// from 6 workouts", "set by you", or that the machine is not measured yet.
+/// from 6 workouts".
 String conversionSourceLabel(GymConversion conversion) {
   final factor = conversion.basis;
   final gym = conversion.basisGym.name;
   final value = '×${fmtGym(factor.value)}';
   return switch (factor.source) {
-    FactorSource.manual => '$gym $value, set by you',
     FactorSource.estimated =>
       factor.samples == 0
           ? '$gym $value, estimated'
