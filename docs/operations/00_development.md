@@ -46,7 +46,7 @@ Android Studio and IntelliJ find ready run configurations in `tracker/.run/`. To
 
 - **Try things on sample data.** Settings has a Test mode switch in development builds. It opens a separate sample database, so your own workouts are not touched.
 - **Read the log.** The app writes `tracker.log` to its documents folder.
-- **Build as production does** with `--dart-define=APP_ENV=prod`. That removes test mode and the verbose logging. The other defines only fill the version at the foot of Settings, and the release workflows pass them.
+- **Build as production does** with `--dart-define=APP_ENV=prod`. That hides the test mode switch and removes the verbose logging. The release workflows pass it, so their builds, the one on an iPhone [from Windows](./04_iphone-from-windows.md) included, start with test mode off; five taps on the version footer at the foot of Settings turn it on. They also pass the defines that fill the version at the foot of Settings.
 
 ## Generated code
 
@@ -71,7 +71,7 @@ To look at a visible change, `pwsh run-visual-tests.ps1` renders every page, see
 
 ## Commit
 
-The pre-commit hook runs `dart fix --apply` and `dart format .` in `tracker/` through FVM, then **stages everything under `tracker/`**, not only what you had staged. Put unrelated edits aside first, or they go into the commit.
+When Dart files of `tracker/` are staged, the pre-commit hook runs `dart fix --apply` and `dart format` through FVM and stages those files again. Nothing else is added to the commit, so stage new files yourself. A file staged only in part is not formatted: the hook names it.
 
 In a clone or worktree without resolved packages the hook runs `flutter pub get` first. It stops the commit if that fails, or if it does not find `fvm`.
 
