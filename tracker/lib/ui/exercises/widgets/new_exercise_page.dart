@@ -6,6 +6,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
+import 'package:tracker/data/services/gym_factors.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
@@ -21,7 +23,6 @@ import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
-import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
@@ -349,6 +350,16 @@ class _NewExercisePageState extends State<NewExercisePage> {
         } else {
           // With it, the splits that planned it in the other unit.
           await repo.retargetExercise(exercise, target);
+        }
+        // Its past sets now count towards machine factors, or no longer do.
+        if (widget.exercise case final saved?
+            when convertsAcrossGyms(saved) != convertsAcrossGyms(exercise)) {
+          unawaited(
+            refreshGymFactors(repo).catchError(
+              (Object error, StackTrace stack) =>
+                  AppLog.error('gym-factors', error, stack),
+            ),
+          );
         }
       }
       if (target != null) {

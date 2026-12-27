@@ -44,9 +44,9 @@ Each workout on another machine is set against the estimated 1RM the person had 
 - When a workout used two machines only the first counts: the second was done tired.
 - The factor is the recency-weighted median of those comparisons, so one odd day does not move it much.
 - Sets above 15 effective reps are left out, as for every 1RM ([one-rep max](./08_one-rep-max.md)).
-- With effective reps on (a setting, off by default), a rated set also counts the reps it had left. Going easier on an unfamiliar machine then does not read as a heavier one.
+- A rated set counts the reps it had left, as for every 1RM, whatever the effective reps setting says. That setting only adjusts the sets still to log on a converted machine.
 
-The range goes up to 5 to 1, because pulleys really do differ that much.
+The range goes up to 5 to 1 either way round, because pulleys really do differ that much. A factor outside it is skipped by the estimate and left out of a backup.
 
 ## Another home gym
 
@@ -54,4 +54,4 @@ Every factor is measured against the home gym, so making another gym the home gy
 
 ## When it is worked out again
 
-`refreshGymFactors` reads **all** sessions, training blocks or not: a machine's ratio does not depend on how strong you are. Call it after anything that changes past workouts or how sets are read: a workout ends, a past one is saved or deleted, a restore, a machine added or removed, another home gym, the effective reps setting. One workout on the baseline moves the trend every other machine is measured against, so all of them are worked out again.
+`refreshGymFactors` reads **all** sessions, training blocks or not: a machine's ratio does not depend on how strong you are. Call it after anything that changes past workouts or how sets are read: a workout ends, a past one is saved or deleted, a restore, a machine added or removed, a change to whether an exercise converts, another home gym. One workout on the baseline moves the trend every other machine is measured against, so all of them are worked out again.

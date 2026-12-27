@@ -96,17 +96,13 @@ void main() {
   });
 
   group('measureMachines', () {
-    FactorEstimate? estimate(
-      List<WorkoutSession> sessions, {
-      DateTime? now,
-      bool effectiveReps = false,
-    }) => measureMachines(
-      _press(),
-      sessions,
-      homeGymId: _home,
-      now: now,
-      effectiveReps: effectiveReps,
-    ).estimates[_at(_hotel)];
+    FactorEstimate? estimate(List<WorkoutSession> sessions, {DateTime? now}) =>
+        measureMachines(
+          _press(),
+          sessions,
+          homeGymId: _home,
+          now: now,
+        ).estimates[_at(_hotel)];
 
     test('measures the gym against the trend, so progress is no bias', () {
       // Hotel visits early on, when weaker, and late, when stronger: a mean
@@ -363,5 +359,41 @@ void main() {
     expect(home.isPrimary, isFalse);
     expect(hotel.perExerciseMultipliers, isEmpty);
     expect(coast.perExerciseMultipliers, isEmpty);
+  });
+
+  test('the likely range takes both estimates into account', () {
+    GymFactor estimated(double value, double spread) =>
+        GymFactor(value, FactorSource.estimated, samples: 9, spread: spread);
+    final range = GymConversion(
+      from: const MachinePlace('Hotel', named: false),
+      to: const MachinePlace('Coast', named: false),
+      fromFactor: estimated(0.5, 0.2),
+      toFactor: estimated(1, 0.1),
+    ).rangeOf(100);
+    expect(range.low, closeTo(100 * 0.3 / 1.1, 0.0001));
+    expect(range.high, closeTo(100 * 0.7 / 0.9, 0.0001));
+  });
+
+  test('the likely range of an assisted weight runs low to high', () {
+    final range = GymConversion(
+      from: const MachinePlace('Hotel', named: false),
+      to: const MachinePlace('Home', named: false),
+      fromFactor: const GymFactor(
+        0.9,
+        FactorSource.estimated,
+        samples: 9,
+        spread: 0.1,
+      ),
+      toFactor: GymFactor.home,
+    ).rangeOf(-40);
+    expect(range.low, closeTo(-40, 0.0001));
+    expect(range.high, closeTo(-32, 0.0001));
+  });
+
+  test('the limit on a factor is the same both ways round', () {
+    expect(isPlausibleFactor(5), isTrue);
+    expect(isPlausibleFactor(1 / 5), isTrue);
+    expect(isPlausibleFactor(5.1), isFalse);
+    expect(isPlausibleFactor(1 / 5.1), isFalse);
   });
 }

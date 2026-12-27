@@ -1634,7 +1634,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       }
     }
     final updated = _draft.applyTo(fresh);
-    final effectiveReps = countsEffectiveReps(context);
     setState(() => _busy = true);
     try {
       final switched = repo == null ? null : await _switched(repo);
@@ -1666,7 +1665,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       return;
     }
     if (repo != null) {
-      unawaited(_refreshGymFactors(repo, effectiveReps: effectiveReps));
+      unawaited(_refreshGymFactors(repo));
     }
     if (!mounted) return;
     Navigator.of(context).pop(SessionSaved(updated));
@@ -1696,7 +1695,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     );
     if (!confirmed || !mounted) return;
     final repo = RepositoryScope.maybeOf(context);
-    final effectiveReps = countsEffectiveReps(context);
     setState(() => _busy = true);
     try {
       if (repo != null && !await repo.sessions.delete(session.id)) {
@@ -1714,7 +1712,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       return;
     }
     if (repo != null) {
-      unawaited(_refreshGymFactors(repo, effectiveReps: effectiveReps));
+      unawaited(_refreshGymFactors(repo));
     }
     if (!mounted) return;
     Navigator.of(context).pop(const SessionDeleted());
@@ -2913,12 +2911,9 @@ double _lerp(double a, double b, double t) => a + (b - a) * t;
 /// Machines learn from the change. Best-effort and in the background: the
 /// workout is already saved, so neither a failure nor the wait may hold the
 /// page.
-Future<void> _refreshGymFactors(
-  TrackerRepository repo, {
-  required bool effectiveReps,
-}) async {
+Future<void> _refreshGymFactors(TrackerRepository repo) async {
   try {
-    await refreshGymFactors(repo, effectiveReps: effectiveReps);
+    await refreshGymFactors(repo);
   } catch (error, stackTrace) {
     AppLog.error('history-gym-factors', error, stackTrace);
   }

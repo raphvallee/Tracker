@@ -17,7 +17,6 @@ import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
-import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 import 'package:tracker/utils/form_validators.dart';
@@ -160,7 +159,6 @@ class _MachineSheetState extends State<MachineSheet> {
     if (repo == null) return Navigator.of(context).pop();
     _busy = true;
     final navigator = Navigator.of(context);
-    final effectiveReps = countsEffectiveReps(context);
     final name = _name.text.trim();
     try {
       if (widget.machine case final machine?) {
@@ -181,7 +179,7 @@ class _MachineSheetState extends State<MachineSheet> {
         loggedEarlier: widget.loggedEarlier,
       );
       if (mounted) navigator.pop(id);
-      _measure(repo, effectiveReps: effectiveReps);
+      _measure(repo);
     } catch (error, stackTrace) {
       _failed(error, stackTrace);
     }
@@ -190,7 +188,6 @@ class _MachineSheetState extends State<MachineSheet> {
   Future<void> _remove(ExerciseMachine machine) async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null || _busy) return;
-    final effectiveReps = countsEffectiveReps(context);
     final navigator = Navigator.of(context);
     // Sets of the running workout are in no saved session yet.
     final workout = context.read<WorkoutCubit?>()?.state;
@@ -215,7 +212,7 @@ class _MachineSheetState extends State<MachineSheet> {
     try {
       await repo.exercises.removeMachine(widget.exercise.id, machine.id);
       if (mounted) navigator.pop();
-      _measure(repo, effectiveReps: effectiveReps);
+      _measure(repo);
     } catch (error, stackTrace) {
       _failed(error, stackTrace);
     }
@@ -223,13 +220,12 @@ class _MachineSheetState extends State<MachineSheet> {
 
   /// The sets from before may now belong to another machine, which has to be
   /// measured. Nothing waits for it.
-  static void _measure(TrackerRepository repo, {required bool effectiveReps}) =>
-      unawaited(
-        refreshGymFactors(repo, effectiveReps: effectiveReps).catchError(
-          (Object error, StackTrace stackTrace) =>
-              AppLog.error('machine-factors', error, stackTrace),
-        ),
-      );
+  static void _measure(TrackerRepository repo) => unawaited(
+    refreshGymFactors(repo).catchError(
+      (Object error, StackTrace stackTrace) =>
+          AppLog.error('machine-factors', error, stackTrace),
+    ),
+  );
 
   void _failed(Object error, StackTrace stackTrace) {
     AppLog.error('machine-sheet', error, stackTrace);

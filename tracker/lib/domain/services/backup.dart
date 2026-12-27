@@ -981,12 +981,14 @@ Gym _gymFrom(Object? json) {
     order: _intOrNull(map['order']) ?? -1,
     perExerciseMultipliers: [
       for (final m in _list(map['machineFactors']).map(_map))
-        GymExerciseMultiplier(
-          exerciseId: _int(m['exerciseId']),
-          multiplier: _doubleOrNull(m['multiplier']) ?? 1,
-          samples: _intOrNull(m['samples']) ?? 0,
-          spread: _doubleOrNull(m['spread']) ?? 0,
-        ),
+        // A factor outside the limit is left out, so nothing converts by it.
+        if (isPlausibleFactor(_doubleOrNull(m['multiplier']) ?? 1))
+          GymExerciseMultiplier(
+            exerciseId: _int(m['exerciseId']),
+            multiplier: _doubleOrNull(m['multiplier']) ?? 1,
+            samples: _intOrNull(m['samples']) ?? 0,
+            spread: _doubleOrNull(m['spread']) ?? 0,
+          ),
     ],
     machineSetups: [
       for (final s in _list(map['machineSetups']).map(_map))

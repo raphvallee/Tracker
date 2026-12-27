@@ -30,7 +30,6 @@ class MovementWeights {
     required List<Gym> gyms,
     required List<WorkoutSession> sessions,
     DateTime? now,
-    bool effectiveReps = false,
   }) {
     final byId = {
       for (final exercise in exercises)
@@ -38,12 +37,7 @@ class MovementWeights {
             convertsAcrossGyms(exercise))
           exercise.id: exercise,
     };
-    final measured = measureAcrossExercises(
-      byId,
-      sessions,
-      now: now,
-      effectiveReps: effectiveReps,
-    );
+    final measured = measureAcrossExercises(byId, sessions, now: now);
     final machines = <MovementMachine>[
       for (final exercise in byId.values) ...[
         for (final machine in exercise.machines)

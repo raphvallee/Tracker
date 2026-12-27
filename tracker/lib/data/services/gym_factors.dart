@@ -3,17 +3,43 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 
+class _Turn {
+  Future<void>? last;
+  Future<void>? waiting;
+}
+
+final _turns = Expando<_Turn>();
+
 /// Works every machine's and cable's factors out again from all sessions
-/// (see [measureMachines]). Runs when a workout is saved, edited or deleted,
-/// when a machine is added, and when the primary gym changes: a workout on
-/// the baseline moves the trend every other machine is measured against.
-/// [effectiveReps] is the setting of that name: rated sets count their reps
-/// in reserve too.
-Future<void> refreshGymFactors(
-  TrackerRepository repo, {
-  DateTime? now,
-  bool effectiveReps = false,
-}) async {
+/// (see [measureMachines]). Call it after anything that changes past workouts,
+/// which exercises convert, which machines they have or which gym is home: a
+/// workout on the baseline moves the trend every other machine is measured
+/// against.
+///
+/// Runs take turns, so an older one never writes over a newer one. Those
+/// asked for while one waits are that one.
+Future<void> refreshGymFactors(TrackerRepository repo, {DateTime? now}) {
+  final turn = _turns[repo] ??= _Turn();
+  if (turn.waiting case final waiting?) return waiting;
+  final before = turn.last;
+  final Future<void> next;
+  if (before == null) {
+    next = _refresh(repo, now);
+  } else {
+    // How the one before ended is its caller's to handle.
+    next = turn.waiting = before.then((_) {}, onError: (_) {}).then((_) {
+      turn.waiting = null;
+      return _refresh(repo, now);
+    });
+  }
+  turn.last = next;
+  next.whenComplete(() {
+    if (identical(turn.last, next)) turn.last = null;
+  }).ignore();
+  return next;
+}
+
+Future<void> _refresh(TrackerRepository repo, DateTime? now) async {
   final (sessions, exercises, gyms) = await (
     repo.sessions.getAll(),
     repo.exercises.getAll(),
@@ -28,7 +54,6 @@ Future<void> refreshGymFactors(
           sessions,
           homeGymId: homeId,
           now: now,
-          effectiveReps: effectiveReps,
         ),
   };
   // Both are read in the writes themselves: a setup noted or a machine

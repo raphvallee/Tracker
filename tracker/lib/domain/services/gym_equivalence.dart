@@ -27,9 +27,15 @@ bool convertsAcrossGyms(Exercise exercise) =>
 
 /// Factors outside this range are taken for a mistake, not a gym. A 2:1
 /// pulley against a 1:1 one is exactly 2, and some cable stacks run 4:1, so
-/// the range takes those with room for a noisy workout.
-const double minGymFactor = 0.1;
+/// the range takes those with room for a noisy workout. The limit is the same
+/// both ways round: neither machine reads more than five times the other.
 const double maxGymFactor = 5.0;
+const double minGymFactor = 1 / maxGymFactor;
+
+/// Whether [factor] is within [minGymFactor] and [maxGymFactor], with room
+/// for what a change of unit rounds off.
+bool isPlausibleFactor(double factor) =>
+    factor >= minGymFactor - 1e-9 && factor <= maxGymFactor + 1e-9;
 
 /// A factor worked out from workouts at two gyms.
 class FactorEstimate {
@@ -125,16 +131,13 @@ class MachineFactors {
 /// with none on the baseline after it yet waits for one: the trend is never
 /// carried past its last workout, so nothing assumes progress. A factor is
 /// the recency-weighted median of those ratios. When a workout used two
-/// machines only the first counts, the second one was done tired. With
-/// [effectiveReps], a rated set also counts the reps it had left
-/// ([effectiveRepsOf]), so going easier on an unfamiliar machine never reads
-/// as a heavier one.
+/// machines only the first counts, the second one was done tired. Sets read as
+/// for every 1RM ([oneRmOf]).
 MachineFactors measureMachines(
   Exercise exercise,
   List<WorkoutSession> sessions, {
   required int? homeGymId,
   DateTime? now,
-  bool effectiveReps = false,
 }) {
   final slots = <MachineSlot, List<_Point>>{};
   for (final session in sessions) {
@@ -143,12 +146,7 @@ MachineFactors measureMachines(
       (id) => id == exercise.id ? exercise : null,
     );
     if (first == null) continue;
-    final best = _bestOneRm(
-      session,
-      exercise,
-      slot: first.slot,
-      effectiveReps: effectiveReps,
-    );
+    final best = _bestOneRm(session, exercise, slot: first.slot);
     if (best == null) continue;
     (slots[first.slot] ??= []).add(_Point(_dayOf(session.startTime), best));
   }
@@ -190,7 +188,6 @@ measureAcrossExercises(
   Map<int, Exercise> exercises,
   List<WorkoutSession> sessions, {
   DateTime? now,
-  bool effectiveReps = false,
 }) {
   final points = <({int exerciseId, MachineSlot slot}), List<_Point>>{};
   for (final session in sessions) {
@@ -212,7 +209,6 @@ measureAcrossExercises(
       session,
       exercises[first.exerciseId]!,
       slot: first.slot,
-      effectiveReps: effectiveReps,
     );
     if (best == null) continue;
     points[first]!.add(_Point(_dayOf(session.startTime), best));
@@ -282,7 +278,7 @@ FactorEstimate? _estimate(
     final predicted = _trendAt(home, point.day);
     if (predicted == null || predicted <= 0) continue;
     final ratio = predicted / point.value;
-    if (ratio < minGymFactor || ratio > maxGymFactor) continue;
+    if (!isPlausibleFactor(ratio)) continue;
     final age = math.max(0.0, today - point.day);
     ratios.add(_Weighted(ratio, math.pow(0.5, age / _halfLifeDays).toDouble()));
   }
@@ -315,14 +311,11 @@ double? bestOneRmOn(
 }
 
 /// The best working set of [exercise] on [slot] in [session] as an estimated 1RM
-/// ([wathen1rm]); null when it has none with a weight and at most
-/// [maxOneRmReps] effective reps. With [effectiveReps], a rated set's
-/// reps in reserve count on top of its reps.
+/// ([oneRmOf]); null when it has none with a weight that gives one.
 double? _bestOneRm(
   WorkoutSession session,
   Exercise exercise, {
   required MachineSlot slot,
-  bool effectiveReps = false,
 }) {
   double? best;
   for (final set in session.sets) {
@@ -337,9 +330,8 @@ double? _bestOneRm(
         slot) {
       continue;
     }
-    final reps = effectiveReps ? effectiveRepsOf(set.reps, set.rpe) : set.reps;
-    if (reps > maxOneRmReps) continue;
-    final oneRm = wathen1rm(weight: set.weight, reps: reps);
+    final oneRm = oneRmOf(weight: set.weight, reps: set.reps, rpe: set.rpe);
+    if (oneRm == null) continue;
     if (best == null || oneRm > best) best = oneRm;
   }
   return best;
@@ -428,9 +420,8 @@ class GymTrendPoint {
 List<GymTrendPoint> gymTrendOf(
   List<WorkoutSession> sessions,
   Exercise exercise,
-  List<Gym> gyms, {
-  bool effectiveReps = false,
-}) {
+  List<Gym> gyms,
+) {
   final home = baselineSlotOf(exercise, gyms);
   final points = <GymTrendPoint>[];
   for (final session in sessions) {
@@ -439,12 +430,7 @@ List<GymTrendPoint> gymTrendOf(
       (id) => id == exercise.id ? exercise : null,
     )?.slot;
     if (slot == null) continue;
-    final best = _bestOneRm(
-      session,
-      exercise,
-      slot: slot,
-      effectiveReps: effectiveReps,
-    );
+    final best = _bestOneRm(session, exercise, slot: slot);
     if (best == null) continue;
     final atHome = machineWeight(gyms, exercise, best, from: slot, to: home);
     if (atHome == null) continue;
@@ -806,16 +792,18 @@ class GymConversion {
   MachinePlace get basisPlace => hangsOnTo ? to : from;
   GymFactor get basis => hangsOnTo ? toFactor : fromFactor;
 
-  /// [kilograms] on [from] as a likely range on [to], from how sure the
-  /// factor is ([GymFactor.band]).
+  /// [kilograms] on [from] as a likely range on [to], from how sure both
+  /// factors are ([GymFactor.band]).
   ({double low, double high}) rangeOf(double kilograms) {
     if (!isKnown) return (low: kilograms, high: kilograms);
-    final band = basis.band;
-    double at(double delta) => hangsOnTo
-        ? kilograms * fromFactor.value / (toFactor.value + delta)
-        : kilograms * (fromFactor.value + delta) / toFactor.value;
-    final a = at(-band);
-    final b = at(band);
+    // Within the limit: a wide spread must not divide by nothing.
+    double low(GymFactor factor) =>
+        math.max(minGymFactor, factor.value - factor.band);
+    double high(GymFactor factor) =>
+        math.min(maxGymFactor, factor.value + factor.band);
+    final a = kilograms * low(fromFactor) / high(toFactor);
+    final b = kilograms * high(fromFactor) / low(toFactor);
+    // An assisted weight is negative, which turns the two ends around.
     return (low: math.min(a, b), high: math.max(a, b));
   }
 }
@@ -842,11 +830,13 @@ GymConversion? gymConversionOf({
 }
 
 /// [kilograms] rounded to the nearest load a stack or plates make in
-/// [unit]: 2.5 kg, or 5 lb.
+/// [unit]: 2.5 kg, or 5 lb. A weight nearer to none than to the first step
+/// stays as it is: rounded away, it would read as no weight.
 double roundToLoad(double kilograms, WeightUnit unit) {
   final step = unit == WeightUnit.kilograms ? 2.5 : 5.0;
   final shown = unit.fromKilograms(kilograms);
-  return unit.toKilograms((shown / step).round() * step);
+  final steps = (shown / step).round();
+  return steps == 0 ? kilograms : unit.toKilograms(steps * step);
 }
 
 /// [gyms] with [homeId] made the primary gym. Every factor was measured

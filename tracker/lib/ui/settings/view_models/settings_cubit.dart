@@ -288,9 +288,8 @@ class SettingsState {
   /// workout. Kept while there is no block, for the next one.
   final GraphScope graphScope;
 
-  /// Rated sets also count the reps they had left in reserve: machine
-  /// factors across gyms and the sets after a very easy or very hard one
-  /// read effort, not only weight and reps.
+  /// On a converted machine, the sets after one rated very easy or taken to
+  /// failure follow the reps it had left.
   final bool effectiveReps;
 
   /// What runs after a set is logged: a stopwatch, or a timer counting the

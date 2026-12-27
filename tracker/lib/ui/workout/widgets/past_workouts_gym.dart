@@ -8,7 +8,6 @@ import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
-import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 
 /// The toast offering Undo, while it can still be up.
@@ -25,7 +24,6 @@ void endFirstGymUndo() {
 Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
   final repo = RepositoryScope.maybeOf(context);
   if (repo == null) return;
-  final effectiveReps = countsEffectiveReps(context);
   // The gym sheet closes after the question; the toasts outlive it.
   final root = Navigator.of(context, rootNavigator: true).context;
   try {
@@ -45,7 +43,7 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
     );
     if (!yes) return;
     final changed = await repo.sessions.addGymWhereNone(gym.id);
-    unawaited(_refreshFactors(repo, effectiveReps));
+    unawaited(_refreshFactors(repo));
     if (!root.mounted) return;
     _offer = showFToast(
       context: root,
@@ -63,7 +61,7 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
             if (root.mounted) _say(root, 'Could not undo.');
             return;
           }
-          await _refreshFactors(repo, effectiveReps);
+          await _refreshFactors(repo);
         },
         child: const Text('Undo'),
       ),
@@ -79,9 +77,9 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
 void _say(BuildContext context, String message) =>
     showFToast(context: context, title: Text(message));
 
-Future<void> _refreshFactors(TrackerRepository repo, bool effectiveReps) async {
+Future<void> _refreshFactors(TrackerRepository repo) async {
   try {
-    await refreshGymFactors(repo, effectiveReps: effectiveReps);
+    await refreshGymFactors(repo);
   } catch (error, stackTrace) {
     AppLog.error('first-gym-factors', error, stackTrace);
   }

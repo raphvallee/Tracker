@@ -10,7 +10,6 @@ import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
-import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 
@@ -54,12 +53,7 @@ class AcrossGyms extends StatelessWidget {
     final home = baselineSlotOf(exercise, gyms);
     final place = machinePlaceOf(exercise, gyms, home);
     if (place == null) return const SizedBox.shrink();
-    final points = gymTrendOf(
-      sessions,
-      exercise,
-      gyms,
-      effectiveReps: countsEffectiveReps(context),
-    );
+    final points = gymTrendOf(sessions, exercise, gyms);
     final shown = _lastYear(points, now ?? DateTime.now());
     final away = shown.where((point) => !point.onBaseline);
     // A gym's machine that has a name is in the list of machines.

@@ -11,7 +11,6 @@ import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
-import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 
@@ -69,7 +68,6 @@ class _MovementWeightsPageState extends State<MovementWeightsPage>
   Future<void> refreshData() async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
-    final effectiveReps = countsEffectiveReps(context);
     final (exercises, gyms, sessions) = await (
       repo.exercises.getAll(),
       repo.gyms.getAll(),
@@ -81,7 +79,6 @@ class _MovementWeightsPageState extends State<MovementWeightsPage>
       exercises: exercises,
       gyms: gyms,
       sessions: sessions,
-      effectiveReps: effectiveReps,
     );
     setState(() {
       _weights = weights;
