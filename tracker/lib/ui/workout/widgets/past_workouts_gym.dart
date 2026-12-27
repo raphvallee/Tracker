@@ -17,6 +17,8 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
   final repo = RepositoryScope.maybeOf(context);
   if (repo == null) return;
   final effectiveReps = countsEffectiveReps(context);
+  // The gym sheet closes after the question; the toasts outlive it.
+  final root = Navigator.of(context, rootNavigator: true).context;
   try {
     final gyms = await repo.gyms.getAll();
     if (gyms.length != 1 || gyms.single.id != gym.id) return;
@@ -29,16 +31,16 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
           '${plural('past workout', count)} ${count == 1 ? 'has' : 'have'} no '
           'gym. Without one, machine and cable sets stay out of graphs and '
           'suggestions.',
-      confirmLabel: 'Yes, add ${plural('workout', count)}',
+      confirmLabel: 'Yes',
       cancelLabel: 'No',
     );
     if (!yes) return;
     final changed = await repo.sessions.addGymWhereNone(gym.id);
     unawaited(_refreshFactors(repo, effectiveReps));
-    if (!context.mounted) return;
+    if (!root.mounted) return;
     showFToast(
-      context: context,
-      title: Text('Gym added to ${plural('workout', changed.length)}'),
+      context: root,
+      title: const Text('Gym added'),
       suffixBuilder: (_, entry) => FButton(
         variant: .outline,
         size: .sm,
@@ -49,7 +51,7 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
             await repo.sessions.removeGym(gym.id, changed);
           } catch (error, stackTrace) {
             AppLog.error('first-gym-undo', error, stackTrace);
-            if (context.mounted) _say(context, 'Could not undo.');
+            if (root.mounted) _say(root, 'Could not undo.');
             return;
           }
           await _refreshFactors(repo, effectiveReps);
@@ -59,8 +61,8 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
     );
   } catch (error, stackTrace) {
     AppLog.error('first-gym-workouts', error, stackTrace);
-    if (context.mounted) {
-      _say(context, 'Could not add the gym to your past workouts.');
+    if (root.mounted) {
+      _say(root, 'Could not add the gym to your past workouts.');
     }
   }
 }

@@ -122,6 +122,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   int? _openRowId;
 
+  /// The first gym this workout was given while open, and whether the draft
+  /// took it from there rather than from a pick.
+  ({int gym, bool inDraft})? _adopted;
+
   /// A change elsewhere waits for the open row or the edits to go.
   bool _missed = false;
 
@@ -336,24 +340,32 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   }
 
   /// Saving the first gym can give this workout that gym while it is being
-  /// edited. With nothing else changed, the edits carry over to it.
+  /// edited, and Undo can take it off again. With nothing else changed, the
+  /// edits carry over, unless they chose another gym.
   void _adoptFirstGym(WorkoutSession fresh) {
-    final gymId = fresh.gymId;
-    if (_saved.gymId != null || gymId == null) return;
-    fresh.gymId = null;
+    final from = _saved.gymId;
+    final to = fresh.gymId;
+    final adopted = _adopted;
+    final added = from == null && to != null;
+    final removed = adopted != null && from == adopted.gym && to == null;
+    if (!added && !removed) return;
+    if (added && _draft.gymId != null && _draft.gymId != to) return;
+    fresh.gymId = from;
     final onlyGym = sameWorkout(fresh, _saved);
-    fresh.gymId = gymId;
+    fresh.gymId = to;
     if (!onlyGym) return;
     _saved = fresh;
-    if (_draft.gymId == null) _draft = _draft.copyWith(gymId: gymId);
-    if (_undo case final undo? when undo.draft.gymId == null) {
+    final follows = added ? _draft.gymId == null : adopted!.inDraft;
+    if (follows && _draft.gymId == from) _draft = _draft.copyWith(gymId: to);
+    if (_undo case final undo? when undo.draft.gymId == from) {
       _undo = (
         label: undo.label,
         row: undo.row,
-        draft: undo.draft.copyWith(gymId: gymId),
+        draft: undo.draft.copyWith(gymId: to),
         rowIds: undo.rowIds,
       );
     }
+    _adopted = added ? (gym: to, inDraft: follows) : null;
   }
 
   void _load(WorkoutSession session) {
@@ -361,6 +373,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     _draft = SessionDraft.of(session);
     _rowIds = _freshRowIds();
     _undo = null;
+    _adopted = null;
     _openId = null;
     _weightError = null;
     _repsError = null;
@@ -577,6 +590,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       _gyms = [..._gyms, picked];
     }
     final gymId = picked is Gym ? picked.id : null;
+    // A pick stays, even when the first gym's Undo follows.
+    if (_adopted case final adopted?) {
+      _adopted = (gym: adopted.gym, inDraft: false);
+    }
     if (gymId == _draft.gymId) return;
     _change('Gym changed', (draft) => draft.copyWith(gymId: gymId));
   }

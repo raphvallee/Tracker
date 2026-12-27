@@ -70,7 +70,7 @@ void main() {
     expect(find.textContaining('2 past workouts'), findsOneWidget);
 
     await pumpRounds(tester);
-    await tester.tap(find.text('Yes, add 2 workouts'));
+    await tester.tap(find.text('Yes'));
     await pumpUntil(tester, find.text('Undo'));
     final gym = (await runWithApp(tester, repo.gyms.getAll)).single;
     expect(await gymIds(), [gym.id, gym.id, 99]);

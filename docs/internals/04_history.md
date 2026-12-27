@@ -22,6 +22,6 @@ Edit workout works on a [`SessionDraft`](../../tracker/lib/domain/models/session
 - A stored weight stays untouched unless the shown value moved. Rounding 80 kg to pounds and back would otherwise change a set nobody edited.
 - Values follow the same rules as in a workout, through the same shared functions.
 - A finished workout is drawn in ink, never in blue: blue is a live workout.
-- A draft is never written over a workout that changed or left History since it was made, on this tab or another: there is no merge.
+- A draft is never written over a workout that changed or left History since it was made, on this tab or another: there is no merge. The one exception: when the only change is that saving the first gym gave the workout its gym, or that Undo took it off again, the draft carries over, unless it chose another gym.
 
 After a save or a delete, the gym factors are worked out again.
