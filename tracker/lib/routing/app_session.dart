@@ -113,7 +113,7 @@ class _AppSessionState extends State<AppSession> {
       return;
     }
     unawaited(
-      refreshGymFactors(repo, effectiveReps: true).catchError(
+      refreshGymFactors(repo).catchError(
         (Object error, StackTrace stackTrace) =>
             AppLog.error('test-mode', error, stackTrace),
       ),

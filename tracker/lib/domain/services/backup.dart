@@ -9,6 +9,8 @@ import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart'
+    show isPlausibleFactor;
 import 'package:tracker/domain/services/session_changes.dart'
     show workingNumbers;
 import 'package:tracker/domain/services/split_rotation.dart' show splitDayOf;
@@ -561,14 +563,19 @@ Gym _gymFrom(Object? json) {
     order: _intOrNull(map['order']) ?? -1,
     perExerciseMultipliers: [
       for (final m in _list(map['machineFactors']).map(_map))
-        GymExerciseMultiplier(
-          exerciseId: _int(m['exerciseId']),
-          multiplier: _doubleOrNull(m['multiplier']) ?? 1,
-          manual: _bool(m['manual']),
-          estimate: _doubleOrNull(m['estimate']),
-          samples: _intOrNull(m['samples']) ?? 0,
-          spread: _doubleOrNull(m['spread']) ?? 0,
-        ),
+        // A factor outside the limit is left out, so nothing converts by it.
+        if (isPlausibleFactor(_doubleOrNull(m['multiplier']) ?? 1))
+          GymExerciseMultiplier(
+            exerciseId: _int(m['exerciseId']),
+            multiplier: _doubleOrNull(m['multiplier']) ?? 1,
+            manual: _bool(m['manual']),
+            estimate: switch (_doubleOrNull(m['estimate'])) {
+              final e? when isPlausibleFactor(e) => e,
+              _ => null,
+            },
+            samples: _intOrNull(m['samples']) ?? 0,
+            spread: _doubleOrNull(m['spread']) ?? 0,
+          ),
     ],
     machineSetups: [
       for (final s in _list(map['machineSetups']).map(_map))

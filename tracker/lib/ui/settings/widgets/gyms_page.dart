@@ -4,7 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
-import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/gym.dart';
@@ -14,7 +13,6 @@ import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
-import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
@@ -125,20 +123,18 @@ class _GymsPageState extends State<GymsPage> {
   Future<void> _makeHome(Gym gym) async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null || !mounted) return;
-    final effectiveReps = countsEffectiveReps(context);
     await repo.gyms.updateAll((gyms) => rebasedOn(gyms, gym.id));
-    await refreshGymFactors(repo, effectiveReps: effectiveReps);
+    await refreshGymFactors(repo);
   }
 
   Future<void> _estimate(Gym gym) async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
-    final effectiveReps = countsEffectiveReps(context);
     if (await repo.gyms.getPrimary() == null) {
       _snack('Make one of your gyms the home gym first.');
       return;
     }
-    await refreshGymFactors(repo, effectiveReps: effectiveReps);
+    await refreshGymFactors(repo);
     final fresh = await repo.gyms.getById(gym.id);
     final count =
         fresh?.perExerciseMultipliers
@@ -180,25 +176,6 @@ class _GymsPageState extends State<GymsPage> {
     );
   }
 
-  /// Turns effective reps on or off, then works the gyms' machine factors
-  /// out again the new way, in the background.
-  void _setEffectiveReps(bool value) {
-    context.read<SettingsCubit>().setEffectiveReps(value);
-    final repo = RepositoryScope.maybeOf(context);
-    if (repo != null) unawaited(_refreshFactors(repo, value));
-  }
-
-  Future<void> _refreshFactors(
-    TrackerRepository repo,
-    bool effectiveReps,
-  ) async {
-    try {
-      await refreshGymFactors(repo, effectiveReps: effectiveReps);
-    } catch (error, stackTrace) {
-      AppLog.error('settings-gym-factors', error, stackTrace);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<SettingsCubit, SettingsState>(
@@ -228,18 +205,16 @@ class _GymsPageState extends State<GymsPage> {
             ),
           ),
           SettingsSection(
-            title: 'Comparing machines',
-            footer:
-                'Used for how machines here compare with your home gym, and '
-                'for the sets after one rated very easy or taken to failure.',
+            title: 'Rated sets',
+            footer: 'Estimated 1RMs and machine factors always count them.',
             children: [
               SettingsSwitchItem(
                 title: 'Effective reps',
                 description:
-                    'Count the reps left in a rated set: '
-                    '${effectiveRepsExample(state.effortScale)}',
+                    'Adjust the sets after one rated very easy or taken to '
+                    'failure: ${effectiveRepsExample(state.effortScale)}',
                 value: state.effectiveReps,
-                onChanged: _setEffectiveReps,
+                onChanged: context.read<SettingsCubit>().setEffectiveReps,
               ),
             ],
           ),

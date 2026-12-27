@@ -77,18 +77,14 @@ void main() {
   });
 
   group('estimateExerciseFactor', () {
-    FactorEstimate? estimate(
-      List<WorkoutSession> sessions, {
-      DateTime? now,
-      bool effectiveReps = false,
-    }) => estimateExerciseFactor(
-      sessions,
-      exerciseId: _legPress,
-      homeGymId: _home,
-      gymId: _hotel,
-      now: now,
-      effectiveReps: effectiveReps,
-    );
+    FactorEstimate? estimate(List<WorkoutSession> sessions, {DateTime? now}) =>
+        estimateExerciseFactor(
+          sessions,
+          exerciseId: _legPress,
+          homeGymId: _home,
+          gymId: _hotel,
+          now: now,
+        );
 
     test('measures the gym against the trend, so progress is no bias', () {
       // Hotel visits early on, when weaker, and late, when stronger: a mean
@@ -329,5 +325,39 @@ void main() {
         closeTo(0.8 / 1.1, 0.0001),
       );
     });
+
+    test('drops a factor set by hand that would leave the limit', () {
+      GymExerciseMultiplier manual(double factor) => GymExerciseMultiplier(
+        exerciseId: _legPress,
+        multiplier: factor,
+        manual: true,
+      );
+      final home = _gym(1, primary: true);
+      final hotel = _gym(2, rows: [manual(3)]);
+      final coast = _gym(3, rows: [manual(0.5)]);
+      rebasedOn([home, hotel, coast], 3);
+      expect(hotel.perExerciseMultipliers, isEmpty);
+      expect(home.perExerciseMultipliers.single.multiplier, 2);
+    });
+  });
+
+  test('the likely range takes both estimates into account', () {
+    GymFactor estimated(double value, double spread) =>
+        GymFactor(value, FactorSource.estimated, samples: 9, spread: spread);
+    final range = GymConversion(
+      from: _gym(_hotel),
+      to: _gym(3),
+      fromFactor: estimated(0.5, 0.2),
+      toFactor: estimated(1, 0.1),
+    ).rangeOf(100);
+    expect(range.low, closeTo(100 * 0.3 / 1.1, 0.0001));
+    expect(range.high, closeTo(100 * 0.7 / 0.9, 0.0001));
+  });
+
+  test('the limit on a factor is the same both ways round', () {
+    expect(isPlausibleFactor(5), isTrue);
+    expect(isPlausibleFactor(1 / 5), isTrue);
+    expect(isPlausibleFactor(5.1), isFalse);
+    expect(isPlausibleFactor(1 / 5.1), isFalse);
   });
 }

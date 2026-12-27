@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/data_transfer.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/backup.dart';
@@ -136,15 +137,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     switch (mode) {
       case _RestoreMode.add:
         final merge = await restoreByAdding(repo, backup);
-        unawaited(
-          refreshGymFactors(
-            repo,
-            effectiveReps: settings?.state.effectiveReps ?? false,
-          ).catchError(
-            (Object error, StackTrace stack) =>
-                AppLog.error('gym-factors', error, stack),
-          ),
-        );
+        _refreshFactors(repo);
         _toast(
           merge.isEmpty ? 'Nothing new to add' : 'Backup added',
           _mergeSummary(merge),
@@ -172,6 +165,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         await restoreByReplacing(repo, backup);
         drafts.discardAll();
         if (backup.settings case final saved?) settings?.restore(saved);
+        _refreshFactors(repo);
         _toast(
           'Backup restored',
           '${_count(backup.sessions.length, 'workout')}, '
@@ -180,6 +174,14 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         );
     }
   });
+
+  /// The factors a restored file carries may be older than its workouts.
+  void _refreshFactors(TrackerRepository repo) => unawaited(
+    refreshGymFactors(repo).catchError(
+      (Object error, StackTrace stack) =>
+          AppLog.error('gym-factors', error, stack),
+    ),
+  );
 
   Future<_RestoreMode?> _askMode(Backup backup) => showFSheet<_RestoreMode>(
     context: context,

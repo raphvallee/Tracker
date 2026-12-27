@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 
@@ -1927,16 +1928,14 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     sets: const [],
   );
 
-  /// Saves the workout and resets to idle. [effectiveReps] is the setting
-  /// the gyms' machine factors are worked out again with. What is logged or
+  /// Saves the workout and resets to idle. What is logged or
   /// corrected while the save runs is written too, before the workout goes.
-  Future<void> endWorkout({bool effectiveReps = false}) {
+  Future<void> endWorkout() {
     if (!state.isInProgress) return Future.value();
-    return _save ??= _endWorkout(effectiveReps: effectiveReps)
-        .whenComplete(() => _save = null);
+    return _save ??= _endWorkout().whenComplete(() => _save = null);
   }
 
-  Future<void> _endWorkout({required bool effectiveReps}) async {
+  Future<void> _endWorkout() async {
     final endTime = _now();
     var s = state;
     int? sessionId;
@@ -1945,19 +1944,6 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
       // Clear any previous save failure up-front so a repeated failure still
       // reaches listeners as a fresh state change (and re-shows the toast).
       if (s.saveError != null) emit(s.copyWith(saveError: null));
-
-      Future<void> refreshFactors() async {
-        // Machines and cables learn how this gym compares with home. A
-        // workout at home moves the trend every other gym is measured
-        // against, so every gym is worked out again. Best-effort only: the
-        // session is already persisted, so an estimation failure must neither
-        // lose it nor block the end-workout flow.
-        try {
-          await refreshGymFactors(repo, effectiveReps: effectiveReps);
-        } catch (error, stackTrace) {
-          AppLog.error('workout-multiplier', error, stackTrace);
-        }
-      }
 
       void fail(Object error, StackTrace stackTrace) {
         // The in-progress workout must NOT be discarded from HydratedStorage:
@@ -1982,7 +1968,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
           } catch (error, stackTrace) {
             return fail(error, stackTrace);
           }
-          await refreshFactors();
+          await _refreshFactors(repo);
           if (state.sets.isEmpty) return _end();
           wroteSets = false;
           continue;
@@ -2007,7 +1993,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
           return fail(error, stackTrace);
         }
         wroteSets = s.sets.isNotEmpty;
-        await refreshFactors();
+        await _refreshFactors(repo);
       } while (state.gymId != s.gymId ||
           !WorkoutState._listEquals(state.sets, s.sets));
     }
@@ -2023,6 +2009,17 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         endedEmpty: null,
       ),
     );
+  }
+
+  /// Machines and cables learn how each gym compares with home. Best-effort
+  /// only: the history is already written, so an estimation failure must
+  /// neither lose it nor block what follows.
+  Future<void> _refreshFactors(TrackerRepository repo) async {
+    try {
+      await refreshGymFactors(repo);
+    } catch (error, stackTrace) {
+      AppLog.error('workout-multiplier', error, stackTrace);
+    }
   }
 
   /// Restore the last saved workout as the in-progress session, as History
@@ -2088,6 +2085,8 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         // It stays listed until the save writes over it.
         AppLog.error('workout-restore', error, stackTrace);
       }
+      // Not waited for: the workout is already running again.
+      unawaited(_refreshFactors(repo));
     }
     return RestoreResult.restored;
   }

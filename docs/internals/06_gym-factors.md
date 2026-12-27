@@ -19,9 +19,9 @@ Each workout elsewhere is set against the estimated 1RM the person had **at home
 - The home trend is only read between two home workouts, never past the last one. A workout after it waits for the next one at home, so nothing assumes progress.
 - The factor is the recency-weighted median of those comparisons, so one odd day does not move it much.
 - Sets above 15 effective reps are left out, as for every 1RM ([one-rep max](./08_one-rep-max.md)).
-- With effective reps on (a setting, off by default), a rated set also counts the reps it had left. Going easier on an unfamiliar machine then does not read as a heavier one.
+- A rated set counts the reps it had left, as for every 1RM, whatever the effective reps setting says. That setting only adjusts the sets still to log.
 
-The range goes up to 5 to 1, because pulleys really do differ that much.
+The range goes up to 5 to 1 either way round, because pulleys really do differ that much. A factor outside it is refused at entry, skipped by the estimate, dropped on a change of home gym and left out of a backup.
 
 ## By hand
 
@@ -31,4 +31,4 @@ Making another gym the home gym measures every factor set by hand against the ne
 
 ## When it is worked out again
 
-`refreshGymFactors` reads **all** sessions, training blocks or not: a machine's ratio does not depend on how strong you are. Call it after anything that changes past workouts or how sets are read: a workout ends, a past one is saved or deleted, a restore, another home gym, the effective reps setting. One workout at home moves the trend every other gym is measured against, so every gym is worked out again.
+`refreshGymFactors` reads **all** sessions, training blocks or not: a machine's ratio does not depend on how strong you are. Call it after anything that changes past workouts or how sets are read: a workout ends, a past one is saved or deleted, a restore, a change to whether an exercise converts, another home gym. One workout at home moves the trend every other gym is measured against, so every gym is worked out again.

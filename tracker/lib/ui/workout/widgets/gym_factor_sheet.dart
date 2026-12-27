@@ -111,7 +111,7 @@ class _GymFactorSheetState extends State<GymFactorSheet> {
       setState(() => _error = 'Enter both weights.');
       return;
     }
-    if (factor < minGymFactor || factor > maxGymFactor) {
+    if (!isPlausibleFactor(factor)) {
       setState(
         () => _error =
             'One is more than five times the other. Check the weights.',

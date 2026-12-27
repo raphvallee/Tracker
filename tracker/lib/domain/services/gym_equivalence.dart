@@ -23,9 +23,15 @@ bool convertsAcrossGyms(Exercise exercise) =>
 
 /// Factors outside this range are taken for a mistake, not a gym. A 2:1
 /// pulley against a 1:1 one is exactly 2, and some cable stacks run 4:1, so
-/// the range takes those with room for a noisy workout.
-const double minGymFactor = 0.1;
+/// the range takes those with room for a noisy workout. The limit is the same
+/// both ways round: neither machine reads more than five times the other.
 const double maxGymFactor = 5.0;
+const double minGymFactor = 1 / maxGymFactor;
+
+/// Whether [factor] is within [minGymFactor] and [maxGymFactor], with room
+/// for what a change of unit rounds off.
+bool isPlausibleFactor(double factor) =>
+    factor >= minGymFactor - 1e-9 && factor <= maxGymFactor + 1e-9;
 
 /// A factor worked out from workouts at two gyms.
 class FactorEstimate {
@@ -67,9 +73,7 @@ const double _maxDailyChange = 0.004;
 /// workout after it yet waits for one: the home trend is never carried past
 /// the last home workout, so nothing assumes progress. The factor is the
 /// recency-weighted median of those ratios. Null without a workout at
-/// [gymId] between home workouts. With [effectiveReps], a rated set also
-/// counts the reps it had left ([effectiveRepsOf]), so going easier on an
-/// unfamiliar machine never reads as a heavier one.
+/// [gymId] between home workouts. Sets read as for every 1RM ([oneRmOf]).
 FactorEstimate? estimateExerciseFactor(
   List<WorkoutSession> sessions, {
   required int exerciseId,
@@ -77,7 +81,6 @@ FactorEstimate? estimateExerciseFactor(
   required int gymId,
   DateTime? now,
   Duration halfLife = const Duration(days: 180),
-  bool effectiveReps = false,
 }) {
   final home = <_Point>[];
   final away = <_Point>[];
@@ -89,7 +92,7 @@ FactorEstimate? estimateExerciseFactor(
         ? away
         : null;
     if (bucket == null) continue;
-    final best = _bestOneRm(session, exerciseId, effectiveReps: effectiveReps);
+    final best = _bestOneRm(session, exerciseId);
     if (best == null) continue;
     bucket.add(_Point(_dayOf(session.startTime), best));
     if (latest == null || session.startTime.isAfter(latest)) {
@@ -105,7 +108,7 @@ FactorEstimate? estimateExerciseFactor(
     final predicted = _trendAt(home, point.day);
     if (predicted == null || predicted <= 0) continue;
     final ratio = predicted / point.value;
-    if (ratio < minGymFactor || ratio > maxGymFactor) continue;
+    if (!isPlausibleFactor(ratio)) continue;
     final age = math.max(0.0, today - point.day);
     final weight = halfLifeDays <= 0
         ? 1.0
@@ -122,22 +125,15 @@ FactorEstimate? estimateExerciseFactor(
 }
 
 /// The best working set of [exerciseId] in [session] as an estimated 1RM
-/// ([wathen1rm]); null when it has none with a weight and at most
-/// [maxOneRmReps] effective reps. With [effectiveReps], a rated set's
-/// reps in reserve count on top of its reps.
-double? _bestOneRm(
-  WorkoutSession session,
-  int exerciseId, {
-  bool effectiveReps = false,
-}) {
+/// ([oneRmOf]); null when it has none with a weight that gives one.
+double? _bestOneRm(WorkoutSession session, int exerciseId) {
   double? best;
   for (final set in session.sets) {
     if (set.exerciseId != exerciseId || set.isWarmup || set.weight <= 0) {
       continue;
     }
-    final reps = effectiveReps ? effectiveRepsOf(set.reps, set.rpe) : set.reps;
-    if (reps > maxOneRmReps) continue;
-    final oneRm = wathen1rm(weight: set.weight, reps: reps);
+    final oneRm = oneRmOf(weight: set.weight, reps: set.reps, rpe: set.rpe);
+    if (oneRm == null) continue;
     if (best == null || oneRm > best) best = oneRm;
   }
   return best;
@@ -219,17 +215,16 @@ class GymTrendPoint {
 
 /// [exerciseId]'s sessions as [GymTrendPoint]s, oldest first, each brought
 /// home by its gym's factor. A session [machineWeight] cannot bring home has
-/// no point. [effectiveReps] reads sets as [estimateExerciseFactor] does.
+/// no point.
 List<GymTrendPoint> gymTrendOf(
   List<WorkoutSession> sessions,
   int exerciseId,
-  List<Gym> gyms, {
-  bool effectiveReps = false,
-}) {
+  List<Gym> gyms,
+) {
   final home = homeGymOf(gyms)?.id;
   final points = <GymTrendPoint>[];
   for (final session in sessions) {
-    final best = _bestOneRm(session, exerciseId, effectiveReps: effectiveReps);
+    final best = _bestOneRm(session, exerciseId);
     if (best == null) continue;
     final atHome = machineWeight(
       gyms,
@@ -534,17 +529,19 @@ class GymConversion {
   Gym get basisGym => hangsOnTo ? to : from;
   GymFactor get basis => hangsOnTo ? toFactor : fromFactor;
 
-  /// [kilograms] at [from] as a likely range at [to], from how sure the
-  /// factor is ([GymFactor.band]).
+  /// [kilograms] at [from] as a likely range at [to], from how sure both
+  /// factors are ([GymFactor.band]).
   ({double low, double high}) rangeOf(double kilograms) {
     if (!isKnown) return (low: kilograms, high: kilograms);
-    final band = basis.band;
-    double at(double delta) => hangsOnTo
-        ? kilograms * fromFactor.value / (toFactor.value + delta)
-        : kilograms * (fromFactor.value + delta) / toFactor.value;
-    final a = at(-band);
-    final b = at(band);
-    return (low: math.min(a, b), high: math.max(a, b));
+    // Within the limit: a wide spread must not divide by nothing.
+    double low(GymFactor factor) =>
+        math.max(minGymFactor, factor.value - factor.band);
+    double high(GymFactor factor) =>
+        math.min(maxGymFactor, factor.value + factor.band);
+    return (
+      low: kilograms * low(fromFactor) / high(toFactor),
+      high: kilograms * high(fromFactor) / low(toFactor),
+    );
   }
 
   /// The factor [basisGym] gets when [fromKilograms] at [from] feels like
@@ -585,25 +582,25 @@ GymConversion? gymConversionOf({
 }
 
 /// [kilograms] rounded to the nearest load a stack or plates make in
-/// [unit]: 2.5 kg, or 5 lb.
+/// [unit]: 2.5 kg, or 5 lb. A weight nearer to none than to the first step
+/// stays as it is: rounded away, it would read as no weight.
 double roundToLoad(double kilograms, WeightUnit unit) {
   final step = unit == WeightUnit.kilograms ? 2.5 : 5.0;
   final shown = unit.fromKilograms(kilograms);
-  return unit.toKilograms((shown / step).round() * step);
+  final steps = (shown / step).round();
+  return steps == 0 ? kilograms : unit.toKilograms(steps * step);
 }
 
 /// [gym]'s factor rows worked out again from [sessions] for [exerciseIds]
 /// (the machines and cables): a new estimate replaces an estimate, a factor
 /// set by hand stays and only learns the new estimate, and an estimate with
-/// no workouts left to come from goes. [effectiveReps] as in
-/// [estimateExerciseFactor].
+/// no workouts left to come from goes.
 List<GymExerciseMultiplier> refreshedFactors(
   Gym gym,
   List<WorkoutSession> sessions, {
   required int homeGymId,
   required Iterable<int> exerciseIds,
   DateTime? now,
-  bool effectiveReps = false,
 }) {
   final ids = {
     ...exerciseIds,
@@ -618,7 +615,6 @@ List<GymExerciseMultiplier> refreshedFactors(
       homeGymId: homeGymId,
       gymId: gym.id,
       now: now,
-      effectiveReps: effectiveReps,
     );
     final kept = _rowOf(gym.perExerciseMultipliers, id);
     if (kept != null && kept.manual) {
@@ -695,7 +691,8 @@ List<GymExerciseMultiplier> withoutManualFactor(
 /// measured against it instead, so a machine keeps reading the same against
 /// the new home. That takes the new home's factor for the same machine: a
 /// factor set by hand on a machine the new home has none for is dropped, as
-/// nothing links the two. The old home learns the new home's factors set by
+/// nothing links the two, and so is one that would leave the limit
+/// ([isPlausibleFactor]). The old home learns the new home's factors set by
 /// hand, turned around. Estimates are worked out again afterwards
 /// ([refreshedFactors]).
 List<Gym> rebasedOn(List<Gym> gyms, int homeId) {
@@ -733,7 +730,8 @@ List<Gym> rebasedOn(List<Gym> gyms, int homeId) {
       for (final row in gym.perExerciseMultipliers)
         if (!row.manual)
           row
-        else if (homeFactors[row.exerciseId] case final base?)
+        else if (homeFactors[row.exerciseId] case final base?
+            when isPlausibleFactor(row.multiplier / base.multiplier))
           GymExerciseMultiplier(
             exerciseId: row.exerciseId,
             multiplier: row.multiplier / base.multiplier,

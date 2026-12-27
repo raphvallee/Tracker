@@ -6,13 +6,8 @@ import 'package:tracker/domain/services/gym_equivalence.dart';
 /// Works every gym's machine and cable factors out again from all sessions
 /// (see [refreshedFactors]). Runs when a workout is saved, edited or deleted, and when
 /// the primary gym changes: a workout at home moves the trend every other
-/// gym is measured against. [effectiveReps] is the setting of that name:
-/// rated sets count their reps in reserve too.
-Future<void> refreshGymFactors(
-  TrackerRepository repo, {
-  DateTime? now,
-  bool effectiveReps = false,
-}) async {
+/// gym is measured against.
+Future<void> refreshGymFactors(TrackerRepository repo, {DateTime? now}) async {
   final (sessions, exercises) = await (
     repo.sessions.getAll(),
     repo.exercises.getAll(),
@@ -44,7 +39,6 @@ Future<void> refreshGymFactors(
             home.id,
             machines,
             now: now,
-            effectiveReps: effectiveReps,
           ),
     ];
   });
@@ -56,7 +50,6 @@ Gym _refreshed(
   int homeId,
   List<int> machines, {
   DateTime? now,
-  bool effectiveReps = false,
 }) {
   gym.perExerciseMultipliers = refreshedFactors(
     gym,
@@ -64,7 +57,6 @@ Gym _refreshed(
     homeGymId: homeId,
     exerciseIds: machines,
     now: now,
-    effectiveReps: effectiveReps,
   );
   return gym;
 }

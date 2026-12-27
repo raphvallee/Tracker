@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
+import 'package:tracker/data/services/gym_factors.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
@@ -104,6 +108,8 @@ class _NewExercisePageState extends State<NewExercisePage> {
     }
 
     setState(() => _saving = true);
+    final old = widget.exercise;
+    final converted = old != null && convertsAcrossGyms(old);
     final exercise =
         widget.exercise ??
         Exercise(title: name, primaryMuscle: const [], equipment: const []);
@@ -129,6 +135,15 @@ class _NewExercisePageState extends State<NewExercisePage> {
       if (repo != null) {
         final id = await repo.exercises.put(exercise);
         exercise.id = id;
+        // Its past sets now count towards machine factors, or no longer do.
+        if (old != null && converted != convertsAcrossGyms(exercise)) {
+          unawaited(
+            refreshGymFactors(repo).catchError(
+              (Object error, StackTrace stack) =>
+                  AppLog.error('gym-factors', error, stack),
+            ),
+          );
+        }
       }
       if (!mounted) return;
       Navigator.of(context).pop(exercise);
