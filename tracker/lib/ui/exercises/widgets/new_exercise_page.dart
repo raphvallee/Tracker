@@ -53,6 +53,10 @@ class _NewExercisePageState extends State<NewExercisePage> {
   final Set<Equipment> _equipment = {Equipment.bodyweight};
   bool _timed = false;
 
+  /// Whether it converted as last saved: a failed save has already changed
+  /// the object.
+  bool _converted = false;
+
   String? _duplicateError;
   bool _saving = false;
   bool _saveAttempted = false;
@@ -62,6 +66,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
     super.initState();
     final exercise = widget.exercise;
     if (exercise != null) {
+      _converted = convertsAcrossGyms(exercise);
       _title.text = exercise.title;
       _description.text = exercise.description ?? '';
       _movements = exercise.movementPatterns;
@@ -108,8 +113,6 @@ class _NewExercisePageState extends State<NewExercisePage> {
     }
 
     setState(() => _saving = true);
-    final old = widget.exercise;
-    final converted = old != null && convertsAcrossGyms(old);
     final exercise =
         widget.exercise ??
         Exercise(title: name, primaryMuscle: const [], equipment: const []);
@@ -136,7 +139,8 @@ class _NewExercisePageState extends State<NewExercisePage> {
         final id = await repo.exercises.put(exercise);
         exercise.id = id;
         // Its past sets now count towards machine factors, or no longer do.
-        if (old != null && converted != convertsAcrossGyms(exercise)) {
+        if (widget.exercise != null &&
+            _converted != convertsAcrossGyms(exercise)) {
           unawaited(
             refreshGymFactors(repo).catchError(
               (Object error, StackTrace stack) =>

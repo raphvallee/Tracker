@@ -15,7 +15,7 @@ import '../../testing/test_helpers.dart';
 void main() {
   setUpAll(initIsarCore);
 
-  test('machines learn their factor; set by hand and setups stay', () async {
+  test('machines learn their factor; a stale one goes, setups stay', () async {
     final isar = await openTestIsar([
       ExerciseSchema,
       GymSchema,
@@ -50,11 +50,7 @@ void main() {
         name: 'Hotel gym',
         order: 1,
         perExerciseMultipliers: [
-          GymExerciseMultiplier(
-            exerciseId: pulldown,
-            multiplier: 1.2,
-            manual: true,
-          ),
+          GymExerciseMultiplier(exerciseId: bench, multiplier: 1.2),
         ],
       ),
     );
@@ -86,31 +82,15 @@ void main() {
     expect(estimated.source, FactorSource.estimated);
     expect(estimated.value, closeTo(0.9, 0.01));
     expect(estimated.samples, 2);
-    // Set by hand: it stays, and learns the estimate beside it.
-    final manual = gymFactorOf(gym, pulldown);
-    expect(manual.source, FactorSource.manual);
-    expect(manual.value, 1.2);
-    expect(manual.estimate, closeTo(0.9, 0.01));
-    // Plates are not measured.
+    expect(gymFactorOf(gym, pulldown).value, closeTo(0.9, 0.01));
+    // Plates are not measured, and the factor stored for them goes.
     expect(gymFactorOf(gym, bench).source, FactorSource.unknown);
     expect((await repo.gyms.getById(home))!.perExerciseMultipliers, isEmpty);
 
-    // Back on the estimate, then set by hand again.
-    await repo.gyms.clearExerciseFactor(hotel, pulldown);
-    gym = (await repo.gyms.getById(hotel))!;
-    expect(gymFactorOf(gym, pulldown).source, FactorSource.estimated);
-    expect(gymFactorOf(gym, pulldown).value, closeTo(0.9, 0.01));
-    await repo.gyms.setExerciseFactor(hotel, legPress, 0.95);
     await repo.gyms.setMachineSetup(hotel, legPress, 'Seat 4');
-    gym = (await repo.gyms.getById(hotel))!;
-    expect(gymFactorOf(gym, legPress).value, 0.95);
-    expect(setupNoteOf(gym, legPress), 'Seat 4');
-
-    // A new workout leaves both alone.
     await refreshGymFactors(repo, now: start.add(const Duration(days: 61)));
     gym = (await repo.gyms.getById(hotel))!;
-    expect(gymFactorOf(gym, legPress).source, FactorSource.manual);
-    expect(gymFactorOf(gym, legPress).value, 0.95);
+    expect(gymFactorOf(gym, legPress).value, closeTo(0.9, 0.01));
     expect(setupNoteOf(gym, legPress), 'Seat 4');
 
     await repo.gyms.setMachineSetup(hotel, legPress, '');

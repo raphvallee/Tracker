@@ -296,8 +296,6 @@ BackupMerge planBackupMerge(
             GymExerciseMultiplier(
               exerciseId: id,
               multiplier: m.multiplier,
-              manual: m.manual,
-              estimate: m.estimate,
               samples: m.samples,
               spread: m.spread,
             ),
@@ -541,8 +539,6 @@ Map<String, dynamic> _gymJson(Gym g) => {
       {
         'exerciseId': m.exerciseId,
         'multiplier': m.multiplier,
-        'manual': m.manual,
-        'estimate': m.estimate,
         'samples': m.samples,
         'spread': m.spread,
       },
@@ -568,11 +564,6 @@ Gym _gymFrom(Object? json) {
           GymExerciseMultiplier(
             exerciseId: _int(m['exerciseId']),
             multiplier: _doubleOrNull(m['multiplier']) ?? 1,
-            manual: _bool(m['manual']),
-            estimate: switch (_doubleOrNull(m['estimate'])) {
-              final e? when isPlausibleFactor(e) => e,
-              _ => null,
-            },
             samples: _intOrNull(m['samples']) ?? 0,
             spread: _doubleOrNull(m['spread']) ?? 0,
           ),
@@ -863,14 +854,10 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
           'type': 'array',
           'items': {
             'type': 'object',
-            'required': ['exerciseId', 'multiplier', 'manual'],
+            'required': ['exerciseId', 'multiplier'],
             'properties': {
               'exerciseId': {'type': 'integer'},
               'multiplier': {'type': 'number'},
-              'manual': {'type': 'boolean'},
-              'estimate': {
-                'type': ['number', 'null'],
-              },
               'samples': {'type': 'integer'},
               'spread': {'type': 'number'},
             },

@@ -5,7 +5,6 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/gym_factors.dart';
-import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
@@ -17,11 +16,6 @@ import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
-
-/// Effective reps in [scale]'s words: what a rated set counts as.
-String effectiveRepsExample(EffortScale scale) => scale == EffortScale.rpe
-    ? '8 reps at RPE 7 count as 11'
-    : '8 reps with 3 in reserve count as 11';
 
 /// The gyms trained at, what each does to a machine's weight, and how
 /// machines are compared.
@@ -123,7 +117,7 @@ class _GymsPageState extends State<GymsPage> {
   Future<void> _makeHome(Gym gym) async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null || !mounted) return;
-    await repo.gyms.updateAll((gyms) => rebasedOn(gyms, gym.id));
+    await repo.gyms.updateAll((gyms) => withHomeGym(gyms, gym.id));
     await refreshGymFactors(repo);
   }
 
@@ -136,11 +130,7 @@ class _GymsPageState extends State<GymsPage> {
     }
     await refreshGymFactors(repo);
     final fresh = await repo.gyms.getById(gym.id);
-    final count =
-        fresh?.perExerciseMultipliers
-            .where((row) => row.estimate != null)
-            .length ??
-        0;
+    final count = fresh?.perExerciseMultipliers.length ?? 0;
     _snack(
       count == 0
           ? 'No machine or cable workouts here to compare yet.'
@@ -185,8 +175,8 @@ class _GymsPageState extends State<GymsPage> {
           SettingsBlock(
             footer:
                 'Each machine and cable is measured on its own, from your '
-                'workouts at both gyms or set by hand: two gyms\' machines '
-                'share no single ratio. Plates and dumbbells weigh the same '
+                'workouts at both gyms: two gyms\' machines share no single '
+                'ratio. Plates and dumbbells weigh the same '
                 'everywhere.',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -205,14 +195,16 @@ class _GymsPageState extends State<GymsPage> {
             ),
           ),
           SettingsSection(
-            title: 'Rated sets',
-            footer: 'Estimated 1RMs and machine factors always count them.',
+            title: 'Converted machines',
+            footer:
+                'Estimated 1RMs and machine factors always count the reps '
+                'left in a rated set.',
             children: [
               SettingsSwitchItem(
                 title: 'Effective reps',
                 description:
-                    'Adjust the sets after one rated very easy or taken to '
-                    'failure: ${effectiveRepsExample(state.effortScale)}',
+                    'On a machine converted from another gym, adjust the next '
+                    'sets after one rated very easy or taken to failure',
                 value: state.effectiveReps,
                 onChanged: context.read<SettingsCubit>().setEffectiveReps,
               ),
