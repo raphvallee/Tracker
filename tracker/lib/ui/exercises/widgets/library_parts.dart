@@ -66,7 +66,8 @@ String exerciseCount(int n) => n == 1 ? '1 exercise' : '$n exercises';
 void openExercise(BuildContext context, Exercise exercise) =>
     pushTo(context, ExerciseDetailPage(exercise: exercise));
 
-void openNewExercise(BuildContext context) =>
+/// Completes with the exercise once it is saved, or null when it was left.
+Future<Exercise?> openNewExercise(BuildContext context) =>
     pushTo(context, const NewExercisePage());
 
 /// The way every press in the library answers: a short dim while held.

@@ -39,8 +39,7 @@ class SetTargetResult {
 /// a range, nudged with steppers or typed with the chosen number entry, how
 /// to do it and whether it is a warm-up ([allowInstructions] and
 /// [allowWarmup] false hide those).
-/// [saveOnClose] keeps the edit when the sheet is swiped away or tapped
-/// outside, as long as it is a valid target; otherwise only Done keeps it.
+/// Only Done keeps the edit.
 Future<SetTargetResult?> showSetTargetSheet(
   BuildContext context, {
   required String title,
@@ -49,12 +48,10 @@ Future<SetTargetResult?> showSetTargetSheet(
   required int index,
   bool allowWarmup = true,
   bool allowInstructions = true,
-  bool saveOnClose = false,
   bool timed = false,
-}) async {
+}) {
   final settings = SettingsCubit.maybeOf(context)?.state ?? SettingsState();
-  SetTargetResult? edited;
-  final result = await showFSheet<SetTargetResult>(
+  return showFSheet<SetTargetResult>(
     context: context,
     side: .btt,
     useRootNavigator: true,
@@ -70,11 +67,9 @@ Future<SetTargetResult?> showSetTargetSheet(
         timed: timed,
         entry: settings.numberEntry,
         defaultRangeMax: settings.defaultRepRangeMax,
-        onEdit: saveOnClose ? (target) => edited = target : null,
       ),
     ),
   );
-  return result ?? edited;
 }
 
 enum _Bound { min, max }
@@ -90,7 +85,6 @@ class _SetTargetSheet extends StatefulWidget {
     required this.timed,
     required this.entry,
     required this.defaultRangeMax,
-    this.onEdit,
   });
 
   final String title;
@@ -105,9 +99,6 @@ class _SetTargetSheet extends StatefulWidget {
   final bool timed;
   final NumberEntry entry;
   final int defaultRangeMax;
-
-  /// Told the target after every change; null while it is not valid.
-  final ValueChanged<SetTargetResult?>? onEdit;
 
   SetTarget get target => sets[index];
 
@@ -152,12 +143,6 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
     super.initState();
     _minFocus.addListener(_onFocus);
     _maxFocus.addListener(_onFocus);
-  }
-
-  @override
-  void setState(VoidCallback fn) {
-    super.setState(fn);
-    widget.onEdit?.call(_current);
   }
 
   @override
@@ -318,15 +303,6 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
       case KeypadKey.sign:
         return;
     }
-  }
-
-  /// The target as it stands, or null while the reps do not make one.
-  SetTargetResult? get _current {
-    final min = _valueOf(_Bound.min);
-    final max = _range ? _valueOf(_Bound.max) : null;
-    if (min == null || min < 1 || min > _most) return null;
-    if (_range && (max == null || max <= min || max > _most)) return null;
-    return _resultOf(min, max);
   }
 
   SetTargetResult _resultOf(int min, int? max) => SetTargetResult(

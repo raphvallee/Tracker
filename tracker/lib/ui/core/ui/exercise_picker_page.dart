@@ -11,20 +11,32 @@ import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/no_exercises.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/stepped_rows.dart';
+import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 
 /// Picks one exercise of the whole library, by name or muscle group; pops
 /// it, or nothing when left. Everything that asks for an exercise uses it.
 class ExercisePickerPage extends StatefulWidget {
-  const ExercisePickerPage({super.key, this.selectedId});
+  const ExercisePickerPage({
+    super.key,
+    this.selectedId,
+    this.taken = const {},
+    this.takenNote = '',
+  });
 
   /// The title of every page that asks for an exercise.
   static const title = 'Choose an exercise';
 
   /// The exercise in use now, ticked in the list.
   final int? selectedId;
+
+  /// The exercises that cannot be picked again: greyed, with [takenNote]
+  /// ("Already in this workout") under the name.
+  final Set<int> taken;
+  final String takenNote;
 
   @override
   State<ExercisePickerPage> createState() => _ExercisePickerPageState();
@@ -37,6 +49,7 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
     exercises: const [],
     now: DateTime.now(),
   );
+  final _search = TextEditingController();
   String _query = '';
   MuscleGroup? _group;
   bool _loaded = false;
@@ -50,6 +63,12 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
   /// The least room a row takes, and what is over the first one.
   static const double _rowHeight = 48;
   static const double _overRows = 200;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   static int _rowsIn(double height) =>
       math.max(1, ((height - _overRows) / _rowHeight).ceil());
@@ -99,6 +118,12 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
   @override
   Future<void> refreshData() async => setState(_load);
 
+  /// Adds the exercise the library lacks and picks it.
+  Future<void> _addNew() async {
+    final added = await openNewExercise(context);
+    if (added != null && mounted) Navigator.of(context).pop(added);
+  }
+
   static bool _inGroup(Exercise exercise, MuscleGroup group) => exercise
       .primaryMuscle
       .any((muscle) => Muscle.muscleToGroup[muscle] == group);
@@ -147,7 +172,19 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
                       },
                       child: FTextField(
                         hint: 'Search exercises',
-                        control: FTextFieldControl.managed(onChange: _onSearch),
+                        control: FTextFieldControl.managed(
+                          controller: _search,
+                          onChange: _onSearch,
+                        ),
+                        textInputAction: TextInputAction.search,
+                        prefixBuilder: (context, style, variants) =>
+                            FTextField.prefixIconBuilder(
+                              context,
+                              style,
+                              variants,
+                              const Icon(FLucideIcons.search),
+                            ),
+                        clearable: (value) => value.text.isNotEmpty,
                       ),
                     ),
                   ),
@@ -169,20 +206,36 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
             ),
           ),
         ),
-        SteppedRows(
-          run: (_query, _group),
-          steps: _steps,
-          count: shown.length,
-          builder: (context, count) => SliverList.builder(
-            itemCount: count,
-            findChildIndexCallback: (key) =>
-                key is ValueKey<int> ? places[key.value] : null,
-            itemBuilder: (context, index) => _row(
-              shown[index],
-              ExerciseLibrary.machineFoundBy(_query, shown[index]),
+        if (shown.isEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+            sliver: SliverToBoxAdapter(
+              child: MaxWidth(
+                child: _library.isEmpty
+                    ? NoExercises.yet(onNew: _addNew)
+                    : NoExercises.match(
+                        within: group == null ? null : muscleGroupLabel(group),
+                        onClear: _search.clear,
+                        onNew: _addNew,
+                      ),
+              ),
+            ),
+          )
+        else
+          SteppedRows(
+            run: (_query, _group),
+            steps: _steps,
+            count: shown.length,
+            builder: (context, count) => SliverList.builder(
+              itemCount: count,
+              findChildIndexCallback: (key) =>
+                  key is ValueKey<int> ? places[key.value] : null,
+              itemBuilder: (context, index) => _row(
+                shown[index],
+                ExerciseLibrary.machineFoundBy(_query, shown[index]),
+              ),
             ),
           ),
-        ),
         const KeyboardRoom(),
       ],
     );
@@ -190,26 +243,41 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
 
   /// Kept by its exercise: one read again is another object. [foundBy] is
   /// the machine it was found by, when its name does not say why it is here.
-  Widget _row(Exercise exercise, String? foundBy) => _kept.part(
-    ('row', exercise.id),
-    [identityHashCode(exercise), exercise.id == widget.selectedId, foundBy],
-    () => MaxWidth(
-      key: ValueKey<int>(exercise.id),
-      child: FItem(
-        prefix: exercise.id == widget.selectedId
-            ? const Icon(FLucideIcons.check, size: 18)
-            : null,
-        title: Text(exercise.title),
-        subtitle: Text(
-          foundBy == null
-              ? exercise.primaryMuscle
-                    .map((muscle) => muscle.scientificName)
-                    .join(', ')
-              : 'Has $foundBy',
-          overflow: TextOverflow.ellipsis,
+  Widget _row(Exercise exercise, String? foundBy) {
+    final taken = widget.taken.contains(exercise.id);
+    return _kept.part(
+      ('row', exercise.id),
+      [
+        identityHashCode(exercise),
+        exercise.id == widget.selectedId,
+        taken,
+        foundBy,
+      ],
+      () => MaxWidth(
+        key: ValueKey<int>(exercise.id),
+        child: FItem(
+          prefix: exercise.id == widget.selectedId
+              ? const Icon(FLucideIcons.check, size: 18)
+              : null,
+          title: Text(
+            exercise.title,
+            style: taken
+                ? TextStyle(color: context.theme.colors.mutedForeground)
+                : null,
+          ),
+          subtitle: Text(
+            taken
+                ? widget.takenNote
+                : foundBy != null
+                ? 'Has $foundBy'
+                : exercise.primaryMuscle
+                      .map((muscle) => muscle.scientificName)
+                      .join(', '),
+            overflow: TextOverflow.ellipsis,
+          ),
+          onPress: taken ? null : () => Navigator.of(context).pop(exercise),
         ),
-        onPress: () => Navigator.of(context).pop(exercise),
       ),
-    ),
-  );
+    );
+  }
 }

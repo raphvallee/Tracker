@@ -156,7 +156,10 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
   Future<void> _browse() async {
     final exercise = await pushTo<Exercise>(
       context,
-      const ExercisePickerPage(),
+      ExercisePickerPage(
+        taken: takenIn(context.read<WorkoutCubit>().state, widget.slotId),
+        takenNote: takenInWorkout,
+      ),
     );
     if (exercise != null && mounted) _choose(exercise);
   }

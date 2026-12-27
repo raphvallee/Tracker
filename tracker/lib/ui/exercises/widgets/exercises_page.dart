@@ -12,6 +12,7 @@ import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/new_day.dart';
+import 'package:tracker/ui/core/ui/no_exercises.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
@@ -248,49 +249,9 @@ class _SearchResults extends StatelessWidget {
     if (found.isEmpty) {
       return Padding(
         padding: const EdgeInsets.only(top: 32),
-        child: Column(
-          children: <Widget>[
-            Icon(
-              FLucideIcons.searchX,
-              size: 28,
-              color: theme.colors.mutedForeground,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'No exercises match',
-              style: theme.typography.body.md.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Try another name, a muscle or a piece of equipment, or add '
-              'it as a new exercise.',
-              textAlign: TextAlign.center,
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.mutedForeground,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                FButton(
-                  variant: .outline,
-                  size: .sm,
-                  onPress: onClear,
-                  child: const Text('Clear search'),
-                ),
-                FButton(
-                  size: .sm,
-                  onPress: () => openNewExercise(context),
-                  child: const Text('New exercise'),
-                ),
-              ],
-            ),
-          ],
+        child: NoExercises.match(
+          onClear: onClear,
+          onNew: () => openNewExercise(context),
         ),
       );
     }
@@ -324,41 +285,8 @@ class _EmptyLibrary extends StatelessWidget {
   const _EmptyLibrary();
 
   @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    return Padding(
-      padding: const EdgeInsets.only(top: 48),
-      child: Column(
-        children: <Widget>[
-          Icon(
-            FLucideIcons.personStanding,
-            size: 28,
-            color: theme.colors.mutedForeground,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'No exercises in the library yet',
-            style: theme.typography.body.md.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Add the exercises you train. Each one keeps its own history '
-            'and best sets.',
-            textAlign: TextAlign.center,
-            style: theme.typography.body.sm.copyWith(
-              color: theme.colors.mutedForeground,
-            ),
-          ),
-          const SizedBox(height: 16),
-          FButton(
-            size: .sm,
-            onPress: () => openNewExercise(context),
-            child: const Text('New exercise'),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 48),
+    child: NoExercises.yet(onNew: () => openNewExercise(context)),
+  );
 }
