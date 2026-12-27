@@ -177,7 +177,10 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
             itemCount: count,
             findChildIndexCallback: (key) =>
                 key is ValueKey<int> ? places[key.value] : null,
-            itemBuilder: (context, index) => _row(shown[index]),
+            itemBuilder: (context, index) => _row(
+              shown[index],
+              ExerciseLibrary.machineFoundBy(_query, shown[index]),
+            ),
           ),
         ),
         const KeyboardRoom(),
@@ -185,10 +188,11 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
     );
   }
 
-  /// Kept by its exercise: one read again is another object.
-  Widget _row(Exercise exercise) => _kept.part(
+  /// Kept by its exercise: one read again is another object. [foundBy] is
+  /// the machine it was found by, when its name does not say why it is here.
+  Widget _row(Exercise exercise, String? foundBy) => _kept.part(
     ('row', exercise.id),
-    [identityHashCode(exercise), exercise.id == widget.selectedId],
+    [identityHashCode(exercise), exercise.id == widget.selectedId, foundBy],
     () => MaxWidth(
       key: ValueKey<int>(exercise.id),
       child: FItem(
@@ -197,9 +201,11 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
             : null,
         title: Text(exercise.title),
         subtitle: Text(
-          exercise.primaryMuscle
-              .map((muscle) => muscle.scientificName)
-              .join(', '),
+          foundBy == null
+              ? exercise.primaryMuscle
+                    .map((muscle) => muscle.scientificName)
+                    .join(', ')
+              : 'Has $foundBy',
           overflow: TextOverflow.ellipsis,
         ),
         onPress: () => Navigator.of(context).pop(exercise),

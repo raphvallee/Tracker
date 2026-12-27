@@ -1,8 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -51,20 +55,121 @@ Future<PreviousPerformance?> blockPreviousPerformance(
   return before == null ? null : carriedOver(before, percent, unit: unit);
 }
 
-/// [blockPreviousPerformance] for each of [exerciseIds]; exercises with no
-/// in-block performance and no carry-over are left out.
-Future<Map<int, PreviousPerformance>> blockPreviousPerformances(
+/// What an exercise did last, for a workout at one gym: which machine its
+/// next sets are on, the last time it was done at all, and the last time on
+/// that very machine.
+class LastTime {
+  const LastTime({this.slot, this.machine, this.last, this.lastHere});
+
+  /// Where the next sets are done; null for an exercise that is gone.
+  final MachineSlot? slot;
+
+  /// The machine at [slot], when it has a name.
+  final ExerciseMachine? machine;
+  final PreviousPerformance? last;
+
+  /// Read only for an exercise with machines: what is shown when [last] was
+  /// on one that says nothing about this one.
+  final PreviousPerformance? lastHere;
+
+  /// The sets to go by, as logged and as they read here, and how they were
+  /// converted. Nothing is suggested from a machine that does not compare.
+  ({
+    PreviousPerformance? logged,
+    PreviousPerformance? previous,
+    GymConversion? conversion,
+  })
+  readAt(Exercise? exercise, List<Gym> gyms, WeightUnit unit) {
+    final slot = this.slot;
+    final last = this.last;
+    if (exercise == null ||
+        slot == null ||
+        last == null ||
+        !convertsAcrossGyms(exercise)) {
+      return (logged: last, previous: last, conversion: null);
+    }
+    final from = last.slotOf(exercise);
+    final comparable =
+        machineWeight(gyms, exercise, 0, from: from, to: slot) != null;
+    if (!comparable) {
+      if (lastHere case final here?) {
+        return (logged: here, previous: here, conversion: null);
+      }
+    }
+    final conversion = gymConversionOf(
+      exercise: exercise,
+      gyms: gyms,
+      from: from,
+      to: slot,
+    );
+    return (
+      logged: last,
+      previous: !comparable
+          ? null
+          : conversion == null
+          ? last
+          : last.withWeights(
+              (kilograms) => convertedLoad(conversion, kilograms, unit),
+            ),
+      conversion: conversion,
+    );
+  }
+}
+
+/// [kilograms] on the machine [conversion] comes from as kilograms on the
+/// other, rounded to a load it makes. Unchanged when the factors match.
+double convertedLoad(
+  GymConversion conversion,
+  double kilograms,
+  WeightUnit unit,
+) {
+  final converted = conversion.convert(kilograms);
+  return converted == kilograms ? kilograms : roundToLoad(converted, unit);
+}
+
+/// Reads the [LastTime] of [exerciseId] for a workout at [gymId], on its
+/// machine [picked] or else the one it was last done on there. Which machine
+/// that was is a habit, whatever training block it was in; the sets are the
+/// block's ([blockPreviousPerformance]).
+Future<LastTime> lastTimeAt(
   TrackerRepository repo,
-  Iterable<int> exerciseIds, {
+  int exerciseId, {
+  required Exercise? exercise,
+  required int? gymId,
+  int? picked,
   TrainingBlock? block,
   WeightUnit unit = WeightUnit.kilograms,
 }) async {
-  final ids = exerciseIds.toSet().toList();
-  final found = await Future.wait([
-    for (final id in ids)
-      blockPreviousPerformance(repo, id, block: block, unit: unit),
-  ]);
-  return {for (final (i, previous) in found.indexed) ids[i]: ?previous};
+  final last = await blockPreviousPerformance(
+    repo,
+    exerciseId,
+    block: block,
+    unit: unit,
+  );
+  if (exercise == null) return LastTime(last: last);
+  final here = machinesAt(exercise, gymId);
+  final machine = here.isEmpty
+      ? null
+      : machineToUse(
+          here,
+          picked: picked,
+          last: await repo.sessions.getLastMachine(exercise, gymId),
+        );
+  final slot = machineSlotOf(exercise, machineId: machine?.id, gymId: gymId);
+  if (last == null || exercise.machines.isEmpty) {
+    return LastTime(slot: slot, machine: machine, last: last);
+  }
+  final onSlot = last.on(exercise, slot);
+  return LastTime(
+    slot: slot,
+    machine: machine,
+    last: onSlot,
+    lastHere: onSlot.slotOf(exercise) == slot
+        ? null
+        : await repo.sessions
+              .since(block?.start)
+              .getPreviousPerformanceOn(exercise, slot),
+  );
 }
 
 /// How a carried-over performance is named where a date or last time would

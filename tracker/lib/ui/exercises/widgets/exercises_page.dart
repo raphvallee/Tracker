@@ -290,7 +290,12 @@ class _SearchResults extends StatelessWidget {
               ),
             ),
           ),
-          ExerciseRows(library: library, exercises: found, run: query),
+          ExerciseRows(
+            library: library,
+            exercises: found,
+            run: query,
+            search: query,
+          ),
         ],
       ),
     );

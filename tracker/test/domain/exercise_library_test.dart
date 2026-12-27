@@ -164,6 +164,12 @@ void main() {
       expect(lib.search('down'), [pulldown]);
       expect(lib.search('жим'), [cyrillic]);
       expect(lib.search('жим  лёжа'), [cyrillic]);
+
+      // A machine's name counts as typed too, and says why it was found.
+      pulldown.machines = [ExerciseMachine(id: 1, name: 'Тяга Pullover')];
+      expect(lib.search('тяга'), [pulldown]);
+      expect(ExerciseLibrary.machineFoundBy('тяга', pulldown), 'Тяга Pullover');
+      expect(ExerciseLibrary.machineFoundBy('down', pulldown), isNull);
     });
 
     test('search reads gym shorthand', () {

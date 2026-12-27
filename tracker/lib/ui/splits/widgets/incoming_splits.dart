@@ -32,7 +32,7 @@ class _IncomingSplitsState extends State<IncomingSplits> {
       _subscription = (widget.shares ?? IncomingSplits._shared).texts.listen((
         text,
       ) {
-        if (mounted) openSharedSplit(context, text);
+        if (mounted) unawaited(openSharedSplit(context, text));
       });
     });
   }

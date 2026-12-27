@@ -16,6 +16,7 @@ class SetDraft {
     this.origin,
     this.loggedAt,
     this.restBeforeSeconds,
+    this.machineId,
   });
 
   factory SetDraft.of(WorkoutSet set, int origin) => SetDraft(
@@ -29,6 +30,7 @@ class SetDraft {
     origin: origin,
     loggedAt: set.loggedAt,
     restBeforeSeconds: set.restBeforeSeconds,
+    machineId: set.machineId,
   );
 
   final int exerciseId;
@@ -54,6 +56,9 @@ class SetDraft {
   final DateTime? loggedAt;
   final int? restBeforeSeconds;
 
+  /// See [WorkoutSet.machineId].
+  final int? machineId;
+
   bool get isNew => origin == null;
 
   SetDraft copyWith({
@@ -62,6 +67,7 @@ class SetDraft {
     bool? warmup,
     Object? rpe = _unset,
     Object? note = _unset,
+    Object? machineId = _unset,
   }) => SetDraft(
     exerciseId: exerciseId,
     weight: weight ?? this.weight,
@@ -73,6 +79,9 @@ class SetDraft {
     origin: origin,
     loggedAt: loggedAt,
     restBeforeSeconds: restBeforeSeconds,
+    machineId: identical(machineId, _unset)
+        ? this.machineId
+        : machineId as int?,
   );
 
   static const _unset = Object();
@@ -88,6 +97,7 @@ class SetDraft {
     noteNextTime: note?.nextTime ?? false,
     loggedAt: loggedAt,
     restBeforeSeconds: restBeforeSeconds,
+    machineId: machineId,
   );
 
   /// Whether it would save anything other than [saved].
@@ -97,7 +107,8 @@ class SetDraft {
       reps != saved.reps ||
       warmup != saved.isWarmup ||
       rpe != saved.rpe ||
-      note != saved.setNote;
+      note != saved.setNote ||
+      machineId != saved.machineId;
 }
 
 /// Whether [a] and [b] hold the same workout, in everything Edit workout
@@ -169,15 +180,21 @@ class SessionDraft {
       copyWith(sets: [...sets]..removeAt(index));
 
   /// Adds a working set to [exerciseId], right after its last one and with
-  /// that set's weight and reps; an exercise with no sets yet gets [weight]
-  /// and [reps], at the end.
-  SessionDraft addSet(int exerciseId, {double weight = 0, double reps = 1}) {
+  /// that set's weight, reps and machine; an exercise with no sets yet gets
+  /// [weight], [reps] and [machineId], at the end.
+  SessionDraft addSet(
+    int exerciseId, {
+    double weight = 0,
+    double reps = 1,
+    int? machineId,
+  }) {
     final last = sets.lastIndexWhere((set) => set.exerciseId == exerciseId);
     final added = SetDraft(
       exerciseId: exerciseId,
       weight: last < 0 ? weight : sets[last].weight,
       reps: last < 0 ? reps : sets[last].reps,
       order: _nextOrder,
+      machineId: last < 0 ? machineId : sets[last].machineId,
     );
     return copyWith(sets: [...sets]..insert(addedSetIndex(exerciseId), added));
   }

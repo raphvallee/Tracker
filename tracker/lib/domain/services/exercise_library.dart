@@ -330,15 +330,13 @@ class ExerciseLibrary {
   /// the names with a word for each typed word, then the exercises that need
   /// the equipment, a primary or secondary muscle, a primary muscle's group or
   /// a movement to match them all. The last two forgive typos; each part is A
-  /// to Z. Text with no letter a to z or digit only finds names that hold it.
+  /// to Z. Text with no letter a to z or digit only finds exercise and machine
+  /// names that hold it.
   List<Exercise> search(String text) {
     final typed = normalizedName(text);
     if (typed.isEmpty) return exercises;
     final query = FuzzyQuery(typed);
-    // Shorthand is compared as what it stands for: "bb" is barbell, not the
-    // middle of "dumbbell".
-    final words = query.words.join(' ');
-    final needle = words == searchWords(typed).join(' ') ? typed : words;
+    final needle = _needleOf(typed, query);
     final asTyped = <Exercise>[];
     final byName = <Exercise>[];
     final byOther = <Exercise>[];
@@ -348,15 +346,26 @@ class ExerciseLibrary {
         asTyped.add(exercise);
         continue;
       }
-      if (query.isEmpty) continue;
-      if (query.findsAll(name)) {
+      if (!query.isEmpty && query.findsAll(name)) {
         byName.add(exercise);
-      } else if (query.findsAll(all)) {
+      } else if ((!query.isEmpty && query.findsAll(all)) ||
+          exercise.machines.any((m) => _holds(m.name, needle))) {
         byOther.add(exercise);
       }
     }
     return [...asTyped, ...byName, ...byOther];
   }
+
+  /// What a name has to hold to match [typed] as it stands. Shorthand is
+  /// compared as what it stands for: "bb" is barbell, not the middle of
+  /// "dumbbell".
+  static String _needleOf(String typed, FuzzyQuery query) {
+    final words = query.words.join(' ');
+    return words == searchWords(typed).join(' ') ? typed : words;
+  }
+
+  static bool _holds(String name, String needle) =>
+      normalizedName(name).contains(needle);
 
   /// Splits every exercise into its words now, so the first letter typed does
   /// not pay for it: call when a search field gets focus.
@@ -378,6 +387,24 @@ class ExerciseLibrary {
     );
   }
 
+  /// The machine of [exercise] that the search [text] names, when its own
+  /// name does not match: why it was found.
+  static String? machineFoundBy(String text, Exercise exercise) {
+    if (exercise.machines.isEmpty) return null;
+    final typed = normalizedName(text);
+    if (typed.isEmpty) return null;
+    final query = FuzzyQuery(typed);
+    final needle = _needleOf(typed, query);
+    bool finds(String name) =>
+        _holds(name, needle) ||
+        (!query.isEmpty && query.findsAll(searchWords(name)));
+    if (finds(exercise.title)) return null;
+    for (final machine in exercise.machines) {
+      if (finds(machine.name)) return machine.name;
+    }
+    return null;
+  }
+
   static Iterable<String> _otherWords(Exercise exercise) => searchWords(
     [
       for (final equipment in exercise.equipment) equipment.displayName,
@@ -386,6 +413,7 @@ class ExerciseLibrary {
         muscleLabel(muscle),
       for (final group in _groupsOf(exercise)) muscleGroupLabel(group),
       for (final pattern in exercise.movementPatterns) pattern.label,
+      for (final machine in exercise.machines) machine.name,
     ].join(' '),
   );
 }
