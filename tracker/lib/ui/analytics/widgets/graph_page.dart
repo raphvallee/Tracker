@@ -115,7 +115,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
   Future<void> _edit(GraphConfig config) async {
     final result = await GraphEditor.show(
       context,
-      initial: config,
+      initial: _data.fitting(config),
       exercises: _data.exercises,
     );
     if (!mounted || result == null) return;
@@ -130,7 +130,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
       title: 'Delete graph?',
       message:
           'Remove ${_data.exerciseName(config.exerciseId)} · '
-          '${graphMetricLabel(config.metric)} from the Feed? You can add it '
+          '${graphMetricLabel(_data.fitting(config).metric)} from the Feed? You can add it '
           'again with Add graph.',
       confirmLabel: 'Delete graph',
       cancelLabel: 'Keep graph',
@@ -218,7 +218,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                     children: <Widget>[
                       Expanded(
                         child: Text(
-                          graphMetricLabel(config.metric),
+                          graphMetricLabel(series.metric),
                           style: theme.typography.body.sm.copyWith(
                             color: theme.colors.mutedForeground,
                           ),

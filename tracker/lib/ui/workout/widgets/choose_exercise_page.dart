@@ -143,7 +143,12 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
   void _choose(Exercise exercise) {
     if (_leaving) return;
     _leaving = true;
-    if (!swapTo(context, widget.slotId, exercise)) {
+    if (!swapTo(
+      context,
+      widget.slotId,
+      exercise,
+      fromTimed: _loaded?.exercise?.timed ?? false,
+    )) {
       _leaving = false;
       return;
     }

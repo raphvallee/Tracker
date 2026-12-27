@@ -75,6 +75,7 @@ import 'rest_time.dart';
 import 'set_comparison.dart';
 import 'set_row_motion.dart';
 import 'slide_track.dart';
+import 'start_workout.dart';
 import 'swap_exercise.dart';
 import 'swap_parts.dart';
 import 'workout_dock.dart';
@@ -357,6 +358,9 @@ class _Lane {
   /// [timed] until the exercise has loaded, so a plank never opens as a
   /// weight and reps.
   bool timedAtFirst = false;
+
+  /// The kind its rows were last filled as; null until the exercise loaded.
+  bool? loadedTimed;
 
   /// The row whose hold runs.
   _Row? get holding => hold?.isRunning ?? false ? holdRow : null;
@@ -1035,6 +1039,17 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       final removed = lane.rows.removeLast();
       if (identical(removed, _selected)) _selected = null;
       _disposeLater(removed);
+    }
+    // Switched between timed and counted: what is typed and not logged would
+    // be reread in the other unit.
+    if (lane.atGym?.exercise?.timed case final timed?) {
+      if (lane.loadedTimed == !timed) {
+        for (final row in lane.rows.skip(sets.length)) {
+          row.clear();
+        }
+        lane.toRestore.clear();
+      }
+      lane.loadedTimed = timed;
     }
     for (var i = 0; i < lane.rows.length && i < sets.length; i++) {
       final row = lane.rows[i];
@@ -2348,10 +2363,18 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         duration: const Duration(seconds: 3),
       );
     }
+    final back = await RepositoryScope.maybeOf(context)?.exercises
+        .getById(planned.id);
+    if (!mounted) return;
     final swapped = _cubit.swapExercise(
       lane.exerciseId,
       exerciseId: planned.id,
       name: planned.name,
+      target: retargetFor(
+        context,
+        from: lane.timed,
+        to: back?.timed ?? lane.timed,
+      ),
     );
     if (swapped) widget.onTurnInto(planned.id);
   }
@@ -2831,7 +2854,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final atGym = lane.atGym;
     final conversion = atGym?.conversion;
     final logged = atGym?.logged;
-    final top = logged?.topSet;
+    final top = logged?.topSet(timed: lane.timed);
     if (atGym == null ||
         !atGym.isMachine ||
         conversion == null ||

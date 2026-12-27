@@ -775,7 +775,10 @@ class _EntryTile extends StatelessWidget {
       subtitle = _WithPrevious(
         exerciseId: entry.exercise.exerciseId,
         builder: (context, atGym) {
-          final top = entry.sets.isEmpty ? atGym?.previous?.topSet : null;
+          final held = atGym?.exercise?.timed ?? false;
+          final top = entry.sets.isEmpty
+              ? atGym?.previous?.topSet(timed: held)
+              : null;
           final detail = _upcomingDetail(
             entry,
             timed: atGym?.exercise?.timed ?? false,

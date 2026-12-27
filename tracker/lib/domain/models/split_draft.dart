@@ -118,6 +118,19 @@ class SetTarget {
   int get hashCode => Object.hash(minReps, maxReps, warmup, instructions);
 }
 
+/// The target a timed exercise starts on: half a minute held.
+const timedSetTarget = SetTarget(30);
+
+/// [sets] asking for [target] instead, warm-ups and instructions kept: for
+/// an exercise whose targets changed between reps and seconds.
+List<PlannedSet> retargeted(List<PlannedSet> sets, SetTarget target) => [
+  for (final set in sets)
+    target
+        .withWarmup(set.isWarmup)
+        .withInstructions(set.instructions ?? '')
+        .toPlanned(set.order),
+];
+
 /// "3 sets of 8-12 reps", or every target in order when they differ; warm-ups
 /// lead: "2 warm-ups, then 3 sets of 8-12 reps". For a [timed] exercise the
 /// targets are times: "3 sets of 0:45".
@@ -710,6 +723,29 @@ class SplitDraft {
     if (index < 0 || index >= days.length) return this;
     return copyWith(days: [...days]..[index] = change(days[index]));
   }
+
+  /// Every set planned for [exerciseId] asking for [target] instead, warm-ups
+  /// and instructions kept: its targets changed between reps and seconds.
+  SplitDraft retargeted(int exerciseId, SetTarget target) => copyWith(
+    days: [
+      for (final day in days)
+        day.copyWith(
+          exercises: [
+            for (final row in day.exercises)
+              row.exerciseId != exerciseId
+                  ? row
+                  : row.copyWith(
+                      sets: [
+                        for (final set in row.sets)
+                          target
+                              .withWarmup(set.warmup)
+                              .withInstructions(set.instructions),
+                      ],
+                    ),
+          ],
+        ),
+    ],
+  );
 
   /// Writes this draft's content into [split], keeping its id and order.
   void writeTo(WorkoutSplit split) {

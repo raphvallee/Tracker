@@ -19,6 +19,7 @@ import 'package:tracker/domain/services/split_share.dart'
         exerciseEquipment,
         exerciseMuscles,
         freeName,
+        matchExercise,
         nameAndKind,
         normalizedName;
 
@@ -271,41 +272,32 @@ BackupMerge planBackupMerge(
 
   // Exercises.
   var exerciseId = free.exercise;
-  // Matched by name and kind, never across kinds: sets logged in reps must not
-  // become seconds.
   final exerciseByKind = <(String, bool), int>{};
-  final takenNames = <String>{};
   for (final e in current.exercises) {
-    // The first of two with one name, as a split import picks.
     exerciseByKind.putIfAbsent(nameAndKind(e.title, e.timed), () => e.id);
-    takenNames.add(normalizedName(e.title));
   }
+  final incomingNames = {
+    for (final e in incoming.exercises) normalizedName(e.title),
+  };
   final exerciseMap = <int, int>{};
   final newExercises = <Exercise>[];
   for (final exercise in incoming.exercises) {
-    final kind = nameAndKind(exercise.title, exercise.timed);
-    final (name, timed) = kind;
-    var found = exerciseByKind[kind];
-    // The name is the other kind's: an earlier add numbered this one.
-    if (found == null && takenNames.contains(name)) {
-      for (final e in current.exercises) {
-        if (e.timed == timed && _isNumbered(e.title, name)) {
-          found = e.id;
-          break;
-        }
-      }
-    }
-    if (found != null) {
+    final match = matchExercise(
+      exercise.title,
+      exercise.timed,
+      exerciseByKind,
+      incomingNames,
+    );
+    if (match.id case final found?) {
       exerciseMap[exercise.id] = found;
       continue;
     }
     final copy = _copyExercise(exercise)
-      ..title = freeName(exercise.title, takenNames)
       ..id = exerciseId++
+      ..title = match.title
       // Matched with the gyms below.
       ..machines = const [];
-    takenNames.add(normalizedName(copy.title));
-    exerciseByKind[kind] = copy.id;
+    exerciseByKind[nameAndKind(match.title, copy.timed)] = copy.id;
     exerciseMap[exercise.id] = copy.id;
     newExercises.add(copy);
   }
@@ -541,13 +533,6 @@ BackupMerge planBackupMerge(
     skippedSessions: skippedSessions,
     skippedSplits: skippedSplits,
   );
-}
-
-/// Whether [title] is [name] (normalized) numbered by [freeName].
-bool _isNumbered(String title, String name) {
-  final other = normalizedName(title);
-  return other.startsWith('$name ') &&
-      int.tryParse(other.substring(name.length + 1)) != null;
 }
 
 int _minute(DateTime time) =>

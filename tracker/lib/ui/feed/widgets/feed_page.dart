@@ -198,17 +198,19 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
                     arriving: _graphsArriving,
                     onAdd: _addGraph,
                     tiles: [
+                      // A graph of a deleted exercise has nothing to name.
                       for (var i = 0; i < state.graphs.length; i++)
-                        GraphTile(
-                          name: data.exerciseName(state.graphs[i].exerciseId),
-                          series: data.graph(
-                            state.graphs[i],
-                            state.graphRange,
-                            blockStart: state.blockStart,
-                            scope: state.graphScope,
+                        if (data.hasExercise(state.graphs[i].exerciseId))
+                          GraphTile(
+                            name: data.exerciseName(state.graphs[i].exerciseId),
+                            series: data.graph(
+                              state.graphs[i],
+                              state.graphRange,
+                              blockStart: state.blockStart,
+                              scope: state.graphScope,
+                            ),
+                            onPress: () => _openGraph(i, data),
                           ),
-                          onPress: () => _openGraph(i, data),
-                        ),
                     ],
                   ),
                 ),

@@ -29,6 +29,7 @@ import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/domain/services/split_share.dart' show normalizedName;
+import 'package:tracker/ui/workout/widgets/start_workout.dart';
 import 'package:tracker/utils/form_validators.dart';
 import 'package:tracker/utils/text_limit_formatter.dart';
 
@@ -68,6 +69,10 @@ class _NewExercisePageState extends State<NewExercisePage> {
   final Set<Equipment> _equipment = {Equipment.bodyweight};
   bool _timed = false;
 
+  /// It has logged sets, whose numbers are seconds or reps by [_timed].
+  bool _timedLocked = false;
+  bool _didCheck = false;
+
   String? _duplicateError;
   bool _saving = false;
   bool _saveAttempted = false;
@@ -100,6 +105,27 @@ class _NewExercisePageState extends State<NewExercisePage> {
     });
     _title.addListener(_onTyped);
     _description.addListener(_onTyped);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didCheck) return;
+    _didCheck = true;
+    _checkLogged();
+  }
+
+  Future<bool> _checkLogged() async {
+    final exercise = widget.exercise;
+    final repo = RepositoryScope.maybeOf(context);
+    if (exercise == null) return false;
+    final training = context.read<WorkoutCubit?>();
+    final logged =
+        (training?.hasLogged(exercise.id) ?? false) ||
+        (repo != null &&
+            await repo.sessions.countLoggingSessions(exercise.id) > 0);
+    if (logged && mounted) setState(() => _timedLocked = true);
+    return logged;
   }
 
   @override
@@ -271,15 +297,32 @@ class _NewExercisePageState extends State<NewExercisePage> {
       return;
     }
 
+    final wasTimed = widget.exercise?.timed;
+    final flipped = wasTimed != null && wasTimed != _timed;
+    // A set can have been logged since the page opened.
+    if (flipped && await _checkLogged()) {
+      if (mounted) setState(() => _timed = wasTimed);
+      return;
+    }
+    if (!mounted) return;
+
     setState(() => _saving = true);
     // Its machines may have changed since this page was opened.
     final machines = widget.exercise == null
         ? null
         : (await repo?.exercises.getById(widget.exercise!.id))?.machines;
     if (!mounted) return;
-    final exercise =
-        widget.exercise ??
-        Exercise(title: name, primaryMuscle: const [], equipment: const []);
+    final target = retargetFor(context, from: wasTimed ?? _timed, to: _timed);
+    // Read now: a saved change must reach them even from a closed page.
+    final drafts = context.read<SplitDraftsCubit?>();
+    final training = context.read<WorkoutCubit?>();
+    // A new object: a failed save leaves the one being edited as stored.
+    final exercise = Exercise(
+      title: name,
+      primaryMuscle: const [],
+      equipment: const [],
+    );
+    if (widget.exercise?.id case final id?) exercise.id = id;
     exercise
       ..title = name
       ..description = _description.text.trim().isEmpty
@@ -301,8 +344,16 @@ class _NewExercisePageState extends State<NewExercisePage> {
     // reset and the form would be stuck.
     try {
       if (repo != null) {
-        final id = await repo.exercises.put(exercise);
-        exercise.id = id;
+        if (target == null) {
+          exercise.id = await repo.exercises.put(exercise);
+        } else {
+          // With it, the splits that planned it in the other unit.
+          await repo.retargetExercise(exercise, target);
+        }
+      }
+      if (target != null) {
+        drafts?.retarget(exercise.id, target);
+        training?.retarget(exercise.id, target);
       }
       if (!mounted) return;
       Navigator.of(context).pop(exercise);
@@ -316,6 +367,22 @@ class _NewExercisePageState extends State<NewExercisePage> {
         duration: const Duration(seconds: 4),
       );
     }
+  }
+
+  /// What the Timed row says: what the switch is, why it is locked, or what
+  /// flipping it does to the plans.
+  String _timedNote(BuildContext context) {
+    if (_timedLocked) {
+      return 'Cannot be changed: its logged sets would be read wrong';
+    }
+    final saved = widget.exercise?.timed;
+    final target = saved == null
+        ? null
+        : retargetFor(context, from: saved, to: _timed);
+    return target == null
+        ? 'Each set is held for a time, like a plank, with a weight if you '
+              'add one'
+        : 'Planned sets change to ${target.describe(timed: _timed)}';
   }
 
   Future<void> _pickMovements() async {
@@ -531,15 +598,15 @@ class _NewExercisePageState extends State<NewExercisePage> {
                       children: <FItem>[
                         FItem(
                           title: const Text('Timed'),
-                          subtitle: wrappingText(
-                            'Each set is held for a time, like a plank, '
-                            'with a weight if you add one',
-                          ),
+                          subtitle: wrappingText(_timedNote(context)),
                           suffix: FSwitch(
                             value: _timed,
+                            enabled: !_timedLocked,
                             onChange: (value) => setState(() => _timed = value),
                           ),
-                          onPress: () => setState(() => _timed = !_timed),
+                          onPress: _timedLocked
+                              ? null
+                              : () => setState(() => _timed = !_timed),
                         ),
                       ],
                     ),

@@ -548,6 +548,7 @@ class SplitImportPlan {
     required this.titles,
     required this.existing,
     required this.newExercises,
+    this.newTitles = const {},
     this.repeats = const {},
   });
 
@@ -563,9 +564,16 @@ class SplitImportPlan {
   /// The places of the shared exercises this library does not have yet.
   final List<int> newExercises;
 
-  /// A new shared exercise (by place) named and timed like an earlier one ->
-  /// the place of that one, which is the only one added.
+  /// The name each new exercise is added under, by place: its own, or
+  /// numbered when this library has one of that name of the other kind.
+  final Map<int, String> newTitles;
+
+  /// A new shared exercise (by place) that is an earlier one again -> the
+  /// place of that one, which is the only one added.
   final Map<int, int> repeats;
+
+  String titleOf(int exercise) =>
+      newTitles[exercise] ?? bundle.exercises[exercise].title;
 
   bool isNew(int exercise) => !existing.containsKey(exercise);
 
@@ -614,23 +622,32 @@ SplitImportPlan planSplitImport(
   required List<Exercise> library,
   required Iterable<String> splitTitles,
 }) {
-  final byName = <String, int>{};
-  for (final exercise in library) {
-    byName.putIfAbsent(normalizedName(exercise.title), () => exercise.id);
+  final byKind = <(String, bool), int>{};
+  for (final e in library) {
+    byKind.putIfAbsent(nameAndKind(e.title, e.timed), () => e.id);
   }
+  final incoming = {for (final e in bundle.exercises) normalizedName(e.title)};
   final existing = <int, int>{};
   final newExercises = <int>[];
+  final newTitles = <int, String>{};
   final repeats = <int, int>{};
-  final newByKind = <(String, bool), int>{};
   for (final (i, exercise) in bundle.exercises.indexed) {
-    final kind = nameAndKind(exercise.title, exercise.timed);
-    if (byName[kind.$1] case final id?) {
+    final match = matchExercise(
+      exercise.title,
+      exercise.timed,
+      byKind,
+      incoming,
+    );
+    // An id below zero stands for one this import adds, by its place.
+    if (match.id case final id? when id >= 0) {
       existing[i] = id;
-    } else if (newByKind[kind] case final first?) {
-      repeats[i] = first;
+    } else if (match.id case final added?) {
+      repeats[i] = -1 - added;
+      newTitles[i] = match.title;
     } else {
-      newByKind[kind] = i;
       newExercises.add(i);
+      newTitles[i] = match.title;
+      byKind[nameAndKind(match.title, exercise.timed)] = -1 - i;
     }
   }
   final taken = {for (final title in splitTitles) normalizedName(title)};
@@ -646,8 +663,42 @@ SplitImportPlan planSplitImport(
     titles: titles,
     existing: existing,
     newExercises: newExercises,
+    newTitles: newTitles,
     repeats: repeats,
   );
+}
+
+/// A name and whether it is held or counted: what makes two exercises of
+/// two libraries the same one.
+(String, bool) nameAndKind(String name, bool timed) =>
+    (normalizedName(name), timed);
+
+/// The exercise of [byKind] called [title] and held or counted as [timed]
+/// says, trying [title] numbered from 2 too. Without one, a null id and the
+/// first of those names that is free: a set's number means seconds or reps by
+/// its exercise, so the other kind never stands in. A numbered name the file
+/// gives one of its own exercises ([incoming], normalized) is left to it.
+({int? id, String title}) matchExercise(
+  String title,
+  bool timed,
+  Map<(String, bool), int> byKind,
+  Set<String> incoming,
+) {
+  var candidate = title;
+  for (var n = 2; ; n++) {
+    final name = normalizedName(candidate);
+    if (n == 2 || !incoming.contains(name)) {
+      if (byKind[(name, timed)] case final id?) {
+        return (id: id, title: candidate);
+      }
+      if (!byKind.containsKey((name, !timed))) {
+        return (id: null, title: candidate);
+      }
+    }
+    final number = ' $n';
+    final base = clipText(title, maxNameLength - number.length).trim();
+    candidate = '$base$number';
+  }
 }
 
 /// The muscles an exercise from a file works: its own, or without a primary
@@ -706,11 +757,6 @@ bool _isSpace(int unit) => switch (unit) {
   0x2028 || 0x2029 || 0x202F || 0x205F || 0x3000 || 0xFEFF => true,
   _ => false,
 };
-
-/// What makes two new exercises one: the name, and whether sets are held for
-/// a time or counted in reps.
-(String, bool) nameAndKind(String name, bool timed) =>
-    (normalizedName(name), timed);
 
 /// [name], or [name] numbered from 2 when [taken] (normalized) has it. Never
 /// longer than [maxNameLength].
