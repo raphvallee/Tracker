@@ -20,8 +20,8 @@ class Gym {
   bool isPrimary;
   int order;
 
-  /// A factor per machine or cable exercise: estimated from workouts here
-  /// and at the primary gym, or set by hand. Each machine has its own: two
+  /// A factor per machine or cable exercise, only ever estimated from
+  /// workouts here and at the primary gym. Each machine has its own: two
   /// gyms' machines share no ratio, so a machine without a row here has no
   /// factor at all (see `gym_equivalence.dart`).
   List<GymExerciseMultiplier> perExerciseMultipliers;
@@ -39,27 +39,18 @@ class GymExerciseMultiplier {
   GymExerciseMultiplier({
     this.exerciseId = 0,
     this.multiplier = 1.0,
-    this.manual = false,
-    this.estimate,
     this.samples = 0,
     this.spread = 0,
   });
 
   int exerciseId;
 
-  /// The factor in use: [estimate], or the one set by hand when [manual].
   double multiplier;
 
-  /// Set by hand: a new estimate updates [estimate], never [multiplier].
-  bool manual;
-
-  /// The latest estimate from workouts here; null before there is one.
-  double? estimate;
-
-  /// The workouts here [estimate] came from.
+  /// The workouts here [multiplier] came from.
   int samples;
 
-  /// How far those workouts typically sit from [estimate].
+  /// How far those workouts typically sit from [multiplier].
   double spread;
 }
 

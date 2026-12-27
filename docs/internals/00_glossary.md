@@ -53,7 +53,7 @@ The words the code and the UI share. How things behave is in the other pages; th
 | Carry-over | The percentage of the last block's weights a new block starts from. |
 | Home gym | The gym weights are measured against. The code says primary (`Gym.isPrimary`). |
 | Factor | Home kilograms per kilogram on one machine at another gym. |
-| Measured | A machine is measured at a gym once it has a factor there, estimated or set by hand. |
+| Measured | A machine is measured at a gym once logged workouts there and at home give it a factor. Nothing else measures it. |
 
 ## The app
 
