@@ -373,7 +373,7 @@ class _Lane {
       timed ? formatDuration(count) : formatDecimal(count);
 
   /// The exercise's sets as the cubit holds them right now. Handlers read
-  /// these rather than the entry's: the blur a tap causes can log a set
+  /// these rather than the entry's: the blur a tap causes can change a set
   /// before the page is rebuilt with it.
   List<ActiveSet> get liveSets =>
       cubit.state.setsByExercise[exerciseId] ?? const [];

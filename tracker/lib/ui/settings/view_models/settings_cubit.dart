@@ -68,8 +68,6 @@ class SettingsState {
 
   SettingsState({
     this.unit = WeightUnit.kilograms,
-    this.notificationsEnabled = true,
-    this.analyticsEnabled = true,
     this.prefillSets = true,
     this.numberEntry = NumberEntry.keypadSteppers,
     this.effortScale = EffortScale.rpe,
@@ -123,12 +121,6 @@ class SettingsState {
     final (rangeMin, rangeMax) = _repRange(json);
     return SettingsState(
       unit: WeightUnit.values.asNameMap()[json['unit']] ?? WeightUnit.kilograms,
-      notificationsEnabled: json['notificationsEnabled'] is bool
-          ? json['notificationsEnabled'] as bool
-          : true,
-      analyticsEnabled: json['analyticsEnabled'] is bool
-          ? json['analyticsEnabled'] as bool
-          : true,
       defaultRepMode:
           RepMode.values.asNameMap()[json['defaultRepMode']] ?? RepMode.range,
       defaultReps: _positiveInt(json['defaultReps']) ?? initialDefaultReps,
@@ -261,8 +253,6 @@ class SettingsState {
   }
 
   final WeightUnit unit;
-  final bool notificationsEnabled;
-  final bool analyticsEnabled;
 
   /// Pending set rows show last session's values (or the plan's target reps)
   /// as grey placeholders that one tap logs.
@@ -351,8 +341,6 @@ class SettingsState {
 
   SettingsState copyWith({
     WeightUnit? unit,
-    bool? notificationsEnabled,
-    bool? analyticsEnabled,
     bool? prefillSets,
     NumberEntry? numberEntry,
     EffortScale? effortScale,
@@ -381,8 +369,6 @@ class SettingsState {
   }) {
     return SettingsState(
       unit: unit ?? this.unit,
-      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
-      analyticsEnabled: analyticsEnabled ?? this.analyticsEnabled,
       prefillSets: prefillSets ?? this.prefillSets,
       numberEntry: numberEntry ?? this.numberEntry,
       effortScale: effortScale ?? this.effortScale,
@@ -420,8 +406,6 @@ class SettingsState {
   bool operator ==(Object other) =>
       other is SettingsState &&
       unit == other.unit &&
-      notificationsEnabled == other.notificationsEnabled &&
-      analyticsEnabled == other.analyticsEnabled &&
       prefillSets == other.prefillSets &&
       numberEntry == other.numberEntry &&
       effortScale == other.effortScale &&
@@ -451,8 +435,6 @@ class SettingsState {
   @override
   int get hashCode => Object.hash(
     unit,
-    notificationsEnabled,
-    analyticsEnabled,
     prefillSets,
     numberEntry,
     effortScale,
@@ -506,8 +488,6 @@ class SettingsState {
   Map<String, dynamic> toJson() => {
     'v': 13,
     'unit': unit.name,
-    'notificationsEnabled': notificationsEnabled,
-    'analyticsEnabled': analyticsEnabled,
     'prefillSets': prefillSets,
     'numberEntry': numberEntry.name,
     'effortScale': effortScale.name,
@@ -558,12 +538,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   void setUnit(WeightUnit unit) => emit(state.copyWith(unit: unit));
-
-  void setNotificationsEnabled(bool value) =>
-      emit(state.copyWith(notificationsEnabled: value));
-
-  void setAnalyticsEnabled(bool value) =>
-      emit(state.copyWith(analyticsEnabled: value));
 
   void setPrefillSets(bool value) => emit(state.copyWith(prefillSets: value));
 

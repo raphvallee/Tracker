@@ -219,8 +219,6 @@ class ExerciseRepository {
           .count() >
       0;
 
-  Future<int> count() => _isar.exercises.count();
-
   Future<void> putAllIfEmpty(List<Exercise> exercises) =>
       _isar.writeTxn(() async {
         if (await _isar.exercises.count() != 0) return;

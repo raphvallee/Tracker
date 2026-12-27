@@ -1,9 +1,0 @@
-# dependency_validator allow-list (CI runs `dart run dependency_validator`).
-# Each entry is a deliberate non-import use, not a dead dependency:
-ignore:
-  # Lucide icons are used via forui.dart's re-export (FLucideIcons).
-  - forui_lucide
-  # Platform plugin that ships the Isar native libs on mobile/desktop.
-  - isar_community_flutter_libs
-  # Used by integration_test/ and benchmark/ only.
-  - integration_test
