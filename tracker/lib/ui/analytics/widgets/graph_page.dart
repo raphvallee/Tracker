@@ -217,7 +217,9 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                       height: _chartHeight,
                       child: Center(
                         child: Text(
-                          series.bestBefore == null
+                          series.leftOut && series.bestBefore == null
+                              ? allLeftOutNote
+                              : series.bestBefore == null
                               ? (started != null
                                     ? 'No workouts in this block yet. This '
                                           'block started '
@@ -245,6 +247,15 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                   ],
                   const SizedBox(height: 14),
                   GraphRangeControl(value: series.range, onChange: _setRange),
+                  if (series.converted || (series.leftOut && !nothing)) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      series.converted ? homeWeightsNote : someLeftOutNote,
+                      style: theme.typography.body.xs.copyWith(
+                        color: theme.colors.mutedForeground,
+                      ),
+                    ),
+                  ],
                   if (sessions.isNotEmpty) ...[
                     const SizedBox(height: 28),
                     Row(

@@ -648,9 +648,11 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                   label: baseDay.exercises[origin].nameWith(_nameOf),
                   onRestore: () {
                     if (_dayIsFull()) return;
+                    final gone = baseDay.exercises[origin];
+                    final name = gone.nameWith(_nameOf);
                     _editDay(
-                      '${_kind(baseDay.exercises[origin])} restored',
-                      baseDay.exercises[origin].nameWith(_nameOf),
+                      '${_kind(gone)} restored',
+                      name,
                       (day) => day.restoreExercise(baseDay, origin),
                     );
                   },

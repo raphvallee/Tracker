@@ -445,7 +445,13 @@ class _Header extends StatelessWidget {
   Future<void> _discard(BuildContext context) async {
     // No question asked. With nothing logged the start screen offers Undo;
     // with sets logged History offers the workout back for a while.
-    await context.read<WorkoutCubit>().discardWorkout();
+    final discarded = await context.read<WorkoutCubit>().discardWorkout();
+    if (discarded || !context.mounted) return;
+    showFToast(
+      context: context,
+      title: const Text('The workout is being saved, so it was not discarded.'),
+      duration: const Duration(seconds: 4),
+    );
   }
 }
 
