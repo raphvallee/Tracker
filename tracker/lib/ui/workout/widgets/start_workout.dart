@@ -6,6 +6,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/routing/tab_navigation.dart';
@@ -48,11 +49,18 @@ List<PlanExercise> planOf(
   Map<int, String> names, {
   SetTarget fallback = const SetTarget(8, 12),
 }) {
-  final day = SplitDraft.fromSplit(split, fallback: fallback).days[dayIndex];
+  // A shared or restored split may list an exercise twice.
+  final exercises = [
+    for (final item in oneRowPerExercise(
+      split.splitDays[dayIndex].exercises,
+      emptySet: fallback.toPlanned(0),
+    ))
+      ExerciseDraft.fromItem(item, fallback: fallback),
+  ];
   bool supersetWithNext(int i) =>
-      day.exercises[i].supersetWithNext && i < day.exercises.length - 1;
+      exercises[i].supersetWithNext && i < exercises.length - 1;
   return [
-    for (final (i, exercise) in day.exercises.indexed)
+    for (final (i, exercise) in exercises.indexed)
       if (exercise.pattern case final pattern?)
         PlanExercise.open(
           pattern,
@@ -104,7 +112,7 @@ Future<bool> _settleBlock(BuildContext context) async {
       )) {
     return true;
   }
-  final weeks = now.difference(lastWorkout).inDays ~/ 7;
+  final weeks = calendarDaysBetween(lastWorkout, now) ~/ 7;
   final startBlock = await askInSheet(
     context,
     title: '${plural('week', weeks)} since your last workout',

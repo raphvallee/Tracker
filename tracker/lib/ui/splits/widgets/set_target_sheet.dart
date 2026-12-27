@@ -4,9 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/number_entry.dart';
-import 'package:tracker/domain/models/rep_limits.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/split_draft.dart';
-import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
@@ -136,8 +135,8 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
   /// How far a step goes: a rep, or five seconds.
   int get _stepSize => widget.timed ? KeypadSteps.holdStep.toInt() : 1;
 
-  /// The most a field takes, as in a workout.
-  int get _most => (widget.timed ? maximumHoldSeconds : maximumReps).toInt();
+  /// The most a field takes: reps, or seconds held.
+  int get _most => widget.timed ? maxHoldTarget : maxRepTarget;
   final _minFocus = FocusNode();
   final _maxFocus = FocusNode();
   late bool _warmup = widget.target.warmup;
@@ -255,9 +254,12 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
         );
         _min.text = _textOf(next);
         // Keep a range a range: the max moves up with the min.
-        if (_range && max <= next) _max.text = _textOf(next + _stepSize);
+        if (_range && max <= next) {
+          _max.text = _textOf(math.min(next + _stepSize, _most));
+        }
       } else {
         _max.text = _textOf(
+          // A min at the limit leaves no room above it.
           (max + direction * _stepSize).clamp(math.min(min + 1, _most), _most),
         );
       }
@@ -587,7 +589,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
           const DurationInputFormatter()
         else ...[
           FilteringTextInputFormatter.digitsOnly,
-          LengthLimitingTextInputFormatter(4),
+          LengthLimitingTextInputFormatter('$_most'.length),
         ],
       ],
       textAlign: TextAlign.center,

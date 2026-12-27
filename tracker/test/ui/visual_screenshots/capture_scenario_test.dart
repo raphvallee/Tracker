@@ -139,5 +139,5 @@ Future<void> main() async {
       );
     }
     await runCaptureScenario(tester, captureConfigFromDefines(), scenario);
-  });
+  }, timeout: screenshotTimeout);
 }

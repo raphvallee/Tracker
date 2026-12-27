@@ -15,10 +15,12 @@ import 'package:tracker/ui/analytics/widgets/graph_range_control.dart';
 import 'package:tracker/ui/analytics/widgets/graph_scope_view.dart';
 import 'package:tracker/ui/analytics/widgets/graph_tile.dart';
 import 'package:tracker/ui/analytics/widgets/progression_page.dart';
+import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
+import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -56,9 +58,6 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
   bool _didLoad = false;
   Object? _analyticsError;
 
-  /// Numbers the analytics reads: only the newest one is shown.
-  int _reads = 0;
-
   SettingsCubit? get _settings => SettingsCubit.maybeOf(context);
 
   /// The block the recent workouts come from; null reads everything.
@@ -68,11 +67,10 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
   Future<void> _loadAnalyticsData() async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
-    final read = ++_reads;
     try {
       // Every workout, not only the block's: the graphs show both.
       final data = await AnalyticsData.load(repo);
-      if (!mounted || read != _reads) return;
+      if (!mounted) return;
       setState(() {
         _analytics = data;
         _gymNames = data.gymNames;
@@ -84,7 +82,7 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
       );
     } catch (error, stackTrace) {
       AppLog.error('feed-analytics', error, stackTrace);
-      if (!mounted || read != _reads) return;
+      if (!mounted) return;
       // Without this the graphs silently read "No sessions".
       setState(() => _analyticsError = error);
     }
@@ -133,9 +131,9 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
       ),
     );
     if (settings == null) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        child: Column(
+      return _column(
+        const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [header()],
         ),
@@ -144,9 +142,9 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
     final data = _analytics;
     // Its own builder, so a graph saved, or a range picked, builds only the
     // section again.
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      child: Builder(
+    return _column(
+      const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      Builder(
         builder: (context) {
           final state = settingsOf(context, DisplaySetting.graphs)!;
           return Column(
@@ -273,9 +271,9 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
   );
 
   late final Widget _progression = SliverToBoxAdapter(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-      child: FItem(
+    child: _column(
+      const EdgeInsets.fromLTRB(16, 0, 16, 32),
+      FItem(
         prefix: const Icon(FLucideIcons.chartLine),
         title: const Text('Progression'),
         subtitle: const Text('Strength and volume trends across all exercises'),
@@ -285,13 +283,20 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
     ),
   );
 
+  static Widget _column(EdgeInsets padding, Widget child) => MaxWidth(
+    child: SizedBox(
+      width: double.infinity,
+      child: Padding(padding: padding, child: child),
+    ),
+  );
+
   Widget _buildBody(BuildContext context, FeedState state) {
     final slivers = <Widget>[
       _titleBar,
       SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: Text(
+        child: _column(
+          const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          Text(
             'Recent activity',
             style: context.theme.typography.body.xl.copyWith(
               fontWeight: FontWeight.w600,
@@ -304,9 +309,9 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
       case FeedStatus.error:
         slivers.add(
           SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: LoadError(
+            child: _column(
+              const EdgeInsets.symmetric(horizontal: 16),
+              LoadError(
                 message: 'Could not load recent activity.',
                 onRetry: () => _cubit?.retry(),
               ),
@@ -324,7 +329,12 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
         final sessions = state.sessions;
         if (sessions.isEmpty) {
           slivers.add(
-            SliverToBoxAdapter(child: _FeedEmpty(blockStart: _blockStart)),
+            SliverToBoxAdapter(
+              child: _column(
+                const EdgeInsets.symmetric(horizontal: 16),
+                _FeedEmpty(blockStart: _blockStart),
+              ),
+            ),
           );
         } else {
           final arriving = _workoutsArriving;
@@ -334,11 +344,11 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
             );
           }
           slivers.add(
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              sliver: SliverList.builder(
-                itemCount: sessions.length,
-                itemBuilder: (context, index) => LaterFrame(
+            SliverList.builder(
+              itemCount: sessions.length,
+              itemBuilder: (context, index) => _column(
+                const EdgeInsets.symmetric(horizontal: 16),
+                LaterFrame(
                   arriving: arriving,
                   frames: index,
                   height: _cardHeight,
@@ -360,13 +370,13 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
         builder: (context, state) {
           if (!state.isInProgress) return const SliverToBoxAdapter();
           return SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: FButton(
+            child: _column(
+              const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              AccentButton(
+                label: 'Go to current workout',
+                prefix: FLucideIcons.dumbbell,
                 onPress: () =>
                     HomePageSingleton().changeTab(TabName.currentWorkout),
-                prefix: const Icon(FLucideIcons.dumbbell),
-                child: const Text('Go to current workout'),
               ),
             ),
           );
@@ -388,22 +398,19 @@ class _FeedEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inBlock = blockStart;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: FCard(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            children: [
-              const Icon(FLucideIcons.dumbbell, size: 40),
-              const SizedBox(height: 8),
-              Text(
-                inBlock == null
-                    ? 'No workouts logged yet.'
-                    : 'No workouts in this block yet.',
-              ),
-            ],
-          ),
+    return FCard(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            const Icon(FLucideIcons.dumbbell, size: 40),
+            const SizedBox(height: 8),
+            Text(
+              inBlock == null
+                  ? 'No workouts logged yet.'
+                  : 'No workouts in this block yet.',
+            ),
+          ],
         ),
       ),
     );

@@ -3,7 +3,6 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/workout_session.dart';
-import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 
@@ -50,12 +49,7 @@ class AnalyticsData {
   /// there is none (everything counts).
   final DateTime? blockStart;
 
-  /// Machine and cable weights at other gyms, brought home by their
-  /// factors; plates and dumbbells weigh the same anywhere.
-  late final PerGymExerciseMultipliers exerciseMultipliers = machineFactors(
-    gyms,
-    exercises,
-  );
+  late final HomeWeights weights = HomeWeights(gyms, exercises);
 
   late final Map<int, String> gymNames = {
     for (final gym in gyms) gym.id: gym.name,
@@ -106,7 +100,7 @@ class AnalyticsData {
       range: range,
       now: at,
       notBefore: from,
-      exerciseMultipliers: exerciseMultipliers,
+      weights: weights,
     );
   }
 
@@ -154,7 +148,7 @@ class AnalyticsData {
               metric: config.metric,
               period: graphPeriodOf(range),
               now: at,
-              exerciseMultipliers: exerciseMultipliers,
+              weights: weights,
             ),
             // The newest value in the block, however short the range is; volume
             // reads the same weeks or months as the graph.

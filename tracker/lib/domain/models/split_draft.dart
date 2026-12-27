@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:tracker/domain/models/hold_time.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 
 /// A planned set's rep target: fixed reps ([maxReps] null) or a range, for
 /// a working set or a [warmup], and how to do it ([instructions]).
@@ -78,7 +82,7 @@ class SetTarget {
     minReps,
     maxReps,
     warmup: warmup,
-    instructions: instructions.trim(),
+    instructions: clipText(instructions.trim(), maxInstructionsLength).trim(),
   );
 
   /// Whether [other] asks for the same reps and kind of set, whatever its
@@ -197,7 +201,8 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
     sets: item.sets.isEmpty
         ? [fallback]
         : [for (final set in item.sets) SetTarget.fromPlanned(set)],
-    restSeconds: item.restSeconds,
+    // As Save and the review read it, so a draft edited back equals its base.
+    restSeconds: ownRest(item.restSeconds),
     supersetWithNext: item.supersetWithNext,
   );
 
@@ -289,16 +294,21 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
     return copyWith(sets: [...sets]..[index] = target);
   }
 
+  /// Whether no set can be added.
+  bool get isFull => sets.length >= maxRowSets;
+
   /// Adds a working set copying the last one's reps ([fallback] when there
   /// is none), without its instructions.
-  ExerciseDraft addSet(SetTarget fallback) => copyWith(
-    sets: [
-      ...sets,
-      (sets.isEmpty ? fallback : sets.last)
-          .withWarmup(false)
-          .withInstructions(''),
-    ],
-  );
+  ExerciseDraft addSet(SetTarget fallback) => isFull
+      ? this
+      : copyWith(
+          sets: [
+            ...sets,
+            (sets.isEmpty ? fallback : sets.last)
+                .withWarmup(false)
+                .withInstructions(''),
+          ],
+        );
 
   ExerciseDraft removeSet(int index) {
     if (index < 0 || index >= sets.length || sets.length <= 1) return this;
@@ -412,21 +422,32 @@ class DayDraft {
     exercises: exercises ?? this.exercises,
   );
 
-  DayDraft addExercise(int exerciseId, List<SetTarget> sets) => copyWith(
-    exercises: [
-      ...exercises,
-      ExerciseDraft(exerciseId: exerciseId, sets: sets),
-    ],
-  );
+  /// Whether no row can be added.
+  bool get isFull => exercises.length >= maxDayRows;
 
-  /// Adds a row per movement, each planning [sets].
+  /// Adds a row doing [exerciseId], even when the day does it already: a
+  /// day may list an exercise twice.
+  DayDraft addExercise(int exerciseId, List<SetTarget> sets) => isFull
+      ? this
+      : copyWith(
+          exercises: [
+            ...exercises,
+            ExerciseDraft(exerciseId: exerciseId, sets: sets),
+          ],
+        );
+
+  /// The [patterns] a row can still be added for.
+  List<MovementPattern> fitting(Iterable<MovementPattern> patterns) =>
+      patterns.take(math.max(0, maxDayRows - exercises.length)).toList();
+
+  /// Adds a row per movement that is [fitting], each planning [sets].
   DayDraft addMovements(
     Iterable<MovementPattern> patterns,
     List<SetTarget> sets,
   ) => copyWith(
     exercises: [
       ...exercises,
-      for (final pattern in patterns)
+      for (final pattern in fitting(patterns))
         ExerciseDraft.movement(pattern, sets: sets),
     ],
   );
@@ -437,38 +458,55 @@ class DayDraft {
   }
 
   /// Puts back the exercise [baseDay] holds at [origin], among the kept
-  /// exercises that came before it in the saved day, and back in its
-  /// superset when what it was in a superset with is still beside it.
+  /// exercises that came before it in the saved day, and back in its saved
+  /// superset when a row of it is beside it.
   DayDraft restoreExercise(DayDraft baseDay, int origin) {
     if (origin < 0 || origin >= baseDay.exercises.length) return this;
     if (exercises.any((exercise) => exercise.origin == origin)) return this;
+    if (isFull) return this;
+    final saved = baseDay.exercises;
     final at = exercises
         .where((e) => e.origin != null && e.origin! < origin)
         .length;
-    var index = _insertionIndex(exercises.map((e) => e.origin), at);
-    final saved = baseDay.exercises;
-    final withPrevious =
-        origin > 0 &&
-        saved[origin - 1].supersetWithNext &&
-        index > 0 &&
-        exercises[index - 1].origin == origin - 1;
-    // Never into the middle of a superset it was not in.
-    if (!withPrevious) {
-      while (index > 0 &&
-          index < exercises.length &&
-          exercises[index - 1].supersetWithNext) {
-        index++;
-      }
+    final run = saved.runOf(origin);
+    bool mate(int i) {
+      if (i < 0 || i >= exercises.length) return false;
+      final other = exercises[i].origin;
+      return other != null && run.contains(other);
     }
-    final withNext =
+
+    // Beside what is left of its superset, wherever that was dragged.
+    final mates = [
+      for (var i = 0; i < exercises.length; i++)
+        if (mate(i)) i,
+    ];
+    var index = mates.isEmpty
+        ? _insertionIndex(exercises.map((e) => e.origin), at)
+        : mates.firstWhere(
+            (i) => exercises[i].origin! > origin,
+            orElse: () => mates.last + 1,
+          );
+    // Never into the middle of a superset it was not in.
+    while (mates.isEmpty &&
+        index > 0 &&
         index < exercises.length &&
-        (withPrevious && exercises[index - 1].supersetWithNext ||
-            saved[origin].supersetWithNext &&
-                exercises[index].origin == origin + 1);
+        exercises[index - 1].supersetWithNext) {
+      index++;
+    }
     final list = [...exercises];
-    if (withPrevious) list[index - 1] = list[index - 1].withSuperset(true);
+    var withNext = mate(index);
+    if (mate(index - 1)) {
+      withNext = withNext || list[index - 1].supersetWithNext;
+      list[index - 1] = list[index - 1].withSuperset(true);
+    } else if (index > 0 && list[index - 1].supersetWithNext) {
+      withNext = true;
+    }
     return copyWith(
-      exercises: list..insert(index, saved[origin].withSuperset(withNext)),
+      exercises: list
+        ..insert(
+          index,
+          saved[origin].withSuperset(withNext && index < exercises.length),
+        ),
     );
   }
 
@@ -530,13 +568,14 @@ class DayDraft {
   bool operator ==(Object other) =>
       other is DayDraft &&
       origin == other.origin &&
-      title == other.title &&
+      // Names are saved trimmed.
+      title.trim() == other.title.trim() &&
       description == other.description &&
       _listEquals(exercises, other.exercises);
 
   @override
   int get hashCode =>
-      Object.hash(origin, title, description, Object.hashAll(exercises));
+      Object.hash(origin, title.trim(), description, Object.hashAll(exercises));
 }
 
 /// An editable copy of a saved split. Days and exercises remember where they
@@ -566,7 +605,15 @@ class SplitDraft {
           description: day.description,
           exercises: [
             for (final (j, item) in day.exercises.indexed)
-              ExerciseDraft.fromItem(item, origin: j, fallback: fallback),
+              if (j < day.exercises.length - 1)
+                ExerciseDraft.fromItem(item, origin: j, fallback: fallback)
+              // Nothing follows the last row, so it links to nothing.
+              else
+                ExerciseDraft.fromItem(
+                  item,
+                  origin: j,
+                  fallback: fallback,
+                ).withSuperset(false),
           ],
         ),
     ],
@@ -602,12 +649,17 @@ class SplitDraft {
     days: days ?? this.days,
   );
 
-  SplitDraft addDay(String title) => copyWith(
-    days: [
-      ...days,
-      DayDraft(title: title),
-    ],
-  );
+  /// Whether no day can be added.
+  bool get isFull => days.length >= maxPlanDays;
+
+  SplitDraft addDay(String title) => isFull
+      ? this
+      : copyWith(
+          days: [
+            ...days,
+            DayDraft(title: title),
+          ],
+        );
 
   SplitDraft removeDay(int index) {
     if (index < 0 || index >= days.length) return this;
@@ -619,6 +671,7 @@ class SplitDraft {
   SplitDraft restoreDay(SplitDraft base, int origin) {
     if (origin < 0 || origin >= base.days.length) return this;
     if (days.any((day) => day.origin == origin)) return this;
+    if (isFull) return this;
     final at = days.where((d) => d.origin != null && d.origin! < origin).length;
     final index = _insertionIndex(days.map((d) => d.origin), at);
     return copyWith(days: [...days]..insert(index, base.days[origin]));
@@ -649,7 +702,7 @@ class SplitDraft {
       ..splitDays = [
         for (final (i, day) in days.indexed)
           WorkoutSplitDay(
-            title: day.title,
+            title: day.title.trim(),
             description: day.description,
             order: i,
             exercises: [

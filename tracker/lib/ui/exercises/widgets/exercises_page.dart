@@ -1,18 +1,16 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
-import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
-import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
@@ -33,7 +31,8 @@ class ExercisesPage extends StatefulWidget {
   State<ExercisesPage> createState() => _ExercisesPageState();
 }
 
-class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
+class _ExercisesPageState extends State<ExercisesPage>
+    with DataRefresh, NewDay {
   late final ValueNotifier<ExerciseLibrary> _library = ValueNotifier(
     widget.initialLibrary ??
         ExerciseLibrary(exercises: const [], now: DateTime.now()),
@@ -49,9 +48,7 @@ class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
   final List<StreamSubscription<void>> _settingsChanges = [];
   late bool _loaded = widget.initialLibrary != null;
   bool _started = false;
-  bool _failed = false;
   int _reads = 0;
-  ValueListenable<bool>? _tab;
 
   @override
   List<Stream<void>> dataChanges(TrackerRepository repo) => [
@@ -69,7 +66,6 @@ class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
       _loaded = true;
       return;
     }
-    _tab = TabVisibilityScope.shownOf(context)?..addListener(_onTabShown);
     // Making another split current changes what is in the split, and a new
     // (or undone) training block changes whose workouts count.
     if (SettingsCubit.maybeOf(context) case final settings?) {
@@ -83,16 +79,11 @@ class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
   }
 
   /// Rows say how long ago an exercise was done: read again on a new day.
-  void _onTabShown() {
-    if (_tab!.value &&
-        !DateUtils.isSameDay(_library.value.now, DateTime.now())) {
-      markStale();
-    }
-  }
+  @override
+  void onNewDay() => markStale();
 
   @override
   void dispose() {
-    _tab?.removeListener(_onTabShown);
     for (final changes in _settingsChanges) {
       unawaited(changes.cancel());
     }
@@ -112,17 +103,10 @@ class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
       final library = await readExerciseLibrary(context, repo);
       if (!mounted || read != _reads) return;
       _library.value = library;
-      setState(() {
-        _loaded = true;
-        _failed = false;
-      });
+      setState(() => _loaded = true);
     } catch (error, stack) {
       AppLog.error('exercises', error, stack);
-      if (!mounted || read != _reads) return;
-      setState(() {
-        _loaded = true;
-        _failed = true;
-      });
+      if (mounted) setState(() => _loaded = true);
     }
   }
 
@@ -157,12 +141,6 @@ class _ExercisesPageState extends State<ExercisesPage> with DataRefresh {
             child: MaxWidth(
               child: !_loaded
                   ? const SizedBox.shrink()
-                  // A failed read is never shown as an empty library.
-                  : _failed && library.isEmpty
-                  ? LoadError(
-                      message: 'Could not load your exercises.',
-                      onRetry: refreshData,
-                    )
                   : library.isEmpty
                   ? const _EmptyLibrary()
                   : Column(

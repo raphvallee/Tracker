@@ -80,9 +80,9 @@ Future<void> _bootstrap() async {
   // the initial UI or prevent startup when seeding fails.
   final repository = TrackerRepository(isar);
 
-  // Test mode starts every launch on fresh sample data (dev builds only).
+  // Test mode starts every launch on fresh sample data.
   (TrackerRepository, SampleData)? sandbox;
-  if (!isProd && TestMode.isOn(documentsPath)) {
+  if (TestMode.isOn(documentsPath)) {
     try {
       sandbox = await TestMode.openSandbox();
     } catch (error, stackTrace) {

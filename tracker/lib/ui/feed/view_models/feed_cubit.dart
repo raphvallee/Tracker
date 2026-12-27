@@ -26,10 +26,6 @@ class FeedCubit extends Cubit<FeedState> {
   DateTime? _blockStart;
   int _limit = 3;
 
-  /// Numbers the subscriptions: a load overtaken while the last one was being
-  /// cancelled must not listen, or nothing would ever cancel its listener.
-  int _loads = 0;
-
   void load({int limit = 3, DateTime? blockStart}) {
     final repo = repository;
     if (repo == null) return;
@@ -52,11 +48,8 @@ class FeedCubit extends Cubit<FeedState> {
     int limit,
     DateTime? blockStart,
   ) async {
-    final load = ++_loads;
-    final old = _subscription;
+    await _subscription?.cancel();
     _subscription = null;
-    await old?.cancel();
-    if (load != _loads || isClosed) return;
     emit(const FeedState());
     try {
       final sessionsRepo = blockStart == null
@@ -79,7 +72,6 @@ class FeedCubit extends Cubit<FeedState> {
 
   @override
   Future<void> close() async {
-    _loads++;
     await _subscription?.cancel();
     return super.close();
   }
