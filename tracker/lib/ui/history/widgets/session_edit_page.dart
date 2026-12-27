@@ -310,6 +310,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   void refreshData() {
     if (_busy) return;
     final fresh = _readSaved();
+    if (fresh != null) _adoptFirstGym(fresh);
     // With nothing edited the page follows; edits are kept, and [_save]
     // says what happened.
     final idle = _openId == null && _changes == 0;
@@ -332,6 +333,27 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return _saved;
     return repo.sessions.getByIdsSync([_saved.id]).firstOrNull;
+  }
+
+  /// Saving the first gym can give this workout that gym while it is being
+  /// edited. With nothing else changed, the edits carry over to it.
+  void _adoptFirstGym(WorkoutSession fresh) {
+    final gymId = fresh.gymId;
+    if (_saved.gymId != null || gymId == null) return;
+    fresh.gymId = null;
+    final onlyGym = sameWorkout(fresh, _saved);
+    fresh.gymId = gymId;
+    if (!onlyGym) return;
+    _saved = fresh;
+    if (_draft.gymId == null) _draft = _draft.copyWith(gymId: gymId);
+    if (_undo case final undo? when undo.draft.gymId == null) {
+      _undo = (
+        label: undo.label,
+        row: undo.row,
+        draft: undo.draft.copyWith(gymId: gymId),
+        rowIds: undo.rowIds,
+      );
+    }
   }
 
   void _load(WorkoutSession session) {
@@ -1466,6 +1488,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (!await _commitOpen() || !mounted) return;
     final fresh = _readSaved();
     if (fresh == null) return _turnDownGone();
+    _adoptFirstGym(fresh);
     if (!sameWorkout(fresh, _saved)) return _turnDownStale(fresh);
     final repo = RepositoryScope.maybeOf(context);
     if (repo != null) {

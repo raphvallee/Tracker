@@ -19,6 +19,7 @@ import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
+import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
 
 /// Effective reps in [scale]'s words: what a rated set counts as.
 String effectiveRepsExample(EffortScale scale) => scale == EffortScale.rpe
@@ -80,6 +81,7 @@ class _GymsPageState extends State<GymsPage> {
     );
     if (created != null && repo != null) {
       await repo.gyms.put(created.gym);
+      if (mounted) await askPastWorkoutsGym(context, created.gym);
     }
   }
 

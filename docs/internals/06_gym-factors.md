@@ -10,7 +10,7 @@ A **factor** is home kilograms per kilogram on that machine. At 0.9, 100 kg ther
 
 **A factor belongs to one pair of machines.** There is no factor for a whole gym, because two machines of the same gym share no ratio. A machine that is not measured has no factor, and then nothing converts: no suggestion, no last time, no comparison. Showing the unconverted weight would be a confident wrong number.
 
-A deleted gym is as unknown as an unmeasured one. So is a workout with no gym, once any gym is saved, including those logged before the first one was added. With no gym saved, only workouts without a gym compare: those of deleted gyms stay out, even after the last one is deleted. Weights are brought to the home gym, or to the first one should none be marked. Within one gym a machine always compares with itself. `machineWeight` is the one place that decides this: ask it, never read a missing factor as 1.
+A deleted gym is as unknown as an unmeasured one. So is a workout with no gym, once any gym is saved. That would drop everything logged before the first gym, so saving it asks whether past workouts were done there, and yes gives them that gym. Only the person can know, so nothing assumes it, and a restore or the sample data never asks. With no gym saved, only workouts without a gym compare: those of deleted gyms stay out, even after the last one is deleted. Weights are brought to the home gym, or to the first one should none be marked. Within one gym a machine always compares with itself. `machineWeight` is the one place that decides this: ask it, never read a missing factor as 1.
 
 ## How it is estimated
 
