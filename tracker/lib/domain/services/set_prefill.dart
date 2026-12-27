@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/analytics.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 
 /// The sets one exercise got in the last session that logged it.
 class PreviousPerformance {
@@ -85,9 +87,36 @@ class PreviousPerformance {
               noteNextTime: set.noteNextTime,
               loggedAt: set.loggedAt,
               restBeforeSeconds: set.restBeforeSeconds,
+              machineId: set.machineId,
             ),
         ],
       );
+
+  /// The machine of [exercise] these sets started on.
+  MachineSlot slotOf(Exercise exercise) => machineSlotOf(
+    exercise,
+    machineId: sets.firstOrNull?.machineId,
+    gymId: gymId,
+  );
+
+  /// The sets of one machine only: [slot]'s when there are any, else those
+  /// of the one it started on. Their weights then convert as one.
+  PreviousPerformance on(Exercise exercise, MachineSlot slot) {
+    List<WorkoutSet> of(MachineSlot slot) => [
+      for (final set in sets)
+        if (machineSlotOf(exercise, machineId: set.machineId, gymId: gymId) ==
+            slot)
+          set,
+    ];
+    if (exercise.machines.isEmpty) return this;
+    final there = of(slot);
+    return PreviousPerformance(
+      date: date,
+      gymId: gymId,
+      carryOverPercent: carryOverPercent,
+      sets: there.isEmpty ? of(slotOf(exercise)) : there,
+    );
+  }
 }
 
 /// The notes of [last]'s sets kept for this time, by the row they show on.

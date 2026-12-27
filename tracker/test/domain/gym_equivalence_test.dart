@@ -3,7 +3,9 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
+import 'package:tracker/domain/services/movement_weights.dart';
 
 const _home = 1;
 const _hotel = 2;
@@ -18,6 +20,7 @@ WorkoutSession _session(
   double reps = 10,
   double? rpe,
   int exerciseId = _legPress,
+  int? machineId,
   SetType type = SetType.working,
 }) => WorkoutSession(
   startTime: _start.add(Duration(days: day)),
@@ -25,6 +28,7 @@ WorkoutSession _session(
   sets: [
     WorkoutSet(
       exerciseId: exerciseId,
+      machineId: machineId,
       weight: weight,
       reps: reps,
       type: type,
@@ -55,6 +59,21 @@ Gym _gym(
     Gym(name: 'Gym $id', isPrimary: primary, perExerciseMultipliers: rows)
       ..id = id;
 
+Exercise _press({
+  int id = _legPress,
+  Equipment equipment = Equipment.machine,
+  List<ExerciseMachine> machines = const [],
+}) => Exercise(
+  title: 'Press $id',
+  primaryMuscle: const [],
+  equipment: [equipment],
+  movementPatterns: const [MovementPattern.chestPress],
+  machines: machines,
+)..id = id;
+
+MachineSlot _at(int? gymId) => (machineId: null, gymId: gymId);
+MachineSlot _on(int machineId) => (machineId: machineId, gymId: null);
+
 void main() {
   group('convertsAcrossGyms', () {
     test('machines and cables convert, plates and dumbbells do not', () {
@@ -76,19 +95,18 @@ void main() {
     });
   });
 
-  group('estimateExerciseFactor', () {
+  group('measureMachines', () {
     FactorEstimate? estimate(
       List<WorkoutSession> sessions, {
       DateTime? now,
       bool effectiveReps = false,
-    }) => estimateExerciseFactor(
+    }) => measureMachines(
+      _press(),
       sessions,
-      exerciseId: _legPress,
       homeGymId: _home,
-      gymId: _hotel,
       now: now,
       effectiveReps: effectiveReps,
-    );
+    ).estimates[_at(_hotel)];
 
     test('measures the gym against the trend, so progress is no bias', () {
       // Hotel visits early on, when weaker, and late, when stronger: a mean
@@ -143,10 +161,12 @@ void main() {
     });
   });
 
-  group('gymFactorOf', () {
+  group('machineFactorOf', () {
     test('home is 1; else the estimate, or unknown', () {
       expect(
-        gymFactorOf(_gym(_home, primary: true), _legPress).source,
+        machineFactorOf(_press(), [
+          _gym(_home, primary: true),
+        ], _at(_home)).source,
         FactorSource.home,
       );
       final hotel = _gym(
@@ -160,13 +180,16 @@ void main() {
           ),
         ],
       );
-      final estimated = gymFactorOf(hotel, _legPress);
+      final estimated = machineFactorOf(_press(), [hotel], _at(_hotel));
       expect(estimated.value, 0.9);
       expect(estimated.source, FactorSource.estimated);
       expect(estimated.samples, 6);
       // Another machine's factor says nothing about this one: no gym-wide
       // fallback.
-      expect(gymFactorOf(hotel, 12).isKnown, isFalse);
+      expect(
+        machineFactorOf(_press(id: 12), [hotel], _at(_hotel)).isKnown,
+        isFalse,
+      );
     });
   });
 
@@ -192,11 +215,12 @@ void main() {
 
     GymConversion? conversion(int from, int to, {bool converts = true}) =>
         gymConversionOf(
-          converts: converts,
+          exercise: _press(
+            equipment: converts ? Equipment.machine : Equipment.barbell,
+          ),
           gyms: gyms,
-          exerciseId: _legPress,
-          fromGymId: from,
-          toGymId: to,
+          from: _at(from),
+          to: _at(to),
         );
 
     test('carries weights between gyms by their factors', () {
@@ -219,30 +243,109 @@ void main() {
       expect(conversion(_home, 99), isNull);
       expect(
         gymConversionOf(
-          converts: true,
+          exercise: _press(),
           gyms: gyms,
-          exerciseId: _legPress,
-          fromGymId: null,
-          toGymId: _hotel,
+          from: _at(null),
+          to: _at(_hotel),
         ),
         isNull,
       );
     });
   });
 
-  test('estimatedFactors has no row for a machine without workouts', () {
-    final rows = estimatedFactors(
-      _hotel,
-      _progressing(
-        homeDays: [for (var d = 0; d <= 60; d += 3) d],
-        hotelDays: [20, 40],
-      ),
-      homeGymId: _home,
-      exerciseIds: [_legPress, 11],
+  group('two machines at one gym', () {
+    // The stack was used without a name before the plates came.
+    final press = _press(
+      machines: [
+        ExerciseMachine(id: 1, name: 'Stack', gymId: _home, earlier: true),
+        ExerciseMachine(id: 2, name: 'Plates', gymId: _home),
+      ],
     );
-    expect(rows.map((row) => row.exerciseId), [_legPress]);
-    expect(rows.single.multiplier, closeTo(0.9, 0.01));
-    expect(rows.single.samples, 2);
+    final sessions = [
+      for (var day = 0; day <= 60; day += 3) _session(day, _home, 100),
+      _session(20, _home, 80, machineId: 2),
+      _session(41, _home, 80, machineId: 2),
+    ];
+
+    test('are measured against each other', () {
+      final measured = measureMachines(press, sessions, homeGymId: _home);
+      expect(measured.baseline, _on(1));
+      expect(measured.estimates.keys, [_on(2)]);
+      expect(measured.estimates[_on(2)]!.factor, closeTo(1.25, 0.001));
+    });
+
+    test('count only the first when one workout used both', () {
+      final both = _session(20, _home, 80, machineId: 2);
+      both.sets = [
+        ...both.sets,
+        WorkoutSet(
+          exerciseId: _legPress,
+          machineId: 1,
+          weight: 40,
+          reps: 10,
+          order: 1,
+        ),
+      ];
+      final measured = measureMachines(press, [
+        ...sessions.take(21),
+        both,
+      ], homeGymId: _home);
+      expect(measured.estimates[_on(2)]!.samples, 1);
+      expect(measured.estimates[_on(2)]!.factor, closeTo(1.25, 0.001));
+    });
+
+    test('convert to another exercise only when both are measured', () {
+      final weights = MovementWeights.of(
+        MovementPattern.chestPress,
+        exercises: [press, _press(id: 11), _press(id: 12)],
+        gyms: [_gym(_home, primary: true)],
+        sessions: [
+          ...sessions,
+          _session(30, _home, 50, exerciseId: 11),
+          // Nothing on the stack after it, so it says nothing yet.
+          _session(200, _home, 70, exerciseId: 12),
+        ],
+      );
+      final stack = (exerciseId: _legPress, slot: _on(1));
+      expect(weights.machines.first, stack);
+      expect(
+        weights.convert(
+          100,
+          from: stack,
+          to: (exerciseId: 11, slot: _at(_home)),
+        ),
+        closeTo(50, 0.001),
+      );
+      expect(
+        weights.convert(
+          100,
+          from: stack,
+          to: (exerciseId: 12, slot: _at(_home)),
+        ),
+        isNull,
+      );
+    });
+  });
+
+  test('a first machine gives the sets from before one of their own', () {
+    final added = withMachine(
+      const [],
+      name: 'Plates',
+      loading: MachineLoading.plates,
+      gymId: _home,
+      earlierSets: true,
+    );
+    final press = _press(machines: added.machines);
+    expect(added.machines.map((machine) => machine.name), [
+      firstMachineName,
+      'Plates',
+    ]);
+    expect(
+      machineSlotOf(press, machineId: null, gymId: _home),
+      isNot(_on(added.id)),
+    );
+    // Another gym's sets are still its own.
+    expect(machineSlotOf(press, machineId: null, gymId: _hotel), _at(_hotel));
   });
 
   test('withHomeGym drops factors measured against the old home', () {

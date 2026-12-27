@@ -22,15 +22,21 @@ import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 class AppSession extends StatefulWidget {
   const AppSession({
     super.key,
-    required this.repository,
+    this.repository,
+    required this.openRepository,
     required this.storage,
     required this.documentsPath,
     this.sandbox,
     this.openSandbox = TestMode.openSandbox,
     required this.app,
-  });
+  }) : assert(repository != null || sandbox != null);
 
-  final TrackerRepository repository;
+  /// The real database; null when the app starts in test mode, which leaves
+  /// it closed.
+  final TrackerRepository? repository;
+
+  /// Opens the real database, on first leaving a test mode the app started in.
+  final Future<TrackerRepository> Function() openRepository;
   final Storage storage;
   final String documentsPath;
 
@@ -47,6 +53,7 @@ class AppSession extends StatefulWidget {
 }
 
 class _AppSessionState extends State<AppSession> {
+  late TrackerRepository? _real = widget.repository;
   TrackerRepository? _sandbox;
   bool _busy = false;
 
@@ -68,6 +75,15 @@ class _AppSessionState extends State<AppSession> {
     if (enabled) return _open();
     setState(() => _busy = true);
     final old = _sandbox!;
+    try {
+      _real ??= await widget.openRepository();
+    } catch (error, stackTrace) {
+      // Nothing to leave to: test mode stays on.
+      AppLog.error('test-mode', error, stackTrace);
+      if (mounted) setState(() => _busy = false);
+      return;
+    }
+    if (!mounted) return;
     HydratedBloc.storage = widget.storage;
     setState(() {
       _sandbox = null;
@@ -132,7 +148,7 @@ class _AppSessionState extends State<AppSession> {
 
   @override
   Widget build(BuildContext context) {
-    final repository = _sandbox ?? widget.repository;
+    final repository = _sandbox ?? _real!;
     return TestModeScope(
       enabled: _sandbox != null,
       busy: _busy,
@@ -168,9 +184,10 @@ class _AppSessionState extends State<AppSession> {
   }
 }
 
-/// Test mode's saved state, in memory: the real settings (units, number
-/// entry...) with the sample splits current and a few graphs to look at;
-/// no workout running, no drafts.
+/// Test mode's saved state, in memory: the real preferences (theme, units,
+/// number entry...) with the sample splits current and a few graphs to look
+/// at; no training block, which would hide the sample history before it, no
+/// workout running, no drafts.
 @visibleForTesting
 MemoryStorage sandboxStorage(Storage real, SampleData sample) {
   var settings = SettingsState();
@@ -185,6 +202,8 @@ MemoryStorage sandboxStorage(Storage real, SampleData sample) {
     currentSplitId: sample.currentSplitId,
     splitsUsedAt: {sample.previousSplitId: sample.previousSplitUsedAt},
     graphRange: GraphTimeframe.last3Months,
+    trainingBlocks: const [],
+    blockPromptDismissedAt: null,
     graphs: [
       for (final (name, metric) in const [
         ('Bench Press', GraphMetric.best1rm),

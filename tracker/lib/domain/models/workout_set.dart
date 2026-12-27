@@ -17,6 +17,7 @@ class WorkoutSet {
     this.restBeforeSeconds,
     this.note,
     this.noteNextTime = false,
+    this.machineId,
   });
 
   int exerciseId;
@@ -48,6 +49,10 @@ class WorkoutSet {
 
   /// Whether [note] shows on this set the next time the exercise is done.
   bool noteNextTime;
+
+  /// Which of its exercise's machines it was done on
+  /// (`ExerciseMachine.id`); null when the exercise has none there.
+  int? machineId;
 
   bool get isWarmup => type == SetType.warmup;
 }

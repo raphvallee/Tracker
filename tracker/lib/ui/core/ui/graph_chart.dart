@@ -3,11 +3,13 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/domain/models/date_time_format.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 
 /// The shade behind a training block's part of a chart drawn in [ink].
@@ -201,6 +203,7 @@ class _GraphChartState extends State<GraphChart>
       fontFeatures: const [ui.FontFeature.tabularFigures()],
     );
     final textScaler = MediaQuery.textScalerOf(context);
+    final dates = dateFormatOf(context);
     // Laid out from the box's size where it is needed (painting, the
     // pointer), never in build: the chart keeps its intrinsic height, so a
     // row of tiles can match heights.
@@ -208,6 +211,7 @@ class _GraphChartState extends State<GraphChart>
       series: series,
       size: size,
       unit: widget.unit,
+      dates: dates,
       compact: widget.compact,
       tickStyle: tickStyle,
       textScaler: textScaler,
@@ -229,6 +233,7 @@ class _GraphChartState extends State<GraphChart>
           motion: _motion,
           layoutFor: layoutFor,
           unit: widget.unit,
+          dates: dates,
           compact: widget.compact,
           tickStyle: tickStyle,
           selected: _selected,
@@ -390,6 +395,7 @@ class _Layout extends _View {
     required GraphSeries series,
     required Size size,
     required WeightUnit unit,
+    required DateTimeFormat dates,
     required bool compact,
     required TextStyle tickStyle,
     required TextScaler textScaler,
@@ -461,6 +467,7 @@ class _Layout extends _View {
       series: series,
       size: size,
       unit: shown,
+      dates: dates,
       compact: compact,
       tickStyle: tickStyle,
       textScaler: textScaler,
@@ -476,6 +483,7 @@ class _Layout extends _View {
     required this.series,
     required this.size,
     required this.unit,
+    required this.dates,
     required this.compact,
     required this.tickStyle,
     required this.textScaler,
@@ -499,6 +507,7 @@ class _Layout extends _View {
   final GraphSeries series;
   final Size size;
   final WeightUnit unit;
+  final DateTimeFormat dates;
   final bool compact;
   final TextStyle tickStyle;
   final TextScaler textScaler;
@@ -676,7 +685,7 @@ class _Layout extends _View {
               period,
               buckets[i].start,
               period == GraphPeriod.week
-                  ? dayMonthLabel(buckets[i].start)
+                  ? dayMonthLabel(buckets[i].start, dates)
                   : _monthText(buckets[i].start),
             ),
       ];
@@ -691,7 +700,8 @@ class _Layout extends _View {
           !d.isAfter(to);
           d = DateTime(d.year, d.month, d.day + 1)
         )
-          if (d.weekday == DateTime.monday) _dateLabel(d, dayMonthLabel(d)),
+          if (d.weekday == DateTime.monday)
+            _dateLabel(d, dayMonthLabel(d, dates)),
       ];
     }
     final months = days <= 120
@@ -925,6 +935,7 @@ class _GraphPainter extends CustomPainter {
     required Animation<double> motion,
     required this.layoutFor,
     required this.unit,
+    required this.dates,
     required this.compact,
     required this.tickStyle,
     required this.selected,
@@ -937,6 +948,7 @@ class _GraphPainter extends CustomPainter {
   final _Plan plan;
   final _Layout Function(GraphSeries series, Size size) layoutFor;
   final WeightUnit unit;
+  final DateTimeFormat dates;
   final bool compact;
   final TextStyle tickStyle;
   final int? selected;
@@ -1429,6 +1441,7 @@ class _GraphPainter extends CustomPainter {
   bool shouldRepaint(_GraphPainter old) =>
       !identical(old.plan, plan) ||
       old.unit != unit ||
+      old.dates != dates ||
       old.compact != compact ||
       old.tickStyle != tickStyle ||
       old.selected != selected ||
