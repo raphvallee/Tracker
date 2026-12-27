@@ -1,5 +1,6 @@
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/services/exercise_library.dart';
 
 /// How many of the latest workouts decide which exercises come first.
 const movementPickWindow = 15;
@@ -64,6 +65,6 @@ List<Exercise> _mostDone(
     } else if (doneA != null || doneB != null) {
       return doneA != null ? -1 : 1;
     }
-    return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    return compareNames(a.title, b.title);
   });
 }

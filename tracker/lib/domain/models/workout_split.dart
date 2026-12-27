@@ -11,6 +11,7 @@ class WorkoutSplit {
     this.description = "",
     this.splitDays = const [],
     this.order = -1,
+    this.lastDayId = 0,
   });
 
   Id id = Isar.autoIncrement;
@@ -18,6 +19,27 @@ class WorkoutSplit {
   String description;
   List<WorkoutSplitDay> splitDays;
   int order;
+
+  /// The highest day id ever given here. A removed day's workouts still name
+  /// it, so its id is never handed out again.
+  int lastDayId;
+}
+
+extension WorkoutSplitX on WorkoutSplit {
+  /// Gives each day without an id of its own the next free one. Every write of
+  /// a split goes through this.
+  void assignDayIds() {
+    for (final day in splitDays) {
+      if (day.id > lastDayId) lastDayId = day.id;
+    }
+    final taken = <int>{};
+    for (final day in splitDays) {
+      if (day.id <= 0 || !taken.add(day.id)) {
+        day.id = ++lastDayId;
+        taken.add(day.id);
+      }
+    }
+  }
 }
 
 @embedded
@@ -27,8 +49,12 @@ class WorkoutSplitDay {
     this.description = "",
     this.exercises = const [],
     this.order = -1,
+    this.id = 0,
   });
 
+  /// What a workout names the day it logged by: unique in its split, kept
+  /// through renames and reordering; 0 until the split is written.
+  int id;
   String title;
   String description;
   List<ExerciseItem> exercises;
@@ -198,6 +224,8 @@ bool exercisePlanEquals(List<ExerciseItem> a, List<ExerciseItem> b) {
     if (a[i].exerciseId != b[i].exerciseId) return false;
     if (a[i].pattern != b[i].pattern) return false;
     if (a[i].supersetWithNext != b[i].supersetWithNext) return false;
+    // Old splits save the default rest as 0.
+    if ((a[i].restSeconds ?? 0) != (b[i].restSeconds ?? 0)) return false;
     if (a[i].sets.length != b[i].sets.length) return false;
     for (var j = 0; j < a[i].sets.length; j++) {
       // A range of one rep count is that count, as a backup is read.
@@ -205,6 +233,7 @@ bool exercisePlanEquals(List<ExerciseItem> a, List<ExerciseItem> b) {
           set.maxReps == set.minReps ? null : set.maxReps;
       if (a[i].sets[j].minReps != b[i].sets[j].minReps ||
           max(a[i].sets[j]) != max(b[i].sets[j]) ||
+          a[i].sets[j].isWarmup != b[i].sets[j].isWarmup ||
           (a[i].sets[j].instructions ?? '') !=
               (b[i].sets[j].instructions ?? '')) {
         return false;

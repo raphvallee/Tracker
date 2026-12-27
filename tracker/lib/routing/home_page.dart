@@ -286,7 +286,7 @@ class _TabBar extends StatelessWidget {
                 const FBottomNavigationBarItem(
                   key: ValueKey('feed-tab'),
                   icon: TabGlowIcon(index: 0, child: Icon(FLucideIcons.house)),
-                  label: Text('Feed'),
+                  label: _TabLabel(Text('Feed')),
                   semanticsLabel: 'Feed',
                 ),
                 const FBottomNavigationBarItem(
@@ -295,7 +295,7 @@ class _TabBar extends StatelessWidget {
                     index: 1,
                     child: Icon(FLucideIcons.history),
                   ),
-                  label: Text('History'),
+                  label: _TabLabel(Text('History')),
                   semanticsLabel: 'History',
                 ),
                 BlocBuilder<WorkoutCubit, WorkoutState>(
@@ -317,13 +317,15 @@ class _TabBar extends StatelessWidget {
                           child: Icon(FLucideIcons.dumbbell),
                         ),
                       ),
-                      label: start == null
-                          ? const Text('Workout')
-                          : ElapsedClock(
-                              start: start,
-                              keepsEnd: state.keepsEndTime,
-                              end: state.endTime,
-                            ),
+                      label: _TabLabel(
+                        start == null
+                            ? const Text('Workout')
+                            : ElapsedClock(
+                                start: start,
+                                keepsEnd: state.keepsEndTime,
+                                end: state.endTime,
+                              ),
+                      ),
                       semanticsLabel: start == null
                           ? 'Workout'
                           : 'Workout in progress',
@@ -336,7 +338,7 @@ class _TabBar extends StatelessWidget {
                     index: 3,
                     child: Icon(FLucideIcons.notebookText),
                   ),
-                  label: Text('Splits'),
+                  label: _TabLabel(Text('Splits')),
                   semanticsLabel: 'Splits',
                 ),
                 const FBottomNavigationBarItem(
@@ -345,7 +347,7 @@ class _TabBar extends StatelessWidget {
                     index: 4,
                     child: Icon(FLucideIcons.personStanding),
                   ),
-                  label: Text('Exercises'),
+                  label: _TabLabel(Text('Exercises')),
                   semanticsLabel: 'Exercises',
                 ),
               ],
@@ -355,6 +357,17 @@ class _TabBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A tab's name. Large text shrinks to the tab's fifth of the bar.
+class _TabLabel extends StatelessWidget {
+  const _TabLabel(this.label);
+
+  final Widget label;
+
+  @override
+  Widget build(BuildContext context) =>
+      FittedBox(fit: BoxFit.scaleDown, child: label);
 }
 
 /// The padding is read here and not in the bar: reading all of the screen's

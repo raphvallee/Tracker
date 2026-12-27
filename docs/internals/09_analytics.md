@@ -14,7 +14,7 @@ Every graph follows one exercise. A line over all exercises would mix lifts that
 - **Ranges count back from today**, not from the last session. After a break the graph shows the break.
 - **All graphs share one range and one scope**, so two of them can be compared at a glance.
 - **Empty weeks and months are shown** as empty columns, but an average only counts the ones trained in.
-- **Machine and cable weights count as at the home gym** ([gym factors](./06_gym-factors.md)). A set that cannot be brought home is left out, while its workout still counts as done. Everything else counts as logged.
+- **Machine and cable weights count as on the baseline machine at the home gym** ([gym factors](./06_gym-factors.md)). A set that cannot be brought there is left out, while its workout still counts as done. Everything else counts as logged.
 - **A workout's "lifted" total is as logged**, in the Feed, History and the finish sheet: it says what was moved that day. A volume graph compares days, so it counts home kilograms and can differ.
 - With a training block a graph carries two readings, the block's and every workout's. The setting says which one leads.
 

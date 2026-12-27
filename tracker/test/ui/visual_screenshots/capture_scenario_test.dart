@@ -15,7 +15,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
+import 'package:tracker/ui/core/ui/graph_chart.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
+import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
 import 'package:tracker/ui/workout/widgets/workout_page.dart';
@@ -44,6 +49,23 @@ Future<void> restoreOldWorkout(CaptureSession s) async {
   });
   s.switchTab(2);
   await s.settle();
+}
+
+Exercise _machinePress(CaptureSession s) => s.fixtures.exercises.firstWhere(
+  (exercise) => exercise.title == 'Machine Chest Press',
+);
+
+/// Opens the machine chest press in a workout at the home gym.
+Future<void> _startMachineWorkout(CaptureSession s) async {
+  final press = _machinePress(s);
+  await s.tester.runAsync(s.cubit.discardWorkout);
+  s.cubit
+    ..startWorkout(gym: s.fixtures.allGyms.first)
+    ..addExercise(exerciseId: press.id, name: press.title);
+  await s.openPage(
+    ExercisePage(exerciseId: press.id),
+    dataReady: () => hasText(s, 'Change'),
+  );
 }
 
 /// Scenario name -> drive the app. visit()/shot() labels become still file
@@ -85,6 +107,27 @@ final Map<String, CaptureScenario> scenarios = {
     await s.closePage();
   },
 
+  // The sets still to do under the open one. In video, a tap opens the last
+  // of them, another goes back to the first, and that one is logged.
+  'exercise-waiting-sets': (s) async {
+    await s.openPage(
+      ExercisePage(exerciseId: s.fixtures.inclineId),
+      dataReady: () => hasText(s, 'Add note'),
+    );
+    await s.hold(const Duration(milliseconds: 600));
+    await s.shot('Exercise page (waiting sets)');
+    if (s.isVideo) {
+      // Its badge would make it a warm-up.
+      await s.tap(find.text('×').last);
+      await s.hold(const Duration(milliseconds: 1000));
+      await s.tap(find.text('×').first);
+      await s.hold(const Duration(milliseconds: 1000));
+      await s.tap(find.textContaining('Log 60'));
+      await s.hold(const Duration(milliseconds: 1500));
+    }
+    await s.closePage();
+  },
+
   // Tapping Discard workout on a workout with a warm-up and a set logged:
   // before, the discard sheet; now, straight back to the start screen.
   'workout-discard': (s) async {
@@ -94,6 +137,64 @@ final Map<String, CaptureScenario> scenarios = {
     await s.settle();
     await s.hold(const Duration(milliseconds: 800));
     await s.shot('Discard workout');
+    await s.closePage();
+  },
+
+  // Typing a name that is taken into a new exercise.
+  'new-exercise-taken': (s) async {
+    await s.openPage(const NewExercisePage());
+    await s.tester.enterText(
+      find.byType(EditableText).first,
+      'Machine Chest Press',
+    );
+    await s.settle();
+    await s.shot('New exercise page (name taken)');
+    await s.closePage();
+  },
+
+  // Scrolled to the end, where the machines are.
+  'exercise-machines': (s) async {
+    await s.openPage(ExerciseDetailPage(exercise: _machinePress(s)));
+    await s.settleForData(() => s.tester.any(find.byType(GraphChart)));
+    final machines = find.text('Convert a weight');
+    await s.tester.ensureVisible(
+      s.tester.any(machines) ? machines : find.text('Across gyms'),
+    );
+    await s.settle();
+    await s.shot('Exercise detail page (machines)');
+    await s.closePage();
+  },
+
+  'machine-workout': (s) async {
+    await _startMachineWorkout(s);
+    await s.shot('Exercise page (machine)');
+    await s.closePage();
+  },
+
+  // Video: another machine picked, and the weights follow.
+  'machine-pick': (s) async {
+    await _startMachineWorkout(s);
+    await s.hold(const Duration(milliseconds: 1000));
+    await s.tap(find.text('Change'));
+    await s.hold(const Duration(milliseconds: 1600));
+    await s.shot('Machine picker sheet');
+    await s.tap(find.text('Hammer Strength').last);
+    await s.hold(const Duration(milliseconds: 1800));
+    await s.closePage();
+  },
+
+  'movement-weights': (s) async {
+    await s.openPage(
+      ExerciseDetailPage(exercise: _machinePress(s)),
+      dataReady: () => s.tester.any(find.byType(GraphChart)),
+    );
+    await s.tester.ensureVisible(find.text('Convert a weight'));
+    await s.settle();
+    await s.tap(find.text('Convert a weight'));
+    await s.settle();
+    await s.settle();
+    await s.shot('Movement weights page');
+    await s.closePage();
     await s.closePage();
   },
 
@@ -160,12 +261,68 @@ final Map<String, CaptureScenario> scenarios = {
     await s.tap(find.text('Finish'));
     await s.settleForData(() => hasText(s, 'Keep going'));
     await s.hold(const Duration(milliseconds: 1500));
-    await s.shot('End-workout dialog');
+    await s.shot('End-workout sheet');
     await s.tap(find.text('Keep going'));
     await s.hold(const Duration(milliseconds: 800));
     await s.closePage();
   },
+
+  'picker-search': (s) => _searchPicker(s, 'lats'),
+  'picker-no-match': (s) => _searchPicker(s, 'zercher'),
+
+  // The picker with exercises the workout already has.
+  'picker-taken-workout': (s) async {
+    await s.openPage(const WorkoutPage());
+    await s.tester.ensureVisible(find.text('Add exercise'));
+    await s.settle();
+    await s.tap(find.text('Add exercise'));
+    await _typeSearch(s, 'bench press');
+    await s.shot('Exercise picker (in the workout)');
+  },
+
+  // Back from a form with unsaved edits.
+  'new-exercise-back': (s) async {
+    await s.openPage(const NewExercisePage());
+    await s.tester.enterText(find.byType(EditableText).first, 'Zercher Squat');
+    await s.settle();
+    await s.tap(find.byIcon(FLucideIcons.chevronLeft));
+    await s.shot('New exercise (back)');
+  },
+  'edit-exercise-back': (s) async {
+    await s.openPage(NewExercisePage(exercise: s.fixtures.bench));
+    await s.tester.enterText(find.byType(EditableText).first, 'Barbell Bench');
+    await s.settle();
+    await s.tap(find.text('Timed'));
+    await s.tap(find.byIcon(FLucideIcons.chevronLeft));
+    await s.shot('Edit exercise (back)');
+  },
+
+  // The default target changed in its sheet, which is then tapped away.
+  'default-target-dismissed': (s) async {
+    await s.openPage(
+      const SettingsPage(),
+      dataReady: () => hasText(s, 'Iron Temple'),
+    );
+    await s.tester.ensureVisible(find.text('New exercises start at'));
+    await s.settle();
+    await s.tap(find.text('New exercises start at'));
+    await s.tap(find.text('Fixed reps'));
+    await s.tester.tapAt(const Offset(20, 20));
+    await s.settle();
+    await s.shot('Settings page (target sheet dismissed)');
+  },
 };
+
+Future<void> _typeSearch(CaptureSession s, String text) async {
+  await s.tester.enterText(find.byType(EditableText).first, text);
+  await s.settle();
+}
+
+Future<void> _searchPicker(CaptureSession s, String text) async {
+  await s.openPage(const ExercisePickerPage());
+  await _typeSearch(s, text);
+  await s.shot('Exercise picker ($text)');
+}
 
 Future<void> main() async {
   setUpAll(initIsarCore);

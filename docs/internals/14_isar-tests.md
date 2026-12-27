@@ -88,7 +88,8 @@ bug. It was not. The delete test was the first to stall.
 
 The fix was to split the file, as described in rule 1:
 
-- `session_edit_delete_test.dart`: widget-only tests (no Isar)
+- `session_edit_delete_test.dart`: widget-only tests, no Isar (later removed
+  when History was redesigned)
 - `session_edit_persist_test.dart`: saved-edit persistence
 - `session_delete_persist_test.dart`: delete persistence
 - `session_edit_delete_repo_test.dart`: repository round-trip (later removed
@@ -132,7 +133,7 @@ act pull_request -W .github/workflows/dart.yml -j test --matrix shard:0 `
   `flutter test` runs as many files at once as on GitHub.
 - The tests run in seven `test` shards; `--matrix shard:N` picks one (0 to 6).
   Run the shards one at a time: `act` starts matrix jobs together, and on the
-  same 4 CPUs they slow each other down. `-j analyze` and `-j codegen` run everything else.
+  same 4 CPUs they slow each other down. `-j analyze`, `-j lints` and `-j codegen` run everything else.
 - `--bind` mounts the host folder directly. Without it, `act` copies the
   workspace without a usable `.git`, and the step "Ensure generated code is
   committed" fails with `fatal: not a git repository`. That is an `act`

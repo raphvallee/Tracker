@@ -1,19 +1,21 @@
 import 'dart:convert';
 import 'dart:io' show ZLibDecoder, ZLibEncoder;
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 
 /// Splits travel between phones with no server: as a `.tracksplit` file
 /// (AirDrop, Quick Share, any chat), as a QR code, or as text pasted in a
 /// chat. All three carry the same JSON; the QR code and the text compress
 /// it into a code that starts with [splitCodePrefix].
 ///
-/// Only the plan travels: names, days, exercises, set targets and
-/// instructions. Weights,
+/// Only the plan travels: names, days, exercises, set targets, rest times
+/// and instructions. Weights,
 /// workouts and gyms never leave the phone this way.
 const splitFormat = 'tracker.splits';
 const splitFormatVersion = 2;
@@ -34,8 +36,18 @@ const splitLinkScheme = 'trackersplit';
 const maxQrLinkLength = 2953;
 
 /// Limits that keep a malformed or hostile payload from flooding the app.
-const _maxInflatedBytes = 2 * 1024 * 1024;
-const _maxCodeLength = 512 * 1024;
+/// [_maxPlanBytes] is the one that decides which plans can be shared: the
+/// JSON without layout, the same whichever way it travels.
+const _maxPlanBytes = 2 * 1024 * 1024;
+
+/// The most bytes of a file or message that is read at all: room for the
+/// largest plan written out with its indentation. The platform sides
+/// (`AppDelegate.swift`, `MainActivity.kt`) stop one byte past it.
+const maxSharedFileBytes = 6 * _maxPlanBytes;
+
+/// Longer than the code of any plan within [_maxPlanBytes], even one that
+/// does not compress.
+const _maxCodeLength = 2 * _maxPlanBytes;
 const _maxExercises = 1000;
 
 /// What reading a shared split went wrong on, worded for the person.
@@ -177,12 +189,14 @@ class SharedItem {
     required int this.exercise,
     required this.sets,
     this.supersetWithNext = false,
+    this.restSeconds,
   }) : movement = null;
 
   const SharedItem.movement(
     MovementPattern this.movement, {
     required this.sets,
     this.supersetWithNext = false,
+    this.restSeconds,
   }) : exercise = null;
 
   final int? exercise;
@@ -192,10 +206,14 @@ class SharedItem {
   /// Done as a superset with the next row.
   final bool supersetWithNext;
 
+  /// The row's own rest, or null for the default.
+  final int? restSeconds;
+
   Map<String, dynamic> toJson() => {
     'exercise': ?exercise,
     'movement': ?movement?.name,
     if (supersetWithNext) 'supersetWithNext': true,
+    'restSeconds': ?restSeconds,
     'sets': [for (final set in sets) set.toJson()],
   };
 
@@ -208,19 +226,27 @@ class SharedItem {
       maxRowSets,
     ).map(SharedSet.fromJson).toList();
     final supersetWithNext = map['supersetWithNext'] == true;
-    if (map['movement'] != null) {
-      final movement = _enum(map['movement'], MovementPattern.values);
-      if (movement == null) throw _malformed;
+    final rest = map['restSeconds'];
+    final restSeconds = ownRest(
+      rest is int ? math.min(rest, maxRestSeconds) : null,
+    );
+    if (map['movement'] case final name?) {
+      final movement = _enum(name, MovementPattern.values);
+      // A row's movement cannot be skipped as a name in a list is (see
+      // [_enums]): one this version does not know is a newer app's.
+      if (movement == null) throw name is String ? _newer : _malformed;
       return SharedItem.movement(
         movement,
         sets: planned,
         supersetWithNext: supersetWithNext,
+        restSeconds: restSeconds,
       );
     }
     return SharedItem(
       exercise: _int(map['exercise'], min: 0, max: exerciseCount - 1),
       sets: planned,
       supersetWithNext: supersetWithNext,
+      restSeconds: restSeconds,
     );
   }
 }
@@ -341,12 +367,14 @@ class SplitBundle {
                           pattern,
                           sets: _sharedSets(item),
                           supersetWithNext: item.supersetWithNext,
+                          restSeconds: ownRest(item.restSeconds),
                         )
                       else if (place(item.exerciseId) case final index?)
                         SharedItem(
                           exercise: index,
                           sets: _sharedSets(item),
                           supersetWithNext: item.supersetWithNext,
+                          restSeconds: ownRest(item.restSeconds),
                         ),
                   ],
                 ),
@@ -378,12 +406,7 @@ class SplitBundle {
     if (json['format'] != splitFormat) throw _notASplit;
     final version = json['version'];
     if (version is! int) throw _notASplit;
-    if (version > splitFormatVersion) {
-      throw const SplitShareException(
-        'This split was made by a newer version of Tracker. Update the app '
-        'to open it.',
-      );
-    }
+    if (version > splitFormatVersion) throw _newer;
     try {
       final exercises = [
         for (final e in _list(json['exercises'], _maxExercises))
@@ -422,10 +445,8 @@ class SplitBundle {
   /// ask once rather than on every build.
   bool get fitsQrCode => toLink().length <= maxQrLinkLength;
 
-  /// Whether [toCode] is small enough to be read back. A file always is.
-  bool get fitsCode =>
-      utf8.encode(jsonEncode(toJson())).length <= _maxInflatedBytes &&
-      toCode().length - splitCodePrefix.length <= _maxCodeLength;
+  /// Whether this is small enough to be read back, as a file or as a code.
+  bool get fitsShare => _fitsPlan(toJson());
 
   /// A chat message carrying the code, with how to open it.
   String toMessage() {
@@ -450,7 +471,20 @@ List<SharedSet> _sharedSets(ExerciseItem item) => [
 
 String _days(int count) => count == 1 ? '1-day' : '$count-day';
 
+/// Where a code starts: enough to know there is one, however long.
+final _codeStart = RegExp(r'TRK\d+\.[A-Za-z0-9_-]');
 final _codePattern = RegExp(r'TRK(\d+)\.([A-Za-z0-9_-]+)');
+
+bool _fitsPlan(Object? json) =>
+    utf8.encode(jsonEncode(json)).length <= _maxPlanBytes;
+
+/// Reads a shared split file, or what the system handed over, from [bytes].
+///
+/// Throws [SplitShareException] when there is no split in it.
+SplitBundle parseSharedSplitFile(List<int> bytes) {
+  if (bytes.length > maxSharedFileBytes) throw _tooBig;
+  return parseSharedSplits(utf8.decode(bytes, allowMalformed: true));
+}
 
 /// Reads a shared split from [text]: a file's JSON, a bare code, a link
 /// from a QR code, or a whole chat message with the code somewhere in it.
@@ -458,27 +492,35 @@ final _codePattern = RegExp(r'TRK(\d+)\.([A-Za-z0-9_-]+)');
 /// Throws [SplitShareException] when there is no split in it.
 SplitBundle parseSharedSplits(String text) {
   final trimmed = text.trim();
+  if (trimmed.length > maxSharedFileBytes) throw _tooBig;
+  // The last code: a message names its split first, in the person's words.
+  final match = _codePattern.allMatches(trimmed).lastOrNull;
   if (trimmed.startsWith('{')) {
-    final Object? json;
+    Object? json;
     try {
       json = jsonDecode(trimmed);
     } catch (_) {
-      throw _notASplit;
+      // A message about a split named "{...", unless there is no code.
+      if (match == null) throw _notASplit;
     }
-    return SplitBundle.fromJson(json);
+    if (json != null) {
+      final bool fits;
+      try {
+        fits = _fitsPlan(json);
+      } catch (_) {
+        // Nested too deep, or a number like 1e999: it cannot be written out.
+        throw _malformed;
+      }
+      if (!fits) throw _tooBig;
+      return SplitBundle.fromJson(json);
+    }
   }
-  final match = _codePattern.firstMatch(trimmed);
   if (match == null) throw _notASplit;
   final version = int.tryParse(match.group(1)!);
   if (version == null) throw _notASplit;
-  if (version > splitFormatVersion) {
-    throw const SplitShareException(
-      'This split was made by a newer version of Tracker. Update the app to '
-      'open it.',
-    );
-  }
+  if (version > splitFormatVersion) throw _newer;
   final code = match.group(2)!;
-  if (code.length > _maxCodeLength) throw _malformed;
+  if (code.length > _maxCodeLength) throw _tooBig;
   final Uint8List deflated;
   try {
     deflated = base64Url.decode(base64Url.normalize(code));
@@ -504,13 +546,13 @@ SplitBundle parseSharedSplits(String text) {
 
 /// Whether [text] seems to hold a shared split, without reading it.
 bool looksLikeSharedSplit(String text) =>
-    _codePattern.hasMatch(text) ||
+    _codeStart.hasMatch(text) ||
     (text.trimLeft().startsWith('{') && text.contains(splitFormat));
 
-/// Inflates raw deflate data, giving up past [_maxInflatedBytes] so a tiny
+/// Inflates raw deflate data, giving up past [_maxPlanBytes] so a tiny
 /// code cannot expand into a huge one.
 List<int> _inflate(List<int> deflated) {
-  final out = _CappedSink(_maxInflatedBytes);
+  final out = _CappedSink(_maxPlanBytes);
   final input = ZLibDecoder(raw: true).startChunkedConversion(out);
   input
     ..add(deflated)
@@ -528,7 +570,7 @@ class _CappedSink implements Sink<List<int>> {
 
   @override
   void add(List<int> data) {
-    if (_builder.length + data.length > cap) throw _malformed;
+    if (_builder.length + data.length > cap) throw _tooBig;
     _builder.add(data);
   }
 
@@ -546,6 +588,8 @@ class SplitImportPlan {
     required this.titles,
     required this.existing,
     required this.newExercises,
+    this.newTitles = const {},
+    this.repeats = const {},
   });
 
   final SplitBundle bundle;
@@ -559,6 +603,17 @@ class SplitImportPlan {
 
   /// The places of the shared exercises this library does not have yet.
   final List<int> newExercises;
+
+  /// The name each new exercise is added under, by place: its own, or
+  /// numbered when this library has one of that name of the other kind.
+  final Map<int, String> newTitles;
+
+  /// A new shared exercise (by place) that is an earlier one again -> the
+  /// place of that one, which is the only one added.
+  final Map<int, int> repeats;
+
+  String titleOf(int exercise) =>
+      newTitles[exercise] ?? bundle.exercises[exercise].title;
 
   bool isNew(int exercise) => !existing.containsKey(exercise);
 
@@ -575,11 +630,14 @@ class SplitImportPlan {
             ExerciseItem(
               // Both null for an exercise this library cannot place: the
               // row is dropped by keptExerciseRows below.
-              exerciseId: existing[item.exercise] ?? created[item.exercise],
+              exerciseId:
+                  existing[item.exercise] ??
+                  created[repeats[item.exercise] ?? item.exercise],
               pattern: item.movement,
               order: j,
               supersetWithNext:
                   item.supersetWithNext && j < day.items.length - 1,
+              restSeconds: item.restSeconds,
               sets: [
                 for (final (k, set) in item.sets.indexed)
                   PlannedSet(
@@ -605,24 +663,39 @@ SplitImportPlan planSplitImport(
   required List<Exercise> library,
   required Iterable<String> splitTitles,
 }) {
-  final byName = <String, int>{};
-  for (final exercise in library) {
-    byName.putIfAbsent(normalizedName(exercise.title), () => exercise.id);
+  final byKind = <(String, bool), int>{};
+  for (final e in library) {
+    byKind.putIfAbsent(nameAndKind(e.title, e.timed), () => e.id);
   }
+  final incoming = {for (final e in bundle.exercises) normalizedName(e.title)};
   final existing = <int, int>{};
   final newExercises = <int>[];
+  final newTitles = <int, String>{};
+  final repeats = <int, int>{};
   for (final (i, exercise) in bundle.exercises.indexed) {
-    final id = byName[normalizedName(exercise.title)];
-    if (id == null) {
-      newExercises.add(i);
-    } else {
+    final match = matchExercise(
+      exercise.title,
+      exercise.timed,
+      byKind,
+      incoming,
+    );
+    // An id below zero stands for one this import adds, by its place.
+    if (match.id case final id? when id >= 0) {
       existing[i] = id;
+    } else if (match.id case final added?) {
+      repeats[i] = -1 - added;
+      newTitles[i] = match.title;
+    } else {
+      newExercises.add(i);
+      newTitles[i] = match.title;
+      byKind[nameAndKind(match.title, exercise.timed)] = -1 - i;
     }
   }
   final taken = {for (final title in splitTitles) normalizedName(title)};
+  final given = <(String, int), int>{};
   final titles = <String>[];
   for (final split in bundle.splits) {
-    final title = freeName(split.title, taken);
+    final title = freeName(split.title, taken, given: given);
     taken.add(normalizedName(title));
     titles.add(title);
   }
@@ -631,7 +704,42 @@ SplitImportPlan planSplitImport(
     titles: titles,
     existing: existing,
     newExercises: newExercises,
+    newTitles: newTitles,
+    repeats: repeats,
   );
+}
+
+/// A name and whether it is held or counted: what makes two exercises of
+/// two libraries the same one.
+(String, bool) nameAndKind(String name, bool timed) =>
+    (normalizedName(name), timed);
+
+/// The exercise of [byKind] called [title] and held or counted as [timed]
+/// says, trying [title] numbered from 2 too. Without one, a null id and the
+/// first of those names that is free: a set's number means seconds or reps by
+/// its exercise, so the other kind never stands in. A numbered name the file
+/// gives one of its own exercises ([incoming], normalized) is left to it.
+({int? id, String title}) matchExercise(
+  String title,
+  bool timed,
+  Map<(String, bool), int> byKind,
+  Set<String> incoming,
+) {
+  var candidate = title;
+  for (var n = 2; ; n++) {
+    final name = normalizedName(candidate);
+    if (n == 2 || !incoming.contains(name)) {
+      if (byKind[(name, timed)] case final id?) {
+        return (id: id, title: candidate);
+      }
+      if (!byKind.containsKey((name, !timed))) {
+        return (id: null, title: candidate);
+      }
+    }
+    final number = ' $n';
+    final base = clipText(title, maxNameLength - number.length).trim();
+    candidate = '$base$number';
+  }
 }
 
 /// The muscles an exercise from a file works: its own, or without a primary
@@ -660,19 +768,68 @@ List<Equipment> exerciseEquipment(List<Equipment> equipment) =>
     equipment.isEmpty ? [Equipment.bodyweight] : equipment;
 
 /// A name compared without case or extra spaces.
-String normalizedName(String name) =>
-    name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+///
+/// Read by hand: a phone interprets a [RegExp], which on 500 long names took
+/// most of the time an import is planned in.
+String normalizedName(String name) {
+  final text = name.trim().toLowerCase();
+  final out = StringBuffer();
+  var start = 0;
+  for (var i = 0; i < text.length; i++) {
+    if (!_isSpace(text.codeUnitAt(i))) continue;
+    // The first of a run ends a word, the others an empty one.
+    if (i > start) {
+      out
+        ..write(text.substring(start, i))
+        ..write(' ');
+    }
+    start = i + 1;
+  }
+  if (start == 0) return text;
+  out.write(text.substring(start));
+  return out.toString();
+}
+
+/// What `\s` matches in a [RegExp].
+bool _isSpace(int unit) => switch (unit) {
+  0x20 || >= 0x09 && <= 0x0D => true,
+  < 0xA0 => false,
+  0xA0 || 0x1680 || >= 0x2000 && <= 0x200A => true,
+  0x2028 || 0x2029 || 0x202F || 0x205F || 0x3000 || 0xFEFF => true,
+  _ => false,
+};
 
 /// [name], or [name] numbered from 2 when [taken] (normalized) has it. Never
 /// longer than [maxNameLength].
-String freeName(String name, Set<String> taken) {
+///
+/// Naming many at once, pass the same [given] each time with a [taken] that
+/// only grows: it remembers the last number of each name, or 500 splits with
+/// one name would each count up from 2.
+String freeName(
+  String name,
+  Set<String> taken, {
+  Map<(String, int), int>? given,
+}) {
   final short = clipText(name, maxNameLength).trim();
   if (!taken.contains(normalizedName(short))) return short;
+  // The same for every number with as many digits.
+  var length = 0;
+  var base = '';
+  var key = ('', 0);
   for (var n = 2; ; n++) {
-    final number = ' $n';
-    final base = clipText(short, maxNameLength - number.length).trim();
-    final candidate = '$base$number';
-    if (!taken.contains(normalizedName(candidate))) return candidate;
+    if (' $n'.length != length) {
+      length = ' $n'.length;
+      base = clipText(short, maxNameLength - length).trim();
+      key = (normalizedName(base), length);
+      final last = given?[key];
+      if (last != null && last >= n) {
+        n = last;
+        continue;
+      }
+    }
+    if (taken.contains('${key.$1} $n'.trimLeft())) continue;
+    given?[key] = n;
+    return '$base $n'.trimLeft();
   }
 }
 
@@ -685,6 +842,15 @@ const _notASplit = SplitShareException(
 
 const _malformed = SplitShareException(
   "This split can't be read. Ask your friend to share it again.",
+);
+
+const _newer = SplitShareException(
+  'This split was made by a newer version of Tracker. Update the app to open '
+  'it.',
+);
+
+const _tooBig = SplitShareException(
+  'This split is too big to open. Ask your friend to share a smaller one.',
 );
 
 const _cutShort = SplitShareException(
@@ -703,9 +869,9 @@ List<Object?> _list(Object? json, int max) {
 String _text(Object? json, {bool required = false, int max = maxNameLength}) {
   if (json == null && !required) return '';
   if (json is! String) throw _malformed;
-  final text = json.trim();
+  final text = clipText(json.trim(), max).trim();
   if (required && text.isEmpty) throw _malformed;
-  return clipText(text, max).trim();
+  return text;
 }
 
 int _int(Object? json, {required int min, required int max}) {

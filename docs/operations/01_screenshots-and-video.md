@@ -126,7 +126,7 @@ the human-demo fallback or a device.
 
 ## The sweep (every page at once)
 
-`pwsh ./run-visual-tests.ps1` renders every page, dialog and sheet at
+`pwsh ./run-visual-tests.ps1` renders every page and sheet at
 375x667 (iPhone SE, 2nd gen), 320x568, 800x600 and 1280x720 with the locked
 Inter/Lucide/Material fonts: ~71 PNGs per size plus `manifest.json`
 (file -> label/size mapping) in `tracker/build/test_screenshots/`. It
