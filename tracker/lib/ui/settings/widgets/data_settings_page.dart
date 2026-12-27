@@ -320,24 +320,17 @@ String _mergeSummary(BackupMerge merge) {
     if (merge.updatedGyms.isNotEmpty)
       'details to ${_count(merge.updatedGyms.length, 'gym')}',
   ];
-  final dropped = merge.droppedFactors;
-  final leftOut = dropped == 0
-      ? ''
-      : ' ${_count(dropped, 'weight factor')} set by hand left out: '
-            "${dropped == 1 ? "it can't" : "they can't"} be compared with "
-            'your home gym.';
+  final numbered = merge.numberedGyms;
+  final addedAs = numbered.isEmpty ? '' : ' Added as ${_and(numbered)}.';
   final skipped = merge.skippedSessions + merge.skippedSplits;
   final already = skipped == 0
       ? ''
       : '${added.isEmpty ? '' : ' '}${_count(skipped, 'item')} already here '
             'left as is.';
-  if (added.isEmpty) {
-    return dropped == 0
-        ? 'Everything in it is already here.'
-        : leftOut.trimLeft();
-  }
-  final list = added.length == 1
-      ? added.single
-      : '${added.sublist(0, added.length - 1).join(', ')} and ${added.last}';
-  return 'Added $list.$already$leftOut';
+  if (added.isEmpty) return 'Everything in it is already here.';
+  return 'Added ${_and(added)}.$addedAs$already';
 }
+
+String _and(List<String> items) => items.length == 1
+    ? items.single
+    : '${items.sublist(0, items.length - 1).join(', ')} and ${items.last}';

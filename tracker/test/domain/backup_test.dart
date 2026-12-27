@@ -102,7 +102,6 @@ Backup _backup() => Backup(
         GymExerciseMultiplier(
           exerciseId: 1,
           multiplier: 0.88,
-          estimate: 0.88,
           samples: 3,
           spread: 0.02,
         ),
@@ -250,6 +249,17 @@ void main() {
     refused((json) => json['exercises'][1]['id'] = 1);
   });
 
+  test('a factor with fields since removed still restores', () {
+    final json = jsonDecode(_backup().toJsonText()) as Map<String, dynamic>;
+    final factors = (json['gyms'] as List).last['machineFactors'] as List;
+    (factors.single as Map<String, dynamic>).addAll({
+      'manual': true,
+      'estimate': 0.9,
+    });
+    final read = Backup.fromJson(json);
+    expect(read.gyms.last.perExerciseMultipliers.single.multiplier, 0.88);
+  });
+
   test('a split row of an unknown movement is left out', () {
     final json = jsonDecode(_backup().toJsonText()) as Map<String, dynamic>;
     json['splits'][0]['days'][0]['exercises'][1]['movement'] = 'levitation';
@@ -371,16 +381,11 @@ void main() {
         splits: const [],
         sessions: sessions,
       );
-      Gym gym(int id, {bool isPrimary = false, double? manual}) => Gym(
+      Gym gym(int id, {bool isPrimary = false, String? seat}) => Gym(
         name: 'Gym',
         isPrimary: isPrimary,
-        perExerciseMultipliers: [
-          if (manual != null)
-            GymExerciseMultiplier(
-              exerciseId: 1,
-              multiplier: manual,
-              manual: true,
-            ),
+        machineSetups: [
+          if (seat != null) GymMachineSetup(exerciseId: 1, note: seat),
         ],
       )..id = id;
       final monday = DateTime.utc(2026, 11, 2, 17);
@@ -406,7 +411,10 @@ void main() {
 
       // Nothing says so: apart, and only once.
       final theirs = phone(
-        gyms: [gym(1, isPrimary: true), gym(2, manual: 0.5)],
+        gyms: [
+          gym(1, isPrimary: true),
+          gym(2, seat: '4'),
+        ],
         sessions: [_session(1, friday, 1, gymId: 1)],
       );
       final ours = phone(
@@ -420,10 +428,6 @@ void main() {
       );
       expect(merge.gyms.map((g) => g.name), ['Gym 2', 'Gym 3']);
       expect(merge.sessions.single.gymId, 2);
-      // Nothing links the two homes, so the factor cannot be converted.
-      expect(merge.gyms.last.perExerciseMultipliers, isEmpty);
-      expect(merge.droppedFactors, 1);
-
       final again = planBackupMerge(
         theirs,
         phone(
@@ -433,46 +437,6 @@ void main() {
         free: (exercise: 2, gym: 4, split: 1),
       );
       expect(again.isEmpty, isTrue);
-    });
-
-    test('turns a factor set by hand onto the home gym here', () {
-      Backup phone(List<Gym> gyms) => Backup(
-        exportedAt: DateTime.utc(2026, 11, 17),
-        exercises: [_exercise(1, 'Chest press')],
-        gyms: gyms,
-        splits: const [],
-        sessions: const [],
-      );
-      Gym gym(String name, {bool isPrimary = false, double? manual}) => Gym(
-        name: name,
-        isPrimary: isPrimary,
-        perExerciseMultipliers: [
-          if (manual != null)
-            GymExerciseMultiplier(
-              exerciseId: 1,
-              multiplier: manual,
-              manual: true,
-            ),
-        ],
-      )..id = name.length;
-
-      // Their home was A; B is home here, and they measured it at 0.8.
-      final merge = planBackupMerge(
-        phone([
-          gym('A', isPrimary: true),
-          gym('Bee', manual: 0.8),
-          gym('Hotel', manual: 0.4),
-        ]),
-        phone([gym('Bee', isPrimary: true)]),
-        free: (exercise: 2, gym: 4, split: 1),
-      );
-      expect(
-        {
-          for (final g in merge.gyms)
-            g.name: g.perExerciseMultipliers.single.multiplier,
-        },
-        {'A': 1 / 0.8, 'Hotel': 0.5},
-      );
     });
 
     test('adds a split that differs, and no plan twice', () {
@@ -503,6 +467,140 @@ void main() {
         added(theirs, [_split(1, 'Push day', 1), rested(2, 'Upper')]),
         isEmpty,
       );
+    });
+
+    test('takes the only gym of a name for the same, and adds it once', () {
+      Backup phone({
+        required List<Gym> gyms,
+        List<WorkoutSession> sessions = const [],
+      }) => Backup(
+        exportedAt: DateTime.utc(2026, 11, 17),
+        exercises: [_exercise(1, 'Chest press'), _exercise(2, 'Pec deck')],
+        gyms: gyms,
+        splits: const [],
+        sessions: sessions,
+      );
+      Gym gym(
+        int id,
+        String name, {
+        bool isPrimary = false,
+        String? description,
+        List<int> seats = const [],
+      }) => Gym(
+        name: name,
+        description: description,
+        isPrimary: isPrimary,
+        machineSetups: [
+          for (final exercise in seats)
+            GymMachineSetup(exerciseId: exercise, note: 'Seat 4'),
+        ],
+      )..id = id;
+      BackupMerge add(Backup from, Backup to) =>
+          planBackupMerge(from, to, free: (exercise: 3, gym: 9, split: 1));
+
+      // Both trained at their home gym, never on the same day.
+      final home = add(
+        phone(
+          gyms: [gym(1, 'Gym', isPrimary: true)],
+          sessions: [_session(1, DateTime.utc(2026, 11, 2), 1, gymId: 1)],
+        ),
+        phone(
+          gyms: [gym(4, 'Gym', isPrimary: true)],
+          sessions: [_session(1, DateTime.utc(2026, 11, 6), 1, gymId: 4)],
+        ),
+      );
+      expect(home.gyms, isEmpty);
+      expect(home.sessions.single.gymId, 4);
+
+      // Another "Hotel", described differently.
+      final theirs = phone(
+        gyms: [
+          gym(1, 'A', isPrimary: true),
+          gym(2, 'Bee', seats: [1]),
+          gym(3, 'Hotel', description: 'Paris', seats: [1, 2]),
+        ],
+      );
+      final ours = phone(
+        gyms: [
+          gym(1, 'Bee', isPrimary: true),
+          gym(2, 'Hotel', description: 'Berlin'),
+        ],
+      );
+      final first = add(theirs, ours);
+      expect(first.numberedGyms, ['Hotel 2']);
+      final again = add(
+        theirs,
+        phone(
+          gyms: [
+            for (final g in ours.gyms)
+              first.updatedGyms.where((u) => u.id == g.id).firstOrNull ?? g,
+            ...first.gyms,
+          ],
+        ),
+      );
+      expect(again.isEmpty, isTrue);
+
+      // The description still says which one, though trained at since.
+      final later = add(
+        phone(
+          gyms: [gym(1, 'Hotel', description: 'Paris')],
+          sessions: [_session(1, DateTime.utc(2026, 11, 2), 1, gymId: 1)],
+        ),
+        phone(
+          gyms: [
+            gym(1, 'Hotel'),
+            gym(2, 'Hotel 2', description: 'Paris', seats: [1]),
+          ],
+          sessions: [_session(1, DateTime.utc(2026, 11, 6), 1, gymId: 2)],
+        ),
+      );
+      expect(later.gyms, isEmpty);
+      expect(later.sessions.single.gymId, 2);
+
+      // Two of the backup's own are numbered alike: nothing the second time.
+      final numbered = phone(
+        gyms: [
+          gym(1, 'Gym', description: 'P'),
+          gym(2, 'Gym 2'),
+        ],
+      );
+      final there = [gym(1, 'Gym', description: 'Q')];
+      final added = add(numbered, phone(gyms: there));
+      expect(
+        add(numbered, phone(gyms: [...there, ...added.gyms])).isEmpty,
+        isTrue,
+      );
+
+      // Most of its workouts were moved since: the name still finds it.
+      final sessions = [
+        for (var day = 1; day <= 3; day++)
+          _session(day, DateTime.utc(2026, 11, day), 1, gymId: 1),
+      ];
+      final older = add(
+        phone(
+          gyms: [gym(1, 'Gym', description: 'Old')],
+          sessions: sessions,
+        ),
+        phone(
+          gyms: [
+            gym(1, 'Gym', description: 'New'),
+            gym(2, 'Hotel'),
+          ],
+          sessions: [
+            sessions.first,
+            for (final s in sessions.skip(1))
+              _session(s.id, s.startTime, 1, gymId: 2),
+          ],
+        ),
+      );
+      expect(older.gyms, isEmpty);
+
+      // "Fitness 24" is not a numbered "Fitness" with no "Fitness" here.
+      final other = add(
+        phone(gyms: [gym(1, 'Fitness')]),
+        phone(gyms: [gym(1, 'Fitness 24')]),
+      );
+      expect(other.gyms.single.name, 'Fitness');
     });
   });
 }
