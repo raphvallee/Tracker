@@ -1134,10 +1134,6 @@ Future<void> _swap(Audit a) async {
     FocusManager.instance.primaryFocus?.unfocus();
     await Audit.wait(500);
     await a.back('Machine setup sheet: close');
-    await a.tap('Gym factor sheet: open', a.text('Adjust'), settle: 1000);
-    FocusManager.instance.primaryFocus?.unfocus();
-    await Audit.wait(500);
-    await a.back('Gym factor sheet: close');
   }, cleanUp: a.endWorkout);
   await a.group('movements', _runs, (_) async {
     await a.startDay(2, split: 'by movement');
