@@ -81,7 +81,6 @@ void main() {
           GymExerciseMultiplier(
             exerciseId: 1,
             multiplier: 0.9,
-            estimate: 0.9,
             samples: 6,
             spread: 0.01,
           ),

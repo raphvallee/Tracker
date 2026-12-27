@@ -44,9 +44,7 @@ void main() {
     final homeId = await repo.gyms.put(
       Gym(
         name: 'Home',
-        perExerciseMultipliers: [
-          GymExerciseMultiplier(exerciseId: exerciseId, manual: true),
-        ],
+        perExerciseMultipliers: [GymExerciseMultiplier(exerciseId: exerciseId)],
         machineSetups: [
           GymMachineSetup(exerciseId: exerciseId, note: 'Seat 4'),
         ],
