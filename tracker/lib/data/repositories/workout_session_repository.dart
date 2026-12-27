@@ -61,16 +61,6 @@ class WorkoutSessionRepository {
         .watch(fireImmediately: true);
   }
 
-  Future<List<WorkoutSession>> getBetween(DateTime start, DateTime end) {
-    if (end.isBefore(start)) {
-      throw ArgumentError.value(end, 'end', 'must not be before start');
-    }
-    return _filtered()
-        .startTimeBetween(start, end)
-        .sortByStartTimeDesc()
-        .findAll();
-  }
-
   Future<WorkoutSession?> getById(int id) => _isar.workoutSessions.get(id);
 
   Future<int> put(WorkoutSession session) =>
