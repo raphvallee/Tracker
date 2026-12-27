@@ -26,7 +26,7 @@ void main() {
 
   tearDown(() => isar.close());
 
-  test('sync History queries: newest first, exact local days, gyms', () async {
+  test('sync History queries: newest first, gyms', () async {
     final starts = [
       DateTime(2026, 3, 3, 23, 59, 59),
       DateTime(2026, 3, 4),
@@ -45,11 +45,6 @@ void main() {
     expect(repo.sessions.getStartTimesSync(), newestFirst);
     expect(repo.sessions.getAllSync().map((s) => s.startTime), newestFirst);
 
-    expect(
-      repo.sessions.getOnLocalDaySync(DateTime(2026, 3, 4)).map((s) => s.title),
-      ['S3', 'S2', 'S1'],
-    );
-    expect(repo.sessions.getOnLocalDaySync(DateTime(2026, 3, 6)), isEmpty);
     expect(repo.gyms.getAllSync().map((g) => g.name), ['A', 'B']);
 
     final changes = expectLater(repo.sessions.watchChanges(), emits(anything));

@@ -126,7 +126,7 @@ class KeypadSteps {
   }) => KeypadSteps(
     ruler: ruler,
     value: value,
-    step: unit == WeightUnit.kilograms ? 2.5 : 5,
+    step: unit.weightStep,
     what: 'weight',
     label: (value) => '${formatDecimal(value)} ${unit.symbol}',
     labelEvery: 4,

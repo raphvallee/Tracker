@@ -4,6 +4,7 @@ import 'package:tracker/domain/services/workout_dates.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/new_day.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -518,7 +519,7 @@ class _DayCell extends StatelessWidget {
     if (onTap == null) return cell;
     return Semantics(
       button: true,
-      label: 'Workout on ${shortDateLabel(date)}',
+      label: 'Workout on ${shortDateLabel(date, dateFormatOf(context))}',
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,

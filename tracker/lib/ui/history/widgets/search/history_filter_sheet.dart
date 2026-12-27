@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/services/history_filter.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/day_sheet.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
@@ -187,6 +188,7 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
   Widget build(BuildContext context) {
     final data = widget.data;
     final theme = context.theme;
+    final dates = dateFormatOf(context);
     final splitOptions = data.splits.length + (data.hasFreeWorkouts ? 1 : 0);
     final daySplits = _daySplits.where((s) => s.days.isNotEmpty).toList();
     final exercises = _allExercises
@@ -300,13 +302,13 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                                 label: day.name,
                                 selected: _filter.days.contains((
                                   splitId: split.id,
-                                  dayIndex: day.index,
+                                  dayId: day.id,
                                 )),
                                 onPress: () => _set(
                                   _filter.copyWith(
                                     days: _toggled(_filter.days, (
                                       splitId: split.id,
-                                      dayIndex: day.index,
+                                      dayId: day.id,
                                     )),
                                   ),
                                 ),
@@ -438,19 +440,19 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
               130,
               _kept.part(
                 FilterPart.dates,
-                [data, _filter.dates, _filter.from, _filter.to],
+                [data, _filter.dates, _filter.from, _filter.to, dates],
                 () => _Section(
                   key: _keys[FilterPart.dates],
                   title: 'Dates',
                   child: _Wrap(
                     children: <Widget>[
-                      for (final (dates, label) in _datePresets)
+                      for (final (preset, label) in _datePresets)
                         _Choice(
                           label: label,
-                          selected: _filter.dates == dates,
+                          selected: _filter.dates == preset,
                           onPress: () => _set(
                             _filter.copyWith(
-                              dates: dates,
+                              dates: preset,
                               from: null,
                               to: null,
                             ),
@@ -461,7 +463,11 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                             _filter.hasDates &&
                                 _filter.dates == HistoryDates.custom
                             ? _capitalized(
-                                customDatesLabel(_filter.from!, _filter.to),
+                                customDatesLabel(
+                                  _filter.from!,
+                                  _filter.to,
+                                  dates,
+                                ),
                               )!
                             : 'Pick dates',
                         selected: _filter.dates == HistoryDates.custom,

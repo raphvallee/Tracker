@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/utils/duration_input.dart';
 import 'package:tracker/utils/form_validators.dart';
 
@@ -23,21 +24,31 @@ void main() {
   });
 
   group('requiredWeight', () {
-    const message = 'Must be between -1000 and 10000';
+    const message = 'Must be between -1000 and 10000 kg';
 
     test('accepts the inclusive range, zero and negatives', () {
-      expect(requiredWeight('-1000'), isNull);
-      expect(requiredWeight('10000'), isNull);
-      expect(requiredWeight('0'), isNull);
-      expect(requiredWeight('-0.5'), isNull);
-      expect(requiredWeight(' 82.25 '), isNull);
+      expect(requiredWeight('-1000', unit: WeightUnit.kilograms), isNull);
+      expect(requiredWeight('10000', unit: WeightUnit.kilograms), isNull);
+      expect(requiredWeight('0', unit: WeightUnit.kilograms), isNull);
+      expect(requiredWeight('-0.5', unit: WeightUnit.kilograms), isNull);
+      expect(requiredWeight(' 82.25 ', unit: WeightUnit.kilograms), isNull);
     });
 
     test('rejects values just outside the range', () {
-      expect(requiredWeight('-1000.01'), message);
-      expect(requiredWeight('10000.01'), message);
-      expect(requiredWeight('-1001'), message);
-      expect(requiredWeight('10001'), message);
+      expect(requiredWeight('-1000.01', unit: WeightUnit.kilograms), message);
+      expect(requiredWeight('10000.01', unit: WeightUnit.kilograms), message);
+      expect(requiredWeight('-1001', unit: WeightUnit.kilograms), message);
+      expect(requiredWeight('10001', unit: WeightUnit.kilograms), message);
+    });
+
+    test('allows the same load in pounds', () {
+      const pounds = WeightUnit.pounds;
+      expect(requiredWeight('22046', unit: pounds), isNull);
+      expect(requiredWeight('-2204', unit: pounds), isNull);
+      expect(
+        requiredWeight('22046.5', unit: pounds),
+        'Must be between -2204 and 22046 lb',
+      );
     });
   });
 

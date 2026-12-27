@@ -65,7 +65,7 @@ class SentenceCase extends UiRule {
 }
 
 /// Words that keep their capital anywhere.
-const properNames = {'Tracker'};
+const properNames = {'Tracker', 'Nov'};
 
 /// Tabs and pages, named as they are on screen. They keep their capital after
 /// a lower case word ("Add days in Splits"), not in a title ("New Splits").

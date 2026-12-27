@@ -21,8 +21,10 @@ Exercise _exercise(int id, String title, {bool timed = false}) => Exercise(
 WorkoutSplit _split(int id, String title, int exerciseId) => WorkoutSplit(
   title: title,
   order: 0,
+  lastDayId: 1,
   splitDays: [
     WorkoutSplitDay(
+      id: 1,
       title: 'Push',
       order: 0,
       exercises: [
@@ -55,7 +57,7 @@ WorkoutSession _session(
   endTime: start.add(const Duration(hours: 1)),
   gymId: gymId,
   splitId: splitId,
-  splitDayIndex: splitId == null ? null : 0,
+  splitDayId: splitId == null ? null : 1,
   sets: [
     WorkoutSet(
       exerciseId: exerciseId,
@@ -99,7 +101,6 @@ Backup _backup() => Backup(
         GymExerciseMultiplier(
           exerciseId: 1,
           multiplier: 0.88,
-          estimate: 0.88,
           samples: 3,
           spread: 0.02,
         ),
@@ -168,7 +169,8 @@ void main() {
       ..splitDays = [
         for (var i = 0; i <= maxPlanDays; i++)
           WorkoutSplitDay(
-            title: 'Day',
+            // One character to a text field, and minutes to lay out.
+            title: 'Day a${'\u0301' * 1000}',
             exercises: [
               ExerciseItem(
                 exerciseId: 1,
@@ -184,6 +186,7 @@ void main() {
     final split = read.splits.single;
     expect(split.title, hasLength(maxNameLength));
     expect(split.splitDays, hasLength(maxPlanDays));
+    expect(split.splitDays.first.title, 'Day');
     final sets = split.splitDays.first.exercises.single.sets;
     expect((sets.first.minReps, sets.last.maxReps), (1, maxHoldTarget));
     expect(read.sessions, hasLength(backup.sessions.length));
@@ -226,13 +229,50 @@ void main() {
       contains(',Hotel,Push day,Push,Chest press,W,warmup,20,10,'),
     );
     expect(lines[2], contains(',Chest press,1,working,82.5,8,,8,'));
-    expect(lines[2], endsWith(':05:00,150,"Shoulder hurt, stopped at 5",true'));
+    expect(
+      lines[2],
+      endsWith(':05:00,150,"Shoulder hurt, stopped at 5",true,'),
+    );
     expect(lines[3], contains(',Home gym,,,Pec deck,W,'));
     // A timed exercise's sets hold seconds, in their own column.
     expect(lines[4], contains(',Pec deck,1,working,82.5,,8,8,'));
   });
 
   group('planBackupMerge', () {
+    test('never matches a timed exercise with a counted one', () {
+      Backup of(List<Exercise> exercises) => Backup(
+        exportedAt: DateTime.utc(2026, 11, 17),
+        exercises: exercises,
+        gyms: const [],
+        splits: const [],
+        sessions: const [],
+      );
+      List<(int, String, bool)> added(Backup current) => [
+        for (final e in planBackupMerge(
+          of([_exercise(1, 'Plank', timed: true), _exercise(2, 'plank')]),
+          current,
+          free: (exercise: 10, gym: 1, split: 1),
+        ).exercises)
+          (e.id, e.title, e.timed),
+      ];
+
+      expect(added(of([])), [(10, 'Plank', true), (11, 'plank 2', false)]);
+      expect(added(of([_exercise(3, 'Plank', timed: true)])), [
+        (10, 'plank 2', false),
+      ]);
+      // Added a second time, the numbered copy is found.
+      expect(
+        added(
+          of([_exercise(10, 'Plank', timed: true), _exercise(11, 'plank 2')]),
+        ),
+        isEmpty,
+      );
+      expect(
+        added(of([_exercise(3, 'PLANK'), _exercise(4, 'plank', timed: true)])),
+        isEmpty,
+      );
+    });
+
     test('adding a backup to itself adds nothing', () {
       final merge = planBackupMerge(
         _backup(),
@@ -270,7 +310,8 @@ void main() {
         ]);
         expect(merge.gyms.first.machineSetups.single.exerciseId, 5);
         expect(merge.gyms.first.unavailableExercises, [6]);
-        expect(merge.gyms.last.perExerciseMultipliers.single.exerciseId, 5);
+        // An estimate against another home gym is worked out again instead.
+        expect(merge.gyms.last.perExerciseMultipliers, isEmpty);
 
         // Same name, other plan (exercise 1 is Squat here): added, renamed.
         expect(merge.splits.single.title, 'Push day 2');
@@ -288,11 +329,334 @@ void main() {
         expect(added.id, 10);
         expect(added.gymId, 5);
         expect(added.splitId, 5);
-        expect(added.splitDayIndex, 0);
+        expect(added.splitDayId, 1);
         expect(added.sets.map((s) => s.exerciseId), [5, 5]);
         expect(added.sets.map((s) => s.restBeforeSeconds), [null, 150]);
         expect(added.sets.last.loggedAt, isNotNull);
       },
     );
+
+    test('keeps gyms apart unless the records say they are one', () {
+      Backup phone({
+        required List<Gym> gyms,
+        List<WorkoutSession> sessions = const [],
+      }) => Backup(
+        exportedAt: DateTime.utc(2026, 11, 17),
+        exercises: [_exercise(1, 'Chest press')],
+        gyms: gyms,
+        splits: const [],
+        sessions: sessions,
+      );
+      Gym gym(int id, {bool isPrimary = false, String? seat}) => Gym(
+        name: 'Gym',
+        isPrimary: isPrimary,
+        machineSetups: [
+          if (seat != null) GymMachineSetup(exerciseId: 1, note: seat),
+        ],
+      )..id = id;
+      final monday = DateTime.utc(2026, 11, 2, 17);
+      final friday = DateTime.utc(2026, 11, 6, 17);
+
+      // Two of one name here: the workouts say which one.
+      final same = planBackupMerge(
+        phone(
+          gyms: [gym(1)],
+          sessions: [
+            _session(1, monday, 1, gymId: 1),
+            _session(2, friday, 1, gymId: 1),
+          ],
+        ),
+        phone(
+          gyms: [gym(1), gym(2)],
+          sessions: [_session(1, monday, 1, gymId: 1)],
+        ),
+        free: (exercise: 2, gym: 3, split: 1),
+      );
+      expect(same.gyms, isEmpty);
+      expect(same.sessions.single.gymId, 1);
+
+      // Nothing says so: apart, and only once.
+      final theirs = phone(
+        gyms: [
+          gym(1, isPrimary: true),
+          gym(2, seat: '4'),
+        ],
+        sessions: [_session(1, friday, 1, gymId: 1)],
+      );
+      final ours = phone(
+        gyms: [gym(1, isPrimary: true)],
+        sessions: [_session(1, monday, 1, gymId: 1)],
+      );
+      final merge = planBackupMerge(
+        theirs,
+        ours,
+        free: (exercise: 2, gym: 2, split: 1),
+      );
+      expect(merge.gyms.map((g) => g.name), ['Gym 2', 'Gym 3']);
+      expect(merge.sessions.single.gymId, 2);
+      final again = planBackupMerge(
+        theirs,
+        phone(
+          gyms: [...ours.gyms, ...merge.gyms],
+          sessions: [...ours.sessions, ...merge.sessions],
+        ),
+        free: (exercise: 2, gym: 4, split: 1),
+      );
+      expect(again.isEmpty, isTrue);
+    });
+
+    test('adds a split that differs, and no plan twice', () {
+      Backup phone(List<WorkoutSplit> splits) => Backup(
+        exportedAt: DateTime.utc(2026, 11, 17),
+        exercises: [_exercise(1, 'Chest press')],
+        gyms: const [],
+        splits: splits,
+        sessions: const [],
+      );
+      WorkoutSplit rested(int id, String title) {
+        final split = _split(id, title, 1);
+        split.splitDays.single.exercises.first.restSeconds = 180;
+        return split;
+      }
+
+      List<String> added(Backup from, List<WorkoutSplit> here) => [
+        for (final s in planBackupMerge(
+          from,
+          phone(here),
+          free: (exercise: 2, gym: 1, split: 9),
+        ).splits)
+          s.title,
+      ];
+      final theirs = phone([rested(1, 'Push day'), rested(2, 'Push day')]);
+      expect(added(theirs, [_split(1, 'Push day', 1)]), ['Push day 2']);
+      expect(
+        added(theirs, [_split(1, 'Push day', 1), rested(2, 'Upper')]),
+        isEmpty,
+      );
+    });
+
+    test('takes the only gym of a name for the same, and adds it once', () {
+      Backup phone({
+        required List<Gym> gyms,
+        List<WorkoutSession> sessions = const [],
+      }) => Backup(
+        exportedAt: DateTime.utc(2026, 11, 17),
+        exercises: [_exercise(1, 'Chest press'), _exercise(2, 'Pec deck')],
+        gyms: gyms,
+        splits: const [],
+        sessions: sessions,
+      );
+      Gym gym(
+        int id,
+        String name, {
+        bool isPrimary = false,
+        String? description,
+        List<int> seats = const [],
+      }) => Gym(
+        name: name,
+        description: description,
+        isPrimary: isPrimary,
+        machineSetups: [
+          for (final exercise in seats)
+            GymMachineSetup(exerciseId: exercise, note: 'Seat 4'),
+        ],
+      )..id = id;
+      BackupMerge add(Backup from, Backup to) =>
+          planBackupMerge(from, to, free: (exercise: 3, gym: 9, split: 1));
+
+      // Both trained at their home gym, never on the same day.
+      final home = add(
+        phone(
+          gyms: [gym(1, 'Gym', isPrimary: true)],
+          sessions: [_session(1, DateTime.utc(2026, 11, 2), 1, gymId: 1)],
+        ),
+        phone(
+          gyms: [gym(4, 'Gym', isPrimary: true)],
+          sessions: [_session(1, DateTime.utc(2026, 11, 6), 1, gymId: 4)],
+        ),
+      );
+      expect(home.gyms, isEmpty);
+      expect(home.sessions.single.gymId, 4);
+
+      // Another "Hotel", described differently.
+      final theirs = phone(
+        gyms: [
+          gym(1, 'A', isPrimary: true),
+          gym(2, 'Bee', seats: [1]),
+          gym(3, 'Hotel', description: 'Paris', seats: [1, 2]),
+        ],
+      );
+      final ours = phone(
+        gyms: [
+          gym(1, 'Bee', isPrimary: true),
+          gym(2, 'Hotel', description: 'Berlin'),
+        ],
+      );
+      final first = add(theirs, ours);
+      expect(first.numberedGyms, ['Hotel 2']);
+      final again = add(
+        theirs,
+        phone(
+          gyms: [
+            for (final g in ours.gyms)
+              first.updatedGyms.where((u) => u.id == g.id).firstOrNull ?? g,
+            ...first.gyms,
+          ],
+        ),
+      );
+      expect(again.isEmpty, isTrue);
+
+      // The description still says which one, though trained at since.
+      final later = add(
+        phone(
+          gyms: [gym(1, 'Hotel', description: 'Paris')],
+          sessions: [_session(1, DateTime.utc(2026, 11, 2), 1, gymId: 1)],
+        ),
+        phone(
+          gyms: [
+            gym(1, 'Hotel'),
+            gym(2, 'Hotel 2', description: 'Paris', seats: [1]),
+          ],
+          sessions: [_session(1, DateTime.utc(2026, 11, 6), 1, gymId: 2)],
+        ),
+      );
+      expect(later.gyms, isEmpty);
+      expect(later.sessions.single.gymId, 2);
+
+      // Two of the backup's own are numbered alike: nothing the second time.
+      final numbered = phone(
+        gyms: [
+          gym(1, 'Gym', description: 'P'),
+          gym(2, 'Gym 2'),
+        ],
+      );
+      final there = [gym(1, 'Gym', description: 'Q')];
+      final added = add(numbered, phone(gyms: there));
+      expect(
+        add(numbered, phone(gyms: [...there, ...added.gyms])).isEmpty,
+        isTrue,
+      );
+
+      // Most of its workouts were moved since: the name still finds it.
+      final sessions = [
+        for (var day = 1; day <= 3; day++)
+          _session(day, DateTime.utc(2026, 11, day), 1, gymId: 1),
+      ];
+      final older = add(
+        phone(
+          gyms: [gym(1, 'Gym', description: 'Old')],
+          sessions: sessions,
+        ),
+        phone(
+          gyms: [
+            gym(1, 'Gym', description: 'New'),
+            gym(2, 'Hotel'),
+          ],
+          sessions: [
+            sessions.first,
+            for (final s in sessions.skip(1))
+              _session(s.id, s.startTime, 1, gymId: 2),
+          ],
+        ),
+      );
+      expect(older.gyms, isEmpty);
+
+      // "Fitness 24" is not a numbered "Fitness" with no "Fitness" here.
+      final other = add(
+        phone(gyms: [gym(1, 'Fitness')]),
+        phone(gyms: [gym(1, 'Fitness 24')]),
+      );
+      expect(other.gyms.single.name, 'Fitness');
+    });
+
+    test('machines are matched by name at their gym, and sets follow', () {
+      ExerciseMachine machine(int id, String name, {bool earlier = false}) =>
+          ExerciseMachine(id: id, name: name, gymId: 1, earlier: earlier);
+      Backup side(
+        DateTime start,
+        List<ExerciseMachine> machines,
+        List<int?> setsOn,
+      ) {
+        final session = _session(1, start, 1, gymId: 1);
+        for (final (i, set) in session.sets.indexed) {
+          set.machineId = setsOn[i];
+        }
+        return Backup(
+          exportedAt: start,
+          exercises: [_exercise(1, 'Chest press')..machines = machines],
+          gyms: [Gym(name: 'Home gym', isPrimary: true, order: 0)..id = 1],
+          splits: const [],
+          sessions: [session],
+        );
+      }
+
+      final incoming = side(
+        DateTime.utc(2026, 11, 2, 17),
+        [
+          machine(1, 'Stack', earlier: true),
+          machine(2, 'Plates')..loading = MachineLoading.plates,
+        ],
+        [null, 2],
+      );
+      final read = Backup.parse(incoming.toJsonText());
+      expect(jsonEncode(read.toJson()), jsonEncode(incoming.toJson()));
+
+      final merge = planBackupMerge(
+        read,
+        side(
+          DateTime.utc(2026, 11, 4, 17),
+          [machine(1, 'Cable', earlier: true), machine(2, 'stack')],
+          [null, 2],
+        ),
+        free: (exercise: 2, gym: 2, split: 1),
+      );
+      final press = merge.changedExercises.single;
+      expect(press.machines.map((m) => (m.id, m.name, m.earlier)), [
+        (1, 'Cable', true),
+        (2, 'stack', false),
+        (3, 'Plates', false),
+      ]);
+      expect(press.machines.last.loading, MachineLoading.plates);
+      // The set with no machine was on their stack, not on the cable here.
+      expect(merge.sessions.single.sets.map((s) => s.machineId), [2, 3]);
+    });
+  });
+
+  group('split days', () {
+    WorkoutSplit split(List<(int, String)> days) => WorkoutSplit(
+      title: 'PPL',
+      lastDayId: 3,
+      splitDays: [
+        for (final (i, (id, title)) in days.indexed)
+          WorkoutSplitDay(id: id, title: title, order: i),
+      ],
+    )..id = 1;
+    WorkoutSession workout(String title, int dayId, int day) => WorkoutSession(
+      title: title,
+      startTime: DateTime(2026, 3, day),
+      splitId: 1,
+      splitDayId: dayId,
+    )..id = day;
+    Backup backup(WorkoutSplit split, List<WorkoutSession> sessions) => Backup(
+      exportedAt: DateTime(2026, 3, 20),
+      exercises: const [],
+      gyms: const [],
+      splits: [split],
+      sessions: sessions,
+    );
+
+    test('added to the same split, workouts take its day ids', () {
+      final merge = planBackupMerge(
+        backup(split([(1, 'Push'), (2, 'Pull')]), [
+          workout('Pull', 2, 1),
+          workout('Legs', 3, 2),
+        ]),
+        backup(split([(7, 'Push'), (9, 'Pull')]), const []),
+        free: (exercise: 1, gym: 1, split: 2),
+      );
+      expect(merge.splits, isEmpty);
+      // The day removed before the export names none here.
+      expect(merge.sessions.map((s) => s.splitDayId), [9, null]);
+    });
   });
 }

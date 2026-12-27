@@ -60,7 +60,7 @@ Future<void> showShareSplitSheet(
   if (fitsQrCode) {
     QrGrid.make(link).then((made) => code = made).ignore();
   }
-  final fitsCode = bundle.fitsCode;
+  final fits = bundle.fitsShare;
   await showFSheet<void>(
     context: context,
     side: .btt,
@@ -68,8 +68,8 @@ Future<void> showShareSplitSheet(
     mainAxisMaxRatio: 0.9,
     builder: (sheetContext) => _ShareSheet(
       bundle: bundle,
-      fitsQrCode: fitsQrCode,
-      fitsCode: fitsCode,
+      fitsQrCode: fits && fitsQrCode,
+      fits: fits,
       code: () => code,
       host: context,
     ),
@@ -80,7 +80,7 @@ class _ShareSheet extends StatelessWidget {
   const _ShareSheet({
     required this.bundle,
     required this.fitsQrCode,
-    required this.fitsCode,
+    required this.fits,
     required this.code,
     required this.host,
   });
@@ -90,8 +90,8 @@ class _ShareSheet extends StatelessWidget {
   /// Whether [bundle] fits in a QR code; the row says why not otherwise.
   final bool fitsQrCode;
 
-  /// Whether [bundle] can be shared as text.
-  final bool fitsCode;
+  /// Whether [bundle] is small enough to be shared at all.
+  final bool fits;
 
   /// [bundle]'s QR code, once it is worked out.
   final QrGrid? Function() code;
@@ -120,9 +120,7 @@ class _ShareSheet extends StatelessWidget {
           description: Text(
             fitsQrCode
                 ? 'Try Show QR code or Copy as text.'
-                : fitsCode
-                ? 'Try Copy as text.'
-                : 'Please try again.',
+                : 'Try Copy as text.',
           ),
           duration: const Duration(seconds: 4),
         );
@@ -188,10 +186,23 @@ class _ShareSheet extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 12),
+          if (!fits) ...[
+            Text(
+              bundle.splits.length == 1
+                  ? 'Too big to share. Remove some days or shorten the '
+                        'instructions.'
+                  : 'Too big to share at once. Share one split at a time.',
+              style: theme.typography.body.sm.copyWith(
+                color: theme.colors.error,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           ItemCard(
             divider: .full,
             children: <FItem>[
               FItem(
+                enabled: fits,
                 prefix: const Icon(FLucideIcons.share),
                 title: Text(canShareFiles ? 'Send' : 'Save as a file'),
                 subtitle: wrappingText(
@@ -211,6 +222,8 @@ class _ShareSheet extends StatelessWidget {
                 // The reason stays readable while the row is greyed out.
                 subtitle: fitsQrCode
                     ? wrappingText('Their phone scans it, no network needed')
+                    : !fits
+                    ? null
                     : DefaultTextStyle.merge(
                         style: TextStyle(color: muted),
                         child: wrappingText(
@@ -218,34 +231,28 @@ class _ShareSheet extends StatelessWidget {
                           '${canShareFiles ? 'Send' : 'Save as a file'}'
                           // Copy is the row's name.
                           // ignore: tracker_lints/sentence_case
-                          '${fitsCode ? ' or Copy as text' : ''}.',
+                          ' or Copy as text.',
                         ),
                       ),
                 onPress: () => _showQr(context),
               ),
               FItem(
-                enabled: fitsCode,
+                enabled: fits,
                 prefix: const Icon(FLucideIcons.copy),
                 title: const Text('Copy as text'),
-                subtitle: fitsCode
+                subtitle: fits
                     ? wrappingText(
                         'Paste it in any chat, they paste it in the app',
                       )
-                    : DefaultTextStyle.merge(
-                        style: TextStyle(color: muted),
-                        child: wrappingText(
-                          'Too much to share as text. Use '
-                          '${canShareFiles ? 'Send' : 'Save as a file'}.',
-                        ),
-                      ),
+                    : null,
                 onPress: () => _copy(context),
               ),
             ],
           ),
           const SizedBox(height: 10),
           Text(
-            'Only the plan is shared: days, exercises and set targets. Your '
-            'weights and workouts stay on this device.',
+            'Only the plan is shared: days, exercises, set targets and rest '
+            'times. Your weights and workouts stay on this device.',
             style: theme.typography.body.xs.copyWith(color: muted),
           ),
         ],

@@ -1,3 +1,4 @@
+import 'package:tracker/domain/models/date_time_format.dart';
 import 'package:tracker/domain/services/calendar_dates.dart';
 
 const _months = [
@@ -25,16 +26,15 @@ const _weekdays = [
   'Sunday',
 ];
 
-/// "today", "yesterday", a weekday within the last week, else "Mar 3"
-/// (with the year when it is not this year's).
-String dayLabel(DateTime date, {DateTime? now}) {
+/// "today", "yesterday", a weekday within the last week, else "3 Mar" or
+/// "Mar 3" (with the year when it is not this year's).
+String dayLabel(DateTime date, DateTimeFormat format, {DateTime? now}) {
   final today = now ?? DateTime.now();
   final days = calendarDaysBetween(date, today);
   if (days <= 0) return 'today';
   if (days == 1) return 'yesterday';
   if (days < 7) return _weekdays[date.weekday - 1];
-  final month = '${_months[date.month - 1]} ${date.day}';
-  return date.year == today.year ? month : '$month, ${date.year}';
+  return dayMonthYearLabel(date, format, now: today);
 }
 
 /// "today", "yesterday", "3 days ago", "2 weeks ago", "5 months ago".
@@ -85,8 +85,23 @@ String monthName(int month) => _monthNames[month - 1];
 /// "Nov".
 String shortMonthName(int month) => _months[month - 1];
 
-/// "9 Nov".
-String dayMonthLabel(DateTime date) => '${date.day} ${_months[date.month - 1]}';
+/// "9 Nov" or "Nov 9".
+String dayMonthLabel(DateTime date, DateTimeFormat format) {
+  final month = shortMonthName(date.month);
+  return format.monthFirst ? '$month ${date.day}' : '${date.day} $month';
+}
+
+/// [dayMonthLabel], with the year when it is not this year's: "9 Nov 2025"
+/// or "Nov 9, 2025".
+String dayMonthYearLabel(
+  DateTime date,
+  DateTimeFormat format, {
+  DateTime? now,
+}) {
+  final label = dayMonthLabel(date, format);
+  if (date.year == (now ?? DateTime.now()).year) return label;
+  return format.monthFirst ? '$label, ${date.year}' : '$label ${date.year}';
+}
 
 /// "November", with the year when it is not this year's: "November 2025".
 String monthLabel(int year, int month, {DateTime? now}) =>
@@ -94,29 +109,38 @@ String monthLabel(int year, int month, {DateTime? now}) =>
     ? monthName(month)
     : '${monthName(month)} $year';
 
-/// "Mon 9 Nov", with the year when it is not this year's: "Mon 9 Nov 2025".
-String shortDateLabel(DateTime date, {DateTime? now}) {
-  final label = '${weekdayLabel(date)} ${date.day} ${_months[date.month - 1]}';
-  return date.year == (now ?? DateTime.now()).year
-      ? label
-      : '$label ${date.year}';
+/// "Mon 9 Nov" or "Mon, Nov 9", with the year when it is not this year's:
+/// "Mon 9 Nov 2025" or "Mon, Nov 9, 2025".
+String shortDateLabel(DateTime date, DateTimeFormat format, {DateTime? now}) =>
+    '${weekdayLabel(date)}${format.monthFirst ? ',' : ''} '
+    '${dayMonthYearLabel(date, format, now: now)}';
+
+/// "18:04" or "6:04 PM", whose space never breaks over two lines.
+String timeLabel(DateTime time, DateTimeFormat format) {
+  final minute = _twoDigits(time.minute);
+  if (format.hour24) return '${_twoDigits(time.hour)}:$minute';
+  final hour = time.hour % 12;
+  return '${hour == 0 ? 12 : hour}:$minute\u00A0'
+      '${time.hour < 12 ? 'AM' : 'PM'}';
 }
 
-/// "18:04".
-String timeLabel(DateTime time) =>
-    '${_twoDigits(time.hour)}:${_twoDigits(time.minute)}';
-
-/// "Mon 9 Nov, 18:04".
-String dateTimeLabel(DateTime time, {DateTime? now}) =>
-    '${shortDateLabel(time, now: now)}, ${timeLabel(time)}';
+/// "Mon 9 Nov, 18:04" or "Mon, Nov 9, 6:04 PM".
+String dateTimeLabel(DateTime time, DateTimeFormat format, {DateTime? now}) =>
+    '${shortDateLabel(time, format, now: now)}, ${timeLabel(time, format)}';
 
 /// "Mon 9 Nov, 18:04 to 19:16"; an end on another day names its date too.
-String timeRangeLabel(DateTime start, DateTime? end, {DateTime? now}) {
-  final from = dateTimeLabel(start, now: now);
+String timeRangeLabel(
+  DateTime start,
+  DateTime? end,
+  DateTimeFormat format, {
+  DateTime? now,
+}) {
+  final from = dateTimeLabel(start, format, now: now);
   if (end == null) return from;
   final sameDay =
       end.year == start.year &&
       end.month == start.month &&
       end.day == start.day;
-  return '$from to ${sameDay ? timeLabel(end) : dateTimeLabel(end, now: now)}';
+  return '$from to '
+      '${sameDay ? timeLabel(end, format) : dateTimeLabel(end, format, now: now)}';
 }
