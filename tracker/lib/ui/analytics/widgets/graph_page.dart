@@ -22,6 +22,7 @@ import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
@@ -260,7 +261,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                               ? (started != null
                                     ? 'No workouts in this block yet. This '
                                           'block started '
-                                          '${shortDateLabel(started)}. Log '
+                                          '${shortDateLabel(started, dateFormatOf(context))}. Log '
                                           '$name in a workout to fill this graph.'
                                     : 'Log $name in a workout to fill this graph.')
                               : 'Nothing in this range. Try a longer one.',
@@ -376,7 +377,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
         children: <Widget>[
           Flexible(
             child: Text(
-              shortDateLabel(point.date),
+              shortDateLabel(point.date, dateFormatOf(context)),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

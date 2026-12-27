@@ -9,6 +9,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
+import 'package:tracker/domain/models/date_time_format.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/fuzzy_search.dart';
 import 'package:tracker/domain/services/history_filter.dart';
@@ -24,6 +25,7 @@ import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/stepped_rows.dart';
@@ -447,8 +449,10 @@ class _HistoryPageState extends State<HistoryPage> {
   // Layout: rows have known heights, so a calendar jump knows where a day's
   // workout sits without building the rows above it.
 
-  _Metrics _metrics(BuildContext context) =>
-      _Metrics.of(context, divider: _dividerLabel(_blockStart));
+  _Metrics _metrics(BuildContext context) => _Metrics.of(
+    context,
+    divider: _dividerLabel(_blockStart, dateFormatOf(context)),
+  );
 
   double _extentAt(int index, _Metrics metrics, [WorkoutDateIndex? dates]) =>
       metrics.row +
@@ -670,7 +674,7 @@ class _HistoryPageState extends State<HistoryPage> {
                     title: 'No workouts in this block yet',
                     message:
                         'This block started '
-                        '${shortDateLabel(_blockStart!)}. '
+                        '${shortDateLabel(_blockStart!, dateFormatOf(context))}. '
                         'Finish a workout in the Workout tab and it shows '
                         'up here.',
                   )
@@ -692,7 +696,7 @@ class _HistoryPageState extends State<HistoryPage> {
                 child: MaxWidth(
                   child: Text(
                     'No workouts in this block yet. This block started '
-                    '${shortDateLabel(_blockStart!)}.',
+                    '${shortDateLabel(_blockStart!, dateFormatOf(context))}.',
                     style: context.theme.typography.body.sm.copyWith(
                       color: context.theme.colors.mutedForeground,
                     ),
@@ -773,6 +777,7 @@ class _HistoryPageState extends State<HistoryPage> {
                           pieces: filterSummary(
                             _filter,
                             _search,
+                            dateFormatOf(context),
                             count: _results.length,
                             matching: _query.isEmpty
                                 ? null
@@ -846,7 +851,9 @@ class _HistoryPageState extends State<HistoryPage> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SizedBox(
             height: metrics.divider,
-            child: _BlockDivider(label: _dividerLabel(_blockStart)),
+            child: _BlockDivider(
+              label: _dividerLabel(_blockStart, dateFormatOf(context)),
+            ),
           ),
         ),
       );
@@ -1009,9 +1016,10 @@ class _HistoryPageState extends State<HistoryPage> {
 }
 
 /// The block divider's words: when the block in view started.
-String _dividerLabel(DateTime? started) => started == null
+String _dividerLabel(DateTime? started, DateTimeFormat format) =>
+    started == null
     ? 'Training block'
-    : 'Training block started ${shortDateLabel(started)}';
+    : 'Training block started ${shortDateLabel(started, format)}';
 
 /// The style of the block divider's label.
 TextStyle _dividerStyle(FThemeData theme) => theme.typography.body.xs.copyWith(

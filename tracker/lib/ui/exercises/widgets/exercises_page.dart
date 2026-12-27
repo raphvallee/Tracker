@@ -164,22 +164,30 @@ class _ExercisesPageState extends State<ExercisesPage>
                           ),
                           const SizedBox(height: 12),
                         ],
-                        FTextField(
+                        Focus(
                           key: const ValueKey<String>('exercise-search'),
-                          control: FTextFieldControl.managed(
-                            controller: _query,
-                            onChange: _onSearch,
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          onFocusChange: (focused) {
+                            if (focused) library.prepareSearch();
+                          },
+                          child: FTextField(
+                            control: FTextFieldControl.managed(
+                              controller: _query,
+                              onChange: _onSearch,
+                            ),
+                            hint:
+                                'Search ${library.exercises.length} exercises',
+                            textInputAction: TextInputAction.search,
+                            prefixBuilder: (context, style, variants) =>
+                                FTextField.prefixIconBuilder(
+                                  context,
+                                  style,
+                                  variants,
+                                  const Icon(FLucideIcons.search),
+                                ),
+                            clearable: (value) => value.text.isNotEmpty,
                           ),
-                          hint: 'Search ${library.exercises.length} exercises',
-                          textInputAction: TextInputAction.search,
-                          prefixBuilder: (context, style, variants) =>
-                              FTextField.prefixIconBuilder(
-                                context,
-                                style,
-                                variants,
-                                const Icon(FLucideIcons.search),
-                              ),
-                          clearable: (value) => value.text.isNotEmpty,
                         ),
                         if (searching)
                           _SearchResults(
@@ -300,7 +308,12 @@ class _SearchResults extends StatelessWidget {
               ),
             ),
           ),
-          ExerciseRows(library: library, exercises: found, run: query),
+          ExerciseRows(
+            library: library,
+            exercises: found,
+            run: query,
+            search: query,
+          ),
         ],
       ),
     );

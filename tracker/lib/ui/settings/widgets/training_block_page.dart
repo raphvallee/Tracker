@@ -9,6 +9,7 @@ import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -66,6 +67,7 @@ class _TrainingBlockPageState extends State<TrainingBlockPage> with NewDay {
     return BlocBuilder<SettingsCubit, SettingsState>(
       builder: (context, state) {
         final now = DateTime.now();
+        final format = dateFormatOf(context);
         final blocks = state.trainingBlocks;
         final current = state.currentBlockAt(now);
         final currentIndex = current == null ? -1 : blocks.indexOf(current);
@@ -102,7 +104,7 @@ class _TrainingBlockPageState extends State<TrainingBlockPage> with NewDay {
               current: true,
               title: current.name ?? 'Current block',
               lines: [
-                'Started ${shortDateLabel(current.start, now: now)}, '
+                'Started ${shortDateLabel(current.start, format, now: now)}, '
                     'week ${weeksIntoBlock(current.start, now)}',
                 ?workouts(sinceCount(current.start)),
               ],
@@ -115,8 +117,8 @@ class _TrainingBlockPageState extends State<TrainingBlockPage> with NewDay {
             _TimelineEntry(
               title: blocks[index].name ?? 'Block ${index + 1}',
               lines: [
-                '${shortDateLabel(blocks[index].start, now: now)} to '
-                    '${shortDateLabel(_dayBefore(blocks[index + 1].start), now: now)}',
+                '${shortDateLabel(blocks[index].start, format, now: now)} to '
+                    '${shortDateLabel(_dayBefore(blocks[index + 1].start), format, now: now)}',
                 ?workouts(betweenCount(index)),
               ],
             ),

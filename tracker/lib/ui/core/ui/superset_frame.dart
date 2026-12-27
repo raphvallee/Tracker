@@ -130,12 +130,16 @@ class SupersetLabel extends StatelessWidget {
       color: theme.colors.background,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Text(
-          'Superset',
-          style: theme.typography.body.xs.copyWith(
-            color: color ?? theme.colors.mutedForeground,
-            fontWeight: weight,
-            height: 1.3,
+        // Large text shrinks to the room on the outline.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'Superset',
+            style: theme.typography.body.xs.copyWith(
+              color: color ?? theme.colors.mutedForeground,
+              fontWeight: weight,
+              height: 1.3,
+            ),
           ),
         ),
       ),

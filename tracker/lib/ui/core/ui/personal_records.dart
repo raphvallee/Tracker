@@ -91,7 +91,7 @@ PersonalRecords personalRecordsOf(BuildContext context) =>
 /// [before]: its best in the workouts before it, training blocks or not, as
 /// it reads at gym [gymId]. Exercises without one are left out. A saved
 /// workout never counts for itself: [exceptSessionId].
-Future<Map<int, PersonalBest>> readPersonalBests(
+Future<Map<int, ExerciseBests>> readPersonalBests(
   TrackerRepository repo,
   Iterable<int> exerciseIds, {
   required DateTime before,
@@ -113,7 +113,7 @@ Future<Map<int, PersonalBest>> readPersonalBests(
   return {
     for (final exercise in exercises)
       if (exercise != null)
-        exercise.id: ?personalBestOf(
+        exercise.id: ?personalBestsOf(
           exercise,
           sessions,
           gyms: gyms,

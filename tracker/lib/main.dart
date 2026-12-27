@@ -14,6 +14,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_env.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/db.dart';
+import 'package:tracker/data/services/device_dates.dart';
 import 'package:tracker/data/services/sample_data.dart';
 import 'package:tracker/data/services/seed.dart';
 import 'package:tracker/data/services/test_mode.dart';
@@ -21,6 +22,7 @@ import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/routing/app_session.dart';
 import 'package:tracker/routing/home_page.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/held_look.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
@@ -54,6 +56,7 @@ Future<void> main() async {
 Future<void> _bootstrap() async {
   // While the files are opened, which this does not wait for.
   scheduleMicrotask(warmUpLaunch);
+  final deviceDates = const DeviceDates().read();
   final documentsPath = (await getApplicationDocumentsDirectory()).path;
 
   final storage = await HydratedStorage.build(
@@ -61,12 +64,6 @@ Future<void> _bootstrap() async {
   );
   HydratedBloc.storage = storage;
   AppLog.init(documentsPath);
-
-  // Open the single Isar instance and make the shell available immediately.
-  // First-run seeding runs after the first frame, so a slow write cannot delay
-  // the initial UI or prevent startup when seeding fails.
-  final isar = await DbInstance.getIsar();
-  final repository = TrackerRepository(isar);
 
   // Test mode starts every launch on fresh sample data.
   (TrackerRepository, SampleData)? sandbox;
@@ -78,21 +75,40 @@ Future<void> _bootstrap() async {
     }
   }
 
+  // Open the single Isar instance and make the shell available immediately.
+  // First-run seeding runs after the first frame, so a slow write cannot delay
+  // the initial UI or prevent startup when seeding fails. Test mode leaves the
+  // real database closed until it is left.
+  final repository = sandbox == null ? await _openRepository() : null;
+
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     setWindowTitle("Tracker");
     setWindowMinSize(Size(320, 568));
   }
 
+  // Asked for first, so it is here by now; without it the scope asks again.
+  final dates = await deviceDates
+      .then<DeviceDateFormat?>((format) => format)
+      .timeout(const Duration(milliseconds: 100), onTimeout: () => null);
+
   // The first screen takes a few frames to build; the launch screen stays until
   // the last of them, and none of them waits for the display.
   final binding = WidgetsBinding.instance..deferFirstFrame();
   runApp(
-    AppSession(
-      repository: repository,
-      storage: storage,
-      documentsPath: documentsPath,
-      sandbox: sandbox,
-      app: const MyApp(),
+    DeviceDatesScope(
+      initial: dates,
+      child: AppSession(
+        repository: repository,
+        openRepository: () async {
+          final repository = await _openRepository();
+          await _seedExercises(repository, storage);
+          return repository;
+        },
+        storage: storage,
+        documentsPath: documentsPath,
+        sandbox: sandbox,
+        app: const MyApp(),
+      ),
     ),
   );
   for (var frame = 2; frame < HomePage.launchFrames; frame++) {
@@ -102,10 +118,15 @@ Future<void> _bootstrap() async {
   await binding.endOfFrame;
   binding.allowFirstFrame();
 
-  binding.addPostFrameCallback((_) {
-    unawaited(_seedExercises(repository, storage));
-  });
+  if (repository != null) {
+    binding.addPostFrameCallback((_) {
+      unawaited(_seedExercises(repository, storage));
+    });
+  }
 }
+
+Future<TrackerRepository> _openRepository() async =>
+    TrackerRepository(await DbInstance.getIsar());
 
 /// Makes the themes and loads the fonts, in every weight the first screen has,
 /// which its frames would otherwise do: together that takes longer than all the
@@ -214,7 +235,9 @@ class MyApp extends StatelessWidget {
     return SettingsScope(
       child: PersonalRecordsScope(
         child: MaterialApp(
-          supportedLocales: FLocalizations.supportedLocales,
+          // Only the languages the app is translated into. Before adding one that
+          // reads right to left, handle TabGlow, which measures from the left.
+          supportedLocales: const [Locale('en')],
           localizationsDelegates: const [
             ...FLocalizations.localizationsDelegates,
             GlobalMaterialLocalizations.delegate,

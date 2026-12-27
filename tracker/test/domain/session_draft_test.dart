@@ -70,6 +70,16 @@ void main() {
       expect(set.order, 4);
     });
 
+    test('copies the last working set, not a warm-up after it', () {
+      final draft = SessionDraft.of(_saved());
+      final warmedUp = draft.updateSet(3, (s) => s.copyWith(warmup: true));
+      final set = warmedUp.addSet(1).sets[4];
+      expect(
+        (set.weight, set.reps, set.warmup),
+        (warmedUp.sets[1].weight, warmedUp.sets[1].reps, false),
+      );
+    });
+
     test('sets are saved numbered as listed, an added one included', () {
       final saved = _saved();
       final written = SessionDraft.of(saved).addSet(2).applyTo(saved);

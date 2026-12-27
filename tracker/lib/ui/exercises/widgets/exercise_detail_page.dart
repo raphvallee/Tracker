@@ -24,12 +24,14 @@ import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/exercises/widgets/across_gyms.dart';
+import 'package:tracker/ui/exercises/widgets/exercise_machines.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
 
 class ExerciseDetailPage extends StatefulWidget {
@@ -254,9 +256,9 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                     Text(
                       summary.sessionCount == 0
                           ? 'No workouts in this block yet. This block '
-                                'started ${shortDateLabel(started)}.'
+                                'started ${shortDateLabel(started, dateFormatOf(context))}.'
                           : 'Since this block started '
-                                '${shortDateLabel(started)}.',
+                                '${shortDateLabel(started, dateFormatOf(context))}.',
                       style: theme.typography.body.xs.copyWith(
                         color: theme.colors.mutedForeground,
                       ),
@@ -335,13 +337,20 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                     const SizedBox(height: 8),
                     if (best1rm != null) GraphPanel(series: best1rm),
                   ],
+                  if (convertsAcrossGyms(exercise)) ...[
+                    const SizedBox(height: 24),
+                    ExerciseMachines(
+                      exercise: exercise,
+                      sessions: _allSessions,
+                      gyms: _gyms,
+                    ),
+                  ],
                   if (AcrossGyms.showsFor(exercise, _gyms)) ...[
                     const SizedBox(height: 24),
                     AcrossGyms(
                       exercise: exercise,
                       sessions: _allSessions,
                       gyms: _gyms,
-                      onChanged: _load,
                     ),
                   ],
                 ],
@@ -497,7 +506,10 @@ class _RecordsState extends State<_Records> {
                 ],
               ),
               const SizedBox(height: 2),
-              Text(shortDateLabel(record.date), style: quiet),
+              Text(
+                shortDateLabel(record.date, dateFormatOf(context)),
+                style: quiet,
+              ),
             ],
           ),
         ),
