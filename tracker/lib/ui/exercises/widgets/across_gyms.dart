@@ -12,20 +12,18 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
-import 'package:tracker/ui/workout/widgets/gym_factor_sheet.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 
 /// A machine's weights across gyms: its estimated 1RM over the last year,
 /// workouts elsewhere drawn as logged and as at the primary gym, on the home
-/// trend; then each gym's factor, where it comes from, and a tap to set it
-/// by hand. Nothing for plates and dumbbells, or with a single gym.
+/// trend; then each gym's factor and where it comes from. Nothing for
+/// plates and dumbbells, or with a single gym.
 class AcrossGyms extends StatelessWidget {
   const AcrossGyms({
     super.key,
     required this.exercise,
     required this.sessions,
     required this.gyms,
-    this.onChanged,
     this.now,
   });
 
@@ -33,8 +31,6 @@ class AcrossGyms extends StatelessWidget {
   final List<WorkoutSession> sessions;
   final List<Gym> gyms;
 
-  /// A factor was set or cleared.
-  final VoidCallback? onChanged;
   final DateTime? now;
 
   /// Whether there is anything to show for [exercise] at [gyms].
@@ -122,11 +118,13 @@ class AcrossGyms extends StatelessWidget {
                   gym.isPrimary ? FLucideIcons.house : FLucideIcons.dumbbell,
                 ),
                 title: Text(gym.name, overflow: TextOverflow.ellipsis),
-                subtitle: Text(gymFactorLabel(gymFactorOf(gym, exercise.id))),
+                subtitle: wrappingText(
+                  gymFactorLabel(gymFactorOf(gym, exercise.id)),
+                ),
                 suffix: Text(
                   gymFactorOf(gym, exercise.id).isKnown
                       ? '×${fmtGym(gymFactorOf(gym, exercise.id).value)}'
-                      : 'Set',
+                      : '',
                   style: theme.typography.body.sm.copyWith(
                     fontWeight: gym.isPrimary
                         ? FontWeight.w400
@@ -137,72 +135,23 @@ class AcrossGyms extends StatelessWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                onPress: gym.isPrimary
-                    ? null
-                    : () => _adjust(context, home, gym, points),
               ),
           ],
         ),
       ],
     );
   }
-
-  Future<void> _adjust(
-    BuildContext context,
-    Gym home,
-    Gym gym,
-    List<GymTrendPoint> points,
-  ) async {
-    await showGymFactorSheet(
-      context,
-      exerciseId: exercise.id,
-      exerciseName: exercise.title,
-      conversion: GymConversion(
-        from: home,
-        to: gym,
-        fromFactor: GymFactor.home,
-        toFactor: gymFactorOf(gym, exercise.id),
-      ),
-      fromKilograms: _lastHomeWeight(home.id),
-      homeName: home.name,
-    );
-    onChanged?.call();
-  }
-
-  /// The heaviest working set of the latest home workout, to start the
-  /// sheet from; 100 kg without one.
-  double _lastHomeWeight(int homeId) {
-    WorkoutSession? latest;
-    for (final session in sessions) {
-      if (session.gymId != homeId) continue;
-      final has = session.sets.any(
-        (set) =>
-            set.exerciseId == exercise.id && !set.isWarmup && set.weight > 0,
-      );
-      if (has &&
-          (latest == null || session.startTime.isAfter(latest.startTime))) {
-        latest = session;
-      }
-    }
-    var best = 0.0;
-    for (final set in latest?.sets ?? const []) {
-      if (set.exerciseId == exercise.id && !set.isWarmup) {
-        best = math.max(best, set.weight);
-      }
-    }
-    return best > 0 ? best : 100;
-  }
 }
 
 /// Where a gym's factor for one machine comes from, in a row.
 String gymFactorLabel(GymFactor factor) => switch (factor.source) {
   FactorSource.home => 'Home gym, the baseline',
-  FactorSource.manual => 'Set by you',
   FactorSource.estimated =>
     factor.samples == 0
         ? 'Estimated'
         : 'Estimated from ${plural('workout', factor.samples)}',
-  FactorSource.unknown => 'Not measured here yet',
+  FactorSource.unknown =>
+    'Not measured yet. Log it here between two home workouts.',
 };
 
 /// The points of the last year, or all of them when that leaves fewer

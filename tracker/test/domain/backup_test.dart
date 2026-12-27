@@ -101,7 +101,6 @@ Backup _backup() => Backup(
         GymExerciseMultiplier(
           exerciseId: 1,
           multiplier: 0.88,
-          estimate: 0.88,
           samples: 3,
           spread: 0.02,
         ),

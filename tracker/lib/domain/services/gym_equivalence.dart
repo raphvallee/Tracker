@@ -6,13 +6,14 @@ import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/analytics.dart';
 
-// The same weight can feel lighter or heavier from gym to gym on machines
-// and cables (pulleys, cams, stacks), never on plates or dumbbells. Each gym
-// keeps a factor per machine: home kilograms per kilogram there, so 0.9
-// means 100 kg there is 90 kg at home. The primary gym is home, at 1. The
-// ratio belongs to one pair of machines: a gym has no overall factor, and a
-// machine not measured there yet has none ([FactorSource.unknown]), so its
-// weights are never converted.
+// The number on a machine or cable is not the load the lifter moves:
+// pulleys, cams and levers differ from gym to gym, plates and dumbbells do
+// not. Each gym keeps a factor per machine: home kilograms per kilogram
+// there, so 0.9 means 100 kg there is 90 kg at home. It only ever comes from
+// logged workouts, never from what the lifter thinks the ratio is. The
+// primary gym is home, at 1. The ratio belongs to one pair of machines: a
+// gym has no overall factor, and a machine not measured there yet has none
+// ([FactorSource.unknown]), so its weights are never converted.
 
 /// Whether [exercise]'s weights differ from gym to gym: machines and
 /// cables do, unless it is held for a time.
@@ -295,9 +296,6 @@ enum FactorSource {
   /// The primary gym: the baseline, always 1.
   home,
 
-  /// Set by hand.
-  manual,
-
   /// Estimated from workouts at both gyms.
   estimated,
 
@@ -308,13 +306,7 @@ enum FactorSource {
 
 /// One machine's factor at one gym, and where it comes from.
 class GymFactor {
-  const GymFactor(
-    this.value,
-    this.source, {
-    this.samples = 0,
-    this.spread = 0,
-    this.estimate,
-  });
+  const GymFactor(this.value, this.source, {this.samples = 0, this.spread = 0});
 
   static const home = GymFactor(1, FactorSource.home);
 
@@ -325,20 +317,16 @@ class GymFactor {
   final int samples;
   final double spread;
 
-  /// The estimate, also kept while a factor set by hand is in use.
-  final double? estimate;
-
   static const unknown = GymFactor(1, FactorSource.unknown);
 
   /// Whether there is a factor to convert with.
   bool get isKnown => source != FactorSource.unknown;
 
-  /// How far [value] may be off: nothing at home or for a factor set by
-  /// hand, the workouts' spread for an estimate (at least 5% for one
-  /// workout, narrowing with more). Nothing for an unknown factor, which
-  /// never converts.
+  /// How far [value] may be off: nothing at home, the workouts'
+  /// spread for an estimate (at least 5% for one workout, narrowing with
+  /// more). Nothing for an unknown factor, which never converts.
   double get band => switch (source) {
-    FactorSource.home || FactorSource.manual || FactorSource.unknown => 0,
+    FactorSource.home || FactorSource.unknown => 0,
     FactorSource.estimated => math.max(
       spread,
       0.05 / math.sqrt(math.max(samples, 1)),
@@ -346,26 +334,19 @@ class GymFactor {
   };
 }
 
-/// [exerciseId]'s factor at [gym]: 1 at the primary gym, else the one set
-/// by hand or the estimate; [GymFactor.unknown] before the machine is
-/// measured there.
+/// [exerciseId]'s factor at [gym]: 1 at the primary gym, else the
+/// estimate; [GymFactor.unknown] before the machine is measured there.
 GymFactor gymFactorOf(Gym gym, int exerciseId) {
   if (gym.isPrimary) return GymFactor.home;
   final row = _rowOf(gym.perExerciseMultipliers, exerciseId);
   if (row == null) return GymFactor.unknown;
   return GymFactor(
     row.multiplier,
-    row.manual ? FactorSource.manual : FactorSource.estimated,
+    FactorSource.estimated,
     samples: row.samples,
     spread: row.spread,
-    estimate: _estimateOf(row),
   );
 }
-
-/// [row]'s estimate. Rows from before estimates were kept apart from the
-/// factor in use were all estimates.
-double? _estimateOf(GymExerciseMultiplier row) =>
-    row.estimate ?? (row.manual ? null : row.multiplier);
 
 GymExerciseMultiplier? _rowOf(
   List<GymExerciseMultiplier> rows,
@@ -546,15 +527,6 @@ class GymConversion {
     final b = at(band);
     return (low: math.min(a, b), high: math.max(a, b));
   }
-
-  /// The factor [basisGym] gets when [fromKilograms] at [from] feels like
-  /// [toKilograms] at [to].
-  double factorFor({
-    required double fromKilograms,
-    required double toKilograms,
-  }) => hangsOnTo
-      ? fromKilograms * fromFactor.value / toKilograms
-      : toKilograms * toFactor.value / fromKilograms;
 }
 
 /// How [exerciseId] done at [fromGymId] carries to [toGymId]; null when
@@ -592,154 +564,45 @@ double roundToLoad(double kilograms, WeightUnit unit) {
   return unit.toKilograms((shown / step).round() * step);
 }
 
-/// [gym]'s factor rows worked out again from [sessions] for [exerciseIds]
-/// (the machines and cables): a new estimate replaces an estimate, a factor
-/// set by hand stays and only learns the new estimate, and an estimate with
-/// no workouts left to come from goes. [effectiveReps] as in
+/// The factor rows of [gymId] worked out from [sessions] for [exerciseIds]
+/// (the machines and cables). They replace the rows it had: a machine with
+/// no workouts left to estimate from has none. [effectiveReps] as in
 /// [estimateExerciseFactor].
-List<GymExerciseMultiplier> refreshedFactors(
-  Gym gym,
+List<GymExerciseMultiplier> estimatedFactors(
+  int gymId,
   List<WorkoutSession> sessions, {
   required int homeGymId,
   required Iterable<int> exerciseIds,
   DateTime? now,
   bool effectiveReps = false,
-}) {
-  final ids = {
-    ...exerciseIds,
-    for (final row in gym.perExerciseMultipliers)
-      if (row.manual) row.exerciseId,
-  };
-  final rows = <GymExerciseMultiplier>[];
-  for (final id in ids) {
-    final estimate = estimateExerciseFactor(
-      sessions,
-      exerciseId: id,
-      homeGymId: homeGymId,
-      gymId: gym.id,
-      now: now,
-      effectiveReps: effectiveReps,
-    );
-    final kept = _rowOf(gym.perExerciseMultipliers, id);
-    if (kept != null && kept.manual) {
-      rows.add(
-        GymExerciseMultiplier(
+}) => [
+  for (final id in exerciseIds)
+    if (estimateExerciseFactor(
+          sessions,
           exerciseId: id,
-          multiplier: kept.multiplier,
-          manual: true,
-          estimate: estimate?.factor,
-          samples: estimate?.samples ?? 0,
-          spread: estimate?.spread ?? 0,
-        ),
-      );
-    } else if (estimate != null) {
-      rows.add(
-        GymExerciseMultiplier(
-          exerciseId: id,
-          multiplier: estimate.factor,
-          estimate: estimate.factor,
-          samples: estimate.samples,
-          spread: estimate.spread,
-        ),
-      );
-    }
-  }
-  return rows;
-}
-
-/// [rows] with [exerciseId]'s factor set by hand to [factor], its estimate
-/// kept beside it.
-List<GymExerciseMultiplier> withManualFactor(
-  List<GymExerciseMultiplier> rows,
-  int exerciseId,
-  double factor,
-) {
-  final kept = _rowOf(rows, exerciseId);
-  return [
-    for (final row in rows)
-      if (row.exerciseId != exerciseId) row,
-    GymExerciseMultiplier(
-      exerciseId: exerciseId,
-      multiplier: factor,
-      manual: true,
-      estimate: kept == null ? null : _estimateOf(kept),
-      samples: kept?.samples ?? 0,
-      spread: kept?.spread ?? 0,
-    ),
-  ];
-}
-
-/// [rows] with [exerciseId] back on its estimate; without one, the machine
-/// is not measured there any more.
-List<GymExerciseMultiplier> withoutManualFactor(
-  List<GymExerciseMultiplier> rows,
-  int exerciseId,
-) {
-  final kept = _rowOf(rows, exerciseId);
-  final estimate = kept == null ? null : _estimateOf(kept);
-  return [
-    for (final row in rows)
-      if (row.exerciseId != exerciseId) row,
-    if (kept != null && estimate != null)
+          homeGymId: homeGymId,
+          gymId: gymId,
+          now: now,
+          effectiveReps: effectiveReps,
+        )
+        case final estimate?)
       GymExerciseMultiplier(
-        exerciseId: exerciseId,
-        multiplier: estimate,
-        estimate: estimate,
-        samples: kept.samples,
-        spread: kept.spread,
+        exerciseId: id,
+        multiplier: estimate.factor,
+        samples: estimate.samples,
+        spread: estimate.spread,
       ),
-  ];
-}
+];
 
-/// [gyms] with [homeId] made the primary gym: every factor set by hand
-/// measured against it instead, so a machine keeps reading the same against
-/// the new home. That takes the new home's factor for the same machine: a
-/// factor set by hand on a machine the new home has none for is dropped, as
-/// nothing links the two. The old home learns the new home's factors set by
-/// hand, turned around. Estimates are worked out again afterwards
-/// ([refreshedFactors]).
-List<Gym> rebasedOn(List<Gym> gyms, int homeId) {
-  Gym? home;
+/// [gyms] with [homeId] made the primary gym. Every factor was measured
+/// against the old one, so all of them go until they are estimated again
+/// ([estimatedFactors]).
+List<Gym> withHomeGym(List<Gym> gyms, int homeId) {
+  if (!gyms.any((gym) => gym.id == homeId && !gym.isPrimary)) return gyms;
   for (final gym in gyms) {
-    if (gym.id == homeId) home = gym;
-  }
-  if (home == null || home.isPrimary) return gyms;
-  // The new home's factors as they were, read before any gym changes.
-  final homeFactors = {
-    for (final row in home.perExerciseMultipliers) row.exerciseId: row,
-  };
-  for (final gym in gyms) {
-    if (gym.id == homeId) {
-      gym
-        ..isPrimary = true
-        ..perExerciseMultipliers = const [];
-      continue;
-    }
-    if (gym.isPrimary) {
-      gym
-        ..perExerciseMultipliers = [
-          for (final row in homeFactors.values)
-            if (row.manual)
-              GymExerciseMultiplier(
-                exerciseId: row.exerciseId,
-                multiplier: 1 / row.multiplier,
-                manual: true,
-              ),
-        ]
-        ..isPrimary = false;
-      continue;
-    }
-    gym.perExerciseMultipliers = [
-      for (final row in gym.perExerciseMultipliers)
-        if (!row.manual)
-          row
-        else if (homeFactors[row.exerciseId] case final base?)
-          GymExerciseMultiplier(
-            exerciseId: row.exerciseId,
-            multiplier: row.multiplier / base.multiplier,
-            manual: true,
-          ),
-    ];
+    gym
+      ..isPrimary = gym.id == homeId
+      ..perExerciseMultipliers = const [];
   }
   return gyms;
 }
