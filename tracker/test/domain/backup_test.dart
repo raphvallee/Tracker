@@ -237,6 +237,40 @@ void main() {
   });
 
   group('planBackupMerge', () {
+    test('never matches a timed exercise with a counted one', () {
+      Backup of(List<Exercise> exercises) => Backup(
+        exportedAt: DateTime.utc(2026, 11, 17),
+        exercises: exercises,
+        gyms: const [],
+        splits: const [],
+        sessions: const [],
+      );
+      List<(int, String, bool)> added(Backup current) => [
+        for (final e in planBackupMerge(
+          of([_exercise(1, 'Plank', timed: true), _exercise(2, 'plank')]),
+          current,
+          free: (exercise: 10, gym: 1, split: 1),
+        ).exercises)
+          (e.id, e.title, e.timed),
+      ];
+
+      expect(added(of([])), [(10, 'Plank', true), (11, 'plank 2', false)]);
+      expect(added(of([_exercise(3, 'Plank', timed: true)])), [
+        (10, 'plank 2', false),
+      ]);
+      // Added a second time, the numbered copy is found.
+      expect(
+        added(
+          of([_exercise(10, 'Plank', timed: true), _exercise(11, 'plank 2')]),
+        ),
+        isEmpty,
+      );
+      expect(
+        added(of([_exercise(3, 'PLANK'), _exercise(4, 'plank', timed: true)])),
+        isEmpty,
+      );
+    });
+
     test('adding a backup to itself adds nothing', () {
       final merge = planBackupMerge(
         _backup(),

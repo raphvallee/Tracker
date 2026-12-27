@@ -47,13 +47,13 @@ class ExerciseRepository {
       exercise.id: exercise,
   };
 
+  /// The first exercise whose name is [title] by [normalizedName].
   Future<Exercise?> getByTitle(String title, {int? excludeId}) async {
-    final matches = await _isar.exercises
-        .filter()
-        .titleEqualTo(title, caseSensitive: false)
-        .findAll();
-    for (final exercise in matches) {
-      if (exercise.id != excludeId) return exercise;
+    final name = normalizedName(title);
+    for (final exercise in await getAll()) {
+      if (exercise.id != excludeId && normalizedName(exercise.title) == name) {
+        return exercise;
+      }
     }
     return null;
   }

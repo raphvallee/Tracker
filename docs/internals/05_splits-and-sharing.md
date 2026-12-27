@@ -31,7 +31,7 @@ On iOS and Android the platform side keeps an opened file or link until Dart tak
 The export is a zip of `backup.json` (everything, ids kept), `sets.csv` (a row per set, for spreadsheets) and `backup.schema.json` (for reading the JSON in any language). The code is in [`backup.dart`](../../tracker/lib/domain/services/backup.dart) and [`data_transfer.dart`](../../tracker/lib/data/services/data_transfer.dart).
 
 - **Replace** puts back everything with its ids, settings included, and drops split drafts, which may point at splits that are gone. It asks first, and is refused while a workout runs.
-- **Add** matches what is already there (exercises and gyms by name, splits by name and plan, workouts by start time) and gives new records fresh ids with every reference remapped. Settings stay as they are.
+- **Add** matches what is already there (exercises by name and by kind, timed or counted, gyms by name, splits by name and plan, workouts by start time) and gives new records fresh ids with every reference remapped. Settings stay as they are.
 - A backup always holds everything, whatever training block is in view.
 
 A new stored field that is missing here is silently lost on the next restore. Add it to `backup.json` and its schema, and to `sets.csv` when it is about a set.

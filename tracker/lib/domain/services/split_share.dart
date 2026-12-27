@@ -548,6 +548,7 @@ class SplitImportPlan {
     required this.titles,
     required this.existing,
     required this.newExercises,
+    this.repeats = const {},
   });
 
   final SplitBundle bundle;
@@ -561,6 +562,10 @@ class SplitImportPlan {
 
   /// The places of the shared exercises this library does not have yet.
   final List<int> newExercises;
+
+  /// A new shared exercise (by place) named and timed like an earlier one ->
+  /// the place of that one, which is the only one added.
+  final Map<int, int> repeats;
 
   bool isNew(int exercise) => !existing.containsKey(exercise);
 
@@ -577,7 +582,9 @@ class SplitImportPlan {
             ExerciseItem(
               // Both null for an exercise this library cannot place: the
               // row is dropped by keptExerciseRows below.
-              exerciseId: existing[item.exercise] ?? created[item.exercise],
+              exerciseId:
+                  existing[item.exercise] ??
+                  created[repeats[item.exercise] ?? item.exercise],
               pattern: item.movement,
               order: j,
               supersetWithNext:
@@ -613,12 +620,17 @@ SplitImportPlan planSplitImport(
   }
   final existing = <int, int>{};
   final newExercises = <int>[];
+  final repeats = <int, int>{};
+  final newByKind = <(String, bool), int>{};
   for (final (i, exercise) in bundle.exercises.indexed) {
-    final id = byName[normalizedName(exercise.title)];
-    if (id == null) {
-      newExercises.add(i);
-    } else {
+    final kind = nameAndKind(exercise.title, exercise.timed);
+    if (byName[kind.$1] case final id?) {
       existing[i] = id;
+    } else if (newByKind[kind] case final first?) {
+      repeats[i] = first;
+    } else {
+      newByKind[kind] = i;
+      newExercises.add(i);
     }
   }
   final taken = {for (final title in splitTitles) normalizedName(title)};
@@ -634,6 +646,7 @@ SplitImportPlan planSplitImport(
     titles: titles,
     existing: existing,
     newExercises: newExercises,
+    repeats: repeats,
   );
 }
 
@@ -693,6 +706,11 @@ bool _isSpace(int unit) => switch (unit) {
   0x2028 || 0x2029 || 0x202F || 0x205F || 0x3000 || 0xFEFF => true,
   _ => false,
 };
+
+/// What makes two new exercises one: the name, and whether sets are held for
+/// a time or counted in reps.
+(String, bool) nameAndKind(String name, bool timed) =>
+    (normalizedName(name), timed);
 
 /// [name], or [name] numbered from 2 when [taken] (normalized) has it. Never
 /// longer than [maxNameLength].

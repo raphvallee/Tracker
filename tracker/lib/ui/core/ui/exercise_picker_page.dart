@@ -6,7 +6,6 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
-import 'package:tracker/domain/services/fuzzy_search.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
@@ -33,8 +32,11 @@ class ExercisePickerPage extends StatefulWidget {
 
 class _ExercisePickerPageState extends State<ExercisePickerPage>
     with DataRefresh {
-  /// Every exercise, A to Z.
-  List<Exercise> _all = const [];
+  /// Every exercise, ordered and searched as the Exercises tab does.
+  ExerciseLibrary _library = ExerciseLibrary(
+    exercises: const [],
+    now: DateTime.now(),
+  );
   String _query = '';
   MuscleGroup? _group;
   bool _loaded = false;
@@ -78,15 +80,16 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
   }
 
   void _onSearch(TextEditingValue value) {
-    final query = value.text.trim().toLowerCase();
+    final query = value.text.trim();
     // Also told when only the caret moved.
     if (query != _query) _show(() => _query = query);
   }
 
   /// Read at once, so the page slides in with its list.
-  void _load() =>
-      _all = [...?RepositoryScope.maybeOf(context)?.exercises.getAllSync()]
-        ..sort((a, b) => a.title.compareTo(b.title));
+  void _load() => _library = ExerciseLibrary(
+    exercises: [...?RepositoryScope.maybeOf(context)?.exercises.getAllSync()],
+    now: DateTime.now(),
+  );
 
   @override
   List<Stream<void>> dataChanges(TrackerRepository repo) => [
@@ -103,13 +106,9 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
   @override
   Widget build(BuildContext context) {
     final group = _group;
-    final query = aliasedSearchWords(_query).join(' ');
     final shown = [
-      for (final exercise in _all)
-        if ((group == null || _inGroup(exercise, group)) &&
-            (exercise.title.toLowerCase().contains(query) ||
-                _machineFound(exercise, query) != null))
-          exercise,
+      for (final exercise in _library.search(_query))
+        if (group == null || _inGroup(exercise, group)) exercise,
     ];
     final places = {for (final (i, e) in shown.indexed) e.id: i};
     Widget chip(String label, MuscleGroup? value) => _kept.part(
@@ -140,9 +139,16 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
                   _kept.part(
                     'search',
                     const [],
-                    () => FTextField(
-                      hint: 'Search exercises',
-                      control: FTextFieldControl.managed(onChange: _onSearch),
+                    () => Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      onFocusChange: (focused) {
+                        if (focused) _library.prepareSearch();
+                      },
+                      child: FTextField(
+                        hint: 'Search exercises',
+                        control: FTextFieldControl.managed(onChange: _onSearch),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -152,7 +158,9 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
                     children: <Widget>[
                       chip('All', null),
                       for (final group in muscleGroupOrder)
-                        if (_all.any((exercise) => _inGroup(exercise, group)))
+                        if (_library.exercises.any(
+                          (exercise) => _inGroup(exercise, group),
+                        ))
                           chip(muscleGroupLabel(group), group),
                     ],
                   ),
@@ -171,9 +179,7 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
                 key is ValueKey<int> ? places[key.value] : null,
             itemBuilder: (context, index) => _row(
               shown[index],
-              shown[index].title.toLowerCase().contains(query)
-                  ? null
-                  : _machineFound(shown[index], query),
+              ExerciseLibrary.machineFoundBy(_query, shown[index]),
             ),
           ),
         ),
@@ -181,13 +187,6 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
       ],
     );
   }
-
-  /// The machine of [exercise] whose name has [query]; null without one.
-  static String? _machineFound(Exercise exercise, String query) => exercise
-      .machines
-      .where((machine) => machine.name.toLowerCase().contains(query))
-      .firstOrNull
-      ?.name;
 
   /// Kept by its exercise: one read again is another object. [foundBy] is
   /// the machine it was found by, when its name does not say why it is here.
