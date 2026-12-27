@@ -259,7 +259,7 @@ void main() {
       expect(find.text('Log set 1'), findsOneWidget);
       await tester.tap(find.text('Log set 1'));
       await tester.pumpAndSettle();
-      expect(find.text('Must be between -1000 and 10000'), findsOneWidget);
+      expect(find.text('Must be between -1000 and 10000 kg'), findsOneWidget);
       expect(cubit.state.sets, isEmpty);
 
       await typeSet(tester, 0, weight: '80');

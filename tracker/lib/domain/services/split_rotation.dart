@@ -4,25 +4,28 @@ import 'package:tracker/domain/models/workout_split.dart';
 class SplitDayVisit {
   const SplitDayVisit({
     required this.splitId,
-    required this.dayIndex,
+    required this.dayId,
     required this.startTime,
     this.duration,
   });
 
   final int splitId;
-  final int dayIndex;
+
+  /// [WorkoutSplitDay.id] of the day it logged.
+  final int dayId;
   final DateTime startTime;
 
   /// How long the session ran; null when it has no end time.
   final Duration? duration;
 }
 
-/// The day of [split] a workout logged at [index] was trained from: a
-/// position in the stored list, not its `order`. Null when there is none.
-WorkoutSplitDay? splitDayOf(WorkoutSplit? split, int? index) {
-  if (split == null || index == null) return null;
-  if (index < 0 || index >= split.splitDays.length) return null;
-  return split.splitDays[index];
+/// The day of [split] with [dayId]; null when there is none, or no longer.
+WorkoutSplitDay? splitDayOf(WorkoutSplit? split, int? dayId) {
+  if (split == null || dayId == null) return null;
+  for (final day in split.splitDays) {
+    if (day.id == dayId) return day;
+  }
+  return null;
 }
 
 /// The split day the Workout tab offers to start next.
@@ -38,7 +41,7 @@ class UpNext {
   /// Position of the suggested day in [split]'s days; null when it has none.
   final int? dayIndex;
 
-  /// When each of [split]'s days (by position) was last trained.
+  /// When each of [split]'s days (by id) was last trained.
   final Map<int, DateTime> lastDone;
 
   WorkoutSplitDay? get day =>
@@ -118,44 +121,41 @@ List<WorkoutSplit> splitsByLastUsed(
   return [?current, for (final entry in rest) entry.split];
 }
 
-/// The most recent visit of [split]'s day at [dayIndex], or null when it
+/// The most recent visit of [split]'s day with [dayId], or null when it
 /// was never trained.
 SplitDayVisit? lastVisitOf(
   WorkoutSplit split,
-  int dayIndex,
+  int dayId,
   List<SplitDayVisit> visits,
 ) {
   SplitDayVisit? last;
   for (final visit in visits) {
-    if (visit.splitId != split.id || visit.dayIndex != dayIndex) continue;
+    if (visit.splitId != split.id || visit.dayId != dayId) continue;
     if (last == null || visit.startTime.isAfter(last.startTime)) last = visit;
   }
   return last;
 }
 
-/// When each of [split]'s days (by position) was last trained.
+/// When each of [split]'s days (by id) was last trained.
 Map<int, DateTime> lastDoneByDay(
   WorkoutSplit split,
   List<SplitDayVisit> visits,
 ) {
   final last = <int, DateTime>{};
   for (final visit in visits) {
-    final inSplit =
-        visit.splitId == split.id &&
-        visit.dayIndex >= 0 &&
-        visit.dayIndex < split.splitDays.length;
-    if (!inSplit) continue;
-    final seen = last[visit.dayIndex];
+    if (visit.splitId != split.id) continue;
+    if (splitDayOf(split, visit.dayId) == null) continue;
+    final seen = last[visit.dayId];
     if (seen == null || visit.startTime.isAfter(seen)) {
-      last[visit.dayIndex] = visit.startTime;
+      last[visit.dayId] = visit.startTime;
     }
   }
   return last;
 }
 
 /// The next day to train: the day after the last one trained in the current
-/// split (see [currentSplitOf]), wrapping around; a split never trained
-/// starts at its first day.
+/// split (see [currentSplitOf]) that it still has, wrapping around; a split
+/// never trained starts at its first day.
 UpNext? upNext(
   List<WorkoutSplit> splits,
   List<SplitDayVisit> visits, {
@@ -165,16 +165,19 @@ UpNext? upNext(
   if (split == null) return null;
   final days = split.splitDays.length;
   if (days == 0) return UpNext(split: split, dayIndex: null);
+  final position = {for (final (i, day) in split.splitDays.indexed) day.id: i};
   SplitDayVisit? latest;
   for (final visit in visits) {
-    if (visit.splitId != split.id || visit.dayIndex < 0) continue;
+    if (visit.splitId != split.id || !position.containsKey(visit.dayId)) {
+      continue;
+    }
     if (latest == null || visit.startTime.isAfter(latest.startTime)) {
       latest = visit;
     }
   }
   return UpNext(
     split: split,
-    dayIndex: latest == null ? 0 : (latest.dayIndex + 1) % days,
+    dayIndex: latest == null ? 0 : (position[latest.dayId]! + 1) % days,
     lastDone: lastDoneByDay(split, visits),
   );
 }

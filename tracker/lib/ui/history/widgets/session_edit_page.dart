@@ -66,6 +66,7 @@ import 'package:tracker/ui/workout/widgets/block_previous.dart';
 import 'package:tracker/ui/workout/widgets/machine_picker.dart';
 import 'package:tracker/ui/workout/widgets/swap_parts.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
+import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
 import 'package:tracker/utils/decimal_input.dart';
 import 'package:tracker/utils/duration_input.dart';
 import 'package:tracker/utils/form_validators.dart';
@@ -317,6 +318,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   void refreshData() {
     if (_busy) return;
     final fresh = _readSaved();
+    if (fresh != null) _followGym(fresh);
     // With nothing edited the page follows; edits are kept, and [_save]
     // says what happened.
     final idle = _openId == null && _changes == 0;
@@ -339,6 +341,36 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return _saved;
     return repo.sessions.getByIdsSync([_saved.id]).firstOrNull;
+  }
+
+  /// Saving the first gym can give this workout that gym while the page is
+  /// open, and Undo can take it off again. When nothing but the gym changed
+  /// elsewhere, the page takes it and keeps its edits: a gym untouched here
+  /// follows the stored one. One picked here stays, unless the stored one
+  /// became yet another gym, which [_save] turns down.
+  void _followGym(WorkoutSession fresh) {
+    final base = _saved.gymId;
+    final stored = fresh.gymId;
+    if (base == stored) return;
+    fresh.gymId = base;
+    final onlyGym = sameWorkout(fresh, _saved);
+    fresh.gymId = stored;
+    if (!onlyGym) return;
+    final draft = _draft.gymId;
+    if (draft == base) {
+      _draft = _draft.copyWith(gymId: stored);
+    } else if (draft != stored && stored != null) {
+      return;
+    }
+    _saved = fresh;
+    if (_undo case final undo? when undo.draft.gymId == base) {
+      _undo = (
+        label: undo.label,
+        row: undo.row,
+        draft: undo.draft.copyWith(gymId: stored),
+        rowIds: undo.rowIds,
+      );
+    }
   }
 
   void _load(WorkoutSession session) {
@@ -766,11 +798,14 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     );
     if (exercise == null || !mounted) return;
     _names[exercise.id] = exercise.title;
-    if (exercise.timed) _timed.add(exercise.id);
     _exercisesById[exercise.id] = exercise;
     if (_draft.sets.any((set) => set.exerciseId == exercise.id)) {
       _addSet(exercise.id);
       return;
+    }
+    exercise.timed ? _timed.add(exercise.id) : _timed.remove(exercise.id);
+    if (!widget.session.sets.any((set) => set.exerciseId == exercise.id)) {
+      _addedKinds[exercise.id] = exercise.timed;
     }
     // Start from last time's top set (inside the current block, or carried
     // over from the last block), so the new set needs a nudge at most.
@@ -792,10 +827,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     // Another machine's weight counts only as far as it compares with the
     // one of this workout.
     final read = last.readAt(exercise, gyms, unit);
-    final top = read.logged?.topSet;
+    final top = read.logged?.topSet(timed: exercise.timed);
     _addSet(
       exercise.id,
-      weight: read.previous?.topSet?.weight ?? 0,
+      weight: read.previous?.topSet(timed: exercise.timed)?.weight ?? 0,
       machineId: last.machine?.id,
       reps:
           top?.reps ??
@@ -900,7 +935,14 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (field == _Field.weight) {
       // A timed set's weight is optional: none is 0.
       final weightless = timed && text.trim().isEmpty;
-      final error = weightless ? null : requiredWeight(text);
+      // The stored weight left as shown stays valid: 10000 kg reads just
+      // over the pound limit.
+      final typed = parseDecimal(text, allowNegative: true);
+      final kept =
+          typed != null && formatDecimal(typed) == _displayWeight(set.weight);
+      final error = weightless || kept
+          ? null
+          : requiredWeight(text, unit: weightUnitOf(context));
       if (isOpen && error != _weightError) {
         setState(() => _weightError = error);
       }
@@ -1037,16 +1079,25 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   }
 
   /// Asks [ask] for a step, keeping the steps after it (a hold, a drag on
-  /// the ruler) from asking again meanwhile.
+  /// the ruler) from asking again meanwhile. What the other field holds is
+  /// kept first: its own question must not open under this one, which would
+  /// take its focus. False when the step must not happen.
   Future<bool> _confirmStep(
     _Field field,
     int rowId,
-    Future<EntryAnswer> Function() ask,
+    Future<EntryAnswer> Function(SetDraft set) ask,
   ) async {
     _asking = true;
     try {
-      final answer = await ask();
-      if (!mounted) return false;
+      final other = field == _Field.weight ? _Field.reps : _Field.weight;
+      final kept = await _commitField(
+        other,
+        rowId: rowId,
+        text: _controllerOf(other).text,
+      );
+      if (!kept || !mounted || _openId != rowId) return false;
+      final answer = await ask(_draft.sets[_openIndex!]);
+      if (!mounted || _openId != rowId) return false;
       if (answer != EntryAnswer.use) _turnDown(field, rowId, answer);
       return answer == EntryAnswer.use;
     } finally {
@@ -1066,24 +1117,21 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   Future<void> _step(_Field field, int direction) async {
     final rowId = _openId;
-    final index = _openIndex;
-    if (rowId == null || index == null || _asking) return;
+    if (rowId == null || _openIndex == null || _asking) return;
     final current = _stepBase(field);
     if (field == _Field.weight) {
       final unit = weightUnitOf(context);
-      final step = unit == WeightUnit.kilograms ? 2.5 : 5.0;
-      final next = (current + step * direction)
-          .clamp(minimumWeight, maximumWeight)
+      final next = (current + unit.weightStep * direction)
+          .clamp(unit.lowestWeight, unit.highestWeight)
           .toDouble();
       // Ask once, as the weight crosses into what needs a second look.
       final threshold = unit.heavyWeightThreshold;
       if ((current >= 0 && next < 0) ||
           (current <= threshold && next > threshold)) {
-        final set = _draft.sets[index];
         if (!await _confirmStep(
           field,
           rowId,
-          () => confirmWeightEntry(
+          (set) => confirmWeightEntry(
             context,
             next,
             reps: set.reps,
@@ -1117,11 +1165,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           .clamp(math.min(1.0, math.max(current, minimumReps)), maximumReps)
           .toDouble();
       if (current <= highRepsThreshold && next > highRepsThreshold) {
-        final set = _draft.sets[index];
         if (!await _confirmStep(
           field,
           rowId,
-          () => confirmRepsEntry(
+          (set) => confirmRepsEntry(
             context,
             next,
             weight: displayWeightOf(context, set.weight),
@@ -1546,6 +1593,22 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     });
   }
 
+  /// The kind (timed or not) of each exercise added here, as its sets were
+  /// typed. Nothing is logged for it yet, so it can still be switched.
+  final Map<int, bool> _addedKinds = {};
+
+  /// The name of an added exercise that was switched between timed and
+  /// counted since, which would turn reps into seconds or back.
+  Future<String?> _switched(TrackerRepository repo) async {
+    final held = {for (final set in _draft.sets) set.exerciseId};
+    for (final MapEntry(key: id, value: timed) in _addedKinds.entries) {
+      if (!held.contains(id)) continue;
+      final now = await repo.exercises.getById(id);
+      if (now != null && now.timed != timed) return now.title;
+    }
+    return null;
+  }
+
   Future<void> _save() async {
     if (_busy) return;
     // A value still in its field is part of the draft: commit it first (it
@@ -1553,6 +1616,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (!await _commitOpen() || !mounted) return;
     final fresh = _readSaved();
     if (fresh == null) return _turnDownGone();
+    _followGym(fresh);
     if (!sameWorkout(fresh, _saved)) return _turnDownStale(fresh);
     final repo = RepositoryScope.maybeOf(context);
     if (repo != null) {
@@ -1571,7 +1635,23 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final effectiveReps = countsEffectiveReps(context);
     setState(() => _busy = true);
     try {
+      final switched = repo == null ? null : await _switched(repo);
+      if (switched != null) {
+        if (!mounted) return;
+        setState(() => _busy = false);
+        showFToast(
+          context: context,
+          title: Text(
+            '$switched changed between timed and counted. Remove its sets '
+            'and add it again to save.',
+          ),
+          duration: const Duration(seconds: 6),
+        );
+        return;
+      }
       await repo?.sessions.put(updated);
+      // The Undo of the first gym would take back what was just saved.
+      endFirstGymUndo();
     } catch (error, stackTrace) {
       AppLog.error('history-edit', error, stackTrace);
       if (!mounted) return;

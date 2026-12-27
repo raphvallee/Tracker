@@ -6,7 +6,7 @@ Someone who comes back after an injury or a long break is much weaker. Compared 
 
 A block is a **start time**, with an optional name and an optional carry-over percentage. It is a filter, `session.startTime >= block.start`. Nothing is deleted or moved, so starting one can be undone.
 
-- Blocks live in the settings, not in Isar, so backups and test mode carry them.
+- Blocks live in the settings, not in Isar, so backups carry them. Test mode starts without one.
 - No block means everything is in view. The current block is the latest one whose start is not in the future.
 - A block can be backdated, but never to before the current block's start, and never while a workout runs.
 

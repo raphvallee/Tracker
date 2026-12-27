@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/workout_session.dart';
@@ -34,6 +35,7 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
   bool _didLoad = false;
   bool _loading = false;
   Object? _loadError;
+  int _reads = 0;
   final AnalyticsService _analytics = AnalyticsService();
   AnalyticsSnapshot _snapshot = AnalyticsSnapshot(
     best1rm: const [],
@@ -93,13 +95,11 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
   @override
   Future<void> refreshData() => _load();
 
+  /// Reads everything again; a read overtaken by a newer one is dropped,
+  /// failed or not.
   Future<void> _load() async {
-    if (mounted) {
-      setState(() {
-        _loading = true;
-        _loadError = null;
-      });
-    }
+    final read = ++_reads;
+    if (mounted) setState(() => _loading = true);
     try {
       final repo = RepositoryScope.maybeOf(context);
       _blockStart ??= blockStartOf(context);
@@ -113,7 +113,7 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
           : await repo?.sessions.getAll() ?? const <WorkoutSession>[];
       final gyms = await repo?.gyms.getAll() ?? const [];
       final exercises = await repo?.exercises.getAll() ?? const [];
-      if (!mounted) return;
+      if (!mounted || read != _reads) return;
       // A timed exercise's reps are seconds: no volume, no 1RM.
       final timed = {
         for (final exercise in exercises)
@@ -141,9 +141,11 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
         _volume = series(GraphMetric.volume);
         _best1rm = series(GraphMetric.best1rm);
         _loading = false;
+        _loadError = null;
       });
-    } catch (error) {
-      if (!mounted) return;
+    } catch (error, stackTrace) {
+      AppLog.error('progression', error, stackTrace);
+      if (!mounted || read != _reads) return;
       setState(() {
         _loading = false;
         _loadError = error;
@@ -176,6 +178,13 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        if (_loadError != null) ...[
+          LoadError(
+            message: 'Could not refresh progression data.',
+            onRetry: _load,
+          ),
+          const SizedBox(height: 16),
+        ],
         if (_sessions.isEmpty && _blockStart != null) ...[
           Text(
             'No workouts in this block yet. This block started '

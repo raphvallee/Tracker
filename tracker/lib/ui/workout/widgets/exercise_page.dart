@@ -75,6 +75,7 @@ import 'rest_time.dart';
 import 'set_comparison.dart';
 import 'set_row_motion.dart';
 import 'slide_track.dart';
+import 'start_workout.dart';
 import 'swap_exercise.dart';
 import 'swap_parts.dart';
 import 'workout_dock.dart';
@@ -358,6 +359,9 @@ class _Lane {
   /// weight and reps.
   bool timedAtFirst = false;
 
+  /// The kind its rows were last filled as; null until the exercise loaded.
+  bool? loadedTimed;
+
   /// The row whose hold runs.
   _Row? get holding => hold?.isRunning ?? false ? holdRow : null;
 
@@ -373,7 +377,7 @@ class _Lane {
       timed ? formatDuration(count) : formatDecimal(count);
 
   /// The exercise's sets as the cubit holds them right now. Handlers read
-  /// these rather than the entry's: the blur a tap causes can log a set
+  /// these rather than the entry's: the blur a tap causes can change a set
   /// before the page is rebuilt with it.
   List<ActiveSet> get liveSets =>
       cubit.state.setsByExercise[exerciseId] ?? const [];
@@ -1036,6 +1040,17 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       if (identical(removed, _selected)) _selected = null;
       _disposeLater(removed);
     }
+    // Switched between timed and counted: what is typed and not logged would
+    // be reread in the other unit.
+    if (lane.atGym?.exercise?.timed case final timed?) {
+      if (lane.loadedTimed == !timed) {
+        for (final row in lane.rows.skip(sets.length)) {
+          row.clear();
+        }
+        lane.toRestore.clear();
+      }
+      lane.loadedTimed = timed;
+    }
     for (var i = 0; i < lane.rows.length && i < sets.length; i++) {
       final row = lane.rows[i];
       final set = sets[i];
@@ -1061,6 +1076,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final lead = lane.lead;
     double? previousWeight;
     double? previousReps;
+    // A working row carries from the working row above, past any warm-up.
+    double? workingWeight;
+    double? workingReps;
+    var hasWorking = false;
     // Weights logged on another machine say nothing about the next set's.
     final here = sets.isEmpty || (lane.atGym?.isOnMachine(sets.last) ?? true)
         ? sets
@@ -1070,9 +1089,20 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         ghosts.add(SetGhost.none);
         previousWeight = here.isEmpty ? null : sets[i].weight;
         previousReps = sets[i].reps;
+        if (!sets[i].isWarmup) {
+          final onMachine = lane.atGym?.isOnMachine(sets[i]) ?? true;
+          workingWeight = onMachine ? sets[i].weight : null;
+          workingReps = sets[i].reps;
+          hasWorking = true;
+        }
         continue;
       }
       final row = lane.rows[i];
+      // The row's type, as [_isWarmup] reads it.
+      final planned = row.warmup ?? lane.plannedAt(i)?.isWarmup;
+      final fromWorking = hasWorking && !(planned ?? false);
+      final aboveWeight = fromWorking ? workingWeight : previousWeight;
+      final aboveReps = fromWorking ? workingReps : previousReps;
       final ghost = widget.prefill
           ? correctedGhost(
               ghostForRow(
@@ -1080,8 +1110,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                 previous: lane.previous,
                 planned: lane.plan,
                 lead: lead,
-                previousWeight: previousWeight,
-                previousReps: previousReps,
+                previousWeight: aboveWeight,
+                previousReps: aboveReps,
               ),
               index: i,
               logged: here,
@@ -1092,10 +1122,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       ghosts.add(ghost);
       final typedWeight = parseDecimal(row.weight.text, allowNegative: true);
       previousWeight = typedWeight == null
-          ? ghost.weight ?? previousWeight
+          ? ghost.weight ?? aboveWeight
           : kilogramsFromDisplay(context, typedWeight);
-      previousReps =
-          lane.parseCount(row.reps.text) ?? ghost.reps ?? previousReps;
+      previousReps = lane.parseCount(row.reps.text) ?? ghost.reps ?? aboveReps;
+      if (!(planned ?? ghost.warmup)) {
+        workingWeight = previousWeight;
+        workingReps = previousReps;
+        hasWorking = true;
+      }
     }
     return ghosts;
   }
@@ -1741,7 +1775,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       final weight = row.weight.text.trim();
       final reps = row.reps.text.trim();
       setState(() {
-        if (weight.isEmpty || requiredWeight(weight) == null) {
+        if (weight.isEmpty ||
+            requiredWeight(weight, unit: weightUnitOf(context)) == null) {
           row.weightError = null;
         }
         if (reps.isEmpty ||
@@ -1789,7 +1824,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         ? 0.0
         : parseDecimal(weightText, allowNegative: true);
     final reps = lane.parseCount(repsText);
-    final weightError = weightless ? null : requiredWeight(weightText);
+    // A stored weight left as shown stays valid: 10000 kg reads just over
+    // the pound limit.
+    final kept =
+        mapped != null &&
+        weightDisplay != null &&
+        formatDecimal(weightDisplay) ==
+            formatDecimal(displayWeightOf(context, mapped.weight));
+    final weightError = weightless || kept
+        ? null
+        : requiredWeight(weightText, unit: weightUnitOf(context));
     final repsError = lane.timed
         ? requiredDuration(repsText)
         : requiredReps(repsText);
@@ -2104,10 +2148,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (lane.plan.isNotEmpty) {
       // One more working set to do, like the last one planned.
       _editPlan(lane, (sets, _) {
-        final like = sets.lastWhere(
-          (set) => !set.isWarmup,
-          orElse: () => sets.last,
-        );
+        final like = setToCopy(sets, isWarmup: (set) => set.isWarmup);
         // Its instructions were for that one set.
         sets.add(_plannedSet(like, isWarmup: false)..instructions = null);
       });
@@ -2182,8 +2223,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final current = _stepBase(row, kind, _ghostAt(lane, index));
     final String text;
     if (kind == _Kind.weight) {
-      final step = weightUnitOf(context) == WeightUnit.kilograms ? 2.5 : 5.0;
-      final next = (current + step * steps).clamp(minimumWeight, maximumWeight);
+      final unit = weightUnitOf(context);
+      final next = (current + unit.weightStep * steps).clamp(
+        unit.lowestWeight,
+        unit.highestWeight,
+      );
       text = formatDecimal(next.toDouble());
     } else if (lane.timed) {
       // Five seconds a step, never under one second.
@@ -2319,10 +2363,18 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         duration: const Duration(seconds: 3),
       );
     }
+    final back = await RepositoryScope.maybeOf(context)?.exercises
+        .getById(planned.id);
+    if (!mounted) return;
     final swapped = _cubit.swapExercise(
       lane.exerciseId,
       exerciseId: planned.id,
       name: planned.name,
+      target: retargetFor(
+        context,
+        from: lane.timed,
+        to: back?.timed ?? lane.timed,
+      ),
     );
     if (swapped) widget.onTurnInto(planned.id);
   }
@@ -2802,7 +2854,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final atGym = lane.atGym;
     final conversion = atGym?.conversion;
     final logged = atGym?.logged;
-    final top = logged?.topSet;
+    final top = logged?.topSet(timed: lane.timed);
     if (atGym == null ||
         !atGym.isMachine ||
         conversion == null ||
@@ -3526,7 +3578,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       fontWeight: FontWeight.w700,
       color: accents.live,
     );
-    Widget legend(Widget child) => _legend(context, child);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       // A folded row is a target as a whole: a tap anywhere makes it the set
@@ -3554,10 +3605,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                       () => RepaintBoundary(
                         child: LayoutBuilder(
                           builder: (context, room) {
-                            // On a small screen the exercise's name needs the words'
-                            // room more than they do.
+                            // On a small screen or in large text the set's name
+                            // needs the words' room more than they do.
                             final short =
-                                named &&
                                 !logged &&
                                 goal != null &&
                                 _widthOf(context, who, label) +
@@ -3580,7 +3630,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                     child: GestureDetector(
                                       behavior: HitTestBehavior.opaque,
                                       onTap: () => _toggleWarmup(row),
-                                      child: legend(
+                                      child: _legend(
                                         named
                                             ? Row(
                                                 mainAxisSize: MainAxisSize.min,
@@ -3608,7 +3658,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                   ),
                                 ),
                                 if (aim != null)
-                                  legend(
+                                  _legend(
                                     Text(
                                       short ? goal : aim,
                                       maxLines: 1,
@@ -3632,7 +3682,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                       () => RepaintBoundary(
                         child: Center(
                           child: IntrinsicWidth(
-                            child: legend(
+                            child: _legend(
                               ValueListenableBuilder(
                                 valueListenable: row.comparison,
                                 builder: (context, comparison, _) => Text(
@@ -3663,6 +3713,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                     motion: motion,
                     color: _threadColor(context),
                     lit: accents.liveForeground.withValues(alpha: 0.65),
+                    labelRoom: SetFrame.labelHeight(context) / 2,
                     above: tiedAbove,
                     below: tiedBelow,
                   ),
@@ -4395,12 +4446,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   /// A label sitting on the open row's outline.
-  Widget _legend(BuildContext context, Widget child) => Container(
-    height: 16,
-    color: context.theme.colors.background,
-    padding: const EdgeInsets.symmetric(horizontal: 6),
-    // As wide as its words, however much room there is.
-    child: Center(widthFactor: 1, child: child),
+  Widget _legend(Widget child) => Builder(
+    builder: (context) => Container(
+      height: SetFrame.labelHeight(context),
+      color: context.theme.colors.background,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      // As wide as its words, however much room there is.
+      child: Center(widthFactor: 1, child: child),
+    ),
   );
 
   /// [color] on a row filled in for a PR, [lit] of the way.
@@ -4989,11 +5042,15 @@ class _ThreadPainter extends CustomPainter {
     required this.motion,
     required this.color,
     required this.lit,
+    required this.labelRoom,
     required this.above,
     required this.below,
   }) : super(repaint: motion);
 
   final SetMotion motion;
+
+  /// How far an open row's labels stand out over its outline.
+  final double labelRoom;
 
   /// On the page, and on a row filled in for a PR.
   final Color color;
@@ -5009,13 +5066,19 @@ class _ThreadPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final open = motion.open;
     final color = Color.lerp(this.color, lit, motion.litAt(0.06))!;
-    if (above) _paintThread(canvas, color, 0, _lerp(_badgeTop, 8, open));
+    if (above) {
+      _paintThread(canvas, color, 0, _lerp(_badgeTop, labelRoom, open));
+    }
     if (below) {
       _paintThread(
         canvas,
         color,
         // The outline ends above the comparison's midline.
-        _lerp(_badgeBottom, size.height - 8 * open * motion.compare, open),
+        _lerp(
+          _badgeBottom,
+          size.height - labelRoom * open * motion.compare,
+          open,
+        ),
         size.height,
       );
     }
@@ -5026,6 +5089,7 @@ class _ThreadPainter extends CustomPainter {
       !identical(motion, old.motion) ||
       color != old.color ||
       lit != old.lit ||
+      labelRoom != old.labelRoom ||
       above != old.above ||
       below != old.below;
 }

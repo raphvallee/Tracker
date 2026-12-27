@@ -9,8 +9,10 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/new_day.dart';
+import 'package:tracker/ui/core/ui/no_exercises.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
@@ -47,6 +49,7 @@ class _ExercisesPageState extends State<ExercisesPage>
   final _tilesKey = GlobalKey<LibraryTilesState>();
   final List<StreamSubscription<void>> _settingsChanges = [];
   late bool _loaded = widget.initialLibrary != null;
+  bool _failed = false;
   bool _started = false;
   int _reads = 0;
 
@@ -93,7 +96,7 @@ class _ExercisesPageState extends State<ExercisesPage>
   }
 
   /// Reads the library, every workout and the splits again; a read
-  /// overtaken by a newer one is dropped.
+  /// overtaken by a newer one is dropped, failed or not.
   @override
   Future<void> refreshData() async {
     final repo = RepositoryScope.maybeOf(context);
@@ -103,10 +106,14 @@ class _ExercisesPageState extends State<ExercisesPage>
       final library = await readExerciseLibrary(context, repo);
       if (!mounted || read != _reads) return;
       _library.value = library;
-      setState(() => _loaded = true);
+      setState(() {
+        _loaded = true;
+        _failed = false;
+      });
     } catch (error, stack) {
       AppLog.error('exercises', error, stack);
-      if (mounted) setState(() => _loaded = true);
+      if (!mounted || read != _reads) return;
+      setState(() => _failed = true);
     }
   }
 
@@ -139,29 +146,49 @@ class _ExercisesPageState extends State<ExercisesPage>
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           sliver: SliverToBoxAdapter(
             child: MaxWidth(
-              child: !_loaded
+              child: _failed && library.isEmpty
+                  ? LoadError(
+                      message: 'Could not load your exercises.',
+                      onRetry: refreshData,
+                    )
+                  : !_loaded
                   ? const SizedBox.shrink()
                   : library.isEmpty
                   ? const _EmptyLibrary()
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        FTextField(
-                          key: const ValueKey<String>('exercise-search'),
-                          control: FTextFieldControl.managed(
-                            controller: _query,
-                            onChange: _onSearch,
+                        if (_failed) ...[
+                          LoadError(
+                            message: 'Could not refresh your exercises.',
+                            onRetry: refreshData,
                           ),
-                          hint: 'Search ${library.exercises.length} exercises',
-                          textInputAction: TextInputAction.search,
-                          prefixBuilder: (context, style, variants) =>
-                              FTextField.prefixIconBuilder(
-                                context,
-                                style,
-                                variants,
-                                const Icon(FLucideIcons.search),
-                              ),
-                          clearable: (value) => value.text.isNotEmpty,
+                          const SizedBox(height: 12),
+                        ],
+                        Focus(
+                          key: const ValueKey<String>('exercise-search'),
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          onFocusChange: (focused) {
+                            if (focused) library.prepareSearch();
+                          },
+                          child: FTextField(
+                            control: FTextFieldControl.managed(
+                              controller: _query,
+                              onChange: _onSearch,
+                            ),
+                            hint:
+                                'Search ${library.exercises.length} exercises',
+                            textInputAction: TextInputAction.search,
+                            prefixBuilder: (context, style, variants) =>
+                                FTextField.prefixIconBuilder(
+                                  context,
+                                  style,
+                                  variants,
+                                  const Icon(FLucideIcons.search),
+                                ),
+                            clearable: (value) => value.text.isNotEmpty,
+                          ),
                         ),
                         if (searching)
                           _SearchResults(
@@ -222,49 +249,9 @@ class _SearchResults extends StatelessWidget {
     if (found.isEmpty) {
       return Padding(
         padding: const EdgeInsets.only(top: 32),
-        child: Column(
-          children: <Widget>[
-            Icon(
-              FLucideIcons.searchX,
-              size: 28,
-              color: theme.colors.mutedForeground,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'No exercises match',
-              style: theme.typography.body.md.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Try another name, a muscle or a piece of equipment, or add '
-              'it as a new exercise.',
-              textAlign: TextAlign.center,
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.mutedForeground,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                FButton(
-                  variant: .outline,
-                  size: .sm,
-                  onPress: onClear,
-                  child: const Text('Clear search'),
-                ),
-                FButton(
-                  size: .sm,
-                  onPress: () => openNewExercise(context),
-                  child: const Text('New exercise'),
-                ),
-              ],
-            ),
-          ],
+        child: NoExercises.match(
+          onClear: onClear,
+          onNew: () => openNewExercise(context),
         ),
       );
     }
@@ -298,41 +285,8 @@ class _EmptyLibrary extends StatelessWidget {
   const _EmptyLibrary();
 
   @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    return Padding(
-      padding: const EdgeInsets.only(top: 48),
-      child: Column(
-        children: <Widget>[
-          Icon(
-            FLucideIcons.personStanding,
-            size: 28,
-            color: theme.colors.mutedForeground,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'No exercises in the library yet',
-            style: theme.typography.body.md.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Add the exercises you train. Each one keeps its own history '
-            'and best sets.',
-            textAlign: TextAlign.center,
-            style: theme.typography.body.sm.copyWith(
-              color: theme.colors.mutedForeground,
-            ),
-          ),
-          const SizedBox(height: 16),
-          FButton(
-            size: .sm,
-            onPress: () => openNewExercise(context),
-            child: const Text('New exercise'),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 48),
+    child: NoExercises.yet(onNew: () => openNewExercise(context)),
+  );
 }

@@ -164,6 +164,14 @@ void main() {
     },
   );
 
+  test('an added set copies the last working set, not a warm-up after it', () {
+    final row = ExerciseDraft(
+      exerciseId: 1,
+      sets: const [SetTarget(5), SetTarget.warmup(10)],
+    );
+    expect(row.addSet(const SetTarget(8)).sets.last, const SetTarget(5));
+  });
+
   test('an exercise may be listed twice in a day', () {
     final day = SplitDraft.fromSplit(_saved()).days.first;
     final added = day.addExercise(1, const [SetTarget(8)]);

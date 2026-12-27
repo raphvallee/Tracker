@@ -143,7 +143,12 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
   void _choose(Exercise exercise) {
     if (_leaving) return;
     _leaving = true;
-    if (!swapTo(context, widget.slotId, exercise)) {
+    if (!swapTo(
+      context,
+      widget.slotId,
+      exercise,
+      fromTimed: _loaded?.exercise?.timed ?? false,
+    )) {
       _leaving = false;
       return;
     }
@@ -156,7 +161,10 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
   Future<void> _browse() async {
     final exercise = await pushTo<Exercise>(
       context,
-      const ExercisePickerPage(),
+      ExercisePickerPage(
+        taken: takenIn(context.read<WorkoutCubit>().state, widget.slotId),
+        takenNote: takenInWorkout,
+      ),
     );
     if (exercise != null && mounted) _choose(exercise);
   }

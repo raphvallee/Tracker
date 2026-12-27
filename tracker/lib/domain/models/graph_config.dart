@@ -45,6 +45,12 @@ class GraphConfig {
   final int exerciseId;
   final GraphMetric metric;
 
+  /// This graph, on the measure an exercise that is [timed] or not starts on
+  /// when it cannot show the saved one (its kind changed since).
+  GraphConfig fitting({required bool timed}) => metric.fits(timed: timed)
+      ? this
+      : copyWith(metric: timed ? GraphMetric.longestHold : GraphMetric.best1rm);
+
   GraphConfig copyWith({int? exerciseId, GraphMetric? metric}) => GraphConfig(
     exerciseId: exerciseId ?? this.exerciseId,
     metric: metric ?? this.metric,

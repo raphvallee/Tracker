@@ -12,7 +12,7 @@
 #  pwsh ./capture-app-media.ps1 -Mode screenshot
 #  pwsh ./capture-app-media.ps1 -Mode video -Seconds 10
 #  pwsh ./capture-app-media.ps1 -Mode screenshot -RunApp
-#  pwsh ./capture-app-media.ps1 -Mode video -Test tracker/integration_test/capture_workout_flow_test.dart
+#  pwsh ./capture-app-media.ps1 -Mode video -Test tracker/integration_test/capture_free_workout_test.dart
 #  pwsh ./capture-app-media.ps1 -Mode video -Seconds 30 -Out path.mp4
 #
 #-Test runs `fvm flutter test -d windows <file>` and records the window from

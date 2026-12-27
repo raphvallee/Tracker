@@ -31,7 +31,7 @@ Future<int?> showMachinePicker(
     final gyms =
         RepositoryScope.maybeOf(sheetContext)?.gyms.getAllSync() ?? const [];
     final unit = weightUnitOf(sheetContext);
-    final top = last?.topSet;
+    final top = last?.topSet(timed: exercise.timed);
     final from = last?.slotOf(exercise);
 
     /// Last time's weight on [machine]: logged there, converted, or none.

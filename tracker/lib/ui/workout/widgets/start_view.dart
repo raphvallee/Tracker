@@ -72,8 +72,9 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
   /// sheet: for this visit of the tab, the current split stays what it is.
   int? _shownSplitId;
 
-  /// The day opened in place of the one that is up next.
-  int? _pickedDay;
+  /// The day opened in place of the one that is up next, in the split it was
+  /// picked in.
+  ({int splitId, int dayId})? _pickedDay;
 
   /// Last session's sets by exercise: the plan's "Last 70 kg × 8".
   Map<int, LastTime> _last = const {};
@@ -232,9 +233,10 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
   int? _dayOf(UpNext? shown) {
     final picked = _pickedDay;
     if (shown == null || shown.dayIndex == null) return null;
-    return picked != null && picked < shown.split.splitDays.length
-        ? picked
-        : shown.dayIndex;
+    final at = picked == null || picked.splitId != shown.split.id
+        ? -1
+        : shown.split.splitDays.indexWhere((day) => day.id == picked.dayId);
+    return at < 0 ? shown.dayIndex : at;
   }
 
   @override
@@ -296,8 +298,12 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
                                 due: shown.dayIndex!,
                                 selected: dayIndex,
                                 lastDone: shown.lastDone,
-                                onSelect: (day) =>
-                                    setState(() => _pickedDay = day),
+                                onSelect: (day) => setState(
+                                  () => _pickedDay = (
+                                    splitId: shown.split.id,
+                                    dayId: shown.split.splitDays[day].id,
+                                  ),
+                                ),
                               ),
                               // Another day's plan crossfades in, the room
                               // moving once to its height.
@@ -436,7 +442,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
         exercise.sets.where((set) => !set.isWarmup).length,
     ];
     final sets = working.fold(0, (total, count) => total + count);
-    final visit = lastVisitOf(split, dayIndex, _visits);
+    final visit = lastVisitOf(split, day.id, _visits);
     final length = visit?.duration;
     final facts = visit == null
         ? 'Not done yet'
@@ -571,9 +577,9 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     final muted = theme.typography.body.xs.copyWith(
       color: theme.colors.mutedForeground,
     );
-    final top = logged?.topSet;
-    final carried = carryOverLabel(logged);
     final timed = _timed.contains(exercise.exerciseId);
+    final top = logged?.topSet(timed: timed);
+    final carried = carryOverLabel(logged);
     final here = top == null || conversion == null || !conversion.isKnown
         ? null
         : convertedLoad(conversion, top.weight, weightUnitOf(context));
@@ -913,16 +919,18 @@ class _DayRailState extends State<_DayRail> {
     if (_keys.length != days.length) {
       _keys = [for (final _ in days) GlobalKey()];
     }
+    // Large text needs wider chips for the same words.
+    final minChip = MediaQuery.textScalerOf(context).scale(_minChip);
     return LayoutBuilder(
       builder: (context, constraints) {
         final count = days.length;
         final room = constraints.maxWidth - _margin * 2 - _gap * (count - 1);
-        final fits = room / count >= _minChip;
+        final fits = room / count >= minChip;
         // When they do not fit: as many whole chips as there is room for,
         // plus a sliver of the next one.
         final whole =
-            ((constraints.maxWidth - _margin - _peek * _minChip) /
-                    (_minChip + _gap))
+            ((constraints.maxWidth - _margin - _peek * minChip) /
+                    (minChip + _gap))
                 .floor()
                 .clamp(1, count);
         final width = fits
@@ -944,7 +952,7 @@ class _DayRailState extends State<_DayRail> {
                     title: day.title,
                     isDue: i == widget.due,
                     isSelected: i == widget.selected,
-                    lastDone: widget.lastDone[i],
+                    lastDone: widget.lastDone[day.id],
                     onPress: () => widget.onSelect(i),
                   ),
                 ),
@@ -990,9 +998,12 @@ class _DayChip extends StatelessWidget {
       child: AnimatedContainer(
         duration: Motion.of(context, Motion.state),
         curve: Motion.enter,
-        height: 50,
+        constraints: const BoxConstraints(minHeight: 50),
         // The outline grows inward: the text stays where it is.
-        padding: EdgeInsets.symmetric(horizontal: isSelected ? 9 : 10),
+        padding: EdgeInsets.symmetric(
+          horizontal: isSelected ? 9 : 10,
+          vertical: isSelected ? 4 : 5,
+        ),
         decoration: BoxDecoration(
           color: theme.colors.background,
           borderRadius: BorderRadius.circular(10),
@@ -1002,6 +1013,7 @@ class _DayChip extends StatelessWidget {
           ),
         ),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[

@@ -82,7 +82,7 @@ void main() {
       machineId: plates,
       gymId: null,
     ));
-    expect(last!.topSet!.weight, 100);
+    expect(last!.topSet(timed: false)!.weight, 100);
 
     // Both were logged on, so neither can go; an unused one can.
     expect(await repo.exercises.removeMachine(id, plates), isFalse);
