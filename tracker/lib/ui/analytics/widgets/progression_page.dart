@@ -188,17 +188,6 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
               _Stat(label: 'Workouts', value: '${summary.sessionCount}'),
               const SizedBox(width: 8),
               _Stat(
-                label: bestOneRmLabel,
-                value: summary.best1rm > 0
-                    ? graphValueLabel(
-                        context,
-                        GraphMetric.best1rm,
-                        summary.best1rm,
-                      )
-                    : '-',
-              ),
-              const SizedBox(width: 8),
-              _Stat(
                 label: 'Peak volume',
                 value: summary.peakVolume != Volume.zero
                     ? formatVolume(context, summary.peakVolume)
