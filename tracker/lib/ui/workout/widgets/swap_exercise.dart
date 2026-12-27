@@ -184,7 +184,10 @@ class LastTimeAtGym extends StatelessWidget {
     final timed = atGym.exercise?.timed ?? false;
     final top = previous?.topSet(timed: timed);
     // Done, but no set to name it by.
-    if (previous != null && previous.sets.isNotEmpty && top == null) {
+    if (previous != null &&
+        previous.sets.isNotEmpty &&
+        top == null &&
+        carryOverLabel(previous) == null) {
       return 'Warm-ups only, ${agoLabel(previous.date)}';
     }
     if (previous == null || top == null) {

@@ -506,13 +506,28 @@ class _ExerciseBlock extends StatelessWidget {
                   child: Row(
                     children: <Widget>[
                       Expanded(
-                        child: Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.typography.body.sm.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                        child: Row(
+                          children: <Widget>[
+                            Flexible(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.typography.body.sm.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            // Folded, the PR shows on the exercise: its
+                            // set need not be the best set below.
+                            if (isRecord && motion.open < 1) ...[
+                              const SizedBox(width: 8),
+                              Opacity(
+                                opacity: 1 - motion.open,
+                                child: const RecordMark(size: 18),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -558,18 +573,9 @@ class _ExerciseBlock extends StatelessWidget {
                 gone: !folded,
                 child: Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Row(
-                    children: <Widget>[
-                      Flexible(
-                        child: Text(
-                          'Best set ${_bestLabel(context, top)}',
-                          style: theme.typography.body.xs.copyWith(
-                            color: muted,
-                          ),
-                        ),
-                      ),
-                      if (isRecord) ...const [SizedBox(width: 8), RecordMark()],
-                    ],
+                  child: Text(
+                    'Best set ${_bestLabel(context, top)}',
+                    style: theme.typography.body.xs.copyWith(color: muted),
                   ),
                 ),
               ),

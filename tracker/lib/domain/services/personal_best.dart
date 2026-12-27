@@ -23,7 +23,7 @@ class PersonalBest {
 
   /// Whether [value] at this set is more than ever before. Equal is not.
   bool isBeatenBy({required double weight, required double reps}) =>
-      (timed ? reps : weight) > value + _dust;
+      beats(timed ? reps : weight, value);
 
   /// The place in [sets] (one workout's, of this exercise) of its PR: the
   /// best working set when it beats this one. Only one set holds it at a
@@ -35,7 +35,7 @@ class PersonalBest {
     for (final (i, set) in sets.indexed) {
       if (set.isWarmup) continue;
       final count = timed ? set.reps : set.weight;
-      if (count > held + _dust) {
+      if (beats(count, held)) {
         best = i;
         held = count;
       }
@@ -56,6 +56,9 @@ class PersonalBest {
 
 /// A weight typed in pounds comes back a hair off: that is no PR.
 const _dust = 0.005;
+
+/// Whether [value] is more than [best] by more than that hair.
+bool beats(double value, double best) => value > best + _dust;
 
 /// [exercise]'s best over [sessions], as it reads at gym [gymId]. Null when
 /// it was never done, so a first time is no PR, and when it was only done on

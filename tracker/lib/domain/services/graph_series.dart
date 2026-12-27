@@ -5,6 +5,7 @@ import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
+import 'package:tracker/domain/services/personal_best.dart';
 
 /// Where [range] starts: the start of the day that many calendar months
 /// before [now]; null for all time.
@@ -399,7 +400,9 @@ GraphOverall? graphOverall({
   if (all.isEmpty) return null;
   if (metric != GraphMetric.volume) {
     // The first session to reach it.
-    final best = all.firstWhere((session) => session.value == all.last.best);
+    final best = all.firstWhere(
+      (session) => !beats(all.last.best, session.value),
+    );
     return GraphOverall(
       value: best.value,
       date: best.date,
@@ -461,12 +464,12 @@ List<GraphSession> _measured({
     if (measured == null) continue;
     // Nothing before it: a first time, no record.
     final isOverallRecord =
-        earlierBestEver.isFinite && measured.value > earlierBestEver;
+        earlierBestEver.isFinite && beats(measured.value, earlierBestEver);
     bestEver = math.max(bestEver, measured.value);
     if (notBefore != null && session.startTime.isBefore(notBefore)) continue;
     final isRecord =
         isOverallRecord ||
-        (earlierBest.isFinite && measured.value > earlierBest);
+        (earlierBest.isFinite && beats(measured.value, earlierBest));
     best = math.max(best, measured.value);
     all.add(
       GraphSession(

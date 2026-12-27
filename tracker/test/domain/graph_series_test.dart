@@ -129,6 +129,13 @@ void main() {
       ]);
       expect(series.latest, 107.5);
       expect(series.change, 7.5);
+
+      // 132.28 lb is 60 kg with a hair on it: no PR, as in History.
+      final typed = _series([
+        _session(DateTime(2026, 11, 1), [_set(60, 5)]),
+        _session(DateTime(2026, 11, 2), [_set(132.28 * 0.45359237, 5)]),
+      ], GraphMetric.peakWeight);
+      expect(typed.sessions.map((s) => s.isRecord), [false, false]);
     });
 
     test('workouts of one moment are not held against each other', () {
