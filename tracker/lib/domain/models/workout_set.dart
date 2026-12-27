@@ -51,3 +51,8 @@ class WorkoutSet {
 
   bool get isWarmup => type == SetType.warmup;
 }
+
+/// The set an added one copies, on every surface: the last working one, or
+/// the last of all when there are only warm-ups. [sets] is not empty.
+T setToCopy<T>(List<T> sets, {required bool Function(T set) isWarmup}) =>
+    sets.lastWhere((set) => !isWarmup(set), orElse: () => sets.last);

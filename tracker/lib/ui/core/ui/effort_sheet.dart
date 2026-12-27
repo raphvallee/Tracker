@@ -59,24 +59,16 @@ class _EffortSheet extends StatelessWidget {
         ? accents.liveForeground
         : theme.colors.background;
 
-    Widget value(int n) {
-      final stored = scale.toRpe(n.toDouble());
+    Widget value(double n) {
+      final stored = scale.toRpe(n);
       final label = formatEffort(scale, stored);
       final selected = current == label;
       return FTappable(
         semanticsLabel: '${scale.label} $label',
         selected: selected,
-        // Picking the marked value again clears it, as on the strip. The open
-        // one keeps the rating as stored: an older RIR 7 reads 5+ and stays 7.
-        onPress: () => Navigator.of(context).pop(
-          EffortChoice(
-            !selected
-                ? stored
-                : isOpenRir(scale, stored)
-                ? rpe
-                : null,
-          ),
-        ),
+        onPress: () =>
+            Navigator.of(context)
+                .pop(EffortChoice(ratingAfterPick(scale, rpe, stored))),
         child: Container(
           height: 48,
           alignment: Alignment.center,
@@ -101,7 +93,9 @@ class _EffortSheet extends StatelessWidget {
       children: <Widget>[
         for (var n = from; n < from + 6; n++) ...[
           if (n > from) const SizedBox(width: 6),
-          Expanded(child: n <= to ? value(n) : const SizedBox.shrink()),
+          Expanded(
+            child: n <= to ? value(n.toDouble()) : const SizedBox.shrink(),
+          ),
         ],
       ],
     );
@@ -130,6 +124,19 @@ class _EffortSheet extends StatelessWidget {
             const SizedBox(height: 6),
             row(6, 10),
           ],
+          // A half step (imported or sample data) gets a button of its own,
+          // so it shows as marked and can be cleared.
+          if (rpe case final rated?
+              when !isOpenRir(scale, rated) && scale.fromRpe(rated) % 1 != 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: <Widget>[
+                  Expanded(child: value(scale.fromRpe(rated))),
+                  const Spacer(flex: 5),
+                ],
+              ),
+            ),
           const SizedBox(height: 12),
           Text(
             scale == EffortScale.rpe

@@ -51,6 +51,11 @@ class EffortStrip extends StatelessWidget {
     final selectedFill = live ? accents.liveSoft : theme.colors.foreground;
     final selectedText = live ? accents.live : theme.colors.background;
 
+    void pick(int value) {
+      final next = ratingAfterPick(scale, rpe, scale.toRpe(value.toDouble()));
+      if (next != rpe) onRate(next);
+    }
+
     Widget chip(
       String label, {
       required bool selected,
@@ -93,7 +98,8 @@ class EffortStrip extends StatelessWidget {
       ),
     );
 
-    // RPE's way to the sheet. RIR needs none: its last chip is a value.
+    // RPE's way to the sheet. RIR needs it only for a value no chip holds,
+    // a half step: its last chip is a value.
     Widget rare() => chip(
       rarePicked ? formatEffort(scale, rpe!) : '<6',
       selected: rarePicked,
@@ -104,9 +110,7 @@ class EffortStrip extends StatelessWidget {
       '${EffortScale.openRir}+',
       selected: openPicked,
       semantics: 'Rate $who ${scale.label} ${EffortScale.openRir}+',
-      onTap: () => onRate(
-        openPicked ? null : scale.toRpe(EffortScale.openRir.toDouble()),
-      ),
+      onTap: () => pick(EffortScale.openRir),
     );
     final chips = <Widget>[
       for (final value in common)
@@ -114,8 +118,7 @@ class EffortStrip extends StatelessWidget {
           '$value',
           selected: picked == value,
           semantics: 'Rate $who ${scale.label} $value',
-          onTap: () =>
-              onRate(picked == value ? null : scale.toRpe(value.toDouble())),
+          onTap: () => pick(value),
         ),
     ];
     return Row(
@@ -131,7 +134,7 @@ class EffortStrip extends StatelessWidget {
           ),
         ),
         for (final (i, item) in [
-          if (scale == EffortScale.rpe) rare(),
+          if (scale == EffortScale.rpe || (rarePicked && !openPicked)) rare(),
           ...chips,
           if (scale == EffortScale.rir) open(),
         ].indexed) ...[if (i > 0) const SizedBox(width: 5), item],

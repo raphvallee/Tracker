@@ -1710,7 +1710,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       final weight = row.weight.text.trim();
       final reps = row.reps.text.trim();
       setState(() {
-        if (weight.isEmpty || requiredWeight(weight) == null) {
+        if (weight.isEmpty ||
+            requiredWeight(weight, unit: weightUnitOf(context)) == null) {
           row.weightError = null;
         }
         if (reps.isEmpty ||
@@ -1758,7 +1759,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         ? 0.0
         : parseDecimal(weightText, allowNegative: true);
     final reps = lane.parseCount(repsText);
-    final weightError = weightless ? null : requiredWeight(weightText);
+    final weightError = weightless
+        ? null
+        : requiredWeight(weightText, unit: weightUnitOf(context));
     final repsError = lane.timed
         ? requiredDuration(repsText)
         : requiredReps(repsText);
@@ -2072,10 +2075,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (lane.plan.isNotEmpty) {
       // One more working set to do, like the last one planned.
       _editPlan(lane, (sets, _) {
-        final like = sets.lastWhere(
-          (set) => !set.isWarmup,
-          orElse: () => sets.last,
-        );
+        final like = setToCopy(sets, isWarmup: (set) => set.isWarmup);
         // Its instructions were for that one set.
         sets.add(_plannedSet(like, isWarmup: false)..instructions = null);
       });
@@ -2150,8 +2150,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final current = _stepBase(row, kind, _ghostAt(lane, index));
     final String text;
     if (kind == _Kind.weight) {
-      final step = weightUnitOf(context) == WeightUnit.kilograms ? 2.5 : 5.0;
-      final next = (current + step * steps).clamp(minimumWeight, maximumWeight);
+      final unit = weightUnitOf(context);
+      final next = (current + unit.weightStep * steps).clamp(
+        unit.minimumWeight,
+        unit.maximumWeight,
+      );
       text = formatDecimal(next.toDouble());
     } else if (lane.timed) {
       // Five seconds a step, never under one second.

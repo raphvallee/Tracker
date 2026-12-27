@@ -244,7 +244,7 @@ void main() {
       await pumpAppPage(tester, SessionEditPage(session: pastSession()));
       await typeWeight(tester, '10001');
 
-      expect(find.text('Must be between -1000 and 10000'), findsOneWidget);
+      expect(find.text('Must be between -1000 and 10000 kg'), findsOneWidget);
       expect(find.byType(ConfirmSheet), findsNothing);
       expect(find.textContaining('unsaved change'), findsNothing);
     });

@@ -21,3 +21,13 @@ bool isOpenRir(EffortScale scale, double rpe) =>
 /// "RPE 8", "RIR 2".
 String effortLabel(EffortScale scale, double rpe) =>
     '${scale.label} ${formatEffort(scale, rpe)}';
+
+/// What a set rated [rpe] holds after the value [picked] (as RPE) is tapped,
+/// on the strip or in the sheet: picking the marked value clears it, but one
+/// that only reads the same, as RIR 7 under "5+", is kept.
+double? ratingAfterPick(EffortScale scale, double? rpe, double picked) {
+  if (rpe == null || formatEffort(scale, rpe) != formatEffort(scale, picked)) {
+    return picked;
+  }
+  return rpe == picked ? null : rpe;
+}

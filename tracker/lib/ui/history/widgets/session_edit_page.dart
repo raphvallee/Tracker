@@ -828,7 +828,9 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (field == _Field.weight) {
       // A timed set's weight is optional: none is 0.
       final weightless = timed && text.trim().isEmpty;
-      final error = weightless ? null : requiredWeight(text);
+      final error = weightless
+          ? null
+          : requiredWeight(text, unit: weightUnitOf(context));
       if (isOpen && error != _weightError) {
         setState(() => _weightError = error);
       }
@@ -999,9 +1001,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final current = _stepBase(field);
     if (field == _Field.weight) {
       final unit = weightUnitOf(context);
-      final step = unit == WeightUnit.kilograms ? 2.5 : 5.0;
-      final next = (current + step * direction)
-          .clamp(minimumWeight, maximumWeight)
+      final next = (current + unit.weightStep * direction)
+          .clamp(unit.minimumWeight, unit.maximumWeight)
           .toDouble();
       // Ask once, as the weight crosses into what needs a second look.
       final threshold = unit.heavyWeightThreshold;

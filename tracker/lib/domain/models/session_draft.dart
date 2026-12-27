@@ -169,14 +169,17 @@ class SessionDraft {
       copyWith(sets: [...sets]..removeAt(index));
 
   /// Adds a working set to [exerciseId], right after its last one and with
-  /// that set's weight and reps; an exercise with no sets yet gets [weight]
+  /// the weight and reps of its last working one (see [setToCopy]); an exercise with no sets yet gets [weight]
   /// and [reps], at the end.
   SessionDraft addSet(int exerciseId, {double weight = 0, double reps = 1}) {
-    final last = sets.lastIndexWhere((set) => set.exerciseId == exerciseId);
+    final own = [...sets.where((set) => set.exerciseId == exerciseId)];
+    final like = own.isEmpty
+        ? null
+        : setToCopy(own, isWarmup: (set) => set.warmup);
     final added = SetDraft(
       exerciseId: exerciseId,
-      weight: last < 0 ? weight : sets[last].weight,
-      reps: last < 0 ? reps : sets[last].reps,
+      weight: like?.weight ?? weight,
+      reps: like?.reps ?? reps,
       order: _nextOrder,
     );
     return copyWith(sets: [...sets]..insert(addedSetIndex(exerciseId), added));
