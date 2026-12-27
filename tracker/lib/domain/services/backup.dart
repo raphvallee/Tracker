@@ -258,7 +258,7 @@ class BackupMerge {
 /// written as it is. No record has an identity across devices, so each is
 /// recognized by what it says, and kept apart when that is not clear:
 ///
-/// - Exercises by name, but never a timed one with a counted one.
+/// - Exercises by name.
 /// - Gyms see [_matchGyms].
 /// - Splits by their whole plan, under this name or, once renamed, another.
 /// - Workouts by start time, to the minute.
@@ -271,38 +271,20 @@ BackupMerge planBackupMerge(
 
   // Exercises.
   var exerciseId = free.exercise;
-  final exerciseByName = <(String, bool), int>{};
-  final takenNames = <String>{};
-  for (final e in current.exercises) {
-    final name = normalizedName(e.title);
-    // The first of two with one name, as a split import picks.
-    exerciseByName.putIfAbsent((name, e.timed), () => e.id);
-    takenNames.add(name);
-  }
+  final exerciseByName = {
+    for (final e in current.exercises) normalizedName(e.title): e.id,
+  };
   final exerciseMap = <int, int>{};
   final newExercises = <Exercise>[];
   for (final exercise in incoming.exercises) {
     final name = normalizedName(exercise.title);
-    final key = (name, exercise.timed);
-    var found = exerciseByName[key];
-    // The name is the other kind's: an earlier add numbered this one.
-    if (found == null && takenNames.contains(name)) {
-      for (final e in current.exercises) {
-        if (e.timed == exercise.timed && _isNumbered(e.title, name)) {
-          found = e.id;
-          break;
-        }
-      }
-    }
+    final found = exerciseByName[name];
     if (found != null) {
       exerciseMap[exercise.id] = found;
       continue;
     }
-    final copy = _copyExercise(exercise)
-      ..title = freeName(exercise.title, takenNames)
-      ..id = exerciseId++;
-    takenNames.add(normalizedName(copy.title));
-    exerciseByName[key] = copy.id;
+    final copy = _copyExercise(exercise)..id = exerciseId++;
+    exerciseByName[name] = copy.id;
     exerciseMap[exercise.id] = copy.id;
     newExercises.add(copy);
   }
@@ -439,13 +421,6 @@ BackupMerge planBackupMerge(
     skippedSessions: skippedSessions,
     skippedSplits: skippedSplits,
   );
-}
-
-/// Whether [title] is [name] (normalized) numbered by [freeName].
-bool _isNumbered(String title, String name) {
-  final other = normalizedName(title);
-  return other.startsWith('$name ') &&
-      int.tryParse(other.substring(name.length + 1)) != null;
 }
 
 /// Which gym here each of [incoming]'s is, by its id there. One left out is
@@ -687,6 +662,13 @@ GymExerciseMultiplier _factorRow(
   samples: from?.samples ?? 0,
   spread: from?.spread ?? 0,
 );
+
+/// Whether [title] is [name] (normalized) numbered by [freeName].
+bool _isNumbered(String title, String name) {
+  final other = normalizedName(title);
+  return other.startsWith('$name ') &&
+      int.tryParse(other.substring(name.length + 1)) != null;
+}
 
 int _minute(DateTime time) =>
     time.toUtc().millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute;

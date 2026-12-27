@@ -411,28 +411,5 @@ void main() {
         isEmpty,
       );
     });
-
-    test('never matches a timed exercise with a counted one', () {
-      Backup phone(List<Exercise> exercises) => Backup(
-        exportedAt: DateTime.utc(2026, 11, 17),
-        exercises: exercises,
-        gyms: const [],
-        splits: const [],
-        sessions: const [],
-      );
-      final theirs = phone([_exercise(1, 'Plank', timed: true)]);
-      final merge = planBackupMerge(
-        theirs,
-        phone([_exercise(1, 'Plank')]),
-        free: (exercise: 2, gym: 1, split: 1),
-      );
-      expect(merge.exercises.single.title, 'Plank 2');
-      final again = planBackupMerge(
-        theirs,
-        phone([_exercise(1, 'Plank'), ...merge.exercises]),
-        free: (exercise: 3, gym: 1, split: 1),
-      );
-      expect(again.isEmpty, isTrue);
-    });
   });
 }
