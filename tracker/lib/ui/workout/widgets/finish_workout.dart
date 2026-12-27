@@ -307,6 +307,8 @@ class _RecordRow extends StatelessWidget {
 /// How much of an open exercise is left: "2 sets left", "Not started".
 String _openLabel(WorkoutEntry entry) => entry.sets.isEmpty
     ? 'Not started'
+    : entry.planned == 0
+    ? '${plural('warm-up', entry.exercise.sets.length - entry.sets.length)} left'
     : '${plural('set', entry.planned - entry.workingLogged)} left';
 
 /// An exercise still open; the whole row goes to it.

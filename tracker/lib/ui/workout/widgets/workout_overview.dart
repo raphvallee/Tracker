@@ -105,7 +105,8 @@ class _Overview {
   }
 
   /// The exercise the dock's Continue opens: the plan's current one; in a
-  /// free workout the exercise just added, until its first set is logged.
+  /// free workout the exercise just added, until its first set is logged;
+  /// else the first with work left, as the finish sheet lists them.
   WorkoutEntry? get upNext {
     final at = current;
     if (at != null) {
@@ -117,8 +118,11 @@ class _Overview {
               .firstOrNull ??
           entries[at];
     }
-    if (isPlan || entries.isEmpty) return null;
-    return entries.last.sets.isEmpty ? entries.last : null;
+    if (!isPlan && (entries.lastOrNull?.sets.isEmpty ?? false)) {
+      return entries.last;
+    }
+    final due = runs.map((run) => dueIn(entries, run)).nonNulls.firstOrNull;
+    return due == null ? null : entries[due];
   }
 }
 

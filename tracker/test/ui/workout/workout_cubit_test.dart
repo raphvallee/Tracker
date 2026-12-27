@@ -258,6 +258,118 @@ void main() {
     expect(WorkoutState.fromJson(cubit.state.toJson()), cubit.state);
   });
 
+  test('a superset rests once a round is done, warm-ups and retypes too', () {
+    var now = DateTime(2026, 9, 3, 10);
+    final cubit = WorkoutCubit(now: () => now);
+    addTearDown(cubit.close);
+    void log(int id, {SetType type = SetType.working}) {
+      now = now.add(const Duration(seconds: 60));
+      cubit.logSet(
+        exerciseId: id,
+        exerciseName: 'E$id',
+        weight: 20,
+        reps: 8,
+        type: type,
+      );
+    }
+
+    cubit.startPlanWorkout(
+      title: 'Arms',
+      exercises: [
+        for (final id in [1, 2])
+          PlanExercise(
+            exerciseId: id,
+            name: 'E$id',
+            order: id - 1,
+            restSeconds: 90,
+            supersetWithNext: id == 1,
+            sets: [
+              PlannedSet(minReps: 10, isWarmup: true),
+              PlannedSet(order: 1, minReps: 8),
+            ],
+          ),
+      ],
+    );
+    log(1, type: SetType.warmup);
+    expect(cubit.state.lastSetAt, isNull);
+    log(2, type: SetType.warmup);
+    expect((cubit.state.lastSetAt, cubit.state.restSeconds), (now, 90));
+    log(1);
+    expect(cubit.state.lastSetAt, isNull);
+    log(2);
+
+    // The round's last set turned warm-up reopens it, and back closes it.
+    cubit.updateSet(3, type: SetType.warmup);
+    expect(cubit.state.lastSetAt, isNull);
+    cubit.updateSet(3, type: SetType.working);
+    expect(cubit.state.lastSetAt, now);
+
+    // Warm-ups skipped: each working round still rests.
+    final plan = [
+      for (final e in cubit.state.plan)
+        e.withSets([...e.sets, PlannedSet(order: 2, minReps: 8)], const []),
+    ];
+    cubit
+      ..startWorkout()
+      ..startPlanWorkout(title: 'Arms', exercises: plan);
+    log(1);
+    log(2);
+    expect(cubit.state.lastSetAt, now);
+  });
+
+  test('deleting a set measures the next one from the set before it', () {
+    var now = DateTime(2026, 9, 3, 10);
+    final cubit = WorkoutCubit(now: () => now);
+    addTearDown(cubit.close);
+    cubit.startWorkout();
+    for (final gap in [0, 90, 60]) {
+      now = now.add(Duration(seconds: gap));
+      cubit.logSet(exerciseId: 1, exerciseName: 'E1', weight: 50, reps: 8);
+    }
+    List<int?> rests() => [
+      for (final set in cubit.state.sets) set.restBeforeSeconds,
+    ];
+
+    final middle = cubit.removeSet(1)!;
+    expect(rests(), [null, 150]);
+    cubit.restoreSet(middle);
+    expect(rests(), [null, 90, 60]);
+
+    final first = cubit.removeSet(0)!;
+    expect(rests(), [null, 60]);
+    cubit.restoreSet(first);
+    expect(rests(), [null, 90, 60]);
+
+    // The only set deleted: the one logged since rests from it once back.
+    cubit
+      ..removeSet(2)
+      ..removeSet(1);
+    final only = cubit.removeSet(0)!;
+    now = now.add(const Duration(seconds: 100));
+    cubit.logSet(exerciseId: 2, exerciseName: 'E2', weight: 50, reps: 8);
+    cubit.restoreSet(only);
+    expect(rests(), [null, 250]);
+
+    // A whole exercise removed.
+    now = now.add(const Duration(seconds: 50));
+    cubit.logSet(exerciseId: 1, exerciseName: 'E1', weight: 50, reps: 8);
+    cubit.removeExercise(2);
+    expect(rests(), [null, 300]);
+    cubit.removeExercise(1);
+    expect(rests(), isEmpty);
+
+    // A held set's rest ended when its hold started: unknown, not guessed.
+    cubit.logSet(exerciseId: 3, exerciseName: 'Plank', weight: 0, reps: 60);
+    now = now.add(const Duration(seconds: 60));
+    cubit.startHold(3);
+    now = now.add(const Duration(seconds: 65));
+    cubit.stopHold();
+    final plank = cubit.removeSet(0)!;
+    cubit.logSet(exerciseId: 3, exerciseName: 'Plank', weight: 0, reps: 62);
+    cubit.restoreSet(plank, timed: {3});
+    expect(rests(), [null, null]);
+  });
+
   group('a deleted set comes back', () {
     var now = DateTime(2026, 9, 3, 10);
     late WorkoutCubit cubit;

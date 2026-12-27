@@ -32,12 +32,21 @@ List<SupersetSet> supersetOrder(List<List<bool>> warmups) {
   });
 }
 
-/// Whether the [round]th working set of one exercise ends that round of its
-/// superset: no other exercise ([others], with their working sets) still has
-/// its own to do. Within a round there is no rest.
+/// How many warm-ups one exercise does by the end of [round], [warmups] saying
+/// which of its sets are warm-ups.
+int warmupsBy(int round, List<bool> warmups) =>
+    supersetOrder([warmups])
+        .where((set) => set.round <= round && warmups[set.row])
+        .length;
+
+/// Whether [round] of a superset is done, the warm-ups' round 0 included: no
+/// one of its [exercises] still has a set of it to do. One whose working sets
+/// are all logged has nothing left. Within a round there is no rest.
 bool endsRound(
   int round, {
-  required Iterable<({int logged, int planned})> others,
-}) => others.every(
-  (other) => other.logged >= round || other.logged >= other.planned,
+  required Iterable<({int logged, int planned, bool warmupsLeft})> exercises,
+}) => exercises.every(
+  (e) =>
+      (e.planned > 0 && e.logged >= e.planned) ||
+      (!e.warmupsLeft && (e.logged >= round || e.logged >= e.planned)),
 );
