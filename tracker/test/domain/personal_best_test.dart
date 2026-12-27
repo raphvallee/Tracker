@@ -32,12 +32,12 @@ WorkoutSession _session(List<WorkoutSet> sets, {int? gymId}) => WorkoutSession(
   sets: sets,
 );
 
-PersonalBest? _best(
+ExerciseBests? _best(
   Exercise exercise,
   List<WorkoutSession> sessions, {
   List<Gym> gyms = const [],
   int? gymId,
-}) => personalBestOf(
+}) => personalBestsOf(
   exercise,
   sessions,
   gyms: gyms,
@@ -51,7 +51,7 @@ void main() {
       _session([_set(120, 1, warmup: true), _set(100, 3)]),
       _session([_set(90, 10)]),
     ])!;
-    expect(best.value, 100);
+    expect(best.on(null)!.value, 100);
 
     expect(best.recordIn([_set(100, 12)]), isNull);
     expect(best.recordIn([_set(110, 5, warmup: true)]), isNull);
@@ -94,18 +94,21 @@ void main() {
       _session([_set(300, 10)], gymId: 3),
     ];
     final hotel = _best(leg, sessions, gyms: gyms, gymId: 2)!;
-    expect(hotel.value, 200);
-    expect(hotel.converted, isTrue);
-    expect(_best(leg, sessions, gyms: gyms, gymId: 3)!.value, 300);
+    expect(hotel.on(null)!.value, 200);
+    expect(hotel.on(null)!.converted, isTrue);
+    expect(_best(leg, sessions, gyms: gyms, gymId: 3)!.on(null)!.value, 300);
     // A deleted gym and no gym are as unknown as an unmeasured one.
     final elsewhere = [
       _session([_set(400, 10)], gymId: 9),
       _session([_set(500, 10)]),
     ];
     expect(_best(leg, elsewhere, gyms: gyms, gymId: 1), isNull);
-    expect(_best(leg, elsewhere, gymId: null)!.value, 500);
+    expect(_best(leg, elsewhere, gymId: null)!.on(null)!.value, 500);
     // Plates weigh the same everywhere.
-    expect(_best(_exercise(), sessions, gyms: gyms, gymId: 2)!.value, 300);
+    expect(
+      _best(_exercise(), sessions, gyms: gyms, gymId: 2)!.on(null)!.value,
+      300,
+    );
   });
 
   test('a workout keeps its PR once a later one beats it', () {
@@ -136,5 +139,32 @@ void main() {
       (4, 5),
       (2, 5),
     ]);
+  });
+
+  test('a set only beats what its own machine has to beat', () {
+    final press = _exercise(equipment: Equipment.machine)
+      ..machines = [
+        ExerciseMachine(id: 1, name: 'Stack', gymId: 1, isBaseline: true),
+        ExerciseMachine(id: 2, name: 'Plates', gymId: 1, factor: 0.8),
+        ExerciseMachine(id: 3, name: 'Cable', gymId: 1),
+      ];
+    final gyms = [Gym(name: 'Home', isPrimary: true)..id = 1];
+    WorkoutSet on(int machine, double weight) =>
+        _set(weight, 10)..machineId = machine;
+    final bests = _best(
+      press,
+      [
+        _session([on(1, 80)], gymId: 1),
+      ],
+      gyms: gyms,
+      gymId: 1,
+    )!;
+    expect(bests.on(1)!.value, 80);
+    expect(bests.on(2)!.value, 100);
+    // Not measured, so whatever goes on it proves nothing.
+    expect(bests.on(3), isNull);
+    expect(bests.recordIn([on(2, 97.5), on(3, 300)]), isNull);
+    // Both beat theirs: the bigger step holds the PR, not the bigger number.
+    expect(bests.recordIn([on(2, 102.5), on(1, 90)]), 1);
   });
 }

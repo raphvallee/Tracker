@@ -276,7 +276,7 @@ class _GymCard extends StatelessWidget {
           prefix: Icon(
             gym.isPrimary ? FLucideIcons.house : FLucideIcons.mapPin,
           ),
-          title: Text(gym.name),
+          title: Text(gym.name, softWrap: true, overflow: TextOverflow.visible),
           subtitle: wrappingText(
             [
               gym.isPrimary

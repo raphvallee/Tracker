@@ -15,9 +15,11 @@ import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 
 /// A machine's weights across gyms: its estimated 1RM over the last year,
-/// workouts elsewhere drawn as logged and as at the primary gym, on the home
-/// trend; then each gym's factor and where it comes from. Nothing for
-/// plates and dumbbells, or with a single gym.
+/// workouts on others drawn as logged and as on the one they are measured
+/// against, on its trend; then the factor of each gym whose machine has no
+/// name, and where it comes from. The named ones have a list of their own
+/// (`ExerciseMachines`). Nothing for plates and dumbbells, or with a single
+/// machine.
 class AcrossGyms extends StatelessWidget {
   const AcrossGyms({
     super.key,
@@ -36,22 +38,37 @@ class AcrossGyms extends StatelessWidget {
   /// Whether there is anything to show for [exercise] at [gyms].
   static bool showsFor(Exercise exercise, List<Gym> gyms) =>
       convertsAcrossGyms(exercise) &&
-      gyms.length > 1 &&
-      gyms.any((gym) => gym.isPrimary);
+      (exercise.machines.any((machine) => machine.isBaseline) ||
+          (gyms.length > 1 && gyms.any((gym) => gym.isPrimary)));
+
+  GymFactor _factorAt(Gym gym) => machineFactorOf(
+    exercise,
+    gyms,
+    machineSlotOf(exercise, machineId: null, gymId: gym.id),
+  );
 
   @override
   Widget build(BuildContext context) {
     if (!showsFor(exercise, gyms)) return const SizedBox.shrink();
     final theme = context.theme;
-    final home = gyms.firstWhere((gym) => gym.isPrimary);
+    final home = baselineSlotOf(exercise, gyms);
+    final place = machinePlaceOf(exercise, gyms, home);
+    if (place == null) return const SizedBox.shrink();
     final points = gymTrendOf(
       sessions,
-      exercise.id,
+      exercise,
       gyms,
       effectiveReps: countsEffectiveReps(context),
     );
     final shown = _lastYear(points, now ?? DateTime.now());
-    final away = shown.where((point) => point.gymId != home.id);
+    final away = shown.where((point) => !point.onBaseline);
+    // A gym's machine that has a name is in the list of machines.
+    final unnamed = [
+      for (final gym in gyms)
+        if (exercise.machines.every((machine) => machine.gymId != gym.id)) gym,
+    ];
+    final chart = shown.length > 1 && away.isNotEmpty;
+    if (!chart && unnamed.isEmpty) return const SizedBox.shrink();
     final muted = theme.typography.body.xs.copyWith(
       color: theme.colors.mutedForeground,
     );
@@ -59,11 +76,11 @@ class AcrossGyms extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(
-          'Across gyms',
+          exercise.machines.isEmpty ? 'Across gyms' : 'Across machines',
           style: theme.typography.body.md.copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
-        if (shown.length > 1 && away.isNotEmpty) ...[
+        if (chart) ...[
           FCard(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -71,15 +88,15 @@ class AcrossGyms extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   Text(
-                    'Estimated 1RM, as at ${home.name}',
+                    'Estimated 1RM, as ${place.phrase}',
                     style: theme.typography.body.sm.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Workouts elsewhere are converted onto your trend at '
-                    '${home.name}.',
+                    'Workouts elsewhere are converted onto your trend '
+                    '${place.phrase}.',
                     style: muted,
                   ),
                   const SizedBox(height: 8),
@@ -88,8 +105,7 @@ class AcrossGyms extends StatelessWidget {
                     child: CustomPaint(
                       painter: _TrendPainter(
                         points: shown,
-                        homeGymId: home.id,
-                        trend: _trendLine(points, home.id, shown),
+                        trend: _trendLine(points, shown),
                         unit: weightUnitOf(context),
                         ink: theme.colors.foreground,
                         faint: theme.colors.mutedForeground,
@@ -102,57 +118,60 @@ class AcrossGyms extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  _Legend(home: home.name),
+                  _Legend(home: place.name),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 10),
         ],
-        ItemCard(
-          children: <FItemMixin>[
-            for (final gym in gyms)
-              FItem(
-                key: ValueKey('across-gyms-${gym.id}'),
-                prefix: Icon(
-                  gym.isPrimary ? FLucideIcons.house : FLucideIcons.dumbbell,
-                ),
-                title: Text(gym.name, overflow: TextOverflow.ellipsis),
-                subtitle: wrappingText(
-                  gymFactorLabel(gymFactorOf(gym, exercise.id)),
-                ),
-                suffix: Text(
-                  gymFactorOf(gym, exercise.id).isKnown
-                      ? '×${fmtGym(gymFactorOf(gym, exercise.id).value)}'
-                      : '',
-                  style: theme.typography.body.sm.copyWith(
-                    fontWeight: gym.isPrimary
-                        ? FontWeight.w400
-                        : FontWeight.w600,
-                    color: gym.isPrimary
-                        ? theme.colors.mutedForeground
-                        : theme.colors.foreground,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+        if (unnamed.isNotEmpty)
+          ItemCard(
+            children: <FItemMixin>[
+              for (final gym in unnamed)
+                FItem(
+                  key: ValueKey('across-gyms-${gym.id}'),
+                  prefix: Icon(
+                    gym.isPrimary ? FLucideIcons.house : FLucideIcons.dumbbell,
+                  ),
+                  title: Text(gym.name, overflow: TextOverflow.ellipsis),
+                  subtitle: wrappingText(gymFactorLabel(_factorAt(gym), place)),
+                  suffix: Text(
+                    _factorAt(gym).isKnown
+                        ? '×${fmtGym(_factorAt(gym).value)}'
+                        : '',
+                    style: theme.typography.body.sm.copyWith(
+                      fontWeight: gym.isPrimary
+                          ? FontWeight.w400
+                          : FontWeight.w600,
+                      color: gym.isPrimary
+                          ? theme.colors.mutedForeground
+                          : theme.colors.foreground,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
       ],
     );
   }
 }
 
 /// Where a gym's factor for one machine comes from, in a row.
-String gymFactorLabel(GymFactor factor) => switch (factor.source) {
-  FactorSource.home => 'Home gym, the baseline',
-  FactorSource.estimated =>
-    factor.samples == 0
-        ? 'Estimated'
-        : 'Estimated from ${plural('workout', factor.samples)}',
-  FactorSource.unknown =>
-    'Not measured yet. Log it here between two home workouts.',
-};
+String gymFactorLabel(GymFactor factor, MachinePlace? baseline) =>
+    switch (factor.source) {
+      FactorSource.home => 'Home gym, the baseline',
+      FactorSource.estimated =>
+        factor.samples == 0
+            ? 'Estimated'
+            : 'Estimated from ${plural('workout', factor.samples)}',
+      FactorSource.unknown =>
+        baseline == null
+            ? 'Not measured yet'
+            : 'Not measured yet. Log it here between two workouts '
+                  '${baseline.phrase}.',
+    };
 
 /// The points of the last year, or all of them when that leaves fewer
 /// than two.
@@ -169,7 +188,6 @@ List<GymTrendPoint> _lastYear(List<GymTrendPoint> points, DateTime now) {
 /// workout is near.
 List<(DateTime, double?)> _trendLine(
   List<GymTrendPoint> points,
-  int homeGymId,
   List<GymTrendPoint> shown,
 ) {
   if (shown.isEmpty) return const [];
@@ -180,7 +198,7 @@ List<(DateTime, double?)> _trendLine(
     for (var i = 0; i <= samples; i++)
       () {
         final at = first.add(span * (i / samples));
-        return (at, homeTrendAt(points, homeGymId, at));
+        return (at, homeTrendAt(points, at));
       }(),
   ];
 }
@@ -188,7 +206,6 @@ List<(DateTime, double?)> _trendLine(
 class _TrendPainter extends CustomPainter {
   _TrendPainter({
     required this.points,
-    required this.homeGymId,
     required this.trend,
     required this.unit,
     required this.ink,
@@ -199,7 +216,6 @@ class _TrendPainter extends CustomPainter {
   });
 
   final List<GymTrendPoint> points;
-  final int homeGymId;
   final List<(DateTime, double?)> trend;
   final WeightUnit unit;
   final Color ink;
@@ -293,7 +309,7 @@ class _TrendPainter extends CustomPainter {
       ..strokeWidth = 1.2;
     for (final point in points) {
       final at = x(point.date);
-      if (point.gymId == homeGymId) {
+      if (point.onBaseline) {
         canvas.drawCircle(Offset(at, y(point.logged)), 2.7, dot);
         continue;
       }

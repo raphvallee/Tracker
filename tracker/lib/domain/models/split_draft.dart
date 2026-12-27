@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/hold_time.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/superset.dart';
+import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 
@@ -297,14 +298,16 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
   /// Whether no set can be added.
   bool get isFull => sets.length >= maxRowSets;
 
-  /// Adds a working set copying the last one's reps ([fallback] when there
-  /// is none), without its instructions.
+  /// Adds a working set copying the reps of the last working one (see
+  /// [setToCopy], [fallback] when there is none), without its instructions.
   ExerciseDraft addSet(SetTarget fallback) => isFull
       ? this
       : copyWith(
           sets: [
             ...sets,
-            (sets.isEmpty ? fallback : sets.last)
+            (sets.isEmpty
+                    ? fallback
+                    : setToCopy(sets, isWarmup: (set) => set.warmup))
                 .withWarmup(false)
                 .withInstructions(''),
           ],
