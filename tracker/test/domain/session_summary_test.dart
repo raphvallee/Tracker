@@ -29,6 +29,10 @@ void main() {
       expect(top?.reps, 9);
     });
 
+    test('warm-ups are never the top set', () {
+      expect(topSetOf([_set(1, 60, 8, warmup: true)]), isNull);
+    });
+
     test('picks the longest hold of a timed exercise, not the heaviest', () {
       final top = topSetOf([_set(1, 10, 45), _set(1, 0, 75)], timed: true);
       expect(top?.reps, 75);

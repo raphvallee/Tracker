@@ -302,7 +302,7 @@ GraphHeadline _graphHeadline(
       value: number(latest),
       note: shortDateLabel(last.date),
       record: series.metric == GraphMetric.record1rm
-          ? series.sessions.lastWhere((session) => session.isRecord).record
+          ? series.sessions.last.record
           : null,
     );
   }

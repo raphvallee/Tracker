@@ -763,7 +763,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
             unit: settings?.unit ?? WeightUnit.kilograms,
           );
     if (!mounted) return;
-    final top = previous?.topSet;
+    final top = previous?.topSet(timed: exercise.timed);
     // Another gym's machine counts only as far as it compares with the one
     // of this workout.
     var weight = top?.weight ?? 0;

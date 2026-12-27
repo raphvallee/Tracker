@@ -2710,7 +2710,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final atGym = lane.atGym;
     final conversion = atGym?.conversion;
     final logged = atGym?.logged;
-    final top = logged?.topSet;
+    final top = logged?.topSet(timed: lane.timed);
     if (atGym == null ||
         atGym.gym == null ||
         !atGym.isMachine ||

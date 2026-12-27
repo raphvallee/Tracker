@@ -427,7 +427,6 @@ class _ExerciseBlock extends StatelessWidget {
     final beaten = record?.beaten;
     final place = beaten?.recordIn(group.sets);
     final top = topSetOf(group.sets, timed: timed);
-    final best = place == null ? top : group.sets[place];
     var working = 0;
     final rows = <Widget>[
       for (final (i, set) in group.sets.indexed)
@@ -441,7 +440,7 @@ class _ExerciseBlock extends StatelessWidget {
     return RowMotion(
       open: !folded,
       builder: (context, motion) =>
-          _block(context, rows, top, best, motion, isRecord: place != null),
+          _block(context, rows, top, motion, isRecord: place != null),
     );
   }
 
@@ -479,7 +478,6 @@ class _ExerciseBlock extends StatelessWidget {
     BuildContext context,
     List<Widget> rows,
     WorkoutSet? top,
-    WorkoutSet? best,
     RowMotionValues motion, {
     required bool isRecord,
   }) {
@@ -554,7 +552,7 @@ class _ExerciseBlock extends StatelessWidget {
                   children: rows,
                 ),
               ),
-            if (best != null && motion.open < 1)
+            if (top != null && motion.open < 1)
               _share(
                 1 - motion.open,
                 gone: !folded,
@@ -564,7 +562,7 @@ class _ExerciseBlock extends StatelessWidget {
                     children: <Widget>[
                       Flexible(
                         child: Text(
-                          'Best set ${_bestLabel(context, best)}',
+                          'Best set ${_bestLabel(context, top)}',
                           style: theme.typography.body.xs.copyWith(
                             color: muted,
                           ),

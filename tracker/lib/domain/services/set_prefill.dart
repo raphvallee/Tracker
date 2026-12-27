@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/analytics.dart';
+import 'package:tracker/domain/services/session_summary.dart';
 
 /// The sets one exercise got in the last session that logged it.
 class PreviousPerformance {
@@ -38,20 +39,8 @@ class PreviousPerformance {
     return count;
   }
 
-  /// The heaviest working set, the one with more reps among equals: what
-  /// "last time" means in one line. Null when only warm-ups were logged.
-  WorkoutSet? get topSet {
-    WorkoutSet? top;
-    for (final set in sets) {
-      if (set.isWarmup) continue;
-      if (top == null ||
-          set.weight > top.weight ||
-          (set.weight == top.weight && set.reps > top.reps)) {
-        top = set;
-      }
-    }
-    return top;
-  }
+  /// What "last time" means in one line (see [topSetOf]).
+  WorkoutSet? topSet({required bool timed}) => topSetOf(sets, timed: timed);
 
   /// The sets at [places], in that order; a place it has no set at is
   /// skipped.
@@ -163,7 +152,7 @@ const double _hardRpe = 10;
 double _effortCorrection(double reps, double? rpe, double? expected) {
   if (rpe == null || (rpe > _easyRpe && rpe < _hardRpe)) return 1;
   double capacity(double? rating) =>
-      epley1rm(weight: 1, reps: effectiveRepsOf(reps, rating));
+      wathen1rm(weight: 1, reps: effectiveRepsOf(reps, rating));
   return capacity(rpe) / capacity(expected);
 }
 

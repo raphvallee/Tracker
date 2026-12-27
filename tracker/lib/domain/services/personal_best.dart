@@ -27,24 +27,20 @@ class PersonalBest {
 
   /// The place in [sets] (one workout's, of this exercise) of its PR: the
   /// best working set when it beats this one. Only one set holds it at a
-  /// time, so a heavier one logged later takes it over.
+  /// time: a heavier one (or a longer hold) logged later takes it over, more
+  /// reps at the same weight do not.
   int? recordIn(List<WorkoutSet> sets) {
     int? best;
+    var held = value;
     for (final (i, set) in sets.indexed) {
-      if (set.isWarmup || !isBeatenBy(weight: set.weight, reps: set.reps)) {
-        continue;
+      if (set.isWarmup) continue;
+      final count = timed ? set.reps : set.weight;
+      if (count > held + _dust) {
+        best = i;
+        held = count;
       }
-      if (best == null || _ahead(set, sets[best])) best = i;
     }
     return best;
-  }
-
-  /// Among equals the other count decides, so the PR is the set the
-  /// exercise is summed up by.
-  bool _ahead(WorkoutSet set, WorkoutSet than) {
-    final (a, b) = timed ? (set.reps, than.reps) : (set.weight, than.weight);
-    if (a != b) return a > b;
-    return timed ? set.weight > than.weight : set.reps > than.reps;
   }
 
   @override

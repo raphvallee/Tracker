@@ -77,7 +77,7 @@ Set<MuscleGroup> _groupsOf(Exercise exercise) => {
 };
 
 /// The last time an exercise was trained, and its top set that day (see
-/// [topSetOf]).
+/// [topSetOf]). A day with only warm-ups of it does not count.
 class ExerciseActivity {
   const ExerciseActivity({required this.lastTrained, required this.topSet});
 
@@ -87,15 +87,17 @@ class ExerciseActivity {
 
 /// Each exercise logged in [sessions], by id, with its latest workout.
 Map<int, ExerciseActivity> exerciseActivityOf(
-  Iterable<WorkoutSession> sessions,
-) {
+  Iterable<WorkoutSession> sessions, {
+  required Set<int> timed,
+}) {
   final newestFirst = sessions.toList()
     ..sort((a, b) => b.startTime.compareTo(a.startTime));
   final found = <int, ExerciseActivity>{};
   for (final session in newestFirst) {
     for (final logged in groupByExercise(session.sets)) {
       if (found.containsKey(logged.exerciseId)) continue;
-      if (logged.topSet case final top?) {
+      if (topSetOf(logged.sets, timed: timed.contains(logged.exerciseId))
+          case final top?) {
         found[logged.exerciseId] = ExerciseActivity(
           lastTrained: session.startTime,
           topSet: top,
@@ -192,7 +194,13 @@ class ExerciseLibrary {
     required DateTime now,
   }) => ExerciseLibrary(
     exercises: exercises,
-    activity: exerciseActivityOf(sessions),
+    activity: exerciseActivityOf(
+      sessions,
+      timed: {
+        for (final exercise in exercises)
+          if (exercise.timed) exercise.id,
+      },
+    ),
     split: currentSplitOf(
       splits,
       splitVisitsOf(sessions),

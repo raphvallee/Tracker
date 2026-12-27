@@ -276,7 +276,7 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
       FItem(
         prefix: const Icon(FLucideIcons.chartLine),
         title: const Text('Progression'),
-        subtitle: const Text('Strength and volume trends across all exercises'),
+        subtitle: const Text('Volume over time across all exercises'),
         suffix: const Icon(FLucideIcons.chevronRight),
         onPress: () => pushTo(context, const ProgressionPage()),
       ),

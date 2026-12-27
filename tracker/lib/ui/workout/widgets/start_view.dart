@@ -578,9 +578,9 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
       color: theme.colors.mutedForeground,
     );
     final previous = _last[exercise.exerciseId];
-    final top = previous?.topSet;
-    final carried = carryOverLabel(previous);
     final timed = _timed.contains(exercise.exerciseId);
+    final top = previous?.topSet(timed: timed);
+    final carried = carryOverLabel(previous);
     final here = top == null || conversion == null || !conversion.isKnown
         ? null
         : convertedLoad(conversion, top.weight, weightUnitOf(context));

@@ -12,9 +12,6 @@ class ExerciseSets {
   int get workingCount => sets.where((set) => !set.isWarmup).length;
 
   int get warmupCount => sets.length - workingCount;
-
-  /// The set that stands for the exercise in one line (see [topSetOf]).
-  WorkoutSet? get topSet => topSetOf(sets);
 }
 
 /// [sets] grouped under their exercise, in the order the exercises were
@@ -31,20 +28,15 @@ List<ExerciseSets> groupByExercise(Iterable<WorkoutSet> sets) {
 }
 
 /// The heaviest working set, the one with more reps among equals; for a
-/// [timed] exercise the longest hold, the heavier among equals. When only
-/// warm-ups were logged, the top one of those. Null for no sets.
+/// [timed] exercise the longest hold, the heavier among equals. Warm-ups
+/// never are one: null when nothing else was logged.
 WorkoutSet? topSetOf(Iterable<WorkoutSet> sets, {bool timed = false}) {
   final beats = timed ? _longer : _heavier;
   WorkoutSet? top;
-  WorkoutSet? topWarmup;
   for (final set in sets) {
-    if (set.isWarmup) {
-      if (beats(set, topWarmup)) topWarmup = set;
-    } else if (beats(set, top)) {
-      top = set;
-    }
+    if (!set.isWarmup && beats(set, top)) top = set;
   }
-  return top ?? topWarmup;
+  return top;
 }
 
 bool _heavier(WorkoutSet set, WorkoutSet? than) =>
