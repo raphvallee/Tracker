@@ -6,6 +6,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
+import 'package:tracker/domain/services/fuzzy_search.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
@@ -102,10 +103,12 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
   @override
   Widget build(BuildContext context) {
     final group = _group;
+    final query = aliasedSearchWords(_query).join(' ');
     final shown = [
       for (final exercise in _all)
         if ((group == null || _inGroup(exercise, group)) &&
-            exercise.title.toLowerCase().contains(_query))
+            (exercise.title.toLowerCase().contains(query) ||
+                _machineFound(exercise, query) != null))
           exercise,
     ];
     final places = {for (final (i, e) in shown.indexed) e.id: i};
@@ -166,7 +169,12 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
             itemCount: count,
             findChildIndexCallback: (key) =>
                 key is ValueKey<int> ? places[key.value] : null,
-            itemBuilder: (context, index) => _row(shown[index]),
+            itemBuilder: (context, index) => _row(
+              shown[index],
+              shown[index].title.toLowerCase().contains(query)
+                  ? null
+                  : _machineFound(shown[index], query),
+            ),
           ),
         ),
         const KeyboardRoom(),
@@ -174,10 +182,18 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
     );
   }
 
-  /// Kept by its exercise: one read again is another object.
-  Widget _row(Exercise exercise) => _kept.part(
+  /// The machine of [exercise] whose name has [query]; null without one.
+  static String? _machineFound(Exercise exercise, String query) => exercise
+      .machines
+      .where((machine) => machine.name.toLowerCase().contains(query))
+      .firstOrNull
+      ?.name;
+
+  /// Kept by its exercise: one read again is another object. [foundBy] is
+  /// the machine it was found by, when its name does not say why it is here.
+  Widget _row(Exercise exercise, String? foundBy) => _kept.part(
     ('row', exercise.id),
-    [identityHashCode(exercise), exercise.id == widget.selectedId],
+    [identityHashCode(exercise), exercise.id == widget.selectedId, foundBy],
     () => MaxWidth(
       key: ValueKey<int>(exercise.id),
       child: FItem(
@@ -186,9 +202,11 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
             : null,
         title: Text(exercise.title),
         subtitle: Text(
-          exercise.primaryMuscle
-              .map((muscle) => muscle.scientificName)
-              .join(', '),
+          foundBy == null
+              ? exercise.primaryMuscle
+                    .map((muscle) => muscle.scientificName)
+                    .join(', ')
+              : 'Has $foundBy',
           overflow: TextOverflow.ellipsis,
         ),
         onPress: () => Navigator.of(context).pop(exercise),

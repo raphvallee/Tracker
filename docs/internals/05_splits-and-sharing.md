@@ -21,6 +21,7 @@ Splits go from phone to phone without a server: as a `.tracksplit` file, a QR co
 - **The format has a version**, the digit in `TRK2.`. Older ones must stay readable: a code in someone's chat does not update. A newer one is refused with words that say to update the app.
 - **What can be made can be shared.** The editor, sharing and backup take their sizes from [`plan_limits.dart`](../../tracker/lib/domain/models/plan_limits.dart). A limit checked in only one of them makes splits that are sent and cannot be read.
 - **What comes in is not trusted.** Payloads are size-capped, inflating included, and an unreadable one says why in plain words.
+- **A length in characters bounds nothing by itself.** One letter can carry 650,000 accents, count as one character, fit in a QR code and freeze every page that shows it. `clipText` and `TextLimitFormatter` also cap the size of each character; a limited text or field goes through them.
 - **A share is never refused for a missing or unknown muscle.** A matched exercise needs none, and a new one that nothing can give one is listed as such in the library, where its editor asks for one. Refusing would punish the friend for something the sender cannot see.
 - **Nothing is written until Import**, and then in one transaction.
 - A link longer than a QR code holds greys the code out and says so. File and text still work.

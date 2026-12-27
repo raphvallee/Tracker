@@ -22,7 +22,8 @@ class ExerciseAtGym {
   const ExerciseAtGym({
     this.exercise,
     this.gym,
-    this.home,
+    this.machines = const [],
+    this.machine,
     this.logged,
     this.previous,
     this.conversion,
@@ -34,20 +35,25 @@ class ExerciseAtGym {
   /// The workout's gym; null without one.
   final Gym? gym;
 
-  /// The primary gym, the one every factor is measured against.
-  final Gym? home;
+  /// The machines to choose from at [gym]; empty while it has just the one,
+  /// without a name.
+  final List<ExerciseMachine> machines;
 
-  /// Last time's sets as logged, at the gym they were done at.
+  /// The one the next sets are done on: the one picked for this workout,
+  /// else the one last used here. Null without [machines].
+  final ExerciseMachine? machine;
+
+  /// Last time's sets as logged, on the machine they were done on.
   final PreviousPerformance? logged;
 
-  /// Last time's sets as they read at [gym]: [logged] converted, else
-  /// [logged] itself. Null for a machine not measured at both gyms: its
-  /// weights say nothing about this one, so nothing is suggested.
+  /// Last time's sets as they read here: [logged] converted, else
+  /// [logged] itself. Null where [machineWeight] refuses them: they say
+  /// nothing about this machine, so nothing is suggested.
   final PreviousPerformance? previous;
 
-  /// How [logged] carries from the gym it was done at to [gym]; null at
-  /// the same gym or for what is not a machine. A machine not measured at
-  /// both gyms has one that does not convert ([GymConversion.isKnown]).
+  /// How [logged] carries from the machine it was done on to this one; null
+  /// on the same one or for what is no machine. Two that are not both
+  /// measured have one that does not convert ([GymConversion.isKnown]).
   final GymConversion? conversion;
 
   /// The same with [previous] in the order [row]'s sets stand beside it.
@@ -56,19 +62,36 @@ class ExerciseAtGym {
       : ExerciseAtGym(
           exercise: exercise,
           gym: gym,
-          home: home,
+          machines: machines,
+          machine: machine,
           logged: logged,
           previous: row.lastTime(previous),
           conversion: conversion,
           effectiveReps: effectiveReps,
         );
 
-  /// Whether [previous] is [logged] converted for [gym].
+  /// Whether there is a last time whose weights say nothing here.
+  bool get incomparable => logged != null && previous == null;
+
+  /// Whether [previous] is [logged] converted.
   bool get converted => conversion?.isKnown ?? false;
 
   /// Whether rated sets count their reps in reserve (the setting): a set
   /// rated very easy or very hard then moves the pending rows too.
   final bool effectiveReps;
+
+  /// Whether [set] was done on the machine of the next ones: only then does
+  /// its weight say anything about theirs.
+  bool isOnMachine(ActiveSet set) =>
+      machines.isEmpty || (set.machineId ?? _earlierId) == machine?.id;
+
+  /// The machine that stands for sets logged before there were any here.
+  int? get _earlierId {
+    for (final machine in machines) {
+      if (machine.earlier) return machine.id;
+    }
+    return null;
+  }
 
   /// A machine or a cable: its weights differ from gym to gym.
   bool get isMachine {
@@ -82,19 +105,8 @@ class ExerciseAtGym {
     final exercise = this.exercise;
     return gym == null || exercise == null
         ? null
-        : setupNoteOf(gym, exercise.id);
+        : setupNoteOf(gym, exercise.id, setupId: setupIdOf(machine));
   }
-}
-
-/// [kilograms] at the gym [conversion] comes from as kilograms at its gym,
-/// rounded to a load the machine makes. Unchanged when the factors match.
-double convertedLoad(
-  GymConversion conversion,
-  double kilograms,
-  WeightUnit unit,
-) {
-  final converted = conversion.convert(kilograms);
-  return converted == kilograms ? kilograms : roundToLoad(converted, unit);
 }
 
 /// The placeholder for pending row [index] once some sets are [logged]:
@@ -163,11 +175,16 @@ class WithExerciseAtGym extends StatefulWidget {
     super.key,
     required this.exerciseId,
     required this.gymId,
+    this.machineId,
     required this.builder,
   });
 
   final int exerciseId;
   final int? gymId;
+
+  /// The machine picked, among the exercise's own; null for the one it was
+  /// last done on at this gym.
+  final int? machineId;
   final Widget Function(BuildContext context, ExerciseAtGym? atGym) builder;
 
   @override
@@ -178,9 +195,9 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym>
     with DataRefresh {
   StreamSubscription<List<Gym>>? _subscription;
   List<Gym>? _gyms;
-  PreviousPerformance? _logged;
+  LastTime? _last;
   Exercise? _exercise;
-  int? _loadedFor;
+  (int, int?, int?)? _loadedFor;
   TrainingBlock? _loadedForBlock;
   WeightUnit? _loadedForUnit;
   bool _loaded = false;
@@ -209,12 +226,16 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym>
   }
 
   void _load(TrainingBlock? block, WeightUnit unit) {
-    if (_loadedFor == widget.exerciseId &&
+    final key = (widget.exerciseId, widget.gymId, widget.machineId);
+    if (_loadedFor == key &&
         _loadedForBlock == block &&
         _loadedForUnit == unit) {
       return;
     }
-    _loadedFor = widget.exerciseId;
+    // Another machine of the same exercise: what is shown stays until it is
+    // read, so nothing blinks.
+    final another = _loadedFor?.$1 != key.$1;
+    _loadedFor = key;
     _loadedForBlock = block;
     _loadedForUnit = unit;
     final repo = RepositoryScope.maybeOf(context);
@@ -225,7 +246,7 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym>
     _subscription ??= repo.gyms.watchAll().listen((gyms) {
       if (mounted) setState(() => _gyms = gyms);
     });
-    _loaded = false;
+    if (another) _loaded = false;
     unawaited(_read(repo, block, unit));
   }
 
@@ -235,18 +256,25 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym>
     WeightUnit unit,
   ) async {
     final id = widget.exerciseId;
-    final (logged, exercise) = await (
-      blockPreviousPerformance(repo, id, block: block, unit: unit),
-      repo.exercises.getById(id),
-    ).wait;
+    final key = _loadedFor;
+    final exercise = await repo.exercises.getById(id);
+    final last = await lastTimeAt(
+      repo,
+      id,
+      exercise: exercise,
+      gymId: widget.gymId,
+      picked: widget.machineId,
+      block: block,
+      unit: unit,
+    );
     if (!mounted ||
-        _loadedFor != id ||
+        _loadedFor != key ||
         _loadedForBlock != block ||
         _loadedForUnit != unit) {
       return;
     }
     setState(() {
-      _logged = logged;
+      _last = last;
       _exercise = exercise;
       _loaded = true;
     });
@@ -280,38 +308,27 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym>
     final gyms = _gyms;
     if (!_loaded || gyms == null) return widget.builder(context, null);
     final effectiveReps = countsEffectiveReps(context);
-    final from = (gyms, _exercise, _logged, widget.gymId, unit, effectiveReps);
+    final from = (gyms, _exercise, _last, widget.gymId, unit, effectiveReps);
     if (_built case final built? when built.$1 == from) {
       return widget.builder(context, built.$2);
     }
     Gym? gym;
-    Gym? home;
     for (final candidate in gyms) {
       if (candidate.id == widget.gymId) gym = candidate;
-      if (candidate.isPrimary) home = candidate;
     }
     final exercise = _exercise;
-    final logged = _logged;
-    final conversion = gymConversionOf(
-      converts: exercise != null && convertsAcrossGyms(exercise),
-      gyms: gyms,
-      exerciseId: widget.exerciseId,
-      fromGymId: logged?.gymId,
-      toGymId: widget.gymId,
-    );
+    final last = _last;
+    final read = last?.readAt(exercise, gyms, unit);
     final atGym = ExerciseAtGym(
       exercise: exercise,
       gym: gym,
-      home: home,
-      logged: logged,
-      previous: logged == null || conversion == null
-          ? logged
-          : !conversion.isKnown
-          ? null
-          : logged.withWeights(
-              (kilograms) => convertedLoad(conversion, kilograms, unit),
-            ),
-      conversion: conversion,
+      machines: exercise == null
+          ? const []
+          : machinesAt(exercise, widget.gymId),
+      machine: last?.machine,
+      logged: read?.logged,
+      previous: read?.previous,
+      conversion: read?.conversion,
       effectiveReps: effectiveReps,
     );
     _built = (from, atGym);

@@ -184,6 +184,22 @@ SplitDiff diffSplit(
   return diff;
 }
 
+/// A set's reps, with how to do it when it says.
+String _instructed(SetTarget set, {required bool timed}) =>
+    set.instructions.isEmpty
+    ? set.describe(timed: timed)
+    : '${set.describe(timed: timed)}: ${set.instructions}';
+
+/// The instructions a row's sets carry, to follow a summary of their reps.
+String _instructionsOf(List<SetTarget> sets) => [
+  for (final (i, set) in sets.indexed)
+    if (set.instructions.isNotEmpty)
+      '. ${_upperFirst(setNameAt(sets, i))}: ${set.instructions}',
+].join();
+
+String _upperFirst(String text) =>
+    '${text[0].toUpperCase()}${text.substring(1)}';
+
 void _diffDay(
   SplitDiff diff,
   List<SplitChange> changes,
@@ -231,7 +247,8 @@ void _diffDay(
         group: group,
         title: 'Removed ${gone.nameWith(nameOf)}',
         detail:
-            'It had ${_lowerFirst(setsSummary(gone.sets, timed: timedIds.contains(gone.exerciseId)))}',
+            'It had ${_lowerFirst(setsSummary(gone.sets, timed: timedIds.contains(gone.exerciseId)))}'
+            '${_instructionsOf(gone.sets)}',
       ),
     );
   }
@@ -258,7 +275,8 @@ void _diffDay(
           title: 'Added $name',
           detail:
               '${setsSummary(exercise.sets, timed: timed)}, '
-              '${ordinal(k + 1)} in the day',
+              '${ordinal(k + 1)} in the day'
+              '${_instructionsOf(exercise.sets)}',
         ),
       );
       continue;
@@ -286,7 +304,7 @@ void _diffDay(
           kind: SplitChangeKind.removed,
           group: group,
           title: '$name, removed ${setNameAt(saved, s)}',
-          detail: 'It was ${saved[s].describe(timed: timed)}',
+          detail: 'It was ${_instructed(saved[s], timed: timed)}',
         ),
       );
       (diff.changedExercises[dayIndex] ??= {}).add(k);
@@ -301,14 +319,14 @@ void _diffDay(
           kind: SplitChangeKind.added,
           group: group,
           title: '$name, added ${setNameAt(sets, s)}',
-          detail: sets[s].describe(timed: timed),
+          detail: _instructed(sets[s], timed: timed),
         );
       } else if (s >= sets.length) {
         change = SplitChange(
           kind: SplitChangeKind.removed,
           group: group,
           title: '$name, removed ${setNameAt(saved, s)}',
-          detail: 'It was ${saved[s].describe(timed: timed)}',
+          detail: 'It was ${_instructed(saved[s], timed: timed)}',
         );
       } else if (!saved[s].sameReps(sets[s])) {
         change = SplitChange(

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/date_time_format.dart';
+import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
@@ -16,6 +18,7 @@ import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/session_changes.dart';
 import 'package:tracker/domain/services/session_summary.dart';
@@ -45,6 +48,7 @@ import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
@@ -57,7 +61,10 @@ import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/ui/workout/widgets/block_previous.dart';
+import 'package:tracker/ui/workout/widgets/machine_picker.dart';
+import 'package:tracker/ui/workout/widgets/swap_parts.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 import 'package:tracker/utils/decimal_input.dart';
 import 'package:tracker/utils/duration_input.dart';
@@ -96,7 +103,9 @@ class SessionEditPage extends StatefulWidget {
 enum _Field { weight, reps }
 
 class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
-  late SessionDraft _draft = SessionDraft.of(widget.session);
+  /// The saved workout the draft was made from.
+  late WorkoutSession _saved = widget.session;
+  late SessionDraft _draft = SessionDraft.of(_saved);
 
   /// A stable id per draft set, in the same order: rows keep their state
   /// while sets are added and removed around them.
@@ -109,7 +118,24 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   ({String label, int? row, SessionDraft draft, List<int> rowIds})? _undo;
 
   /// The set row opened up for editing.
-  int? _openId;
+  int? get _openId => _openRowId;
+  set _openId(int? id) {
+    _openRowId = id;
+    if (id == null) _catchUpOnClose();
+  }
+
+  int? _openRowId;
+
+  /// A change elsewhere waits for the open row or the edits to go.
+  bool _missed = false;
+
+  void _catchUpOnClose() {
+    if (!_missed) return;
+    // Once the row's values are committed and the frame built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) markStale();
+    });
+  }
 
   List<Gym> _gyms = const [];
   Map<int, String> _names = {};
@@ -118,14 +144,17 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   /// their weight is optional.
   Set<int> _timed = {};
 
+  /// The exercises by id, for the machines each is done on.
+  Map<int, Exercise> _exercisesById = {};
+
   /// What each exercise has to beat for a PR in this workout, and the draft
   /// they were read for.
-  Map<int, PersonalBest> _bests = const {};
+  Map<int, ExerciseBests> _bests = const {};
   Object? _bestsFor;
 
   /// The places in the draft of its PRs, for the draft and the bests they
   /// were last worked out from.
-  (SessionDraft, Map<int, PersonalBest>, Set<int>)? _records;
+  (SessionDraft, Map<int, ExerciseBests>, Set<int>)? _records;
   bool _didLoad = false;
 
   /// Saving or deleting: the page waits on the repository.
@@ -197,8 +226,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       _bests = {
         for (final MapEntry(key: id, value: record) in personalRecordsOf(
           context,
-        ).inSession(widget.session.id).entries)
-          id: record.beaten,
+        ).inSession(_saved.id).entries)
+          id: record.bests,
       };
     }
     _followBests();
@@ -226,7 +255,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           before: before,
           gymId: gymId,
           unit: unit,
-          exceptSessionId: widget.session.id,
+          exceptSessionId: _saved.id,
         );
         if (mounted && _bestsFor == key) setState(() => _bests = bests);
       } catch (error, stackTrace) {
@@ -279,28 +308,113 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   @override
   List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.sessions.watchChanges(),
     repo.exercises.watchChanges(),
     repo.gyms.watchChanges(),
   ];
 
   @override
-  void refreshData() => setState(() {
-    _folded.clear();
-    _readNames();
-    _bestsFor = null;
-    _followBests();
-  });
+  void refreshData() {
+    if (_busy) return;
+    final fresh = _readSaved();
+    // With nothing edited the page follows; edits are kept, and [_save]
+    // says what happened.
+    final idle = _openId == null && _changes == 0;
+    _missed = !idle && (fresh == null || !sameWorkout(fresh, _saved));
+    if (fresh == null) {
+      if (idle && (ModalRoute.of(context)?.isCurrent ?? false)) _leaveGone();
+      return;
+    }
+    setState(() {
+      if (idle && !sameWorkout(fresh, _saved)) _load(fresh);
+      _folded.clear();
+      _readNames();
+      _bestsFor = null;
+      _followBests();
+    });
+  }
+
+  /// The workout as saved now; null once it was deleted or restored.
+  WorkoutSession? _readSaved() {
+    final repo = RepositoryScope.maybeOf(context);
+    if (repo == null) return _saved;
+    return repo.sessions.getByIdsSync([_saved.id]).firstOrNull;
+  }
+
+  void _load(WorkoutSession session) {
+    _saved = session;
+    _draft = SessionDraft.of(session);
+    _rowIds = _freshRowIds();
+    _undo = null;
+    _openId = null;
+    _weightError = null;
+    _repsError = null;
+  }
+
+  /// The workout left History elsewhere: saving would bring it back.
+  void _leaveGone() {
+    showFToast(
+      context: context,
+      title: const Text('This workout is no longer in History.'),
+      duration: const Duration(seconds: 4),
+    );
+    Navigator.of(context).pop(const SessionDeleted());
+  }
+
+  /// Save of edits to a workout that left History: they are kept until the
+  /// person lets go of them.
+  Future<void> _turnDownGone() async {
+    final discard = await showConfirmSheet(
+      context,
+      title: 'Workout no longer in History',
+      message:
+          'It was deleted or restored somewhere else after you opened it, so '
+          'these edits cannot be saved.',
+      confirmLabel: 'Discard my edits',
+      cancelLabel: 'Keep reading',
+      tone: ConfirmTone.destructive,
+    );
+    if (discard && mounted) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      Navigator.of(context).pop(const SessionDeleted());
+    }
+  }
+
+  /// Exercises added here and deleted since: saved, they would name nothing.
+  Set<int> _deletedSinceAdded(TrackerRepository repo) {
+    final added = {for (final set in _draft.sets) set.exerciseId}
+      ..removeAll({for (final set in _saved.sets) set.exerciseId});
+    return added..removeAll(repo.exercises.getTitlesSync(added).keys);
+  }
+
+  /// The workout was changed elsewhere since the draft was made: it is never
+  /// written over, so the edits go or the person keeps reading them.
+  Future<void> _turnDownStale(WorkoutSession fresh) async {
+    final load = await showConfirmSheet(
+      context,
+      title: 'Workout changed elsewhere',
+      message:
+          'It was saved somewhere else after you opened it, so these edits '
+          'cannot be saved over it.',
+      confirmLabel: 'Discard my edits',
+      cancelLabel: 'Keep reading',
+      tone: ConfirmTone.destructive,
+    );
+    if (load && mounted) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() => _load(fresh));
+      _followBests();
+    }
+  }
 
   /// A handful of names and gyms, read at once: the first frame shows them.
   void _readNames() {
     final repo = RepositoryScope.maybeOf(context);
     // Added and removed exercises included: Undo can bring either back.
-    final ids = {
-      ...widget.session.sets.map((set) => set.exerciseId),
-      ..._names.keys,
-    };
+    final ids = {..._saved.sets.map((set) => set.exerciseId), ..._names.keys};
     _names = {..._names, ...?repo?.exercises.getTitlesSync(ids)};
     _timed = {...?repo?.exercises.getTimedSync(ids)};
+    _exercisesById = {...?repo?.exercises.getByIdsSync(ids)};
     try {
       _gyms = repo?.gyms.getAllSync() ?? const [];
     } on Object catch (error, stackTrace) {
@@ -327,7 +441,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       : settingsOf(context, DisplaySetting.numberEntry)?.numberEntry ??
             NumberEntry.keypadSteppers;
 
-  int get _changes => sessionChangeCount(widget.session, _draft);
+  int get _changes => sessionChangeCount(_saved, _draft);
 
   String _nameOf(int exerciseId) =>
       _names[exerciseId] ?? 'Exercise $exerciseId';
@@ -462,7 +576,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         check: (time) {
           final end = _draft.endTime;
           return end != null && time.isAfter(end)
-              ? 'It cannot start after it ended, at ${timeLabel(end)}.'
+              ? 'It cannot start after it ended, at ${timeLabel(end, dateFormatOf(context))}.'
               : null;
         },
       ),
@@ -479,7 +593,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         initial: _draft.endTime ?? _draft.startTime,
         check: (time) => time.isBefore(_draft.startTime)
             ? 'It cannot end before it started, at '
-                  '${timeLabel(_draft.startTime)}.'
+                  '${timeLabel(_draft.startTime, dateFormatOf(context))}.'
             : null,
       ),
     );
@@ -495,7 +609,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         end.year == start.year &&
         end.month == start.month &&
         end.day == start.day;
-    return sameDay ? timeLabel(end) : dateTimeLabel(end);
+    final format = dateFormatOf(context);
+    return sameDay ? timeLabel(end, format) : dateTimeLabel(end, format);
   }
 
   // Sets ----------------------------------------------------------------
@@ -619,13 +734,23 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     });
   }
 
-  void _addSet(int exerciseId, {double weight = 0, double reps = 1}) {
+  void _addSet(
+    int exerciseId, {
+    double weight = 0,
+    double reps = 1,
+    int? machineId,
+  }) {
     final at = _draft.addedSetIndex(exerciseId);
     final rowId = _nextRowId++;
     final isNew = !_draft.sets.any((set) => set.exerciseId == exerciseId);
     _remember('${isNew ? 'Exercise' : 'Set'} added, ${_nameOf(exerciseId)}');
     setState(() {
-      _draft = _draft.addSet(exerciseId, weight: weight, reps: reps);
+      _draft = _draft.addSet(
+        exerciseId,
+        weight: weight,
+        reps: reps,
+        machineId: machineId,
+      );
       _rowIds.insert(at, rowId);
     });
     _openRow(rowId);
@@ -642,28 +767,98 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (exercise == null || !mounted) return;
     _names[exercise.id] = exercise.title;
     if (exercise.timed) _timed.add(exercise.id);
+    _exercisesById[exercise.id] = exercise;
     if (_draft.sets.any((set) => set.exerciseId == exercise.id)) {
       _addSet(exercise.id);
       return;
     }
     // Start from last time's top set (inside the current block, or carried
     // over from the last block), so the new set needs a nudge at most.
-    final previous = repo == null
-        ? null
-        : await blockPreviousPerformance(
-            repo,
-            exercise.id,
-            block: settings?.currentBlock,
-            unit: settings?.unit ?? WeightUnit.kilograms,
-          );
+    final unit = settings?.unit ?? WeightUnit.kilograms;
+    final (last, gyms) = repo == null
+        ? (const LastTime(), const <Gym>[])
+        : await (
+            lastTimeAt(
+              repo,
+              exercise.id,
+              exercise: exercise,
+              gymId: _draft.gymId,
+              block: settings?.currentBlock,
+              unit: unit,
+            ),
+            repo.gyms.getAll(),
+          ).wait;
     if (!mounted) return;
-    final top = previous?.topSet;
+    // Another machine's weight counts only as far as it compares with the
+    // one of this workout.
+    final read = last.readAt(exercise, gyms, unit);
+    final top = read.logged?.topSet;
     _addSet(
       exercise.id,
-      weight: top?.weight ?? 0,
+      weight: read.previous?.topSet?.weight ?? 0,
+      machineId: last.machine?.id,
       reps:
           top?.reps ??
           (exercise.timed ? 30 : (settings?.defaultReps ?? 8).toDouble()),
+    );
+  }
+
+  /// Says which machine every set of [exerciseId] was done on.
+  Future<void> _pickMachine(Exercise exercise) async {
+    _closeRow();
+    final sets = _draft.sets.where((set) => set.exerciseId == exercise.id);
+    final gymId = _draft.gymId;
+    final id = await showMachinePicker(
+      context,
+      exercise: exercise,
+      gymId: gymId,
+      selectedId: _machineOf(exercise, sets.first.machineId)?.id,
+      loggedEarlier: sets.any((set) => set.machineId == null),
+      live: false,
+    );
+    if (id == null || !mounted) return;
+    // One just added is not in the exercise as last read.
+    setState(_readNames);
+    if (sets.every((set) => set.machineId == id)) return;
+    _change(
+      'Machine changed, ${_nameOf(exercise.id)}',
+      (draft) => draft.copyWith(
+        sets: [
+          for (final set in draft.sets)
+            set.exerciseId == exercise.id ? set.copyWith(machineId: id) : set,
+        ],
+      ),
+    );
+  }
+
+  /// The machine a set naming [machineId] was done on at the draft's gym.
+  ExerciseMachine? _machineOf(Exercise exercise, int? machineId) => machineById(
+    exercise,
+    machineSlotOf(
+      exercise,
+      machineId: machineId,
+      gymId: _draft.gymId,
+    ).machineId,
+  );
+
+  /// Which machine an exercise was done on, under its name; nothing while
+  /// its machines have no names.
+  Widget? _machineLine(int exerciseId, List<int> indices) {
+    final exercise = _exercisesById[exerciseId];
+    if (exercise == null || !convertsAcrossGyms(exercise)) return null;
+    final used = machinesUsedLabel(exercise, [
+      for (final i in indices)
+        _machineOf(exercise, _draft.sets[i].machineId)?.id,
+    ]);
+    if (used == null && machinesAt(exercise, _draft.gymId).isEmpty) return null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 0, 2, 4),
+      child: SwapNotice(
+        icon: machineIcon,
+        text: used ?? 'No machine said',
+        action: 'Change',
+        onPress: () => _pickMachine(exercise),
+      ),
     );
   }
 
@@ -796,7 +991,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final index = _rowIds.indexOf(rowId);
     if (index < 0) return;
     final set = _draft.sets[index];
-    final saved = savedSetOf(widget.session, set);
+    final saved = savedSetOf(_saved, set);
     final kilograms =
         saved != null &&
             _displayWeight(saved.weight) == formatDecimal(displayed)
@@ -1231,7 +1426,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   /// Asks before the draft goes, listing what each change goes back to.
   Future<bool> _confirmDiscard() async {
-    final changes = sessionChanges(widget.session, _draft);
+    final changes = sessionChanges(_saved, _draft);
     _discarding = true;
     try {
       return await showConfirmSheet(
@@ -1251,7 +1446,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   }
 
   ConfirmRow _changeRow(SessionChange change) {
-    final saved = widget.session;
+    final saved = _saved;
     switch (change) {
       case FieldChange(:final field):
         final (title, before, after) = switch (field) {
@@ -1259,8 +1454,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           SessionField.gym => ('Gym', _gymLabel, _gymNameOf(saved.gymId)),
           SessionField.start => (
             'Started',
-            dateTimeLabel(_draft.startTime),
-            dateTimeLabel(saved.startTime),
+            dateTimeLabel(_draft.startTime, dateFormatOf(context)),
+            dateTimeLabel(saved.startTime, dateFormatOf(context)),
           ),
           SessionField.end => (
             'Ended',
@@ -1276,6 +1471,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         final rated = edited && draft.rpe != was.rpe;
         final retyped = edited && draft.warmup != was.isWarmup;
         final noted = edited && draft.note != was.setNote;
+        final moved = edited && draft.machineId != was.machineId;
         String label(
           double kilograms,
           double reps,
@@ -1283,6 +1479,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           bool warmup,
           SetNote? note,
           SetNote? other,
+          int? machineId,
         ) => [
           setLabel(context, kilograms, reps, timed: _isTimed(exerciseId)),
           if (rated)
@@ -1291,6 +1488,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                 : effortLabel(effortScaleOf(context), rpe),
           if (retyped) warmup ? 'warm-up' : 'working set',
           if (noted) _noteWords(note, other),
+          if (moved) _onMachine(exerciseId, machineId),
         ].join(', ');
         return ConfirmRow(
           // The number never wraps away from its "set".
@@ -1305,6 +1503,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                   draft.warmup,
                   draft.note,
                   was?.setNote,
+                  draft.machineId,
                 ),
           after: was == null
               ? 'Removed'
@@ -1315,9 +1514,20 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                   was.isWarmup,
                   was.setNote,
                   draft?.note,
+                  was.machineId,
                 ),
         );
     }
+  }
+
+  /// "on Hammer Strength", for a set whose machine changed.
+  String _onMachine(int exerciseId, int? machineId) {
+    final name = machineById(
+      _exercisesById[exerciseId] ??
+          Exercise(title: '', primaryMuscle: const [], equipment: const []),
+      machineId,
+    )?.name;
+    return name == null ? 'no machine said' : 'on $name';
   }
 
   Future<void> _askDiscard() async {
@@ -1327,7 +1537,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   void _discard() {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      _draft = SessionDraft.of(widget.session);
+      _draft = SessionDraft.of(_saved);
       _rowIds = _freshRowIds();
       _undo = null;
       _openId = null;
@@ -1341,8 +1551,23 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     // A value still in its field is part of the draft: commit it first (it
     // may ask about it), and keep the page open while it is not valid.
     if (!await _commitOpen() || !mounted) return;
-    final updated = _draft.applyTo(widget.session);
+    final fresh = _readSaved();
+    if (fresh == null) return _turnDownGone();
+    if (!sameWorkout(fresh, _saved)) return _turnDownStale(fresh);
     final repo = RepositoryScope.maybeOf(context);
+    if (repo != null) {
+      if (_deletedSinceAdded(repo).firstOrNull case final id?) {
+        showFToast(
+          context: context,
+          title: Text(
+            '${_nameOf(id)} was deleted. Remove its sets to save the workout.',
+          ),
+          duration: const Duration(seconds: 4),
+        );
+        return;
+      }
+    }
+    final updated = _draft.applyTo(fresh);
     final effectiveReps = countsEffectiveReps(context);
     setState(() => _busy = true);
     try {
@@ -1367,12 +1592,12 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   Future<void> _delete() async {
     if (_busy) return;
-    final session = widget.session;
+    final session = _saved;
     final confirmed = await showConfirmSheet(
       context,
       title: 'Delete ${session.title}?',
       message:
-          '${timeRangeLabel(session.startTime, session.endTime)}. This '
+          '${timeRangeLabel(session.startTime, session.endTime, dateFormatOf(context))}. This '
           "can't be undone.",
       confirmLabel: 'Delete workout',
       cancelLabel: 'Keep workout',
@@ -1480,10 +1705,13 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                             _draft.gymId,
                             _gymLabel,
                             _draft.startTime,
-                            dateTimeLabel(_draft.startTime),
+                            dateTimeLabel(
+                              _draft.startTime,
+                              dateFormatOf(context),
+                            ),
                             _draft.endTime,
                             _endLabel,
-                            widget.session,
+                            _saved,
                             context.theme,
                           ], () => _fieldsCard(context)),
                           ..._exercises(context),
@@ -1550,7 +1778,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   );
 
   Widget _fieldsCard(BuildContext context) {
-    final saved = widget.session;
+    final saved = _saved;
     return ItemCard(
       divider: .full,
       children: <FItemMixin>[
@@ -1571,9 +1799,11 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         _valueRow(
           context,
           title: 'Started',
-          value: dateTimeLabel(_draft.startTime),
+          value: dateTimeLabel(_draft.startTime, dateFormatOf(context)),
           changed: !_draft.startTime.isAtSameMomentAs(saved.startTime),
           onPress: _pickStart,
+          // With a year and AM or PM it is wider than a small phone.
+          maxLines: 2,
         ),
         _valueRow(
           context,
@@ -1581,6 +1811,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           value: _endLabel,
           changed: _draft.endTime != saved.endTime,
           onPress: _pickEnd,
+          maxLines: 2,
         ),
       ],
     );
@@ -1593,6 +1824,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     required String value,
     required bool changed,
     required VoidCallback onPress,
+    int maxLines = 1,
   }) {
     final theme = context.theme;
     final muted = theme.colors.mutedForeground;
@@ -1606,7 +1838,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           Expanded(
             child: Text(
               value,
-              maxLines: 1,
+              maxLines: maxLines,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.end,
               style: TextStyle(color: muted),
@@ -1662,6 +1894,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
             ],
           ),
         ),
+        ?_machineLine(exerciseId, indices),
         for (final index in indices)
           LaterFrame(
             key: ValueKey('edit-set-${_rowIds[index]}'),
@@ -1702,7 +1935,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   Widget _setRow(BuildContext context, int index) {
     final rowId = _rowIds[index];
     final set = _draft.sets[index];
-    final saved = savedSetOf(widget.session, set);
+    final saved = savedSetOf(_saved, set);
     final edited = saved != null && set.differsFrom(saved);
     final label = _labelOf(index);
     final open = rowId == _openId;
@@ -1785,6 +2018,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           TextSpan(text: type),
           if (saved.setNote != set.note)
             TextSpan(text: ', ${_noteWords(saved.setNote, set.note)}'),
+          if (saved.machineId != set.machineId)
+            TextSpan(
+              text: ', ${_onMachine(saved.exerciseId, saved.machineId)}',
+            ),
         ],
       ),
       maxLines: 1,
@@ -2455,9 +2692,18 @@ class _TimeSheetState extends State<_TimeSheet> {
     Navigator.of(context).pop(_picked);
   }
 
+  /// A day of the wheel, without its year: "Today", "Mon 9 Nov".
+  static String _dayOf(DateTime date, DateTimeFormat format) {
+    final now = DateTime.now();
+    return calendarDaysBetween(date, now) == 0
+        ? 'Today'
+        : shortDateLabel(date, format, now: date);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final format = dateFormatOf(context);
     return EditSheet(
       title: widget.title,
       onAction: _save,
@@ -2467,13 +2713,18 @@ class _TimeSheetState extends State<_TimeSheet> {
         children: <Widget>[
           SizedBox(
             height: 200,
-            child: FDateTimePicker(
-              control: .managed(
-                initial: widget.initial,
-                onChange: (value) => setState(() {
-                  _picked = value;
-                  _error = null;
-                }),
+            child: DateFormatLocale(
+              format: format,
+              child: FDateTimePicker(
+                hour24: format.hour24,
+                dateBuilder: (_, date, _) => Text(_dayOf(date, format)),
+                control: .managed(
+                  initial: widget.initial,
+                  onChange: (value) => setState(() {
+                    _picked = value;
+                    _error = null;
+                  }),
+                ),
               ),
             ),
           ),

@@ -12,7 +12,7 @@ Every workout screen docks its one next step at the bottom (Start, Continue, Log
 
 - **Only Log logs.** That is the dock's button or the keypad's. Leaving a field, tapping another row or closing the keypad never logs a set. What was typed waits in its row, also after leaving the page or a restart (`setTyped`).
 - **A logged set is edited in place.** Leaving its row saves the edit.
-- **A deleted set can be taken back** from a strip over the dock, for as long as its page is open. A page that closes on a logged set with both fields cleared keeps the set, as it could not offer that.
+- **A deleted set can be taken back** from a strip over the dock, for as long as its page is open. Leaving a logged set's row with a field blanked takes the set back out, so a skipped set stays not completed rather than completed over an error.
 - **Logging keeps the flow going.** The keypad stays up and moves to the next set that is due.
 - Unlikely values (a negative or very heavy weight, very many reps) ask first. The answer that means "change it" goes back to that field.
 
@@ -27,7 +27,7 @@ Starting a day copies it. Adding or deleting a set, swapping an exercise, taking
 
 ## What a row suggests
 
-A pending row shows last time's values in grey, or the plan's target. Last time means last time in the current training block, else the block's carry-over ([training blocks](./07_training-blocks.md)), converted when the machine was used at another gym ([gym factors](./06_gym-factors.md)). A machine that is not measured at both gyms suggests nothing: no number is better than a wrong one.
+A pending row shows last time's values in grey, or the plan's target. Last time means last time in the current training block, else the block's carry-over ([training blocks](./07_training-blocks.md)), converted when it was done on another machine ([gym factors](./06_gym-factors.md)). A machine that is not measured at both gyms suggests nothing: no number is better than a wrong one.
 
 Once a working set is logged at another weight than last time's, the rows after it continue from there. The rules are in [`set_prefill.dart`](../../tracker/lib/domain/services/set_prefill.dart).
 
@@ -56,11 +56,12 @@ The rules are in [`personal_best.dart`](../../tracker/lib/domain/services/person
 - Training blocks do not matter: a PR is over the whole history.
 - One set of a workout holds the PR. A heavier one logged later takes it over.
 - A PR stays one after a later workout beats it.
-- A machine at another gym counts converted, or not at all when it is not measured.
+- A set on another machine counts converted, or not at all when it is not measured. A set has to beat the best of its own machine.
 
 ## Finishing
 
 - With nothing logged there is nothing to decide: the workout ends at once, and the start screen offers Undo.
 - With anything logged a sheet always asks. Discarding is not on it, only in the overview's menu, and it asks nothing there: the workout can be brought back (below), so the tap is the decision.
+- What is logged or corrected while the save runs is saved with it: the workout only goes once the saved copy matches.
 - If saving fails, the workout stays the running one and says so. The gym factors are worked out again after the save, and a failure there never undoes it.
 - A saved or discarded workout can be brought back from History. Restoring takes the saved session out of History first, so saving it again cannot make a second one.

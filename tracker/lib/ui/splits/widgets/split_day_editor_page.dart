@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
@@ -38,6 +37,7 @@ import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/widgets/rest_time.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 import 'draft_marks.dart';
 import 'review_changes_sheet.dart';
@@ -678,9 +678,11 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                   label: baseDay.exercises[origin].nameWith(_nameOf),
                   onRestore: () {
                     if (_dayIsFull()) return;
+                    final gone = baseDay.exercises[origin];
+                    final name = gone.nameWith(_nameOf);
                     _editDay(
-                      '${_kind(baseDay.exercises[origin])} restored',
-                      baseDay.exercises[origin].nameWith(_nameOf),
+                      '${_kind(gone)} restored',
+                      name,
                       (day) => day.restoreExercise(baseDay, origin),
                     );
                   },
@@ -706,7 +708,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                 _type((day) => day.copyWith(title: value.text)),
           ),
           label: const Text('Day name'),
-          inputFormatters: [LengthLimitingTextInputFormatter(maxNameLength)],
+          inputFormatters: [TextLimitFormatter(maxNameLength)],
           error: named ? null : const Text('Name the day to save it'),
         ),
       ),
@@ -725,9 +727,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                   _type((day) => day.copyWith(description: value.text)),
             ),
             label: const Text('Description (optional)'),
-            inputFormatters: [
-              LengthLimitingTextInputFormatter(maxDescriptionLength),
-            ],
+            inputFormatters: [TextLimitFormatter(maxDescriptionLength)],
             minLines: 1,
             maxLines: null,
             keyboardType: TextInputType.multiline,

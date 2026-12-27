@@ -37,6 +37,7 @@ import 'package:tracker/ui/core/ui/when_seen.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 import 'draft_marks.dart';
 import 'new_split_sheet.dart';
@@ -953,9 +954,7 @@ class _SplitHeaderState extends State<_SplitHeader>
                     child: TextField(
                       controller: _controller,
                       focusNode: _focus,
-                      inputFormatters: [
-                        LengthLimitingTextInputFormatter(maxNameLength),
-                      ],
+                      inputFormatters: [TextLimitFormatter(maxNameLength)],
                       style: style,
                       maxLines: null,
                       keyboardType: TextInputType.text,
