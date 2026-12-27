@@ -302,6 +302,18 @@ void main() {
     expect(cubit.state.lastSetAt, isNull);
     cubit.updateSet(3, type: SetType.working);
     expect(cubit.state.lastSetAt, now);
+
+    // Warm-ups skipped: each working round still rests.
+    final plan = [
+      for (final e in cubit.state.plan)
+        e.withSets([...e.sets, PlannedSet(order: 2, minReps: 8)], const []),
+    ];
+    cubit
+      ..startWorkout()
+      ..startPlanWorkout(title: 'Arms', exercises: plan);
+    log(1);
+    log(2);
+    expect(cubit.state.lastSetAt, now);
   });
 
   test('deleting a set measures the next one from the set before it', () {
@@ -326,6 +338,24 @@ void main() {
     expect(rests(), [null, 60]);
     cubit.restoreSet(first);
     expect(rests(), [null, 90, 60]);
+
+    // The only set deleted: the one logged since rests from it once back.
+    cubit
+      ..removeSet(2)
+      ..removeSet(1);
+    final only = cubit.removeSet(0)!;
+    now = now.add(const Duration(seconds: 100));
+    cubit.logSet(exerciseId: 2, exerciseName: 'E2', weight: 50, reps: 8);
+    cubit.restoreSet(only);
+    expect(rests(), [null, 250]);
+
+    // A whole exercise removed.
+    now = now.add(const Duration(seconds: 50));
+    cubit.logSet(exerciseId: 1, exerciseName: 'E1', weight: 50, reps: 8);
+    cubit.removeExercise(2);
+    expect(rests(), [null, 300]);
+    cubit.removeExercise(1);
+    expect(rests(), isEmpty);
   });
 
   group('a deleted set comes back', () {

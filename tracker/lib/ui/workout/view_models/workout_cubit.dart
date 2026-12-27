@@ -1589,18 +1589,16 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   void removeExercise(int exerciseId) {
     final index = state.plan.indexWhere((e) => e.exerciseId == exerciseId);
     final plan = index < 0 ? state.plan : state.plan.withoutRow(index);
-    final sets = [
-      for (final s in state.sets)
-        if (s.exerciseId != exerciseId) s,
-    ];
+    final sets = [...state.sets];
+    for (var i = sets.length - 1; i >= 0; i--) {
+      if (sets[i].exerciseId == exerciseId) _dropSet(sets, i);
+    }
     // The set being rested after goes with it.
     final endsRest = state.sets.lastOrNull?.exerciseId == exerciseId;
     emit(
       state.copyWith(
         plan: _numbered(plan),
-        sets: [
-          for (var i = 0; i < sets.length; i++) sets[i].copyWith(order: i),
-        ],
+        sets: _inOrder(sets),
         hold: _holdWithout(exerciseId),
         lastSetAt: endsRest ? null : state.lastSetAt,
         restSeconds: endsRest ? null : state.restSeconds,
@@ -1684,9 +1682,13 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
             (
               logged: logged(plan[i].exerciseId),
               planned: plan[i].sets.where((s) => !s.isWarmup).length,
+              // A skipped warm-up holds back no working round's rest.
               warmupsLeft:
+                  type == SetType.warmup &&
                   logged(plan[i].exerciseId, warmup: true) <
-                  warmupsBy(round, [for (final s in plan[i].sets) s.isWarmup]),
+                      warmupsBy(round, [
+                        for (final s in plan[i].sets) s.isWarmup,
+                      ]),
             ),
         ],
       ),
@@ -1749,18 +1751,9 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         .where((e) => e.exerciseId == set.exerciseId)
         .firstOrNull;
     final endsRest = at == before.sets.length - 1;
-    final sets = [...before.sets]..removeAt(at);
-    // The next set's rest is now measured from the set before this one.
-    final next = at < sets.length ? sets[at] : null;
-    if (next?.restBeforeSeconds case final rest?) {
-      final from = at == 0 ? null : sets[at - 1].loggedAt;
-      sets[at] = next!.withRest(switch (set.loggedAt) {
-        _ when at == 0 => null,
-        final loggedAt? when from != null =>
-          rest + loggedAt.difference(from).inSeconds,
-        _ => rest,
-      });
-    }
+    final next = at + 1 < before.sets.length ? before.sets[at + 1] : null;
+    final sets = [...before.sets];
+    _dropSet(sets, at);
     emit(
       before.copyWith(
         sets: _inOrder(sets),
@@ -1782,6 +1775,25 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
       planBefore: planBefore ?? planned,
       planAfter: planned,
     );
+  }
+
+  /// Removes the set at [at] of [sets]: the next one's rest is then measured
+  /// from the set before both.
+  static void _dropSet(List<ActiveSet> sets, int at) {
+    final set = sets.removeAt(at);
+    if (at >= sets.length) return;
+    final next = sets[at];
+    if (next.restBeforeSeconds case final rest?) {
+      final from = at == 0 ? null : sets[at - 1].loggedAt;
+      sets[at] = next.withRest(switch (set.loggedAt) {
+        _ when at == 0 => null,
+        final loggedAt? when from != null => math.max(
+          0,
+          rest + loggedAt.difference(from).inSeconds,
+        ),
+        _ => rest,
+      });
+    }
   }
 
   static List<ActiveSet> _inOrder(List<ActiveSet> sets) => [
@@ -1812,14 +1824,20 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
       if (next.loggedAt == removed.next?.loggedAt) {
         // What it was measured from is back: so is its own figure.
         sets[at] = next.withRest(removed.next?.restBeforeSeconds);
-      } else if ((from, set.loggedAt, next.restBeforeSeconds) case (
-        final from?,
+      } else if ((set.loggedAt, next.loggedAt) case (
         final loggedAt?,
-        final rest?,
+        final nextAt?,
       )) {
-        // Logged or moved up since, measured from the set before both.
+        // Logged or moved up since. Its figure loses what the restored set
+        // takes of it; a first set has none, so the time between the two.
+        final rest = next.restBeforeSeconds;
         sets[at] = next.withRest(
-          math.max(0, rest - loggedAt.difference(from).inSeconds),
+          math.max(
+            0,
+            rest != null && from != null
+                ? rest - loggedAt.difference(from).inSeconds
+                : nextAt.difference(loggedAt).inSeconds,
+          ),
         );
       }
     }
