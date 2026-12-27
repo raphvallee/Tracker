@@ -74,6 +74,33 @@ class WorkoutSessionRepository {
   Future<bool> delete(int id) =>
       _isar.writeTxn(() => _isar.workoutSessions.delete(id));
 
+  /// How many saved workouts have no gym.
+  Future<int> countWithoutGym() =>
+      _isar.workoutSessions.filter().gymIdIsNull().count();
+
+  /// Gives every workout without a gym to [gymId], in one transaction.
+  /// Returns the ids of the workouts changed.
+  Future<List<int>> addGymWhereNone(int gymId) => _isar.writeTxn(() async {
+    final sessions = await _isar.workoutSessions
+        .filter()
+        .gymIdIsNull()
+        .findAll();
+    for (final session in sessions) {
+      session.gymId = gymId;
+    }
+    return _isar.workoutSessions.putAll(sessions);
+  });
+
+  /// Takes [gymId] off those of [ids] still at it, in one transaction: the
+  /// way back from [addGymWhereNone].
+  Future<void> removeGym(int gymId, List<int> ids) => _isar.writeTxn(() async {
+    final sessions = [
+      for (final session in await _isar.workoutSessions.getAll(ids))
+        if (session != null && session.gymId == gymId) session..gymId = null,
+    ];
+    await _isar.workoutSessions.putAll(sessions);
+  });
+
   Future<int> countLoggingSessions(int exerciseId) async {
     final sessions = await _isar.workoutSessions
         .filter()

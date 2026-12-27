@@ -68,6 +68,7 @@ import 'package:tracker/ui/workout/widgets/block_previous.dart';
 import 'package:tracker/ui/workout/widgets/machine_picker.dart';
 import 'package:tracker/ui/workout/widgets/swap_parts.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
+import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
 import 'package:tracker/utils/decimal_input.dart';
 import 'package:tracker/utils/duration_input.dart';
 import 'package:tracker/utils/form_validators.dart';
@@ -319,6 +320,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   void refreshData() {
     if (_busy) return;
     final fresh = _readSaved();
+    if (fresh != null) _followGym(fresh);
     // With nothing edited the page follows; edits are kept, and [_save]
     // says what happened.
     final idle = _openId == null && _changes == 0;
@@ -341,6 +343,36 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return _saved;
     return repo.sessions.getByIdsSync([_saved.id]).firstOrNull;
+  }
+
+  /// Saving the first gym can give this workout that gym while the page is
+  /// open, and Undo can take it off again. When nothing but the gym changed
+  /// elsewhere, the page takes it and keeps its edits: a gym untouched here
+  /// follows the stored one. One picked here stays, unless the stored one
+  /// became yet another gym, which [_save] turns down.
+  void _followGym(WorkoutSession fresh) {
+    final base = _saved.gymId;
+    final stored = fresh.gymId;
+    if (base == stored) return;
+    fresh.gymId = base;
+    final onlyGym = sameWorkout(fresh, _saved);
+    fresh.gymId = stored;
+    if (!onlyGym) return;
+    final draft = _draft.gymId;
+    if (draft == base) {
+      _draft = _draft.copyWith(gymId: stored);
+    } else if (draft != stored && stored != null) {
+      return;
+    }
+    _saved = fresh;
+    if (_undo case final undo? when undo.draft.gymId == base) {
+      _undo = (
+        label: undo.label,
+        row: undo.row,
+        draft: undo.draft.copyWith(gymId: stored),
+        rowIds: undo.rowIds,
+      );
+    }
   }
 
   void _load(WorkoutSession session) {
@@ -1567,6 +1599,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (!await _commitOpen() || !mounted) return;
     final fresh = _readSaved();
     if (fresh == null) return _turnDownGone();
+    _followGym(fresh);
     if (!sameWorkout(fresh, _saved)) return _turnDownStale(fresh);
     final repo = RepositoryScope.maybeOf(context);
     if (repo != null) {
@@ -1586,6 +1619,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     setState(() => _busy = true);
     try {
       await repo?.sessions.put(updated);
+      // The Undo of the first gym would take back what was just saved.
+      endFirstGymUndo();
     } catch (error, stackTrace) {
       AppLog.error('history-edit', error, stackTrace);
       if (!mounted) return;
