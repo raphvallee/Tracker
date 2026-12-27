@@ -1,6 +1,7 @@
 /// Search that forgives typos: a word typed with a letter missing, extra,
 /// wrong or two letters swapped still finds what it meant, and a word still
-/// being typed finds the words it starts.
+/// being typed finds the words it starts. Gym shorthand reads as the word
+/// it stands for: "bb" as barbell, "rdl" as romanian deadlift.
 library;
 
 final _separators = RegExp(r'[^a-z0-9]+');
@@ -10,6 +11,24 @@ final _separators = RegExp(r'[^a-z0-9]+');
 List<String> searchWords(String text) => [
   for (final word in text.toLowerCase().split(_separators))
     if (word.isNotEmpty) word,
+];
+
+/// Gym shorthand typed at the rack, and the word or words it stands for.
+const _searchAliases = <String, List<String>>{
+  'bb': ['barbell'],
+  'db': ['dumbbell'],
+  'bw': ['bodyweight'],
+  'dumbell': ['dumbbell'],
+  'pulley': ['cable'],
+  'dl': ['deadlift'],
+  'rdl': ['romanian', 'deadlift'],
+  'ohp': ['overhead', 'press'],
+};
+
+/// The words of a typed search, with shorthand expanded; a word with no
+/// shorthand stands as typed.
+List<String> aliasedSearchWords(String text) => [
+  for (final word in searchWords(text)) ...(_searchAliases[word] ?? [word]),
 ];
 
 /// How many typos a typed word of [length] letters may hold: none up to
@@ -78,7 +97,7 @@ int editDistance(String a, String b, [int cap = 1 << 30]) {
 /// searches. What a word finds is remembered, since the same names (an
 /// exercise, a split) come up in workout after workout.
 class FuzzyQuery {
-  FuzzyQuery(String text) : words = searchWords(text);
+  FuzzyQuery(String text) : words = aliasedSearchWords(text);
 
   final List<String> words;
   final List<Map<String, bool>> _found = [];

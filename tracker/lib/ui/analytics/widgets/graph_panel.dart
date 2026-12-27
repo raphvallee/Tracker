@@ -36,7 +36,9 @@ class _GraphPanelState extends State<GraphPanel> {
             height: widget.height,
             child: Center(
               child: Text(
-                'Finish a workout to fill this graph.',
+                emptyGraphNote(widget.series) ??
+                    'Finish a workout to fill this graph.',
+                textAlign: TextAlign.center,
                 style: theme.typography.body.sm.copyWith(
                   color: theme.colors.mutedForeground,
                 ),
@@ -50,6 +52,15 @@ class _GraphPanelState extends State<GraphPanel> {
             height: widget.height,
             onSelect: (read) => setState(() => _read = read),
           ),
+        if (widget.series.leftOut && !widget.series.isEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            someLeftOutNote,
+            style: theme.typography.body.xs.copyWith(
+              color: theme.colors.mutedForeground,
+            ),
+          ),
+        ],
       ],
     );
   }

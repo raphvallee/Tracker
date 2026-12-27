@@ -10,9 +10,11 @@ import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/analytics/widgets/graph_panel.dart';
+import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
+import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
@@ -118,11 +120,10 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
       };
       setState(() {
         _sessions = sessions;
-        final exerciseMultipliers = machineFactors(gyms, exercises);
+        final weights = HomeWeights(gyms, exercises);
         _snapshot = _analytics.snapshot(
           sessions: withoutTimedSets(sessions, timed),
-          multipliers: const {},
-          exerciseMultipliers: exerciseMultipliers,
+          weights: weights,
           exerciseId: null,
           revision: sessions.length,
         );
@@ -134,7 +135,7 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
           range: GraphTimeframe.all,
           now: DateTime.now(),
           notBefore: _blockStart,
-          exerciseMultipliers: exerciseMultipliers,
+          weights: weights,
         );
         _volume = series(GraphMetric.volume);
         _best1rm = series(GraphMetric.best1rm);
@@ -200,9 +201,9 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
               const SizedBox(width: 8),
               _Stat(
                 label: 'Peak volume',
-                value: summary.peakVolume == Volume.zero
-                    ? '-'
-                    : formatVolume(context, summary.peakVolume),
+                value: summary.peakVolume != Volume.zero
+                    ? formatVolume(context, summary.peakVolume)
+                    : '-',
               ),
             ],
           ),
@@ -212,7 +213,9 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
           children: [
             _Stat(
               label: 'Total volume',
-              value: formatVolume(context, Volume(totalVolume)),
+              value: totalVolume > 0
+                  ? formatVolume(context, Volume(totalVolume))
+                  : '-',
             ),
           ],
         ),
@@ -232,8 +235,7 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
         if (best1rm != null) GraphPanel(series: best1rm),
         const SizedBox(height: 16),
         Text(
-          'Warm-up sets are excluded. Machine and cable weights from other '
-          'gyms count as at your home gym.',
+          'Warm-up sets are excluded. $homeWeightsNote',
           style: theme.typography.body.xs.copyWith(
             color: theme.colors.mutedForeground,
           ),
@@ -248,9 +250,11 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
       slivers: <Widget>[
         CustomAppBar(context, title: 'Progression'),
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: _content(context),
+          child: MaxWidth(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: _content(context),
+            ),
           ),
         ),
       ],

@@ -6,15 +6,16 @@ Every graph follows one exercise. A line over all exercises would mix lifts that
 | --- | --- | --- |
 | Estimated 1RM | a line, a point per session | It moves both ways. |
 | 1RM PR | a staircase over faint sessions | It only climbs, and the step is the news. |
-| Heaviest weight | a line | As logged, whatever the reps. |
+| Heaviest weight | a line | The most weight, in home gym weight, whatever the reps. |
 | Volume | columns per week or month | One session says little about volume. |
 | Longest hold | a line | A timed exercise's only measure. |
 
-- **A set that says too little is left out, never shortened.** Above 15 effective reps there is no 1RM and no point, while heaviest weight and volume still count the set. The evidence is in [one-rep max](./08_one-rep-max.md). An assisted (negative) weight likewise has no 1RM and no volume, only heaviest weight.
+- **A set that says too little is left out, never shortened.** Above 15 effective reps there is no 1RM and no point, while heaviest weight and volume still count the set. The evidence is in [one-rep max](./08_one-rep-max.md). An assisted (negative) weight likewise has no 1RM and no volume, only heaviest weight. A graph with nothing to plot says which it is: no estimate possible, or not comparable with the home gym.
 - **Ranges count back from today**, not from the last session. After a break the graph shows the break.
 - **All graphs share one range and one scope**, so two of them can be compared at a glance.
 - **Empty weeks and months are shown** as empty columns, but an average only counts the ones trained in.
-- **Weights at other gyms come home by their factor** when the machine is measured ([gym factors](./06_gym-factors.md)). Everything else counts as logged.
+- **Machine and cable weights count as at the home gym** ([gym factors](./06_gym-factors.md)). A set that cannot be brought home is left out, while its workout still counts as done. Everything else counts as logged.
+- **A workout's "lifted" total is as logged**, in the Feed, History and the finish sheet: it says what was moved that day. A volume graph compares days, so it counts home kilograms and can differ.
 - With a training block a graph carries two readings, the block's and every workout's. The setting says which one leads.
 
 `AnalyticsData` reads sessions, exercises and gyms once for all graphs of a page. A new graph asks it for a series instead of reading again.

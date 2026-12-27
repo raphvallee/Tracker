@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/day_sheet.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -115,12 +116,12 @@ class _NewBlockSheetState extends State<_NewBlockSheet> {
     final firstDate = earliest == null
         ? DateTime(_now.year - 10, 1, 1)
         : DateTime(earliest.year, earliest.month, earliest.day);
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: DateTime(_start.year, _start.month, _start.day),
-      firstDate: firstDate,
-      lastDate: DateTime(_now.year, _now.month, _now.day),
-      helpText: 'Starts',
+    final picked = await showDaySheet(
+      context,
+      title: 'Starts',
+      initial: _start,
+      first: firstDate,
+      today: DateTime(_now.year, _now.month, _now.day),
     );
     if (picked == null || !mounted) return;
     setState(() {

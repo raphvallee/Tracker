@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/gym_factors.dart';
@@ -15,6 +16,7 @@ import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/session_changes.dart';
 import 'package:tracker/domain/services/session_summary.dart';
@@ -53,6 +55,7 @@ import 'package:tracker/ui/core/ui/set_badge.dart';
 import 'package:tracker/ui/core/ui/set_note.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
+import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -96,7 +99,9 @@ class SessionEditPage extends StatefulWidget {
 enum _Field { weight, reps }
 
 class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
-  late SessionDraft _draft = SessionDraft.of(widget.session);
+  /// The saved workout the draft was made from.
+  late WorkoutSession _saved = widget.session;
+  late SessionDraft _draft = SessionDraft.of(_saved);
 
   /// A stable id per draft set, in the same order: rows keep their state
   /// while sets are added and removed around them.
@@ -109,7 +114,24 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   ({String label, int? row, SessionDraft draft, List<int> rowIds})? _undo;
 
   /// The set row opened up for editing.
-  int? _openId;
+  int? get _openId => _openRowId;
+  set _openId(int? id) {
+    _openRowId = id;
+    if (id == null) _catchUpOnClose();
+  }
+
+  int? _openRowId;
+
+  /// A change elsewhere waits for the open row or the edits to go.
+  bool _missed = false;
+
+  void _catchUpOnClose() {
+    if (!_missed) return;
+    // Once the row's values are committed and the frame built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) markStale();
+    });
+  }
 
   List<Gym> _gyms = const [];
   Map<int, String> _names = {};
@@ -143,8 +165,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   bool _hadRepsFocus = false;
   String? _weightError;
   String? _repsError;
-
-  Timer? _repeat;
 
   /// Asking whether to discard: a value still being typed is neither saved
   /// nor asked about meanwhile.
@@ -199,7 +219,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       _bests = {
         for (final MapEntry(key: id, value: record) in personalRecordsOf(
           context,
-        ).inSession(widget.session.id).entries)
+        ).inSession(_saved.id).entries)
           id: record.beaten,
       };
     }
@@ -228,7 +248,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           before: before,
           gymId: gymId,
           unit: unit,
-          exceptSessionId: widget.session.id,
+          exceptSessionId: _saved.id,
         );
         if (mounted && _bestsFor == key) setState(() => _bests = bests);
       } catch (error, stackTrace) {
@@ -281,26 +301,110 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   @override
   List<Stream<void>> dataChanges(TrackerRepository repo) => [
+    repo.sessions.watchChanges(),
     repo.exercises.watchChanges(),
     repo.gyms.watchChanges(),
   ];
 
   @override
-  void refreshData() => setState(() {
-    _folded.clear();
-    _readNames();
-    _bestsFor = null;
-    _followBests();
-  });
+  void refreshData() {
+    if (_busy) return;
+    final fresh = _readSaved();
+    // With nothing edited the page follows; edits are kept, and [_save]
+    // says what happened.
+    final idle = _openId == null && _changes == 0;
+    _missed = !idle && (fresh == null || !sameWorkout(fresh, _saved));
+    if (fresh == null) {
+      if (idle && (ModalRoute.of(context)?.isCurrent ?? false)) _leaveGone();
+      return;
+    }
+    setState(() {
+      if (idle && !sameWorkout(fresh, _saved)) _load(fresh);
+      _folded.clear();
+      _readNames();
+      _bestsFor = null;
+      _followBests();
+    });
+  }
+
+  /// The workout as saved now; null once it was deleted or restored.
+  WorkoutSession? _readSaved() {
+    final repo = RepositoryScope.maybeOf(context);
+    if (repo == null) return _saved;
+    return repo.sessions.getByIdsSync([_saved.id]).firstOrNull;
+  }
+
+  void _load(WorkoutSession session) {
+    _saved = session;
+    _draft = SessionDraft.of(session);
+    _rowIds = _freshRowIds();
+    _undo = null;
+    _openId = null;
+    _weightError = null;
+    _repsError = null;
+  }
+
+  /// The workout left History elsewhere: saving would bring it back.
+  void _leaveGone() {
+    showFToast(
+      context: context,
+      title: const Text('This workout is no longer in History.'),
+      duration: const Duration(seconds: 4),
+    );
+    Navigator.of(context).pop(const SessionDeleted());
+  }
+
+  /// Save of edits to a workout that left History: they are kept until the
+  /// person lets go of them.
+  Future<void> _turnDownGone() async {
+    final discard = await showConfirmSheet(
+      context,
+      title: 'Workout no longer in History',
+      message:
+          'It was deleted or restored somewhere else after you opened it, so '
+          'these edits cannot be saved.',
+      confirmLabel: 'Discard my edits',
+      cancelLabel: 'Keep reading',
+      tone: ConfirmTone.destructive,
+    );
+    if (discard && mounted) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      Navigator.of(context).pop(const SessionDeleted());
+    }
+  }
+
+  /// Exercises added here and deleted since: saved, they would name nothing.
+  Set<int> _deletedSinceAdded(TrackerRepository repo) {
+    final added = {for (final set in _draft.sets) set.exerciseId}
+      ..removeAll({for (final set in _saved.sets) set.exerciseId});
+    return added..removeAll(repo.exercises.getTitlesSync(added).keys);
+  }
+
+  /// The workout was changed elsewhere since the draft was made: it is never
+  /// written over, so the edits go or the person keeps reading them.
+  Future<void> _turnDownStale(WorkoutSession fresh) async {
+    final load = await showConfirmSheet(
+      context,
+      title: 'Workout changed elsewhere',
+      message:
+          'It was saved somewhere else after you opened it, so these edits '
+          'cannot be saved over it.',
+      confirmLabel: 'Discard my edits',
+      cancelLabel: 'Keep reading',
+      tone: ConfirmTone.destructive,
+    );
+    if (load && mounted) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() => _load(fresh));
+      _followBests();
+    }
+  }
 
   /// A handful of names and gyms, read at once: the first frame shows them.
   void _readNames() {
     final repo = RepositoryScope.maybeOf(context);
     // Added and removed exercises included: Undo can bring either back.
-    final ids = {
-      ...widget.session.sets.map((set) => set.exerciseId),
-      ..._names.keys,
-    };
+    final ids = {..._saved.sets.map((set) => set.exerciseId), ..._names.keys};
     _names = {..._names, ...?repo?.exercises.getTitlesSync(ids)};
     _timed = {...?repo?.exercises.getTimedSync(ids)};
     try {
@@ -312,7 +416,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   @override
   void dispose() {
-    _repeat?.cancel();
     _removeOverlay();
     _weight.dispose();
     _reps.dispose();
@@ -330,7 +433,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       : settingsOf(context, DisplaySetting.numberEntry)?.numberEntry ??
             NumberEntry.keypadSteppers;
 
-  int get _changes => sessionChangeCount(widget.session, _draft);
+  int get _changes => sessionChangeCount(_saved, _draft);
 
   String _nameOf(int exerciseId) =>
       _names[exerciseId] ?? 'Exercise $exerciseId';
@@ -661,9 +764,26 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           );
     if (!mounted) return;
     final top = previous?.topSet;
+    // Another gym's machine counts only as far as it compares with the one
+    // of this workout.
+    var weight = top?.weight ?? 0;
+    if (repo != null && previous != null && convertsAcrossGyms(exercise)) {
+      final gyms = await repo.gyms.getAll();
+      if (!mounted) return;
+      weight =
+          machineLoad(
+            gyms,
+            exercise.id,
+            weight,
+            settings?.unit ?? WeightUnit.kilograms,
+            fromGymId: previous.gymId,
+            toGymId: _draft.gymId,
+          ) ??
+          0;
+    }
     _addSet(
       exercise.id,
-      weight: top?.weight ?? 0,
+      weight: weight,
       reps:
           top?.reps ??
           (exercise.timed ? 30 : (settings?.defaultReps ?? 8).toDouble()),
@@ -799,7 +919,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final index = _rowIds.indexOf(rowId);
     if (index < 0) return;
     final set = _draft.sets[index];
-    final saved = savedSetOf(widget.session, set);
+    final saved = savedSetOf(_saved, set);
     final kilograms =
         saved != null &&
             _displayWeight(saved.weight) == formatDecimal(displayed)
@@ -887,7 +1007,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       final threshold = unit.heavyWeightThreshold;
       if ((current >= 0 && next < 0) ||
           (current <= threshold && next > threshold)) {
-        _stopRepeat();
         final set = _draft.sets[index];
         if (!await _confirmStep(
           field,
@@ -926,7 +1045,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           .clamp(math.min(1.0, math.max(current, minimumReps)), maximumReps)
           .toDouble();
       if (current <= highRepsThreshold && next > highRepsThreshold) {
-        _stopRepeat();
         final set = _draft.sets[index];
         if (!await _confirmStep(
           field,
@@ -957,19 +1075,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final before = controller.text;
     unawaited(_step(field, direction));
     if (controller.text != before) Haptics.tick();
-  }
-
-  void _startRepeat(_Field field, int direction) {
-    _repeat?.cancel();
-    _repeat = Timer.periodic(
-      const Duration(milliseconds: 120),
-      (_) => _pressStep(field, direction),
-    );
-  }
-
-  void _stopRepeat() {
-    _repeat?.cancel();
-    _repeat = null;
   }
 
   // Focus and number entry ------------------------------------------------
@@ -1135,7 +1240,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         if (field == _Field.weight) {
           _repsFocus.requestFocus();
         } else {
-          _unfocus();
+          unawaited(_nextSet());
         }
       case KeypadKey.hide:
         _unfocus();
@@ -1156,6 +1261,28 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         setState(() {});
         _overlay?.markNeedsBuild();
     }
+  }
+
+  /// Next on the reps: on to the same exercise's next set, as in a workout,
+  /// or done after its last. A value that is not valid, or turned down, stays
+  /// to be put right.
+  Future<void> _nextSet() async {
+    final open = _openId;
+    final index = _openIndex;
+    if (open == null || index == null) return;
+    final exerciseId = _draft.sets[index].exerciseId;
+    final after = _draft.sets.indexWhere(
+      (set) => set.exerciseId == exerciseId,
+      index + 1,
+    );
+    if (after < 0) {
+      _unfocus();
+      return;
+    }
+    final next = _rowIds[after];
+    if (!await _commitOpen() || !mounted || _openId != open) return;
+    _openRow(next);
+    (_isTimed(exerciseId) ? _repsFocus : _weightFocus).requestFocus();
   }
 
   void _unfocus() => FocusManager.instance.primaryFocus?.unfocus();
@@ -1227,7 +1354,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   /// Asks before the draft goes, listing what each change goes back to.
   Future<bool> _confirmDiscard() async {
-    final changes = sessionChanges(widget.session, _draft);
+    final changes = sessionChanges(_saved, _draft);
     _discarding = true;
     try {
       return await showConfirmSheet(
@@ -1247,7 +1374,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   }
 
   ConfirmRow _changeRow(SessionChange change) {
-    final saved = widget.session;
+    final saved = _saved;
     switch (change) {
       case FieldChange(:final field):
         final (title, before, after) = switch (field) {
@@ -1323,7 +1450,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   void _discard() {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      _draft = SessionDraft.of(widget.session);
+      _draft = SessionDraft.of(_saved);
       _rowIds = _freshRowIds();
       _undo = null;
       _openId = null;
@@ -1337,8 +1464,23 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     // A value still in its field is part of the draft: commit it first (it
     // may ask about it), and keep the page open while it is not valid.
     if (!await _commitOpen() || !mounted) return;
-    final updated = _draft.applyTo(widget.session);
+    final fresh = _readSaved();
+    if (fresh == null) return _turnDownGone();
+    if (!sameWorkout(fresh, _saved)) return _turnDownStale(fresh);
     final repo = RepositoryScope.maybeOf(context);
+    if (repo != null) {
+      if (_deletedSinceAdded(repo).firstOrNull case final id?) {
+        showFToast(
+          context: context,
+          title: Text(
+            '${_nameOf(id)} was deleted. Remove its sets to save the workout.',
+          ),
+          duration: const Duration(seconds: 4),
+        );
+        return;
+      }
+    }
+    final updated = _draft.applyTo(fresh);
     final effectiveReps = countsEffectiveReps(context);
     setState(() => _busy = true);
     try {
@@ -1363,7 +1505,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   Future<void> _delete() async {
     if (_busy) return;
-    final session = widget.session;
+    final session = _saved;
     final confirmed = await showConfirmSheet(
       context,
       title: 'Delete ${session.title}?',
@@ -1479,7 +1621,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                             dateTimeLabel(_draft.startTime),
                             _draft.endTime,
                             _endLabel,
-                            widget.session,
+                            _saved,
                             context.theme,
                           ], () => _fieldsCard(context)),
                           ..._exercises(context),
@@ -1544,7 +1686,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   );
 
   Widget _fieldsCard(BuildContext context) {
-    final saved = widget.session;
+    final saved = _saved;
     return ItemCard(
       divider: .full,
       children: <FItemMixin>[
@@ -1696,7 +1838,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   Widget _setRow(BuildContext context, int index) {
     final rowId = _rowIds[index];
     final set = _draft.sets[index];
-    final saved = savedSetOf(widget.session, set);
+    final saved = savedSetOf(_saved, set);
     final edited = saved != null && set.differsFrom(saved);
     final label = _labelOf(index);
     final open = rowId == _openId;
@@ -2240,8 +2382,35 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final focused = live && _focusOf(field).hasFocus;
     // With the steppers in the keypad the box is the number alone.
     final bare = _entry.usesKeypad;
+    final value = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        SizedBox(
+          height: 30,
+          child: live
+              ? _valueField(context, field)
+              : Center(
+                  child: Text(
+                    field == _Field.weight
+                        ? _displayWeight(set.weight)
+                        : formatReps(set.reps),
+                    maxLines: 1,
+                    style: _valueStyle(context),
+                  ),
+                ),
+        ),
+        Text(
+          caption,
+          maxLines: 1,
+          style: theme.typography.body.xs3.copyWith(
+            color: theme.colors.mutedForeground,
+            height: 1.2,
+          ),
+        ),
+      ],
+    );
     final group = Container(
-      padding: const EdgeInsets.all(3),
+      padding: bare ? const EdgeInsets.all(3) : null,
       decoration: BoxDecoration(
         color: theme.colors.background,
         borderRadius: BorderRadius.circular(10),
@@ -2253,41 +2422,13 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
               : theme.colors.border,
         ),
       ),
-      child: Row(
-        children: <Widget>[
-          if (!bare) _stepButton(context, field, -1),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                SizedBox(
-                  height: 30,
-                  child: live
-                      ? _valueField(context, field)
-                      : Center(
-                          child: Text(
-                            field == _Field.weight
-                                ? _displayWeight(set.weight)
-                                : formatReps(set.reps),
-                            maxLines: 1,
-                            style: _valueStyle(context),
-                          ),
-                        ),
-                ),
-                Text(
-                  caption,
-                  maxLines: 1,
-                  style: theme.typography.body.xs3.copyWith(
-                    color: theme.colors.mutedForeground,
-                    height: 1.2,
-                  ),
-                ),
-              ],
+      child: bare
+          ? value
+          : StepRow(
+              what: field == _Field.weight ? 'weight' : 'reps',
+              onStep: (direction) => _pressStep(field, direction),
+              child: value,
             ),
-          ),
-          if (!bare) _stepButton(context, field, 1),
-        ],
-      ),
     );
     if (!bare || !live) return group;
     return GestureDetector(
@@ -2305,36 +2446,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         color: context.theme.colors.foreground,
         fontFeatures: const [FontFeature.tabularFigures()],
       );
-
-  Widget _stepButton(BuildContext context, _Field field, int direction) {
-    final theme = context.theme;
-    final what = field == _Field.weight ? 'weight' : 'reps';
-    return Semantics(
-      button: true,
-      label: direction > 0 ? 'Increase $what' : 'Decrease $what',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _pressStep(field, direction),
-        onLongPressStart: (_) => _startRepeat(field, direction),
-        onLongPressEnd: (_) => _stopRepeat(),
-        onLongPressCancel: _stopRepeat,
-        child: Container(
-          width: 34,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: theme.colors.muted,
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: Icon(
-            direction > 0 ? FLucideIcons.plus : FLucideIcons.minus,
-            size: 18,
-            color: theme.colors.foreground,
-          ),
-        ),
-      ),
-    );
-  }
 
   Widget _valueField(BuildContext context, _Field field) {
     final theme = context.theme;

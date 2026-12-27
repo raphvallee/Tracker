@@ -218,12 +218,13 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                       child: Center(
                         child: Text(
                           series.bestBefore == null
-                              ? (started != null
-                                    ? 'No workouts in this block yet. This '
-                                          'block started '
-                                          '${shortDateLabel(started)}. Log '
-                                          '$name in a workout to fill this graph.'
-                                    : 'Log $name in a workout to fill this graph.')
+                              ? emptyGraphNote(series) ??
+                                    (started != null
+                                        ? 'No workouts in this block yet. This '
+                                              'block started '
+                                              '${shortDateLabel(started)}. Log '
+                                              '$name in a workout to fill this graph.'
+                                        : 'Log $name in a workout to fill this graph.')
                               : 'Nothing in this range. Try a longer one.',
                           textAlign: TextAlign.center,
                           style: theme.typography.body.sm.copyWith(
@@ -245,6 +246,15 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                   ],
                   const SizedBox(height: 14),
                   GraphRangeControl(value: series.range, onChange: _setRange),
+                  if (series.converted || (series.leftOut && !nothing)) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      series.converted ? homeWeightsNote : someLeftOutNote,
+                      style: theme.typography.body.xs.copyWith(
+                        color: theme.colors.mutedForeground,
+                      ),
+                    ),
+                  ],
                   if (sessions.isNotEmpty) ...[
                     const SizedBox(height: 28),
                     Row(

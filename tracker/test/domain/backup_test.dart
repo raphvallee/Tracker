@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -160,6 +161,34 @@ void main() {
     expect(read.toJson()['exportedAt'], '2026-11-14T21:10:00.000Z');
   });
 
+  test('a plan past the limits is cut to them, its workouts kept', () {
+    final backup = _backup();
+    backup.splits.single
+      ..title = 'a' * 250
+      ..splitDays = [
+        for (var i = 0; i <= maxPlanDays; i++)
+          WorkoutSplitDay(
+            title: 'Day',
+            exercises: [
+              ExerciseItem(
+                exerciseId: 1,
+                sets: [
+                  PlannedSet(minReps: 0),
+                  PlannedSet(minReps: 8, maxReps: 99999),
+                ],
+              ),
+            ],
+          ),
+      ];
+    final read = Backup.parse(backup.toJsonText());
+    final split = read.splits.single;
+    expect(split.title, hasLength(maxNameLength));
+    expect(split.splitDays, hasLength(maxPlanDays));
+    final sets = split.splitDays.first.exercises.single.sets;
+    expect((sets.first.minReps, sets.last.maxReps), (1, maxHoldTarget));
+    expect(read.sessions, hasLength(backup.sessions.length));
+  });
+
   test('a backup refuses what is not one', () {
     expect(() => Backup.parse('nope'), throwsA(isA<BackupException>()));
     expect(
@@ -194,18 +223,22 @@ void main() {
     expect(lines[1], contains('"Push, ""heavy"""'));
     expect(
       lines[1],
-      contains(',Hotel,Push day,Push,Chest press,1,warmup,20,10,'),
+      contains(',Hotel,Push day,Push,Chest press,W,warmup,20,10,'),
     );
-    expect(lines[2], contains(',Chest press,2,working,82.5,8,,8,'));
-    expect(lines[2], endsWith(':05:00,150,"Shoulder hurt, stopped at 5"'));
-    expect(lines[3], contains(',Home gym,,,Pec deck,1,'));
+    expect(lines[2], contains(',Chest press,1,working,82.5,8,,8,'));
+    expect(lines[2], endsWith(':05:00,150,"Shoulder hurt, stopped at 5",true'));
+    expect(lines[3], contains(',Home gym,,,Pec deck,W,'));
     // A timed exercise's sets hold seconds, in their own column.
-    expect(lines[4], contains(',Pec deck,2,working,82.5,,8,8,'));
+    expect(lines[4], contains(',Pec deck,1,working,82.5,,8,8,'));
   });
 
   group('planBackupMerge', () {
     test('adding a backup to itself adds nothing', () {
-      final merge = planBackupMerge(_backup(), _backup());
+      final merge = planBackupMerge(
+        _backup(),
+        _backup(),
+        free: (exercise: 1, gym: 1, split: 1),
+      );
       expect(merge.isEmpty, isTrue);
       expect(merge.skippedSessions, 2);
       expect(merge.skippedSplits, 1);
@@ -221,7 +254,11 @@ void main() {
           splits: [_split(4, 'Push day', 1)],
           sessions: [_session(9, DateTime.utc(2026, 11, 4, 17, 0, 30), 1)],
         );
-        final merge = planBackupMerge(_backup(), current);
+        final merge = planBackupMerge(
+          _backup(),
+          current,
+          free: (exercise: 6, gym: 4, split: 5),
+        );
 
         // Chest press matches by name, Pec deck is new after the highest id.
         expect(merge.exercises.map((e) => (e.id, e.title)), [(6, 'Pec deck')]);

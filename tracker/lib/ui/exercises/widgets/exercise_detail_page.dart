@@ -15,6 +15,7 @@ import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/ui/analytics/widgets/graph_panel.dart';
+import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -116,11 +117,10 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
       _exercise = exercise ?? _exercise;
       _allSessions = allSessions;
       _gyms = gyms;
-      final exerciseMultipliers = machineFactors(gyms, [_exercise]);
+      final weights = HomeWeights(gyms, [_exercise]);
       _snapshot = _analytics.snapshot(
         sessions: sessions,
-        multipliers: const {},
-        exerciseMultipliers: exerciseMultipliers,
+        weights: weights,
         exerciseId: widget.exercise.id,
         revision: sessions.length,
       );
@@ -132,7 +132,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
         range: GraphTimeframe.all,
         now: DateTime.now(),
         notBefore: _blockStart,
-        exerciseMultipliers: exerciseMultipliers,
+        weights: weights,
       );
     });
   }
@@ -264,9 +264,9 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                           const SizedBox(width: 8),
                           _Stat(
                             label: 'Peak volume',
-                            value: summary.peakVolume == Volume.zero
-                                ? '-'
-                                : formatVolume(context, summary.peakVolume),
+                            value: summary.peakVolume != Volume.zero
+                                ? formatVolume(context, summary.peakVolume)
+                                : '-',
                           ),
                         ],
                         const SizedBox(width: 8),
@@ -277,6 +277,15 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                       ],
                     ),
                   ),
+                  if (best1rm?.converted ?? false) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      homeWeightsNote,
+                      style: theme.typography.body.xs.copyWith(
+                        color: theme.colors.mutedForeground,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   if (records.isNotEmpty) ...[
                     _Records(records: records),
@@ -289,20 +298,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                     style: theme.typography.body.sm,
                   ),
                   const SizedBox(height: 8),
-                  // Sets were logged but none can be estimated: the graph's
-                  // own empty state would say no workout was finished.
-                  if (!exercise.timed &&
-                      summary.sessionCount > 0 &&
-                      summary.best1rm == null)
-                    Text(
-                      'No estimate from these sets. It takes a weight above '
-                      'zero and 15 reps or fewer, counting reps in reserve.',
-                      style: theme.typography.body.sm.copyWith(
-                        color: theme.colors.mutedForeground,
-                      ),
-                    )
-                  else if (best1rm != null)
-                    GraphPanel(series: best1rm),
+                  if (best1rm != null) GraphPanel(series: best1rm),
                   if (AcrossGyms.showsFor(exercise, _gyms)) ...[
                     const SizedBox(height: 24),
                     AcrossGyms(

@@ -22,6 +22,7 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/notice_strip.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -54,7 +55,7 @@ class StartView extends StatefulWidget {
   State<StartView> createState() => _StartViewState();
 }
 
-class _StartViewState extends State<StartView> with BuildsWhenSeen {
+class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
   final List<StreamSubscription<Object?>> _subscriptions = [];
   List<WorkoutSplit>? _splits;
   List<SplitDayVisit> _visits = const [];
@@ -84,6 +85,11 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen {
   /// out-of-block data.
   TrainingBlock? _scopedBlock;
   WeightUnit? _scopedUnit;
+
+  /// "Last done today" and the day chips are worded for the day they are
+  /// built on.
+  @override
+  void onNewDay() => setWhenSeen();
 
   @override
   void didChangeDependencies() {
@@ -332,7 +338,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen {
     return BlocSelector<WorkoutCubit, WorkoutState, EndedEmpty?>(
       selector: (state) => state.endedEmpty,
       builder: (context, ended) {
-        final title = ended?.workout.name ?? '';
+        final title = ended?.name ?? '';
         return NoticeStrip(
           onDismiss: cubit.forgetEmptyEnd,
           notice: ended == null
@@ -488,6 +494,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen {
                       i,
                       plan[i],
                       conversion: conversions[i],
+                      comparable: _comparable(plan[i], gym),
                       line: line,
                       figures: figures,
                     );
@@ -541,11 +548,28 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen {
         toGymId: gym?.id,
       );
 
+  /// Whether [exercise]'s last weights say anything about [gym]
+  /// ([machineWeight]).
+  bool _comparable(PlanExercise exercise, Gym? gym) {
+    final last = _last[exercise.exerciseId];
+    return last == null ||
+        !_machines.contains(exercise.exerciseId) ||
+        machineWeight(
+              _gyms,
+              exercise.exerciseId,
+              0,
+              fromGymId: last.gymId,
+              toGymId: gym?.id,
+            ) !=
+            null;
+  }
+
   Widget _exerciseRow(
     BuildContext context,
     int index,
     PlanExercise exercise, {
     required GymConversion? conversion,
+    required bool comparable,
     required bool line,
     required bool figures,
   }) {
@@ -614,7 +638,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen {
                     overflow: TextOverflow.ellipsis,
                     style: muted,
                   ),
-                ] else if (conversion != null) ...[
+                ] else if (!comparable) ...[
                   // Another gym's machine, not measured against this one:
                   // its weight says nothing here, so nothing shows.
                 ] else if (top != null && carried != null) ...[
