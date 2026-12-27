@@ -63,6 +63,27 @@ final Map<String, CaptureScenario> scenarios = {
     await s.closePage();
   },
 
+  // The sets still to do under the open one. In video, a tap opens the last
+  // of them, another goes back to the first, and that one is logged.
+  'exercise-waiting-sets': (s) async {
+    await s.openPage(
+      ExercisePage(exerciseId: s.fixtures.inclineId),
+      dataReady: () => hasText(s, 'Add note'),
+    );
+    await s.hold(const Duration(milliseconds: 600));
+    await s.shot('Exercise page (waiting sets)');
+    if (s.isVideo) {
+      // Its badge would make it a warm-up.
+      await s.tap(find.text('×').last);
+      await s.hold(const Duration(milliseconds: 1000));
+      await s.tap(find.text('×').first);
+      await s.hold(const Duration(milliseconds: 1000));
+      await s.tap(find.textContaining('Log 60'));
+      await s.hold(const Duration(milliseconds: 1500));
+    }
+    await s.closePage();
+  },
+
   // Tapping Discard workout on a workout with a warm-up and a set logged:
   // before, the discard sheet; now, straight back to the start screen.
   'workout-discard': (s) async {
