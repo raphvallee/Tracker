@@ -35,17 +35,22 @@ class GymRepository {
     return _isar.gyms.delete(id);
   });
 
-  /// Sets how [exerciseId]'s machine is set up at gym [gymId]; an empty
-  /// [note] removes it.
-  Future<void> setMachineSetup(int gymId, int exerciseId, String note) =>
-      _update(
-        gymId,
-        (gym) => gym.machineSetups = withSetupNote(
-          gym.machineSetups,
-          exerciseId,
-          note,
-        ),
-      );
+  /// Sets how [exerciseId]'s machine [setupId] ([setupIdOf]) is set up at gym
+  /// [gymId]; an empty [note] removes it.
+  Future<void> setMachineSetup(
+    int gymId,
+    int exerciseId,
+    String note, {
+    int? setupId,
+  }) => _update(
+    gymId,
+    (gym) => gym.machineSetups = withSetupNote(
+      gym.machineSetups,
+      exerciseId,
+      note,
+      setupId: setupId,
+    ),
+  );
 
   /// Says whether gym [gymId] has what [exerciseId] needs.
   Future<void> setExerciseAvailable(

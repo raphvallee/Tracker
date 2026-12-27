@@ -40,7 +40,11 @@ import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/rest_sheet.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
+import 'package:tracker/domain/services/set_prefill.dart';
+import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
+import 'package:tracker/ui/exercises/widgets/movement_weights_page.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
+import 'package:tracker/ui/workout/widgets/machine_picker.dart';
 import 'package:tracker/ui/feed/widgets/feed_page.dart';
 import 'package:tracker/ui/history/widgets/calendar/history_calendar.dart';
 import 'package:tracker/ui/history/widgets/session_detail_page.dart';
@@ -382,22 +386,6 @@ Future<void> captureScreensAt(
     const ProgressionPage(),
     dataReady: dataLoaded,
   );
-  await visit('New exercise page', const NewExercisePage());
-  await visit(
-    'Exercise detail page',
-    ExerciseDetailPage(exercise: fixtures.bench),
-    dataReady: () => tester.any(find.byType(GraphChart)),
-  );
-  await visit(
-    'Session detail page',
-    SessionDetailPage(session: fixtures.session, gymName: 'Iron Temple'),
-    dataReady: () => tester.any(find.text('Bench Press')),
-  );
-  await visit(
-    'Session edit page',
-    SessionEditPage(session: fixtures.session),
-    dataReady: () => tester.any(find.text('Bench Press')),
-  );
   Future<void> pushSettled(Widget page) async {
     unawaited(pushTo<void>(navigator.context, page));
     await tester.pump();
@@ -412,6 +400,63 @@ Future<void> captureScreensAt(
     await settle();
   }
 
+  await visit('New exercise page', const NewExercisePage());
+  await visit(
+    'Exercise detail page',
+    ExerciseDetailPage(exercise: fixtures.bench),
+    dataReady: () => tester.any(find.byType(GraphChart)),
+  );
+  final press = fixtures.exercises.firstWhere((e) => e.machines.isNotEmpty);
+  await guarded('New exercise page (name taken)', () async {
+    await pushSettled(const NewExercisePage());
+    await tester.enterText(find.byType(EditableText).first, press.title);
+    await settle();
+    await settle();
+    try {
+      await recorder.capture('New exercise page (name taken)');
+    } finally {
+      await popSettled();
+    }
+  });
+  await guarded('Exercise detail page (machines)', () async {
+    await pushSettled(ExerciseDetailPage(exercise: press));
+    await settleForData(() => tester.any(find.byType(GraphChart)));
+    await tester.ensureVisible(find.text('Convert a weight'));
+    await settle();
+    try {
+      await recorder.capture('Exercise detail page (machines)');
+    } finally {
+      await popSettled();
+    }
+  });
+  await visit(
+    'Movement weights page',
+    MovementWeightsPage(movement: .chestPress, exerciseId: press.id),
+    dataReady: () => tester.any(find.text('Is about')),
+  );
+  final onMachine = fixtures.allSessions.firstWhere(
+    (session) => session.sets.any((set) => set.machineId != null),
+  );
+  await visit(
+    'Session detail page (machine)',
+    SessionDetailPage(session: onMachine, gymName: 'Iron Temple'),
+    dataReady: () => tester.any(find.text(press.title)),
+  );
+  await visit(
+    'Session edit page (machine)',
+    SessionEditPage(session: onMachine),
+    dataReady: () => tester.any(find.text(press.title)),
+  );
+  await visit(
+    'Session detail page',
+    SessionDetailPage(session: fixtures.session, gymName: 'Iron Temple'),
+    dataReady: () => tester.any(find.text('Bench Press')),
+  );
+  await visit(
+    'Session edit page',
+    SessionEditPage(session: fixtures.session),
+    dataReady: () => tester.any(find.text('Bench Press')),
+  );
   await guarded('Session detail page (folded)', () async {
     await pushSettled(
       SessionDetailPage(session: fixtures.session, gymName: 'Iron Temple'),
@@ -719,6 +764,31 @@ Future<void> captureScreensAt(
       exerciseId: fixtures.benchId,
       exerciseName: 'Leg Press',
       note: 'Seat 4, back pad 2',
+    ),
+    root: true,
+  );
+  await openAndClose(
+    'Machine picker sheet',
+    () => showMachinePicker(
+      pageContext,
+      exercise: press,
+      gymId: fixtures.allGyms.first.id,
+      selectedId: 1,
+      last: PreviousPerformance(
+        date: onMachine.startTime,
+        gymId: fixtures.allGyms.first.id,
+        sets: onMachine.sets,
+      ),
+    ),
+    root: true,
+  );
+  await openAndClose(
+    'Add machine sheet',
+    () => showAddMachineSheet(
+      pageContext,
+      exercise: press,
+      gymId: fixtures.allGyms.first.id,
+      picksGym: true,
     ),
     root: true,
   );
@@ -1051,6 +1121,16 @@ Future<void> captureScreensAt(
   }
   SettingsCubit.maybeOf(navigator.context)
       ?.setSupersetLayout(SupersetLayout.list);
+  await tester.runAsync(cubit.discardWorkout);
+
+  cubit
+    ..startWorkout(gym: fixtures.allGyms.first)
+    ..addExercise(exerciseId: press.id, name: press.title);
+  await visit(
+    'Exercise page (machine)',
+    ExercisePage(exerciseId: press.id),
+    dataReady: () => tester.any(find.textContaining('Life Fitness')),
+  );
   await tester.runAsync(cubit.discardWorkout);
 
   await guarded('Workout tab (free workout)', () async {

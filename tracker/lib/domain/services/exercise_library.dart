@@ -338,12 +338,26 @@ class ExerciseLibrary {
     return [...byName, ...byOther];
   }
 
+  /// The machine of [exercise] that the search [text] names, when its own
+  /// name does not match: why it was found.
+  static String? machineFoundBy(String text, Exercise exercise) {
+    final query = FuzzyQuery(text);
+    if (query.isEmpty || query.findsAll(searchWords(exercise.title))) {
+      return null;
+    }
+    for (final machine in exercise.machines) {
+      if (query.findsAll(searchWords(machine.name))) return machine.name;
+    }
+    return null;
+  }
+
   static Iterable<String> _otherWords(Exercise exercise) => searchWords(
     [
       for (final equipment in exercise.equipment) equipment.displayName,
       for (final muscle in exercise.primaryMuscle) muscleLabel(muscle),
       for (final group in _groupsOf(exercise)) muscleGroupLabel(group),
       for (final pattern in exercise.movementPatterns) pattern.label,
+      for (final machine in exercise.machines) machine.name,
     ].join(' '),
   );
 }
