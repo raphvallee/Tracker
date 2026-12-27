@@ -12,7 +12,7 @@ class HistoryEntry {
     required this.end,
     required this.title,
     required this.splitId,
-    required this.dayIndex,
+    required this.dayId,
     required this.gymId,
     required this.exerciseIds,
     required this.workingSets,
@@ -37,7 +37,7 @@ class HistoryEntry {
       end: session.endTime,
       title: session.title,
       splitId: session.splitId,
-      dayIndex: session.splitId == null ? null : session.splitDayIndex,
+      dayId: session.splitId == null ? null : session.splitDayId,
       gymId: session.gymId,
       exerciseIds: exerciseIds,
       workingSets: workingSetCount(session.sets),
@@ -56,7 +56,7 @@ class HistoryEntry {
   final DateTime? end;
   final String title;
   final int? splitId;
-  final int? dayIndex;
+  final int? dayId;
   final int? gymId;
 
   /// Its exercises in the order they were first logged.
@@ -75,8 +75,8 @@ class HistoryEntry {
   }
 }
 
-/// A split day: the split's id and the day's position in it.
-typedef SplitDayKey = ({int splitId, int dayIndex});
+/// A split day: the split's id and the day's id in it.
+typedef SplitDayKey = ({int splitId, int dayId});
 
 /// The date ranges History can be narrowed to.
 enum HistoryDates { any, last30Days, last3Months, thisYear, custom }
@@ -172,9 +172,9 @@ class HistoryFilter {
     if (splitIds.isNotEmpty && !splitIds.contains(entry.splitId)) return false;
     if (days.isNotEmpty) {
       final split = entry.splitId;
-      final day = entry.dayIndex;
+      final day = entry.dayId;
       if (split == null || day == null) return false;
-      if (!days.contains((splitId: split, dayIndex: day))) return false;
+      if (!days.contains((splitId: split, dayId: day))) return false;
     }
     if (weekdays.isNotEmpty && !weekdays.contains(entry.start.weekday)) {
       return false;

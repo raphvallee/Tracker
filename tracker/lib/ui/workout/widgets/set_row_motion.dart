@@ -682,6 +682,10 @@ class SetFrame
   /// The room between the row's side edges and what is in it.
   static const inset = 9.0;
 
+  /// How tall the labels on the outline are: a line of their text.
+  static double labelHeight(BuildContext context) =>
+      math.max(16, MediaQuery.textScalerOf(context).scale(16));
+
   @override
   Iterable<SetFrameSlot> get slots => SetFrameSlot.values;
 
@@ -694,18 +698,19 @@ class SetFrame
 
   @override
   RenderSetFrame createRenderObject(BuildContext context) =>
-      RenderSetFrame(motion, colors);
+      RenderSetFrame(motion, colors, labelHeight(context) / 2);
 
   @override
   void updateRenderObject(BuildContext context, RenderSetFrame renderObject) =>
       renderObject
         ..motion = motion
-        ..colors = colors;
+        ..colors = colors
+        ..labelRoom = labelHeight(context) / 2;
 }
 
 class RenderSetFrame extends RenderBox
     with SlottedContainerRenderObjectMixin<SetFrameSlot, RenderBox>, _Moves {
-  RenderSetFrame(SetMotion motion, this._colors) {
+  RenderSetFrame(SetMotion motion, this._colors, this._labelRoom) {
     _motion = motion;
   }
 
@@ -719,7 +724,12 @@ class RenderSetFrame extends RenderBox
   RenderBox get _content => childForSlot(SetFrameSlot.content)!;
 
   /// How far the labels stand out over the outline, half their height.
-  static const _labelRoom = 8.0;
+  double _labelRoom;
+  set labelRoom(double value) {
+    if (value == _labelRoom) return;
+    _labelRoom = value;
+    markNeedsLayout();
+  }
 
   double get _outline => _lerp(1, 2, motion.open);
 
@@ -733,8 +743,9 @@ class RenderSetFrame extends RenderBox
         BoxConstraints.tightFor(width: width - 2 * SetFrame.inset),
         parentUsesSize: true,
       );
-    final top = _outline + _lerp(7, 16, t);
-    final bottom = _outline + _lerp(7, 8 + 4 * compare, t);
+    // The labels reach as far into the row as they stand out.
+    final top = _outline + _lerp(7, 8 + _labelRoom, t);
+    final bottom = _outline + _lerp(7, 8 + (_labelRoom - 4) * compare, t);
     // The outline starts below the labels' midline, and ends above the
     // comparison's.
     final over = _labelRoom * t;
@@ -856,7 +867,8 @@ enum SetLineSlot { badge, weight, times, reps, end }
 
 /// A set's line: its badge, weight × reps, then its rating and tick. The
 /// badge and the end fold away to the sides as the row opens, and the numbers
-/// glide into the room they leave.
+/// glide into the room they leave. Without an [end] the numbers already stand
+/// where the open row has them.
 ///
 /// [weight] and [reps] are [SetNumber]s, told their width now and the one
 /// they have once the row is open.
@@ -917,6 +929,9 @@ class RenderSetLine extends RenderBox
 
   static const _timesWidth = 18.0;
 
+  /// The space the badge ends with, which the weight may use.
+  static const _badgeGap = 8.0;
+
   /// The room the badge and the end have now, which cuts them.
   final Map<SetLineSlot, Rect> _rooms = {};
 
@@ -938,9 +953,21 @@ class RenderSetLine extends RenderBox
       (width - 2 * inset - badgeRoom - endRoom - _timesWidth) / 2,
     );
     final opened = math.max(cell, (width - 2 - _timesWidth) / 2);
-    final cells = BoxConstraints(minWidth: cell, maxWidth: opened);
-    final weight = laidOut(SetLineSlot.weight, cells)!;
-    final reps = laidOut(SetLineSlot.reps, cells)!;
+    // With nothing at its end, the numbers stand where the open row has them:
+    // the reps have their open cell, and the weight's starts at the badge and
+    // is cut as much on its other side, so that its middle is the same.
+    final centered = end == null;
+    final repsCell = centered
+        ? math.max(0.0, (width - 2 * inset - _timesWidth) / 2)
+        : cell;
+    final weightCut = centered
+        ? math.min(math.max(0.0, badgeRoom - _badgeGap), repsCell / 2)
+        : 0.0;
+    final weightCell = centered ? repsCell - 2 * weightCut : cell;
+    BoxConstraints cellOf(double room) =>
+        BoxConstraints(minWidth: room, maxWidth: math.max(room, opened));
+    final weight = laidOut(SetLineSlot.weight, cellOf(weightCell))!;
+    final reps = laidOut(SetLineSlot.reps, cellOf(repsCell))!;
     final times = laidOut(SetLineSlot.times)!;
     final timesRoom = _lerp(40, 52, t);
     final height = [
@@ -971,8 +998,9 @@ class RenderSetLine extends RenderBox
       );
       x += badgeRoom;
     }
-    place(weight, x, cell, 0);
-    x += cell;
+    if (centered) x = inset + weightCut;
+    place(weight, x, weightCell, 0);
+    x += weightCell + weightCut;
     place(
       times,
       x + (_timesWidth - times.size.width) / 2,
@@ -980,8 +1008,8 @@ class RenderSetLine extends RenderBox
       (timesRoom - times.size.height) / 2,
     );
     x += _timesWidth;
-    place(reps, x, cell, 0);
-    x += cell;
+    place(reps, x, repsCell, 0);
+    x += repsCell;
     if (end != null) {
       place(end, x, end.size.width, 0);
       _rooms[SetLineSlot.end] = Rect.fromLTWH(
@@ -1067,6 +1095,9 @@ class SetNumber
     this.record,
     this.error,
   });
+
+  /// How tall the open row's number is.
+  static const openHeight = 32.0;
 
   final SetMotion motion;
   final bool large;
@@ -1183,8 +1214,6 @@ class RenderSetNumber extends RenderBox
 
   double lit;
 
-  static const _bigHeight = 32.0;
-
   /// The room around the number in the open box, its outline included.
   static const _openInset = 4.0;
 
@@ -1225,13 +1254,16 @@ class RenderSetNumber extends RenderBox
     final field = _field
       ..layout(
         _large
-            ? BoxConstraints.tightFor(width: openRoom, height: _bigHeight)
+            ? BoxConstraints.tightFor(
+                width: openRoom,
+                height: SetNumber.openHeight,
+              )
             : BoxConstraints.tightFor(width: room),
         parentUsesSize: true,
       );
     _scale = _large ? _lerp(_smallScale, 1, t) : 1;
     final numberHeight = _large
-        ? _lerp(_smallHeight, _bigHeight, t)
+        ? _lerp(_smallHeight, SetNumber.openHeight, t)
         : field.size.height;
 
     // The words under the number keep the open row's room too.

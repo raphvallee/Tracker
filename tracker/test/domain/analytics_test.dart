@@ -68,8 +68,12 @@ void main() {
 
     test('brings a machine home, or leaves it out', () {
       final weights = HomeWeights(gyms, [press]);
-      double? at(int? gymId, {int exerciseId = 7}) =>
-          weights.of(100, exerciseId: exerciseId, gymId: gymId);
+      double? at(int? gymId, {int exerciseId = 7}) => weights.of(
+        100,
+        exerciseId: exerciseId,
+        gymId: gymId,
+        machineId: null,
+      );
 
       expect(at(1), 100);
       expect(at(2), closeTo(90, 1e-9));
@@ -92,11 +96,11 @@ void main() {
       expect(
         machineLoad(
           away,
-          7,
+          press,
           32.5,
           WeightUnit.kilograms,
-          fromGymId: 1,
-          toGymId: 2,
+          from: (machineId: null, gymId: 1),
+          to: (machineId: null, gymId: 2),
         ),
         32.5,
       );
@@ -104,7 +108,7 @@ void main() {
 
     test('takes the first gym for home when none is marked', () {
       final weights = HomeWeights([Gym(name: 'Only')..id = 4], [press]);
-      expect(weights.of(100, exerciseId: 7, gymId: 4), 100);
+      expect(weights.of(100, exerciseId: 7, gymId: 4, machineId: null), 100);
     });
 
     test('a graph says that it left sets out', () {
@@ -125,7 +129,7 @@ void main() {
 
     test('keeps everything for who never set up a gym', () {
       final weights = HomeWeights(const [], [press]);
-      expect(weights.of(100, exerciseId: 7, gymId: null), 100);
+      expect(weights.of(100, exerciseId: 7, gymId: null, machineId: null), 100);
     });
 
     test('a snapshot counts the workout it leaves out of the numbers', () {

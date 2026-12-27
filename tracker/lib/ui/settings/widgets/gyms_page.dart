@@ -19,6 +19,7 @@ import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
+import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
 
 /// Effective reps in [scale]'s words: what a rated set counts as.
 String effectiveRepsExample(EffortScale scale) => scale == EffortScale.rpe
@@ -80,6 +81,7 @@ class _GymsPageState extends State<GymsPage> {
     );
     if (created != null && repo != null) {
       await repo.gyms.put(created.gym);
+      if (mounted) await askPastWorkoutsGym(context, created.gym);
     }
   }
 
@@ -126,7 +128,7 @@ class _GymsPageState extends State<GymsPage> {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null || !mounted) return;
     final effectiveReps = countsEffectiveReps(context);
-    await repo.gyms.updateAll((gyms) => rebasedOn(gyms, gym.id));
+    await repo.gyms.updateAll((gyms) => withHomeGym(gyms, gym.id));
     await refreshGymFactors(repo, effectiveReps: effectiveReps);
   }
 
@@ -140,11 +142,7 @@ class _GymsPageState extends State<GymsPage> {
     }
     await refreshGymFactors(repo, effectiveReps: effectiveReps);
     final fresh = await repo.gyms.getById(gym.id);
-    final count =
-        fresh?.perExerciseMultipliers
-            .where((row) => row.estimate != null)
-            .length ??
-        0;
+    final count = fresh?.perExerciseMultipliers.length ?? 0;
     _snack(
       count == 0
           ? 'No machine or cable workouts here to compare yet.'
@@ -208,8 +206,8 @@ class _GymsPageState extends State<GymsPage> {
           SettingsBlock(
             footer:
                 'Each machine and cable is measured on its own, from your '
-                'workouts at both gyms or set by hand: two gyms\' machines '
-                'share no single ratio. Plates and dumbbells weigh the same '
+                'workouts at both gyms: two gyms\' machines share no single '
+                'ratio. Plates and dumbbells weigh the same '
                 'everywhere.',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -278,7 +276,7 @@ class _GymCard extends StatelessWidget {
           prefix: Icon(
             gym.isPrimary ? FLucideIcons.house : FLucideIcons.mapPin,
           ),
-          title: Text(gym.name),
+          title: Text(gym.name, softWrap: true, overflow: TextOverflow.visible),
           subtitle: wrappingText(
             [
               gym.isPrimary

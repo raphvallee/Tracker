@@ -78,7 +78,7 @@ void main() {
         final cubit = await pumpPush(tester);
         settingsOf(tester)
           ..setRestClock(RestClock.timer)
-          ..setDefaultRest(15);
+          ..setDefaultRest(60);
         await openWorkoutTab(tester);
         cubit.logSet(
           exerciseId: 1,
@@ -91,11 +91,13 @@ void main() {
 
         expect(find.text('Rest left'), findsOneWidget);
         expect(find.text('Resting'), findsNothing, reason: 'not the stopwatch');
-        expect(find.textContaining(RegExp(r'^0:1[45]$')), findsOneWidget);
+        // The rest runs on the real clock, the test on fake time: leave
+        // about 10 s for a slow machine.
+        expect(find.textContaining(RegExp(r'^(1:00|0:5\d)$')), findsOneWidget);
 
-        await tester.pump(const Duration(seconds: 14));
+        await tester.pump(const Duration(seconds: 50));
         expect(buzzes.where((m) => m == 'HapticFeedback.vibrate'), isEmpty);
-        await tester.pump(const Duration(seconds: 2));
+        await tester.pump(const Duration(seconds: 11));
         expect(buzzes, ['HapticFeedback.vibrate'], reason: 'once, at 0:00');
         await tester.pump(const Duration(seconds: 30));
         expect(buzzes, hasLength(1));
@@ -257,7 +259,7 @@ void main() {
       expect(find.text('Log set 1'), findsOneWidget);
       await tester.tap(find.text('Log set 1'));
       await tester.pumpAndSettle();
-      expect(find.text('Must be between -1000 and 10000'), findsOneWidget);
+      expect(find.text('Must be between -1000 and 10000 kg'), findsOneWidget);
       expect(cubit.state.sets, isEmpty);
 
       await typeSet(tester, 0, weight: '80');

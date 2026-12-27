@@ -184,7 +184,7 @@ class SettingsLinkItem extends StatelessWidget with FItemMixin {
   @override
   Widget build(BuildContext context) => FItem(
     prefix: Icon(icon),
-    title: Text(title),
+    title: _title(title),
     subtitle: summary == null ? null : wrappingText(summary!),
     suffix: const Icon(FLucideIcons.chevronRight),
     onPress: onPress,
@@ -208,7 +208,7 @@ class SettingsSwitchItem extends StatelessWidget with FItemMixin {
 
   @override
   Widget build(BuildContext context) => FItem(
-    title: Text(title),
+    title: _title(title),
     subtitle: description == null ? null : wrappingText(description!),
     suffix: FSwitch(value: value, onChange: onChanged),
     onPress: () => onChanged(!value),
@@ -244,7 +244,7 @@ class SettingsSegmentItem<T> extends StatelessWidget with FItemMixin {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(title, softWrap: true, overflow: TextOverflow.visible),
+              _title(title),
               if (description case final description?)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
@@ -320,15 +320,16 @@ FItem _valueRow(
       children: <Widget>[
         Row(
           children: <Widget>[
-            Expanded(child: Text(title)),
-            const SizedBox(width: 12),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 160),
-              child: Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: muted),
+            Expanded(
+              // The value goes under a title that leaves it no room.
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                children: <Widget>[
+                  _title(title),
+                  Text(value, style: TextStyle(color: muted)),
+                ],
               ),
             ),
             const SizedBox(width: 4),
@@ -348,6 +349,10 @@ FItem _valueRow(
     ),
   );
 }
+
+/// A row's name, wrapped in full: FItem cuts it to one line otherwise.
+Widget _title(String title) =>
+    Text(title, softWrap: true, overflow: TextOverflow.visible);
 
 /// A row's explanation, wrapped in full: FItem cuts it to one line otherwise.
 TextStyle _note(BuildContext context) => context.theme.typography.body.xs

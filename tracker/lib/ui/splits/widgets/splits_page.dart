@@ -37,6 +37,7 @@ import 'package:tracker/ui/core/ui/when_seen.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 import 'draft_marks.dart';
 import 'new_split_sheet.dart';
@@ -338,7 +339,7 @@ class _SplitsPageState extends State<SplitsPage>
         trained,
         _names,
         _timed,
-        for (var day = 0; day < split.splitDays.length; day++) lastDone[day],
+        for (final day in split.splitDays) lastDone[day.id],
       ],
       () => _SplitSection(
         split: split,
@@ -549,8 +550,7 @@ class _SplitSectionState extends State<_SplitSection> {
                 fallback,
                 widget.names,
                 widget.timed,
-                for (var day = 0; day < split.splitDays.length; day++)
-                  widget.lastDone[day],
+                for (final day in split.splitDays) widget.lastDone[day.id],
               ],
               () => LaterFrame(
                 frames: 1,
@@ -740,7 +740,7 @@ class _DayList extends StatelessWidget {
                       : diff.changedDays.contains(i)
                       ? 'Edited'
                       : null,
-                  lastDone: day.origin == null ? null : lastDone[day.origin],
+                  lastDone: lastDone[day.id],
                   names: names,
                   timed: timed,
                   onDelete: () => drafts.edit(
@@ -950,9 +950,7 @@ class _SplitHeaderState extends State<_SplitHeader>
                     child: TextField(
                       controller: _controller,
                       focusNode: _focus,
-                      inputFormatters: [
-                        LengthLimitingTextInputFormatter(maxNameLength),
-                      ],
+                      inputFormatters: [TextLimitFormatter(maxNameLength)],
                       style: style,
                       maxLines: null,
                       keyboardType: TextInputType.text,

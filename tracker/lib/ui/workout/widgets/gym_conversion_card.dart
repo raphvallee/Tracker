@@ -4,37 +4,30 @@ import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 
-import 'exercise_at_gym.dart';
-import 'gym_factor_sheet.dart';
+import 'block_previous.dart';
 import 'gym_picker.dart';
 
-/// Last time's top set at another gym and what it comes to here: the weight
-/// converted by the machine's factors, the range it likely sits in, where
-/// the factor comes from, and Adjust to set it by hand. Only for a machine
-/// measured at both gyms ([GymConversion.isKnown]).
+/// Last time's top set on another machine and what it comes to here: the weight
+/// converted by the machine's factors, the range it likely sits in, and
+/// where the factor comes from. Only when both machines are measured
+/// ([GymConversion.isKnown]).
 class GymConversionCard extends StatelessWidget {
   const GymConversionCard({
     super.key,
-    required this.exerciseId,
-    required this.exerciseName,
     required this.top,
     required this.date,
     required this.conversion,
-    this.homeName,
     this.carryOverPercent,
   });
 
-  final int exerciseId;
-  final String exerciseName;
-
-  /// Last time's top set, as logged at [GymConversion.from].
+  /// Last time's top set, as logged on [GymConversion.from].
   final WorkoutSet top;
   final DateTime date;
   final GymConversion conversion;
-  final String? homeName;
 
   /// Set when [top] is a previous block's performance carried over at this
   /// percent, so the card names that instead of a date.
@@ -59,12 +52,13 @@ class GymConversionCard extends StatelessWidget {
         ? 'Last time'
         : 'From your last block at $carried%';
     final where = carried == null
-        ? '${conversion.from.name}, ${dayLabel(date)}'
+        ? '${conversion.from.name}, ${dayLabel(date, dateFormatOf(context))}'
         : '${conversion.from.name}, from your last block at $carried%';
     return Semantics(
       container: true,
       label:
-          '$heading ${shown(top.weight)} ${unit.symbol} at '
+          '$heading ${shown(top.weight)} ${unit.symbol} '
+          '${conversion.from.named ? 'on' : 'at'} '
           '${conversion.from.name}, about ${shown(here)} ${unit.symbol} here',
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
@@ -114,7 +108,12 @@ class GymConversionCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Here', style: label),
+                        Text(
+                          conversion.to.named ? conversion.to.name : 'Here',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: label,
+                        ),
                         Text.rich(
                           TextSpan(
                             children: <InlineSpan>[
@@ -160,30 +159,9 @@ class GymConversionCard extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 4),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    conversionSourceLabel(conversion),
-                    style: theme.typography.body.xs,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FButton(
-                  variant: .outline,
-                  size: .sm,
-                  mainAxisSize: .min,
-                  onPress: () => showGymFactorSheet(
-                    context,
-                    exerciseId: exerciseId,
-                    exerciseName: exerciseName,
-                    conversion: conversion,
-                    fromKilograms: top.weight,
-                    homeName: homeName,
-                  ),
-                  child: const Text('Adjust'),
-                ),
-              ],
+            Text(
+              conversionSourceLabel(conversion),
+              style: theme.typography.body.xs,
             ),
           ],
         ),
@@ -193,18 +171,17 @@ class GymConversionCard extends StatelessWidget {
 }
 
 /// Where the factor a conversion hangs on comes from: "Hotel gym ×0.90,
-/// from 6 workouts", "set by you", or that the machine is not measured yet.
+/// from 6 workouts".
 String conversionSourceLabel(GymConversion conversion) {
   final factor = conversion.basis;
-  final gym = conversion.basisGym.name;
+  final place = conversion.basisPlace.name;
   final value = '×${fmtGym(factor.value)}';
   return switch (factor.source) {
-    FactorSource.manual => '$gym $value, set by you',
     FactorSource.estimated =>
       factor.samples == 0
-          ? '$gym $value, estimated'
-          : '$gym $value, from ${plural('workout', factor.samples)}',
-    FactorSource.unknown || FactorSource.home => gym,
+          ? '$place $value, estimated'
+          : '$place $value, from ${plural('workout', factor.samples)}',
+    FactorSource.unknown || FactorSource.home => place,
   };
 }
 

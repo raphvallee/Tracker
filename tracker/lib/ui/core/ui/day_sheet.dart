@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 
 /// Asks for one day from [first] to [today], both included. Resolves to its
@@ -121,7 +122,9 @@ class _DaySheetState extends State<_DaySheet> {
       setState(() => _days = (_local(days.$1), _local(days.$2)));
 
   String get _picked {
-    String label(DateTime day) => shortDateLabel(day, now: widget.today);
+    final format = dateFormatOf(context);
+    String label(DateTime day) =>
+        shortDateLabel(day, format, now: widget.today);
     return switch (_days) {
       (final from?, final to?) when from != to =>
         '${label(from)} to ${label(to)}',
@@ -152,33 +155,36 @@ class _DaySheetState extends State<_DaySheet> {
     max: _maxWidth,
     child: MediaQuery.withClampedTextScaling(
       maxScaleFactor: _maxDayScale,
-      child: FCalendar.grid(
-        headerBuilder: (_, _, _, header) => MediaQuery.withClampedTextScaling(
-          maxScaleFactor: _maxHeaderScale,
-          child: header,
-        ),
-        control: _months,
-        selectionControl: widget.range
-            ? FDateSelectionControl.liftedOpenRange(
-                value: _days,
-                onChange: _pick,
-              )
-            : FDateSelectionControl.liftedSingle(
-                value: _days.$1,
-                toggleable: false,
-                onChange: (day) => _pick((day, null)),
-              ),
-        // Every month as tall as the longest one: Done never moves.
-        fixedWeeks: true,
-        style: .delta(
-          decoration: const .value(BoxDecoration()),
-          padding: const .value(EdgeInsets.zero),
-          dayPickerStyle: .delta(
-            daySize: Size(width / DateTime.daysPerWeek, _dayHeight),
-            firstDayOfWeek: () => DateTime.monday,
+      child: DateFormatLocale(
+        format: dateFormatOf(context),
+        child: FCalendar.grid(
+          headerBuilder: (_, _, _, header) => MediaQuery.withClampedTextScaling(
+            maxScaleFactor: _maxHeaderScale,
+            child: header,
           ),
-          monthPickerStyle: .delta(monthSize: Size(width / 3, _dayHeight)),
-          yearPickerStyle: .delta(yearSize: Size(width / 3, _dayHeight)),
+          control: _months,
+          selectionControl: widget.range
+              ? FDateSelectionControl.liftedOpenRange(
+                  value: _days,
+                  onChange: _pick,
+                )
+              : FDateSelectionControl.liftedSingle(
+                  value: _days.$1,
+                  toggleable: false,
+                  onChange: (day) => _pick((day, null)),
+                ),
+          // Every month as tall as the longest one: Done never moves.
+          fixedWeeks: true,
+          style: .delta(
+            decoration: const .value(BoxDecoration()),
+            padding: const .value(EdgeInsets.zero),
+            dayPickerStyle: .delta(
+              daySize: Size(width / DateTime.daysPerWeek, _dayHeight),
+              firstDayOfWeek: () => DateTime.monday,
+            ),
+            monthPickerStyle: .delta(monthSize: Size(width / 3, _dayHeight)),
+            yearPickerStyle: .delta(yearSize: Size(width / 3, _dayHeight)),
+          ),
         ),
       ),
     ),

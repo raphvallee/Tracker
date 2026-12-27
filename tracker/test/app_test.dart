@@ -2,6 +2,7 @@
 // static lock that cannot complete across the test's fake-async zone once a
 // cubit has been pumped, so it can't survive repeated pumps in one file.
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
@@ -64,6 +65,21 @@ void main() {
         .widget<FBottomNavigationBar>(find.byType(FBottomNavigationBar))
         .onChange!(1);
     await tester.pump();
+    expect(find.byType(HistoryPage), findsOneWidget);
+  });
+
+  testWidgets('stays left to right on an Arabic phone', (tester) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('ar', 'EG')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    await pumpApp(tester);
+
+    final bar = find.byType(FBottomNavigationBar);
+    expect(Directionality.of(tester.element(bar)), TextDirection.ltr);
+
+    await tester.tap(
+      find.descendant(of: bar, matching: find.text('History')).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.byType(HistoryPage), findsOneWidget);
   });
 }

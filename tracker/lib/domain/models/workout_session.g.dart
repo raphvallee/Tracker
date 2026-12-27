@@ -30,9 +30,9 @@ const WorkoutSessionSchema = CollectionSchema(
 
       target: r'WorkoutSet',
     ),
-    r'splitDayIndex': PropertySchema(
+    r'splitDayId': PropertySchema(
       id: 3,
-      name: r'splitDayIndex',
+      name: r'splitDayId',
       type: IsarType.long,
     ),
     r'splitId': PropertySchema(id: 4, name: r'splitId', type: IsarType.long),
@@ -91,7 +91,7 @@ void _workoutSessionSerialize(
     WorkoutSetSchema.serialize,
     object.sets,
   );
-  writer.writeLong(offsets[3], object.splitDayIndex);
+  writer.writeLong(offsets[3], object.splitDayId);
   writer.writeLong(offsets[4], object.splitId);
   writer.writeDateTime(offsets[5], object.startTime);
   writer.writeString(offsets[6], object.title);
@@ -114,7 +114,7 @@ WorkoutSession _workoutSessionDeserialize(
           WorkoutSet(),
         ) ??
         const [],
-    splitDayIndex: reader.readLongOrNull(offsets[3]),
+    splitDayId: reader.readLongOrNull(offsets[3]),
     splitId: reader.readLongOrNull(offsets[4]),
     startTime: reader.readDateTime(offsets[5]),
     title: reader.readStringOrNull(offsets[6]) ?? 'Workout',
@@ -513,39 +513,39 @@ extension WorkoutSessionQueryFilter
   }
 
   QueryBuilder<WorkoutSession, WorkoutSession, QAfterFilterCondition>
-  splitDayIndexIsNull() {
+  splitDayIdIsNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
-        const FilterCondition.isNull(property: r'splitDayIndex'),
+        const FilterCondition.isNull(property: r'splitDayId'),
       );
     });
   }
 
   QueryBuilder<WorkoutSession, WorkoutSession, QAfterFilterCondition>
-  splitDayIndexIsNotNull() {
+  splitDayIdIsNotNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
-        const FilterCondition.isNotNull(property: r'splitDayIndex'),
+        const FilterCondition.isNotNull(property: r'splitDayId'),
       );
     });
   }
 
   QueryBuilder<WorkoutSession, WorkoutSession, QAfterFilterCondition>
-  splitDayIndexEqualTo(int? value) {
+  splitDayIdEqualTo(int? value) {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
-        FilterCondition.equalTo(property: r'splitDayIndex', value: value),
+        FilterCondition.equalTo(property: r'splitDayId', value: value),
       );
     });
   }
 
   QueryBuilder<WorkoutSession, WorkoutSession, QAfterFilterCondition>
-  splitDayIndexGreaterThan(int? value, {bool include = false}) {
+  splitDayIdGreaterThan(int? value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.greaterThan(
           include: include,
-          property: r'splitDayIndex',
+          property: r'splitDayId',
           value: value,
         ),
       );
@@ -553,12 +553,12 @@ extension WorkoutSessionQueryFilter
   }
 
   QueryBuilder<WorkoutSession, WorkoutSession, QAfterFilterCondition>
-  splitDayIndexLessThan(int? value, {bool include = false}) {
+  splitDayIdLessThan(int? value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.lessThan(
           include: include,
-          property: r'splitDayIndex',
+          property: r'splitDayId',
           value: value,
         ),
       );
@@ -566,7 +566,7 @@ extension WorkoutSessionQueryFilter
   }
 
   QueryBuilder<WorkoutSession, WorkoutSession, QAfterFilterCondition>
-  splitDayIndexBetween(
+  splitDayIdBetween(
     int? lower,
     int? upper, {
     bool includeLower = true,
@@ -575,7 +575,7 @@ extension WorkoutSessionQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.between(
-          property: r'splitDayIndex',
+          property: r'splitDayId',
           lower: lower,
           includeLower: includeLower,
           upper: upper,
@@ -896,16 +896,16 @@ extension WorkoutSessionQuerySortBy
   }
 
   QueryBuilder<WorkoutSession, WorkoutSession, QAfterSortBy>
-  sortBySplitDayIndex() {
+  sortBySplitDayId() {
     return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'splitDayIndex', Sort.asc);
+      return query.addSortBy(r'splitDayId', Sort.asc);
     });
   }
 
   QueryBuilder<WorkoutSession, WorkoutSession, QAfterSortBy>
-  sortBySplitDayIndexDesc() {
+  sortBySplitDayIdDesc() {
     return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'splitDayIndex', Sort.desc);
+      return query.addSortBy(r'splitDayId', Sort.desc);
     });
   }
 
@@ -988,16 +988,16 @@ extension WorkoutSessionQuerySortThenBy
   }
 
   QueryBuilder<WorkoutSession, WorkoutSession, QAfterSortBy>
-  thenBySplitDayIndex() {
+  thenBySplitDayId() {
     return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'splitDayIndex', Sort.asc);
+      return query.addSortBy(r'splitDayId', Sort.asc);
     });
   }
 
   QueryBuilder<WorkoutSession, WorkoutSession, QAfterSortBy>
-  thenBySplitDayIndexDesc() {
+  thenBySplitDayIdDesc() {
     return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'splitDayIndex', Sort.desc);
+      return query.addSortBy(r'splitDayId', Sort.desc);
     });
   }
 
@@ -1055,9 +1055,9 @@ extension WorkoutSessionQueryWhereDistinct
   }
 
   QueryBuilder<WorkoutSession, WorkoutSession, QDistinct>
-  distinctBySplitDayIndex() {
+  distinctBySplitDayId() {
     return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'splitDayIndex');
+      return query.addDistinctBy(r'splitDayId');
     });
   }
 
@@ -1110,9 +1110,9 @@ extension WorkoutSessionQueryProperty
     });
   }
 
-  QueryBuilder<WorkoutSession, int?, QQueryOperations> splitDayIndexProperty() {
+  QueryBuilder<WorkoutSession, int?, QQueryOperations> splitDayIdProperty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'splitDayIndex');
+      return query.addPropertyName(r'splitDayId');
     });
   }
 

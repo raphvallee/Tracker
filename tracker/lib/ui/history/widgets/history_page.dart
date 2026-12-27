@@ -9,6 +9,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
+import 'package:tracker/domain/models/date_time_format.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/fuzzy_search.dart';
 import 'package:tracker/domain/services/history_filter.dart';
@@ -21,8 +22,10 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/session_facts_line.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -72,6 +75,10 @@ class _HistoryPageState extends State<HistoryPage> {
   /// while the page lives; a new block hides them again.
   bool _showEarlier = false;
 
+  /// What the next read is asked for; [_showEarlier] is what the rows on
+  /// screen are, and only follows once that read worked.
+  bool _wantsEarlier = false;
+
   /// Workouts before the block, from the unscoped timeline (a cheap
   /// property query): what "Show N earlier workouts" offers.
   int _earlierCount = 0;
@@ -87,6 +94,8 @@ class _HistoryPageState extends State<HistoryPage> {
   bool get _active => _tab?.value ?? true;
 
   bool _stale = false;
+
+  /// Why the last read failed. The rows read before it stay.
   Object? _error;
 
   Map<int, String> _gymNames = const {};
@@ -119,6 +128,7 @@ class _HistoryPageState extends State<HistoryPage> {
   // Search: off until the search button is tapped.
   bool _searching = false;
   HistorySearchData _search = HistorySearchData.empty;
+  Object? _searchError;
   final TextEditingController _queryText = TextEditingController();
   FuzzyQuery _query = FuzzyQuery('');
 
@@ -168,17 +178,14 @@ class _HistoryPageState extends State<HistoryPage> {
           .map((state) => state.blockStart)
           .distinct()
           .listen((start) {
-            if (start == _blockStart) return;
-            _showEarlier = false;
+            if (start == _blockStart && _error == null) return;
+            if (start != _blockStart) _wantsEarlier = false;
             if (!_active) {
               _stale = true;
               return;
             }
             if (!mounted) return;
-            setState(() {
-              _load();
-              if (_searching) _readSearch();
-            });
+            _reload();
           });
       // Synchronous reads, so the very first frame already shows the list
       // instead of a loading spinner.
@@ -190,11 +197,10 @@ class _HistoryPageState extends State<HistoryPage> {
 
   /// Shown again: catch up on saves made meanwhile, or retry a failed read.
   void _onTab() {
-    if (!_active || !(_stale || _error != null)) return;
-    setState(() {
-      _load();
-      if (_searching) _readSearch();
-    });
+    if (!_active || !(_stale || _error != null || _searchError != null)) {
+      return;
+    }
+    _reload();
   }
 
   @override
@@ -228,11 +234,13 @@ class _HistoryPageState extends State<HistoryPage> {
       _stale = true;
       return;
     }
-    setState(() {
-      _load();
-      if (_searching) _readSearch();
-    });
+    _reload();
   }
+
+  void _reload() => setState(() {
+    _load();
+    if (_searching) _readSearch();
+  });
 
   void _onLoadError(Object error, StackTrace stackTrace) {
     AppLog.error('history', error, stackTrace);
@@ -245,37 +253,27 @@ class _HistoryPageState extends State<HistoryPage> {
     final repo = _repo;
     if (repo == null) return;
     try {
-      _gymNames = _readGymNames(repo);
+      // Nothing on screen changes until every read worked.
+      final gymNames = _readGymNames(repo);
       final blockStart = blockStartOf(context);
+      final showEarlier = _wantsEarlier && blockStart != null;
+      // Unscoped, the timeline (two property queries) also says how many
+      // workouts precede the block.
+      final all = repo.sessions.getTimelineSync();
+      final timeline = blockStart == null || showEarlier
+          ? all
+          : repo.sessions.since(blockStart).getTimelineSync();
+      final count = math.min(timeline.ids.length, timeline.starts.length);
+      final earlier = blockStart == null
+          ? 0
+          : all.starts.where((start) => start.isBefore(blockStart)).length;
+      _gymNames = gymNames;
       _blockStart = blockStart;
-      if (blockStart == null) {
-        _showEarlier = false;
-        final timeline = repo.sessions.getTimelineSync();
-        final count = math.min(timeline.ids.length, timeline.starts.length);
-        _ids = timeline.ids.sublist(0, count);
-        _index = WorkoutDateIndex(timeline.starts.sublist(0, count));
-        _earlierCount = 0;
-        _blockCount = _ids.length;
-      } else {
-        // The unscoped timeline (two property queries) says how many
-        // workouts precede the block; the scoped one is what the list
-        // shows until they are revealed.
-        final all = repo.sessions.getTimelineSync();
-        final allCount = math.min(all.ids.length, all.starts.length);
-        final allStarts = all.starts.sublist(0, allCount);
-        _earlierCount = allStarts.where((s) => s.isBefore(blockStart)).length;
-        _blockCount = allCount - _earlierCount;
-        if (_showEarlier) {
-          _ids = all.ids.sublist(0, allCount);
-          _index = WorkoutDateIndex(allStarts);
-        } else {
-          final timeline = repo.sessions.since(blockStart).getTimelineSync();
-          final count = math.min(timeline.ids.length, timeline.starts.length);
-          _ids = timeline.ids.sublist(0, count);
-          _index = WorkoutDateIndex(timeline.starts.sublist(0, count));
-          _blockCount = _ids.length;
-        }
-      }
+      _wantsEarlier = _showEarlier = showEarlier;
+      _ids = timeline.ids.sublist(0, count);
+      _index = WorkoutDateIndex(timeline.starts.sublist(0, count));
+      _earlierCount = earlier;
+      _blockCount = showEarlier ? count - earlier : count;
       _pages.clear();
       _names.clear();
       _error = null;
@@ -320,6 +318,7 @@ class _HistoryPageState extends State<HistoryPage> {
       _queryText.clear();
       _query = FuzzyQuery('');
       _searched = '';
+      _searchError = null;
       _filter = HistoryFilter.none;
       _results = const [];
       _resultDates = WorkoutDateIndex(const []);
@@ -339,10 +338,10 @@ class _HistoryPageState extends State<HistoryPage> {
         repo,
         blockStart: _showEarlier ? null : _blockStart,
       );
+      _searchError = null;
     } on Object catch (error, stackTrace) {
       AppLog.error('history', error, stackTrace);
-      _search = HistorySearchData.empty;
-      _error = error;
+      _searchError = error;
     }
     _refilter();
   }
@@ -437,7 +436,10 @@ class _HistoryPageState extends State<HistoryPage> {
       }
       return sessions;
     } on Object catch (error, stackTrace) {
-      AppLog.error('history', error, stackTrace);
+      // Read while the list builds: said right after, with a Retry.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _onLoadError(error, stackTrace),
+      );
       return List.filled(ids.length, null);
     }
   }
@@ -448,8 +450,10 @@ class _HistoryPageState extends State<HistoryPage> {
   // Layout: rows have known heights, so a calendar jump knows where a day's
   // workout sits without building the rows above it.
 
-  _Metrics _metrics(BuildContext context) =>
-      _Metrics.of(context, divider: _dividerLabel(_blockStart));
+  _Metrics _metrics(BuildContext context) => _Metrics.of(
+    context,
+    divider: _dividerLabel(_blockStart, dateFormatOf(context)),
+  );
 
   double _extentAt(int index, _Metrics metrics, [WorkoutDateIndex? dates]) =>
       metrics.row +
@@ -491,11 +495,10 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   void _revealEarlier() {
-    setState(() {
-      _showEarlier = true;
-      _load();
-      if (_searching) _readSearch();
-    });
+    _wantsEarlier = true;
+    _reload();
+    // The error shows over the list, and this row stands at its end.
+    if (_error != null && _scroll.hasClients) _scroll.jumpTo(0);
   }
 
   Future<void> _openCalendar() async {
@@ -620,7 +623,8 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Widget _buildList(BuildContext context, _Metrics metrics) {
-    final hasWorkouts = _error == null && !_index.isEmpty;
+    final hasWorkouts = !_index.isEmpty;
+    final nothing = !hasWorkouts && !_hasDivider;
     return CustomScrollView(
       controller: _scroll,
       slivers: <Widget>[
@@ -646,20 +650,23 @@ class _HistoryPageState extends State<HistoryPage> {
               : null,
         ),
         SliverToBoxAdapter(
-          child: MaxWidth(key: _restoreKey, child: const _RestoreSlot()),
-        ),
-        if (_error != null)
-          const SliverFillRemaining(
-            hasScrollBody: false,
-            child: _HistoryMessage(
-              icon: FLucideIcons.circleAlert,
-              title: 'History could not be loaded',
-              message:
-                  'Your workouts are still saved. Leave this tab and come '
-                  'back to try again.',
+          child: MaxWidth(
+            key: _restoreKey,
+            child: Column(
+              children: <Widget>[
+                const _RestoreSlot(),
+                if (_error != null)
+                  _loadError(
+                    nothing
+                        ? 'Could not load your history. Your workouts are '
+                              'still saved.'
+                        : 'Could not refresh your history.',
+                  ),
+              ],
             ),
-          )
-        else if (_index.isEmpty && !_hasDivider)
+          ),
+        ),
+        if (nothing && _error == null)
           SliverFillRemaining(
             hasScrollBody: false,
             child: _blockStart != null
@@ -668,7 +675,7 @@ class _HistoryPageState extends State<HistoryPage> {
                     title: 'No workouts in this block yet',
                     message:
                         'This block started '
-                        '${shortDateLabel(_blockStart!)}. '
+                        '${shortDateLabel(_blockStart!, dateFormatOf(context))}. '
                         'Finish a workout in the Workout tab and it shows '
                         'up here.',
                   )
@@ -680,17 +687,17 @@ class _HistoryPageState extends State<HistoryPage> {
                         'here, with every set you logged.',
                   ),
           )
-        else ...[
+        else if (!nothing) ...[
           // An empty block with earlier workouts still offers the divider
           // and its reveal row under this note.
-          if (_index.isEmpty && _blockStart != null)
+          if (_index.isEmpty && _blockStart != null && _error == null)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: MaxWidth(
                   child: Text(
                     'No workouts in this block yet. This block started '
-                    '${shortDateLabel(_blockStart!)}.',
+                    '${shortDateLabel(_blockStart!, dateFormatOf(context))}.',
                     style: context.theme.typography.body.sm.copyWith(
                       color: context.theme.colors.mutedForeground,
                     ),
@@ -719,7 +726,14 @@ class _HistoryPageState extends State<HistoryPage> {
     );
   }
 
+  Widget _loadError(String message) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+    child: LoadError(message: message, onRetry: _reload),
+  );
+
   Widget _buildSearch(BuildContext context, _Metrics metrics) {
+    final unread = identical(_search, HistorySearchData.empty);
+    final failed = _searchError != null || _error != null;
     final searched = !_query.isEmpty || !_filter.isEmpty;
     return PopScope(
       canPop: false,
@@ -731,20 +745,31 @@ class _HistoryPageState extends State<HistoryPage> {
         slivers: <Widget>[
           _kept.part(
             'search bar',
-            [_filter.activeCount, _error == null],
+            [_filter.activeCount, unread],
             () => _SearchBar(
               controller: _queryText,
               filters: _filter.activeCount,
               onChanged: _onQueryChanged,
               onClose: _closeSearch,
-              onFilters: _error == null ? () => _openFilters() : null,
+              onFilters: unread ? null : () => _openFilters(),
             ),
           ),
+          if (failed)
+            SliverToBoxAdapter(
+              child: MaxWidth(
+                child: _loadError(
+                  unread
+                      ? 'Could not search your history. Your workouts are '
+                            'still saved.'
+                      : 'Could not refresh your history.',
+                ),
+              ),
+            ),
           // Grows in with the first search instead of pushing the results
           // down in one frame, and shrinks away when it is cleared.
           SliverToBoxAdapter(
             child: AnimatedReveal(
-              child: !(searched && _error == null && _results.isNotEmpty)
+              child: !(searched && _results.isNotEmpty)
                   ? null
                   : MaxWidth(
                       child: Padding(
@@ -753,6 +778,7 @@ class _HistoryPageState extends State<HistoryPage> {
                           pieces: filterSummary(
                             _filter,
                             _search,
+                            dateFormatOf(context),
                             count: _results.length,
                             matching: _query.isEmpty
                                 ? null
@@ -768,18 +794,7 @@ class _HistoryPageState extends State<HistoryPage> {
                     ),
             ),
           ),
-          if (_error != null)
-            const SliverFillRemaining(
-              hasScrollBody: false,
-              child: _HistoryMessage(
-                icon: FLucideIcons.circleAlert,
-                title: 'History could not be searched',
-                message:
-                    'Your workouts are still saved. Leave this tab and come '
-                    'back to try again.',
-              ),
-            )
-          else if (_results.isEmpty)
+          if (_results.isEmpty && !unread)
             SliverFillRemaining(
               hasScrollBody: false,
               child: _HistoryMessage(
@@ -796,7 +811,7 @@ class _HistoryPageState extends State<HistoryPage> {
                 ),
               ),
             )
-          else ...[
+          else if (!unread) ...[
             SliverPadding(
               padding: EdgeInsets.only(top: searched ? 0 : 4, bottom: 32),
               sliver: SteppedRows(
@@ -837,7 +852,9 @@ class _HistoryPageState extends State<HistoryPage> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SizedBox(
             height: metrics.divider,
-            child: _BlockDivider(label: _dividerLabel(_blockStart)),
+            child: _BlockDivider(
+              label: _dividerLabel(_blockStart, dateFormatOf(context)),
+            ),
           ),
         ),
       );
@@ -1001,9 +1018,10 @@ class _HistoryPageState extends State<HistoryPage> {
 }
 
 /// The block divider's words: when the block in view started.
-String _dividerLabel(DateTime? started) => started == null
+String _dividerLabel(DateTime? started, DateTimeFormat format) =>
+    started == null
     ? 'Training block'
-    : 'Training block started ${shortDateLabel(started)}';
+    : 'Training block started ${shortDateLabel(started, format)}';
 
 /// The style of the block divider's label.
 TextStyle _dividerStyle(FThemeData theme) => theme.typography.body.xs.copyWith(

@@ -26,7 +26,7 @@ WorkoutSession pastSession({
   int exerciseId = 1,
   int? gymId,
   int? splitId,
-  int? splitDayIndex,
+  int? splitDayId,
   double? rpe,
 }) => WorkoutSession(
   title: 'Push',
@@ -34,7 +34,7 @@ WorkoutSession pastSession({
   endTime: DateTime(2026, 1, 1, 10),
   gymId: gymId,
   splitId: splitId,
-  splitDayIndex: splitDayIndex,
+  splitDayId: splitDayId,
   sets: [
     WorkoutSet(
       exerciseId: exerciseId,
@@ -68,7 +68,7 @@ Future<({TrackerRepository repo, WorkoutSession session})> pumpPersistenceApp(
   String dbName, {
   WeightUnit unit = WeightUnit.kilograms,
   int? splitId,
-  int? splitDayIndex,
+  int? splitDayId,
   double? rpe,
 }) async {
   late TrackerRepository repo;
@@ -94,7 +94,7 @@ Future<({TrackerRepository repo, WorkoutSession session})> pumpPersistenceApp(
       exerciseId: exerciseId,
       gymId: gymId,
       splitId: splitId,
-      splitDayIndex: splitDayIndex,
+      splitDayId: splitDayId,
       rpe: rpe,
     );
     await repo.sessions.put(session);
