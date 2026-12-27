@@ -233,6 +233,13 @@ void main() {
       expect(titles('db bench'), ['Dumbbell Bench Press']);
       expect(titles('bw push'), ['Push Up']);
       expect(titles('dumbell curl'), ['Dumbbell Curl']);
+      // The barbell ones, none for the "bb" inside "dumbbell".
+      expect(titles('bb'), [
+        'Bench Press',
+        'Deadlift',
+        'Overhead Press',
+        'Romanian Deadlift',
+      ]);
       expect(titles('pulley'), ['Cable Fly', 'Lat Pulldown']);
       expect(titles('dl'), ['Deadlift', 'Romanian Deadlift']);
       expect(titles('rdl'), ['Romanian Deadlift']);

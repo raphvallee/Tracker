@@ -325,7 +325,8 @@ class ExerciseLibrary {
     return total == 0 ? null : LibraryPart(label: label, total: total);
   }
 
-  /// The exercises [text] finds. First the names that hold it as typed, then
+  /// The exercises [text] finds. First the names that hold it as typed, its
+  /// shorthand spelled out, then
   /// the names with a word for each typed word, then the exercises that need
   /// the equipment, a primary or secondary muscle, a primary muscle's group or
   /// a movement to match them all. The last two forgive typos; each part is A
@@ -334,12 +335,16 @@ class ExerciseLibrary {
     final typed = normalizedName(text);
     if (typed.isEmpty) return exercises;
     final query = FuzzyQuery(typed);
+    // Shorthand is compared as what it stands for: "bb" is barbell, not the
+    // middle of "dumbbell".
+    final words = query.words.join(' ');
+    final needle = words == searchWords(typed).join(' ') ? typed : words;
     final asTyped = <Exercise>[];
     final byName = <Exercise>[];
     final byOther = <Exercise>[];
     for (final exercise in exercises) {
       final (title, name, all) = _wordsFor(exercise);
-      if (title.contains(typed)) {
+      if (title.contains(needle)) {
         asTyped.add(exercise);
         continue;
       }
