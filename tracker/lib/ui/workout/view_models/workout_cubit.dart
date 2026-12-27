@@ -1803,7 +1803,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   /// Puts [removed] back where it was, whatever was logged, edited or deleted
   /// since. Returns its place among its exercise's sets, or null (and changes
   /// nothing) once its workout ended or its exercise left the workout.
-  int? restoreSet(RemovedSet removed) {
+  int? restoreSet(RemovedSet removed, {Set<int>? timed}) {
     final s = state;
     final set = removed.set;
     if (!s.isInProgress || s.startTime != removed.workoutStart) return null;
@@ -1831,13 +1831,19 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         // Logged or moved up since. Its figure loses what the restored set
         // takes of it; a first set has none, so the time between the two.
         final rest = next.restBeforeSeconds;
+        // A timed set's rest ended when its hold started, which the time
+        // between the two does not tell.
+        final held =
+            (timed ??
+                    repository?.exercises.getTimedSync([next.exerciseId]) ??
+                    const <int>{})
+                .contains(next.exerciseId);
         sets[at] = next.withRest(
-          math.max(
-            0,
-            rest != null && from != null
-                ? rest - loggedAt.difference(from).inSeconds
-                : nextAt.difference(loggedAt).inSeconds,
-          ),
+          rest != null && from != null
+              ? math.max(0, rest - loggedAt.difference(from).inSeconds)
+              : held
+              ? null
+              : math.max(0, nextAt.difference(loggedAt).inSeconds),
         );
       }
     }

@@ -33,7 +33,7 @@ Once a working set is logged at another weight than last time's, the rows after 
 
 ## Warm-ups
 
-Set counts and progress are working sets; where warm-ups are shown they are named beside them. An exercise is done once its planned working sets are logged, on every screen: a warm-up still open does not keep it open, though its row can still be logged.
+Set counts and progress are working sets; where warm-ups are shown they are named beside them. An exercise is done once its planned working sets are logged, on every screen: unless it plans only warm-ups, a warm-up still open does not keep it open, though its row can still be logged.
 
 ## Supersets
 

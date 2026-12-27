@@ -356,6 +356,17 @@ void main() {
     expect(rests(), [null, 300]);
     cubit.removeExercise(1);
     expect(rests(), isEmpty);
+
+    // A held set's rest ended when its hold started: unknown, not guessed.
+    cubit.logSet(exerciseId: 3, exerciseName: 'Plank', weight: 0, reps: 60);
+    now = now.add(const Duration(seconds: 60));
+    cubit.startHold(3);
+    now = now.add(const Duration(seconds: 65));
+    cubit.stopHold();
+    final plank = cubit.removeSet(0)!;
+    cubit.logSet(exerciseId: 3, exerciseName: 'Plank', weight: 0, reps: 62);
+    cubit.restoreSet(plank, timed: {3});
+    expect(rests(), [null, null]);
   });
 
   group('a deleted set comes back', () {
