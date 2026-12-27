@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/data_transfer.dart';
 import 'package:tracker/data/services/gym_factors.dart';
@@ -171,10 +172,12 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         if (!confirmed || !mounted) return;
         final drafts = context.read<SplitDraftsCubit>();
         final workout = context.read<WorkoutCubit>();
+        final here = Navigator.of(context);
         await restoreByReplacing(repo, backup);
         // What was kept from before names records that are gone.
         drafts.discardAll();
         workout.forgetRestorable();
+        if (here.mounted) HomePageSingleton().closeOtherPages(here);
         if (backup.settings case final saved?) settings?.restore(saved);
         _toast(
           'Backup restored',

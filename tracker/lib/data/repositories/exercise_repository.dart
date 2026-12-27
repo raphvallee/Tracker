@@ -98,8 +98,6 @@ class ExerciseRepository {
   Future<void> putAllIfEmpty(List<Exercise> exercises) =>
       _isar.writeTxn(() async {
         if (await _isar.exercises.count() != 0) return;
-        // Emptied, by deleting or by a restore, is not new.
-        if (await RecordIds(_isar).hadExercises()) return;
         await _add(exercises);
       });
 

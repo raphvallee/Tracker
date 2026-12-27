@@ -229,7 +229,7 @@ void main() {
     final read = Backup.parse(backup.toJsonText());
     final set = read.sessions.first.sets.last;
     expect((set.weight, set.reps, set.rpe), (maximumWeight, minimumReps, null));
-    // Held for a time: the longer limit.
+    // It may have been held for a time when logged: the longer limit.
     expect(read.sessions.last.sets.last.reps, 5000);
     expect(read.gyms.map((g) => g.isPrimary), [true, false]);
   });
@@ -244,6 +244,8 @@ void main() {
     refused((json) => json['version'] = 1);
     refused((json) => json.remove('workouts'));
     refused((json) => json['settings'] = {'v': settingsVersion + 1});
+    refused((json) => json['settings'] = {'v': '13'});
+    refused((json) => json['settings'] = {'v': 14.0});
     refused((json) => json['workouts'][0]['sets'][0]['type'] = 'drop');
     refused((json) => json['exercises'][1]['id'] = 1);
   });

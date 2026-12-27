@@ -58,6 +58,19 @@ class HomePageSingleton {
     if (index != null) indexSetState?.call(index);
   }
 
+  /// Closes every page, sheet and dialog left open outside [here]'s own tab,
+  /// past any unsaved-changes guard: for when the records they hold were
+  /// replaced, and saving one would write an old record over a new one.
+  void closeOtherPages(NavigatorState here) {
+    final navigators = [
+      Navigator.of(here.context, rootNavigator: true),
+      for (final index in _tabIndexes.values) navigatorOf?.call(index),
+    ];
+    for (final navigator in navigators.nonNulls) {
+      if (navigator != here) navigator.popUntil((route) => route.isFirst);
+    }
+  }
+
   /// Switches to [tabName] and pushes [route] on its navigator. A tab opened
   /// for the first time builds its navigator in the next frame, so the push
   /// waits for it.

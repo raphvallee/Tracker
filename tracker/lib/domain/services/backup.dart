@@ -93,13 +93,12 @@ class Backup {
     }
     try {
       final settings = json['settings'];
-      if (settings case {'v': final int v} when v > settingsVersion) {
-        throw _newer;
+      if (settings is Map && settings.containsKey('v')) {
+        if (_int(settings['v']) > settingsVersion) throw _newer;
       }
       final exercises = [
         for (final e in _section(json['exercises'])) _exerciseFrom(e),
       ];
-      final timed = {for (final e in exercises) e.id: e.timed};
       final gyms = [for (final g in _section(json['gyms'])) _gymFrom(g)];
       // One home gym, the first, as the lookups by primary gym take it.
       for (final gym in gyms.where((g) => g.isPrimary).skip(1)) {
@@ -110,9 +109,7 @@ class Backup {
         exercises: exercises,
         gyms: gyms,
         splits: [for (final s in _section(json['splits'])) _splitFrom(s)],
-        sessions: [
-          for (final s in _section(json['workouts'])) _sessionFrom(s, timed),
-        ],
+        sessions: [for (final s in _section(json['workouts'])) _sessionFrom(s)],
         settings: settings is Map ? settings.cast<String, dynamic>() : null,
       );
       // Two records under one id would be written over each other.
@@ -1021,8 +1018,7 @@ Map<String, dynamic> _sessionJson(WorkoutSession s) => {
   ],
 };
 
-/// [timed] says by exercise id whether a set's reps are seconds held.
-WorkoutSession _sessionFrom(Object? json, Map<int, bool> timed) {
+WorkoutSession _sessionFrom(Object? json) {
   final map = _map(json);
   final end = map['endTime'];
   return WorkoutSession(
@@ -1032,25 +1028,24 @@ WorkoutSession _sessionFrom(Object? json, Map<int, bool> timed) {
     gymId: _intOrNull(map['gymId']),
     splitId: _intOrNull(map['splitId']),
     splitDayIndex: _intOrNull(map['splitDayIndex']),
-    sets: [
-      for (final set in _list(map['sets']).map(_map)) _setFrom(set, timed),
-    ],
+    sets: [for (final set in _list(map['sets']).map(_map)) _setFrom(set)],
   )..id = _int(map['id']);
 }
 
-WorkoutSet _setFrom(Map<dynamic, dynamic> set, Map<int, bool> timed) {
+WorkoutSet _setFrom(Map<dynamic, dynamic> set) {
   final exerciseId = _int(set['exerciseId']);
   final rpe = _doubleOrNull(set['rpe']);
   final rest = _intOrNull(set['restBeforeSeconds']);
-  // Of an exercise the file does not hold, the longer limit.
-  final mostReps = timed[exerciseId] ?? true ? maximumHoldSeconds : maximumReps;
   return WorkoutSet(
     exerciseId: exerciseId,
     order: _intOrNull(set['order']) ?? 0,
-    // Guessed, it would change what counts in volume and records.
-    type: SetType.values.byName(_string(set['type'])),
+    // Guessed, it would change what counts in volume and records. One this
+    // app does not know is most likely a later app's.
+    type: SetType.values.asNameMap()[_string(set['type'])] ?? (throw _newer),
     weight: _double(set['weightKg']).clamp(minimumWeight, maximumWeight),
-    reps: _double(set['reps']).clamp(minimumReps, mostReps),
+    // The longer of the two limits: an exercise that was timed before keeps
+    // its holds, in seconds, whatever it counts now.
+    reps: _double(set['reps']).clamp(minimumReps, maximumHoldSeconds),
     // A rating off the scale says nothing: not rated.
     rpe: rpe != null && rpe >= 0 && rpe <= 10 ? rpe : null,
     loggedAt: set['loggedAt'] == null ? null : _parseTime(set['loggedAt']),

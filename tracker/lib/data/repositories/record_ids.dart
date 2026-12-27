@@ -22,10 +22,6 @@ class RecordIds {
   static const _gym = 2;
   static const _split = 3;
 
-  /// Whether an exercise was ever deleted or restored away here.
-  Future<bool> hadExercises() async =>
-      await _isar.idMarks.get(_exercise) != null;
-
   Future<FreeIds> free() async => (
     exercise: await _freeExercise(),
     gym: await _freeGym(),

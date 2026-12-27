@@ -1526,6 +1526,11 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
             ]),
     );
     if (!confirmed || !mounted) return;
+    // Another workout may be under this id by now.
+    final fresh = _readSaved();
+    if (fresh != null && !sameWorkout(fresh, _saved)) {
+      return _turnDownStale(fresh);
+    }
     final repo = RepositoryScope.maybeOf(context);
     final effectiveReps = countsEffectiveReps(context);
     setState(() => _busy = true);
