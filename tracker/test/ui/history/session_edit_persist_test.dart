@@ -23,7 +23,7 @@ void main() {
         tester,
         'session_edit_persist',
         splitId: 5,
-        splitDayIndex: 1,
+        splitDayId: 1,
         rpe: 8,
       );
 
@@ -63,7 +63,7 @@ void main() {
       expect(working.rpe, 8);
       expect(saved.sets.where((s) => s.isWarmup).single.weight, 60);
       expect(saved.splitId, 5);
-      expect(saved.splitDayIndex, 1);
+      expect(saved.splitDayId, 1);
       expect(saved.gymId, seeded.session.gymId);
     },
   );

@@ -77,20 +77,24 @@ void main() {
 
     await refreshGymFactors(repo, now: start.add(const Duration(days: 61)));
 
-    var gym = (await repo.gyms.getById(hotel))!;
-    final estimated = gymFactorOf(gym, legPress);
+    Future<GymFactor> factorAt(int id) async => machineFactorOf(
+      (await repo.exercises.getById(id))!,
+      await repo.gyms.getAll(),
+      (machineId: null, gymId: hotel),
+    );
+    final estimated = await factorAt(legPress);
     expect(estimated.source, FactorSource.estimated);
     expect(estimated.value, closeTo(0.9, 0.01));
     expect(estimated.samples, 2);
-    expect(gymFactorOf(gym, pulldown).value, closeTo(0.9, 0.01));
+    expect((await factorAt(pulldown)).value, closeTo(0.9, 0.01));
     // Plates are not measured, and the factor stored for them goes.
-    expect(gymFactorOf(gym, bench).source, FactorSource.unknown);
+    expect((await factorAt(bench)).source, FactorSource.unknown);
     expect((await repo.gyms.getById(home))!.perExerciseMultipliers, isEmpty);
 
     await repo.gyms.setMachineSetup(hotel, legPress, 'Seat 4');
     await refreshGymFactors(repo, now: start.add(const Duration(days: 61)));
-    gym = (await repo.gyms.getById(hotel))!;
-    expect(gymFactorOf(gym, legPress).value, closeTo(0.9, 0.01));
+    final gym = (await repo.gyms.getById(hotel))!;
+    expect((await factorAt(legPress)).value, closeTo(0.9, 0.01));
     expect(setupNoteOf(gym, legPress), 'Seat 4');
 
     await repo.gyms.setMachineSetup(hotel, legPress, '');

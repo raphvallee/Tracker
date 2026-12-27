@@ -23,7 +23,7 @@ Rules for writing tests, and for asking for them in review.
 
 ## Where tests go
 
-`tracker/test/` mirrors `tracker/lib/`:
+`tracker/test/` mirrors `tracker/lib/` by file name; the `domain` and `data` tests sit flat:
 
 | Folder | Holds | Cost |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Rules for writing tests, and for asking for them in review.
 
 A widget test fails after 60 seconds (`test/flutter_test_config.dart`). One that reaches that limit is almost always waiting for real IO, such as fonts, files, `toImage` or Isar, outside `tester.runAsync`: fix that instead of raising the limit.
 
-Helpers live in `tracker/testing/`, never in a test file that another one imports. One-off captures live in `capture_scenario_test.dart` next to the sweep; `tracker/integration_test/` holds the legacy real-window captures and `tracker/benchmark/` measures on a device. `flutter test` runs neither integration folder.
+Helpers live in `tracker/testing/`, and no test file imports another. The sweep body, `visual_screenshot_sweep.dart`, stays beside the size files that run it. One-off captures live in `capture_scenario_test.dart` next to the sweep; `tracker/integration_test/` holds the legacy real-window captures and `tracker/benchmark/` measures on a device. `flutter test` runs neither integration folder.
 
 ## The screenshot sweep
 

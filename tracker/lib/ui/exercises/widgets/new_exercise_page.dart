@@ -1,4 +1,6 @@
-import 'package:flutter/services.dart';
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
@@ -19,10 +21,28 @@ import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
+import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
+import 'package:tracker/ui/exercises/widgets/library_parts.dart';
+import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
+import 'package:tracker/domain/services/split_share.dart' show normalizedName;
+import 'package:tracker/ui/workout/widgets/start_workout.dart';
 import 'package:tracker/utils/form_validators.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
+
+/// What the form holds, copied: the exercise itself changes as it is saved.
+typedef _Values = ({
+  String title,
+  String description,
+  List<MovementPattern> movements,
+  bool timed,
+  Set<Muscle> primary,
+  Set<Muscle> secondary,
+  Set<Equipment> equipment,
+});
 
 class NewExercisePage extends StatefulWidget {
   const NewExercisePage({super.key, this.exercise});
@@ -49,9 +69,19 @@ class _NewExercisePageState extends State<NewExercisePage> {
   final Set<Equipment> _equipment = {Equipment.bodyweight};
   bool _timed = false;
 
+  /// It has logged sets, whose numbers are seconds or reps by [_timed].
+  bool _timedLocked = false;
+  bool _didCheck = false;
+
   String? _duplicateError;
   bool _saving = false;
   bool _saveAttempted = false;
+
+  /// The form as it opened.
+  late final _Values _opened;
+
+  /// Whether the page, as last built, asks before it closes.
+  bool _asks = false;
 
   @override
   void initState() {
@@ -68,9 +98,34 @@ class _NewExercisePageState extends State<NewExercisePage> {
         ..clear()
         ..addAll(exercise.equipment);
     }
+    _opened = _values;
     _title.addListener(() {
       if (_duplicateError != null) setState(() => _duplicateError = null);
+      _lookUp();
     });
+    _title.addListener(_onTyped);
+    _description.addListener(_onTyped);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didCheck) return;
+    _didCheck = true;
+    _checkLogged();
+  }
+
+  Future<bool> _checkLogged() async {
+    final exercise = widget.exercise;
+    final repo = RepositoryScope.maybeOf(context);
+    if (exercise == null) return false;
+    final training = context.read<WorkoutCubit?>();
+    final logged =
+        (training?.hasLogged(exercise.id) ?? false) ||
+        (repo != null &&
+            await repo.sessions.countLoggingSessions(exercise.id) > 0);
+    if (logged && mounted) setState(() => _timedLocked = true);
+    return logged;
   }
 
   @override
@@ -78,6 +133,140 @@ class _NewExercisePageState extends State<NewExercisePage> {
     _title.dispose();
     _description.dispose();
     super.dispose();
+  }
+
+  /// Builds the page only when typing makes the form differ, or agree again.
+  void _onTyped() {
+    if (_changes.isNotEmpty != _asks) setState(() {});
+  }
+
+  _Values get _values => (
+    title: _title.text.trim(),
+    description: _description.text.trim(),
+    movements: [..._movements],
+    timed: _timed,
+    primary: {..._primary},
+    secondary: _shownSecondary,
+    equipment: {..._equipment},
+  );
+
+  /// What leaving the form drops, a row for each field.
+  List<ConfirmRow> get _changes {
+    final now = _values;
+    final was = _opened;
+    String or(String text, String none) => text.isEmpty ? none : text;
+    String muscles(Set<Muscle> ticked) => or(
+      [
+        for (final muscle in Muscle.muscleToGroup.keys)
+          if (ticked.contains(muscle)) muscle.scientificName,
+      ].join(', '),
+      'None',
+    );
+    String movements(List<MovementPattern> picked) =>
+        or(picked.map((m) => m.label).join(', '), 'None');
+    String equipment(Set<Equipment> ticked) => or(
+      [
+        for (final item in Equipment.values)
+          if (ticked.contains(item)) item.displayName,
+      ].join(', '),
+      'None',
+    );
+    return [
+      if (now.title != was.title)
+        ConfirmRow('Name', before: or(now.title, 'Empty'), after: was.title),
+      // Can be paragraphs long, so it is only named.
+      if (now.description != was.description)
+        const ConfirmRow('Description', detail: 'As it was saved'),
+      if (!listEquals(now.movements, was.movements))
+        ConfirmRow(
+          'Movement',
+          before: movements(now.movements),
+          after: movements(was.movements),
+        ),
+      if (now.timed != was.timed)
+        ConfirmRow(
+          'Timed',
+          before: now.timed ? 'On' : 'Off',
+          after: was.timed ? 'On' : 'Off',
+        ),
+      if (!setEquals(now.primary, was.primary))
+        ConfirmRow(
+          'Primary muscles',
+          before: muscles(now.primary),
+          after: muscles(was.primary),
+        ),
+      if (!setEquals(now.secondary, was.secondary))
+        ConfirmRow(
+          'Secondary muscles',
+          before: muscles(now.secondary),
+          after: muscles(was.secondary),
+        ),
+      if (!setEquals(now.equipment, was.equipment))
+        ConfirmRow(
+          'Equipment',
+          before: equipment(now.equipment),
+          after: equipment(was.equipment),
+        ),
+    ];
+  }
+
+  Future<bool> _confirmDiscard() {
+    if (widget.exercise == null) {
+      return showConfirmSheet(
+        context,
+        title: 'Discard this exercise?',
+        message: 'It is not saved yet.',
+        confirmLabel: 'Discard exercise',
+        cancelLabel: 'Keep editing',
+        tone: ConfirmTone.destructive,
+      );
+    }
+    final changes = _changes;
+    return showConfirmSheet(
+      context,
+      title: 'Discard ${plural('change', changes.length)}?',
+      message: 'The exercise goes back to:',
+      confirmLabel: changes.length == 1 ? 'Discard change' : 'Discard changes',
+      cancelLabel: 'Keep editing',
+      tone: ConfirmTone.destructive,
+      child: ConfirmRows(changes),
+    );
+  }
+
+  /// Every exercise by its name in small letters: typing one says so at once.
+  Map<String, Exercise>? _library;
+
+  /// The one that already has the name typed for a new one.
+  Exercise? _existing;
+
+  void _lookUp() {
+    if (widget.exercise != null) return;
+    final library = _library ??= {
+      for (final exercise
+          in RepositoryScope.maybeOf(context)?.exercises.getAllSync() ??
+              const <Exercise>[])
+        exercise.title.trim().toLowerCase(): exercise,
+    };
+    final existing = library[_title.text.trim().toLowerCase()];
+    if (existing?.id != _existing?.id) setState(() => _existing = existing);
+  }
+
+  /// Opens the exercise there is in place of this page.
+  void _openExisting(Exercise exercise) => unawaited(
+    replaceWith<void>(context, ExerciseDetailPage(exercise: exercise)),
+  );
+
+  Future<void> _addMachineTo(Exercise exercise) async {
+    final repo = RepositoryScope.maybeOf(context);
+    final gyms = await repo?.gyms.getAll() ?? const [];
+    if (!mounted) return;
+    final id = await showAddMachineSheet(
+      context,
+      exercise: exercise,
+      gymId: homeGymOf(gyms)?.id,
+      picksGym: true,
+    );
+    if (id != null && mounted) _openExisting(exercise);
   }
 
   /// The secondary muscles that count. One that is also primary stays in
@@ -93,20 +282,47 @@ class _NewExercisePageState extends State<NewExercisePage> {
 
     final repo = RepositoryScope.maybeOf(context);
     final name = _title.text.trim();
-    final duplicate = await repo?.exercises.getByTitle(
-      name,
-      excludeId: widget.exercise?.id,
-    );
+    // A name left as it was is not checked: two stored exercises may already
+    // share it, and editing either must still save.
+    final old = widget.exercise?.title;
+    final duplicate = old != null && normalizedName(old) == normalizedName(name)
+        ? null
+        : await repo?.exercises.getByTitle(
+            name,
+            excludeId: widget.exercise?.id,
+          );
     if (duplicate != null) {
       setState(() => _duplicateError = '"${duplicate.title}" already exists.');
       _formKey.currentState!.validate();
       return;
     }
 
+    final wasTimed = widget.exercise?.timed;
+    final flipped = wasTimed != null && wasTimed != _timed;
+    // A set can have been logged since the page opened.
+    if (flipped && await _checkLogged()) {
+      if (mounted) setState(() => _timed = wasTimed);
+      return;
+    }
+    if (!mounted) return;
+
     setState(() => _saving = true);
-    final exercise =
-        widget.exercise ??
-        Exercise(title: name, primaryMuscle: const [], equipment: const []);
+    // Its machines may have changed since this page was opened.
+    final machines = widget.exercise == null
+        ? null
+        : (await repo?.exercises.getById(widget.exercise!.id))?.machines;
+    if (!mounted) return;
+    final target = retargetFor(context, from: wasTimed ?? _timed, to: _timed);
+    // Read now: a saved change must reach them even from a closed page.
+    final drafts = context.read<SplitDraftsCubit?>();
+    final training = context.read<WorkoutCubit?>();
+    // A new object: a failed save leaves the one being edited as stored.
+    final exercise = Exercise(
+      title: name,
+      primaryMuscle: const [],
+      equipment: const [],
+    );
+    if (widget.exercise?.id case final id?) exercise.id = id;
     exercise
       ..title = name
       ..description = _description.text.trim().isEmpty
@@ -120,15 +336,24 @@ class _NewExercisePageState extends State<NewExercisePage> {
           ? [Equipment.bodyweight]
           : _equipment.toList()
       ..movementPatterns = _movements
-      ..timed = _timed;
+      ..timed = _timed
+      ..machines = machines ?? widget.exercise?.machines ?? const [];
     // Error-surfacing contract for writes (mirrors session_detail_page): a
     // failed save keeps the form open with the Save button restored, and the
     // failure is toasted once. Without this the _saving flag would never
     // reset and the form would be stuck.
     try {
       if (repo != null) {
-        final id = await repo.exercises.put(exercise);
-        exercise.id = id;
+        if (target == null) {
+          exercise.id = await repo.exercises.put(exercise);
+        } else {
+          // With it, the splits that planned it in the other unit.
+          await repo.retargetExercise(exercise, target);
+        }
+      }
+      if (target != null) {
+        drafts?.retarget(exercise.id, target);
+        training?.retarget(exercise.id, target);
       }
       if (!mounted) return;
       Navigator.of(context).pop(exercise);
@@ -142,6 +367,22 @@ class _NewExercisePageState extends State<NewExercisePage> {
         duration: const Duration(seconds: 4),
       );
     }
+  }
+
+  /// What the Timed row says: what the switch is, why it is locked, or what
+  /// flipping it does to the plans.
+  String _timedNote(BuildContext context) {
+    if (_timedLocked) {
+      return 'Cannot be changed: its logged sets would be read wrong';
+    }
+    final saved = widget.exercise?.timed;
+    final target = saved == null
+        ? null
+        : retargetFor(context, from: saved, to: _timed);
+    return target == null
+        ? 'Each set is held for a time, like a plank, with a weight if you '
+              'add one'
+        : 'Planned sets change to ${target.describe(timed: _timed)}';
   }
 
   Future<void> _pickMovements() async {
@@ -261,6 +502,20 @@ class _NewExercisePageState extends State<NewExercisePage> {
 
   @override
   Widget build(BuildContext context) {
+    _asks = _changes.isNotEmpty;
+    return PopScope(
+      canPop: !_asks,
+      onPopInvokedWithResult: (didPop, _) async {
+        // A save under way closes the page itself.
+        if (didPop || _saving) return;
+        final navigator = Navigator.of(context);
+        if (await _confirmDiscard() && mounted) navigator.pop();
+      },
+      child: _form(context),
+    );
+  }
+
+  Widget _form(BuildContext context) {
     final worked = musclesWorkedBy(_movements);
     final primaryNote = _filledNote(worked.primary, _primary, _ownPrimary);
     final secondaryNote = _filledNote(
@@ -287,10 +542,23 @@ class _NewExercisePageState extends State<NewExercisePage> {
                     FTextFormField(
                       control: FTextFieldControl.managed(controller: _title),
                       label: const Text('Name'),
-                      inputFormatters: [
-                        LengthLimitingTextInputFormatter(maxNameLength),
-                      ],
+                      inputFormatters: [TextLimitFormatter(maxNameLength)],
                       validator: (v) => _duplicateError ?? requiredText(v),
+                    ),
+                    AnimatedReveal(
+                      child: switch (_existing) {
+                        final existing? => Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: _ExistingExercise(
+                            exercise: existing,
+                            onOpen: () => _openExisting(existing),
+                            onAddMachine: convertsAcrossGyms(existing)
+                                ? () => _addMachineTo(existing)
+                                : null,
+                          ),
+                        ),
+                        null => null,
+                      },
                     ),
                     const SizedBox(height: 16),
                     FTextFormField(
@@ -299,7 +567,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
                       ),
                       label: const Text('Description (optional)'),
                       inputFormatters: [
-                        LengthLimitingTextInputFormatter(maxDescriptionLength),
+                        TextLimitFormatter(maxDescriptionLength),
                       ],
                       minLines: 1,
                       maxLines: null,
@@ -330,15 +598,15 @@ class _NewExercisePageState extends State<NewExercisePage> {
                       children: <FItem>[
                         FItem(
                           title: const Text('Timed'),
-                          subtitle: wrappingText(
-                            'Each set is held for a time, like a plank, '
-                            'with a weight if you add one',
-                          ),
+                          subtitle: wrappingText(_timedNote(context)),
                           suffix: FSwitch(
                             value: _timed,
+                            enabled: !_timedLocked,
                             onChange: (value) => setState(() => _timed = value),
                           ),
-                          onPress: () => setState(() => _timed = !_timed),
+                          onPress: _timedLocked
+                              ? null
+                              : () => setState(() => _timed = !_timed),
                         ),
                       ],
                     ),
@@ -531,4 +799,46 @@ class _EquipmentSelectGroup extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Shown while a new exercise has the name of one there is: open that one, or
+/// add the machine that was meant to it.
+class _ExistingExercise extends StatelessWidget {
+  const _ExistingExercise({
+    required this.exercise,
+    required this.onOpen,
+    required this.onAddMachine,
+  });
+
+  final Exercise exercise;
+  final VoidCallback onOpen;
+
+  /// Null for an exercise whose weights are the same everywhere.
+  final VoidCallback? onAddMachine;
+
+  @override
+  Widget build(BuildContext context) => ItemCard(
+    divider: .full,
+    children: <FItem>[
+      FItem(
+        prefix: const Icon(FLucideIcons.dumbbell),
+        title: wrappingText('You already have this exercise'),
+        subtitle: wrappingText(
+          '${exercise.title}: ${exerciseSubtitle(exercise)}',
+        ),
+        suffix: const Icon(FLucideIcons.chevronRight),
+        onPress: onOpen,
+      ),
+      if (onAddMachine != null)
+        FItem(
+          prefix: const Icon(FLucideIcons.plus),
+          title: wrappingText('Add a machine to it'),
+          subtitle: wrappingText(
+            'On a different machine? Each keeps its own weights, and they '
+            'still convert.',
+          ),
+          onPress: onAddMachine,
+        ),
+    ],
+  );
 }

@@ -13,7 +13,7 @@ class WorkoutSession {
     this.gymId,
     this.sets = const [],
     this.splitId,
-    this.splitDayIndex,
+    this.splitDayId,
   });
 
   Id id = Isar.autoIncrement;
@@ -29,5 +29,5 @@ class WorkoutSession {
   /// for empty workouts and sessions saved before splits were tracked. They
   /// drive the Workout tab's "Up next" rotation.
   int? splitId;
-  int? splitDayIndex;
+  int? splitDayId;
 }

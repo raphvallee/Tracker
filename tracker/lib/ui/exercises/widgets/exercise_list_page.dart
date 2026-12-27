@@ -4,11 +4,14 @@ import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
+import 'package:tracker/ui/exercises/widgets/movement_weights_page.dart';
 
 /// A group of the library on a page of its own: its exercises, under the
 /// drawn movement when it is one. It follows the library while it is open, so an exercise edited from it shows its new name on return.
@@ -50,8 +53,29 @@ class ExerciseListPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    if (movement case final movement?)
+                    if (movement case final movement?) ...[
                       _MovementHeader(movement),
+                      if (exercises.any(convertsAcrossGyms))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: ItemCard(
+                            children: <FItem>[
+                              FItem(
+                                prefix: const Icon(FLucideIcons.arrowRightLeft),
+                                title: const Text('Convert a weight'),
+                                subtitle: const Text(
+                                  'From one machine to the others',
+                                ),
+                                suffix: const Icon(FLucideIcons.chevronRight),
+                                onPress: () => pushTo<void>(
+                                  context,
+                                  MovementWeightsPage(movement: movement),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                     if (exercises.isNotEmpty && library.split != null) ...[
                       Text(
                         '${exerciseCount(exercises.length)}, '

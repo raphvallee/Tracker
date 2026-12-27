@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
+import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -352,6 +353,60 @@ void main() {
       expect(cubit.state.lastSetAt, now);
     });
 
+    test('a removed set that can come back keeps the exercise logged', () {
+      cubit.removeSet(2);
+      expect(cubit.state.sets.any((s) => s.exerciseId == 2), isFalse);
+      expect(cubit.hasLogged(2), isTrue);
+    });
+
+    test('a swapped row only ever brings back sets of its own unit', () {
+      const timed = SetTarget(30);
+      const counted = SetTarget(8, 12);
+      cubit
+        ..removeSet(2)
+        ..removeSet(1)
+        ..removeSet(0);
+      List<int> planned() => [
+        for (final set in cubit.state.plan.first.sets) set.minReps,
+      ];
+      final original = planned();
+      void swap(int from, int to, [SetTarget? target]) => cubit.swapExercise(
+        from,
+        exerciseId: to,
+        name: 'E$to',
+        target: target,
+      );
+
+      // Counted 1, timed 3, a set added, counted 4, back to 1.
+      swap(1, 3, timed);
+      cubit.setPlannedSets(
+        3,
+        [...cubit.state.plan.first.sets, PlannedSet(order: 3, minReps: 30)],
+        [0, 1, 2, 3],
+      );
+      swap(3, 4, counted);
+      swap(4, 1);
+      expect(planned(), everyElement(8));
+
+      // The row's own exercise switches, then a swap to the other kind.
+      swap(1, 3, timed);
+      cubit.retarget(3, counted);
+      final switched = planned();
+      swap(3, 5, timed);
+      expect(planned(), everyElement(30));
+      swap(5, 3, counted);
+      expect(planned(), switched);
+
+      // The exercise swapped out switches.
+      cubit.retarget(1, timed);
+      swap(3, 1, timed);
+      swap(1, 3, counted);
+      cubit.retarget(1, timed);
+      swap(3, 6, timed);
+      expect(planned(), everyElement(30));
+      expect(original, isNot(everyElement(30)));
+    });
+
     test('never into another workout, or without its exercise', () {
       final removed = cubit.removeSet(1)!;
       cubit.removeExercise(1);
@@ -399,7 +454,7 @@ void main() {
         planTitle: 'Push Day',
         splitTitle: 'PPL',
         splitId: 4,
-        splitDayIndex: 2,
+        splitDayId: 2,
         nextGymId: 9,
         lastSetAt: DateTime(2026, 9, 3, 10, 12),
       );
@@ -407,7 +462,7 @@ void main() {
       expect(restored, state);
       expect(restored.splitTitle, 'PPL');
       expect(restored.splitId, 4);
-      expect(restored.splitDayIndex, 2);
+      expect(restored.splitDayId, 2);
       expect(restored.nextGymId, 9);
       expect(restored.lastSetAt, DateTime(2026, 9, 3, 10, 12));
     });
@@ -446,12 +501,12 @@ void main() {
         'isInProgress': true,
         'splitTitle': 'PPL',
         'splitId': 4,
-        'splitDayIndex': 1,
+        'splitDayId': 1,
         'lastGymId': 9,
       });
       expect(state.splitTitle, 'PPL');
       expect(state.splitId, 4);
-      expect(state.splitDayIndex, 1);
+      expect(state.splitDayId, 1);
       expect(state.nextGymId, isNull, reason: 'workouts start at home');
     });
 
@@ -703,7 +758,7 @@ void main() {
         title: 'Push Day',
         splitTitle: 'PPL',
         splitId: 4,
-        splitDayIndex: 0,
+        splitDayId: 0,
         exercises: const [PlanExercise(exerciseId: 1, name: 'Bench Press')],
       );
       cubit.logSet(exerciseId: 1, exerciseName: 'Bench', weight: 60, reps: 8);
@@ -715,19 +770,19 @@ void main() {
       expect(cubit.state.planTitle, 'Push Day');
       expect(cubit.state.splitTitle, 'PPL');
       expect(cubit.state.splitId, 4);
-      expect(cubit.state.splitDayIndex, 0);
+      expect(cubit.state.splitDayId, 0);
     });
 
     test('a free workout clears the split link', () {
       cubit.startPlanWorkout(
         title: 'Push Day',
         splitId: 4,
-        splitDayIndex: 1,
+        splitDayId: 1,
         exercises: const [],
       );
       cubit.startWorkout();
       expect(cubit.state.splitId, isNull);
-      expect(cubit.state.splitDayIndex, isNull);
+      expect(cubit.state.splitDayId, isNull);
       expect(cubit.state.splitTitle, isNull);
     });
 

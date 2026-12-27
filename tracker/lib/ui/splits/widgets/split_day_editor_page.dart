@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
@@ -39,6 +38,7 @@ import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/widgets/rest_time.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 import 'draft_marks.dart';
 import 'review_changes_sheet.dart';
@@ -262,7 +262,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     if (exercise == null || !mounted) return;
     // A timed exercise starts on half a minute held.
     final targets = exercise.timed
-        ? const [SetTarget(30)]
+        ? const [timedSetTarget]
         : [defaultSetTargetOf(context)];
     _editDay(
       'Exercise added',
@@ -678,7 +678,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                 _type((day) => day.copyWith(title: value.text)),
           ),
           label: const Text('Day name'),
-          inputFormatters: [LengthLimitingTextInputFormatter(maxNameLength)],
+          inputFormatters: [TextLimitFormatter(maxNameLength)],
           error: named ? null : const Text('Name the day to save it'),
         ),
       ),
@@ -697,9 +697,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                   _type((day) => day.copyWith(description: value.text)),
             ),
             label: const Text('Description (optional)'),
-            inputFormatters: [
-              LengthLimitingTextInputFormatter(maxDescriptionLength),
-            ],
+            inputFormatters: [TextLimitFormatter(maxDescriptionLength)],
             minLines: 1,
             maxLines: null,
             keyboardType: TextInputType.multiline,
@@ -903,7 +901,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                   'Set added',
                   exercise,
                   k,
-                  (item) => item.addSet(defaultSetTargetOf(this.context)),
+                  (item) => item.addSet(
+                    timed ? timedSetTarget : defaultSetTargetOf(this.context),
+                  ),
                 ),
           onRemove: () => _removeExercise(exercise, k),
           onRemoveSet: (set) => _editExercise(

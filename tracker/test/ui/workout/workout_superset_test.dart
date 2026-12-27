@@ -75,7 +75,7 @@ void main() {
           title: 'Last week',
           startTime: DateTime.now().subtract(const Duration(days: 7)),
           splitId: splitId,
-          splitDayIndex: 0,
+          splitDayId: 1,
           sets: [
             WorkoutSet(exerciseId: ids[0], weight: 14, reps: 10),
             WorkoutSet(exerciseId: ids[0], weight: 14, reps: 9, order: 1),
