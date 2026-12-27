@@ -165,6 +165,8 @@ class GraphSeries {
     this.comparison,
     this.leftOut = false,
     this.noEstimate = false,
+    this.noEstimateWorkout = false,
+    this.unlisted = false,
     this.converted = false,
   });
 
@@ -175,6 +177,13 @@ class GraphSeries {
   /// Whether a set in range gives this metric nothing to plot ([oneRmOf],
   /// [volumeOf]): no number is possible, unlike [leftOut].
   final bool noEstimate;
+
+  /// Whether a whole workout in range has no point because of [noEstimate].
+  final bool noEstimateWorkout;
+
+  /// Whether a workout in range is not among [sessions], as nothing of it
+  /// could be measured. A volume column still counts it.
+  final bool unlisted;
 
   /// Whether a weight in range was converted from another gym's machine.
   final bool converted;
@@ -213,6 +222,8 @@ class GraphSeries {
     comparison: comparison,
     leftOut: leftOut,
     noEstimate: noEstimate,
+    noEstimateWorkout: noEstimateWorkout,
+    unlisted: unlisted,
     converted: converted,
   );
 
@@ -306,6 +317,7 @@ GraphSeries graphSeries({
   }
   var leftOut = false;
   var noEstimate = false;
+  var noEstimateWorkout = false;
   var converted = false;
   // Workouts done with nothing to add up: a column still counts them.
   final unmeasured = <DateTime>[];
@@ -316,13 +328,14 @@ GraphSeries graphSeries({
     notBefore: notBefore,
     weights: weights,
     onSession: (date, measured) {
+      // Before the block, nothing is in view.
+      if (notBefore != null && date.isBefore(notBefore)) return;
       if (cut != null && date.isBefore(cut)) return;
       leftOut |= measured.leftOut;
       noEstimate |= measured.noEstimate;
       converted |= measured.converted;
-      if (measured.value == null &&
-          (measured.leftOut || measured.noEstimate) &&
-          (notBefore == null || !date.isBefore(notBefore))) {
+      noEstimateWorkout |= measured.value == null && measured.noEstimate;
+      if (measured.value == null && (measured.leftOut || measured.noEstimate)) {
         unmeasured.add(date);
       }
     },
@@ -356,6 +369,8 @@ GraphSeries graphSeries({
         : _buckets(shown, unmeasured, from, now, period),
     leftOut: leftOut,
     noEstimate: noEstimate,
+    noEstimateWorkout: noEstimateWorkout,
+    unlisted: unmeasured.any((date) => !date.isBefore(from)),
     converted: converted,
   );
 }

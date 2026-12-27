@@ -32,8 +32,8 @@ class _GraphPanelState extends State<GraphPanel> {
         ),
         const SizedBox(height: 10),
         if (widget.series.isEmpty)
-          SizedBox(
-            height: widget.height,
+          ConstrainedBox(
+            constraints: BoxConstraints(minHeight: widget.height),
             child: Center(
               child: Text(
                 emptyGraphNote(widget.series) ??

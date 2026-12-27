@@ -213,8 +213,10 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                   ),
                   const SizedBox(height: 16),
                   if (nothing)
-                    SizedBox(
-                      height: _chartHeight,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: _chartHeight,
+                      ),
                       child: Center(
                         child: Text(
                           series.bestBefore == null
@@ -225,9 +227,8 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                                               '${shortDateLabel(started)}. Log '
                                               '$name in a workout to fill this graph.'
                                         : 'Log $name in a workout to fill this graph.')
-                              : series.noEstimate
-                              ? emptyGraphNote(series)!
-                              : 'Nothing in this range. Try a longer one.',
+                              : emptyGraphNote(series) ??
+                                    'Nothing in this range. Try a longer one.',
                           textAlign: TextAlign.center,
                           style: theme.typography.body.sm.copyWith(
                             color: theme.colors.mutedForeground,
@@ -278,7 +279,9 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                           ),
                         ),
                         Text(
-                          '${sessions.length} ${graphSpanWords(series)}',
+                          '${sessions.length} '
+                          '${series.metric == GraphMetric.volume && series.unlisted ? 'with volume ' : ''}'
+                          '${graphSpanWords(series)}',
                           style: theme.typography.body.xs.copyWith(
                             color: theme.colors.mutedForeground,
                           ),

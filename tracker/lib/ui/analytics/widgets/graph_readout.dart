@@ -77,14 +77,18 @@ String? emptyGraphNote(GraphSeries series) {
   return series.leftOut ? '$why $someLeftOutNote' : why;
 }
 
-/// Under a graph that left some sets out for having no number; null when none
-/// were.
+/// Under a graph that is missing something for want of a number: for volume
+/// any set, for a 1RM a whole workout's point. Null otherwise.
 String? noEstimateNote(GraphSeries series) {
-  if (!series.noEstimate) return null;
-  return series.metric == GraphMetric.volume
-      ? 'Assisted sets have no volume and are left out.'
-      : 'Sets without a weight above zero, or over 15 reps counting reps in '
-            'reserve, are left out.';
+  if (series.metric == GraphMetric.volume) {
+    return series.noEstimate
+        ? 'Assisted sets have no volume and are left out.'
+        : null;
+  }
+  return series.noEstimateWorkout
+      ? "Sets with no weight, assisted sets and very high-rep sets can't give "
+            'a 1RM and are left out.'
+      : null;
 }
 
 /// Under a graph that left some sets out.

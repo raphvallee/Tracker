@@ -138,6 +138,29 @@ void main() {
         (graph.isEmpty, graph.noEstimate, graph.leftOut),
         (true, true, false),
       );
+
+      GraphSeries of(List<WorkoutSet> sets, {DateTime? notBefore}) =>
+          graphSeries(
+            sessions: [_session(DateTime(2026), 1, sets)],
+            exerciseId: 7,
+            metric: GraphMetric.best1rm,
+            range: GraphTimeframe.all,
+            now: DateTime(2026, 6),
+            notBefore: notBefore,
+            weights: HomeWeights(gyms, [press]),
+          );
+      // A refused set beside a good one costs the workout no point.
+      final mixed = of([
+        _set(7, 100, 5, SetType.working),
+        _set(7, 100, 20, SetType.working),
+      ]);
+      expect((mixed.noEstimate, mixed.noEstimateWorkout), (true, false));
+      expect(graph.noEstimateWorkout, isTrue);
+      // What came before a block says nothing about it.
+      final block = of([
+        _set(7, -20, 5, SetType.working),
+      ], notBefore: DateTime(2026, 3));
+      expect((block.noEstimate, block.noEstimateWorkout), (false, false));
     });
 
     test('a column counts the workouts that add nothing to it', () {
