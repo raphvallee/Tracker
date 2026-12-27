@@ -2,6 +2,7 @@ import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/calendar_dates.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 
 /// Where [range] starts: the start of the day that many calendar months
 /// before [now]; null for all time.
@@ -162,7 +163,16 @@ class GraphSeries {
     this.period,
     this.buckets = const [],
     this.comparison,
+    this.leftOut = false,
+    this.converted = false,
   });
+
+  /// Whether a set in range was left out, as its machine cannot be compared
+  /// with the home gym's.
+  final bool leftOut;
+
+  /// Whether a weight in range was converted from another gym's machine.
+  final bool converted;
 
   final GraphMetric metric;
   final GraphTimeframe range;
@@ -196,6 +206,8 @@ class GraphSeries {
     period: period,
     buckets: buckets,
     comparison: comparison,
+    leftOut: leftOut,
+    converted: converted,
   );
 
   bool get isEmpty => sessions.isEmpty;
@@ -261,8 +273,8 @@ class GraphSeries {
 }
 
 /// The graph of [metric] for [exerciseId] (every exercise when null) over
-/// [range] up to [now]. Warm-ups are left out and weights are normalized by
-/// each gym's multiplier.
+/// [range] up to [now]. Warm-ups are left out, weights count as [weights]
+/// brings them home, and what it refuses is left out.
 ///
 /// [notBefore], when given, is a training block's start: sessions before it
 /// are left out, so records and bests restart there (a record that beats
@@ -276,16 +288,29 @@ GraphSeries graphSeries({
   required GraphTimeframe range,
   required DateTime now,
   DateTime? notBefore,
-  Map<int, double> multipliers = const {},
-  PerGymExerciseMultipliers exerciseMultipliers = const {},
+  required HomeWeights weights,
 }) {
+  // Where the range starts, before the first session is known.
+  var cut = graphRangeStart(range, now);
+  if (notBefore != null && (cut == null || notBefore.isAfter(cut))) {
+    cut = notBefore;
+  }
+  if (cut != null && metric == GraphMetric.volume) {
+    cut = graphPeriodStart(cut, graphPeriodOf(range));
+  }
+  var leftOut = false;
+  var converted = false;
   final all = _measured(
     sessions: sessions,
     exerciseId: exerciseId,
     metric: metric,
     notBefore: notBefore,
-    multipliers: multipliers,
-    exerciseMultipliers: exerciseMultipliers,
+    weights: weights,
+    onSession: (date, measured) {
+      if (cut != null && date.isBefore(cut)) return;
+      leftOut |= measured.leftOut;
+      converted |= measured.converted;
+    },
   );
 
   final period = metric == GraphMetric.volume ? graphPeriodOf(range) : null;
@@ -314,6 +339,8 @@ GraphSeries graphSeries({
     buckets: period == null || all.isEmpty
         ? const []
         : _buckets(shown, from, now, period),
+    leftOut: leftOut,
+    converted: converted,
   );
 }
 
@@ -327,13 +354,13 @@ GraphOverall? graphOverall({
   required GraphMetric metric,
   required GraphPeriod period,
   required DateTime now,
-  PerGymExerciseMultipliers exerciseMultipliers = const {},
+  required HomeWeights weights,
 }) {
   final all = _measured(
     sessions: sessions,
     exerciseId: exerciseId,
     metric: metric,
-    exerciseMultipliers: exerciseMultipliers,
+    weights: weights,
   );
   if (all.isEmpty) return null;
   if (metric != GraphMetric.volume) {
@@ -364,8 +391,8 @@ List<GraphSession> _measured({
   required int? exerciseId,
   required GraphMetric metric,
   DateTime? notBefore,
-  Map<int, double> multipliers = const {},
-  PerGymExerciseMultipliers exerciseMultipliers = const {},
+  required HomeWeights weights,
+  void Function(DateTime date, _Measured measured)? onSession,
 }) {
   final ordered = [...sessions]
     ..sort((a, b) => a.startTime.compareTo(b.startTime));
@@ -373,13 +400,9 @@ List<GraphSession> _measured({
   var best = double.negativeInfinity;
   var bestEver = double.negativeInfinity;
   for (final session in ordered) {
-    final measured = _measure(
-      session,
-      exerciseId,
-      metric,
-      multipliers,
-      exerciseMultipliers,
-    );
+    final read = _measure(session, exerciseId, metric, weights);
+    onSession?.call(session.startTime, read);
+    final measured = read.value;
     if (measured == null) continue;
     final isOverallRecord = measured.value > bestEver;
     if (isOverallRecord) bestEver = measured.value;
@@ -403,27 +426,39 @@ List<GraphSession> _measured({
   return all;
 }
 
-({double value, int sets, GraphSet? set})? _measure(
+/// One session on a metric: [value] is null when no set counts.
+typedef _Measured = ({
+  ({double value, int sets, GraphSet? set})? value,
+  bool leftOut,
+  bool converted,
+});
+
+_Measured _measure(
   WorkoutSession session,
   int? exerciseId,
   GraphMetric metric,
-  Map<int, double> multipliers,
-  PerGymExerciseMultipliers exerciseMultipliers,
+  HomeWeights weights,
 ) {
   var count = 0;
   var total = 0.0;
   double? best;
   GraphSet? top;
+  var leftOut = false;
+  var converted = false;
   for (final set in session.sets) {
     if (set.isWarmup) continue;
     if (exerciseId != null && set.exerciseId != exerciseId) continue;
-    final weight = normalizedWeight(
+    final weight = weights.of(
       set.weight,
-      multipliers,
-      session.gymId,
-      set.exerciseId,
-      exerciseMultipliers,
+      exerciseId: set.exerciseId,
+      gymId: session.gymId,
+      machineId: set.machineId,
     );
+    if (weight == null) {
+      leftOut = true;
+      continue;
+    }
+    if (weight != set.weight) converted = true;
     final value = switch (metric) {
       GraphMetric.volume => weight * set.reps,
       GraphMetric.peakWeight => weight,
@@ -448,10 +483,15 @@ List<GraphSession> _measured({
       top = GraphSet(weight: set.weight, reps: set.reps);
     }
   }
-  if (count == 0) return null;
-  return metric == GraphMetric.volume
-      ? (value: total, sets: count, set: null)
-      : (value: best!, sets: count, set: top);
+  return (
+    value: count == 0
+        ? null
+        : metric == GraphMetric.volume
+        ? (value: total, sets: count, set: null)
+        : (value: best!, sets: count, set: top),
+    leftOut: leftOut,
+    converted: converted,
+  );
 }
 
 List<GraphBucket> _buckets(

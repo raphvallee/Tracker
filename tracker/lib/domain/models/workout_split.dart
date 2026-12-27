@@ -99,6 +99,99 @@ extension PlannedSetX on PlannedSet {
   String get repsUnit => !isRange && minReps == 1 ? 'rep' : 'reps';
 }
 
+/// The most planned sets a merged row keeps as later rows give it theirs.
+/// Below the plan limit for one row in plan_limits.dart, so merging
+/// duplicates cannot swell a shared row without bound.
+const maxMergedRowSets = 50;
+
+/// A day's rows as a workout can follow them: it counts logged sets by
+/// exercise, so a later row of the same exercise gives its sets to the first,
+/// up to [maxMergedRowSets], and its own rest when the first has none. A merged row
+/// without sets counts as the one [emptySet] it is followed with.
+/// A row [keeps] rejects is dropped. A superset ends where a dropped last row
+/// of it was. [rows] stay untouched.
+List<ExerciseItem> oneRowPerExercise(
+  List<ExerciseItem> rows, {
+  bool Function(ExerciseItem row)? keeps,
+  PlannedSet? emptySet,
+}) {
+  List<PlannedSet> planned(ExerciseItem row) => row.sets.isNotEmpty
+      ? row.sets
+      : [emptySet ?? PlannedSet(minReps: 8, maxReps: 12)];
+  final kept = <ExerciseItem>[];
+  final byExercise = <int, ExerciseItem>{};
+  for (final row in rows) {
+    final id = row.exerciseId;
+    final first = byExercise[id];
+    if (first == null && (keeps?.call(row) ?? true)) {
+      final copy = ExerciseItem(
+        exerciseId: id,
+        pattern: row.pattern,
+        order: kept.length,
+        restSeconds: row.restSeconds,
+        supersetWithNext: row.supersetWithNext,
+        sets: row.sets,
+      );
+      kept.add(copy);
+      if (id != null) byExercise[id] = copy;
+      continue;
+    }
+    if (first != null) {
+      final own = planned(first);
+      if ((first.restSeconds ?? 0) <= 0) first.restSeconds = row.restSeconds;
+      first.sets = [
+        for (final (i, set)
+            in [...own, ...planned(row)]
+                .take(
+                  own.length > maxMergedRowSets ? own.length : maxMergedRowSets,
+                )
+                .indexed)
+          PlannedSet(
+            order: i,
+            minReps: set.minReps,
+            maxReps: set.maxReps,
+            isWarmup: set.isWarmup,
+            instructions: set.instructions,
+          ),
+      ];
+    }
+    if (!row.supersetWithNext && kept.isNotEmpty) {
+      kept.last.supersetWithNext = false;
+    }
+  }
+  return kept;
+}
+
+/// [rows] as copies without the ones [keeps] rejects, renumbered in
+/// [ExerciseItem.order]. An exercise listed twice stays two rows. A superset
+/// ends where a dropped last row of it was, so no kept row links past a
+/// dropped one. [rows] stay untouched.
+List<ExerciseItem> keptExerciseRows(
+  List<ExerciseItem> rows, {
+  bool Function(ExerciseItem row)? keeps,
+}) {
+  final kept = <ExerciseItem>[];
+  for (final row in rows) {
+    if (!(keeps?.call(row) ?? true)) {
+      if (!row.supersetWithNext && kept.isNotEmpty) {
+        kept.last.supersetWithNext = false;
+      }
+      continue;
+    }
+    kept.add(
+      ExerciseItem(
+        exerciseId: row.exerciseId,
+        pattern: row.pattern,
+        order: kept.length,
+        restSeconds: row.restSeconds,
+        supersetWithNext: row.supersetWithNext,
+        sets: row.sets,
+      ),
+    );
+  }
+  return kept;
+}
+
 bool exercisePlanEquals(List<ExerciseItem> a, List<ExerciseItem> b) {
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
@@ -107,8 +200,11 @@ bool exercisePlanEquals(List<ExerciseItem> a, List<ExerciseItem> b) {
     if (a[i].supersetWithNext != b[i].supersetWithNext) return false;
     if (a[i].sets.length != b[i].sets.length) return false;
     for (var j = 0; j < a[i].sets.length; j++) {
+      // A range of one rep count is that count, as a backup is read.
+      int? max(PlannedSet set) =>
+          set.maxReps == set.minReps ? null : set.maxReps;
       if (a[i].sets[j].minReps != b[i].sets[j].minReps ||
-          a[i].sets[j].maxReps != b[i].sets[j].maxReps ||
+          max(a[i].sets[j]) != max(b[i].sets[j]) ||
           (a[i].sets[j].instructions ?? '') !=
               (b[i].sets[j].instructions ?? '')) {
         return false;

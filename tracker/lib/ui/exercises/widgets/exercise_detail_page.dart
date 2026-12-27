@@ -15,18 +15,21 @@ import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/ui/analytics/widgets/graph_panel.dart';
+import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/exercises/widgets/across_gyms.dart';
+import 'package:tracker/ui/exercises/widgets/exercise_machines.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
 
 class ExerciseDetailPage extends StatefulWidget {
@@ -116,11 +119,10 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
       _exercise = exercise ?? _exercise;
       _allSessions = allSessions;
       _gyms = gyms;
-      final exerciseMultipliers = machineFactors(gyms, [_exercise]);
+      final weights = HomeWeights(gyms, [_exercise]);
       _snapshot = _analytics.snapshot(
         sessions: sessions,
-        multipliers: const {},
-        exerciseMultipliers: exerciseMultipliers,
+        weights: weights,
         exerciseId: widget.exercise.id,
         revision: sessions.length,
       );
@@ -132,7 +134,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
         range: GraphTimeframe.all,
         now: DateTime.now(),
         notBefore: _blockStart,
-        exerciseMultipliers: exerciseMultipliers,
+        weights: weights,
       );
     });
   }
@@ -230,9 +232,9 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                     Text(
                       summary.sessionCount == 0
                           ? 'No workouts in this block yet. This block '
-                                'started ${shortDateLabel(started)}.'
+                                'started ${shortDateLabel(started, dateFormatOf(context))}.'
                           : 'Since this block started '
-                                '${shortDateLabel(started)}.',
+                                '${shortDateLabel(started, dateFormatOf(context))}.',
                       style: theme.typography.body.xs.copyWith(
                         color: theme.colors.mutedForeground,
                       ),
@@ -256,12 +258,16 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                         else ...[
                           _Stat(
                             label: 'Best 1RM',
-                            value: formatWeight(context, summary.best1rm),
+                            value: summary.best1rm > 0
+                                ? formatWeight(context, summary.best1rm)
+                                : '-',
                           ),
                           const SizedBox(width: 8),
                           _Stat(
                             label: 'Peak volume',
-                            value: formatVolume(context, summary.peakVolume),
+                            value: summary.peakVolume != Volume.zero
+                                ? formatVolume(context, summary.peakVolume)
+                                : '-',
                           ),
                         ],
                         const SizedBox(width: 8),
@@ -272,6 +278,15 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                       ],
                     ),
                   ),
+                  if (best1rm?.converted ?? false) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      homeWeightsNote,
+                      style: theme.typography.body.xs.copyWith(
+                        color: theme.colors.mutedForeground,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   if (records.isNotEmpty) ...[
                     _Records(records: records),
@@ -285,13 +300,20 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                   ),
                   const SizedBox(height: 8),
                   if (best1rm != null) GraphPanel(series: best1rm),
+                  if (convertsAcrossGyms(exercise)) ...[
+                    const SizedBox(height: 24),
+                    ExerciseMachines(
+                      exercise: exercise,
+                      sessions: _allSessions,
+                      gyms: _gyms,
+                    ),
+                  ],
                   if (AcrossGyms.showsFor(exercise, _gyms)) ...[
                     const SizedBox(height: 24),
                     AcrossGyms(
                       exercise: exercise,
                       sessions: _allSessions,
                       gyms: _gyms,
-                      onChanged: _load,
                     ),
                   ],
                 ],
@@ -447,7 +469,10 @@ class _RecordsState extends State<_Records> {
                 ],
               ),
               const SizedBox(height: 2),
-              Text(shortDateLabel(record.date), style: quiet),
+              Text(
+                shortDateLabel(record.date, dateFormatOf(context)),
+                style: quiet,
+              ),
             ],
           ),
         ),

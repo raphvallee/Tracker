@@ -4,11 +4,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/personal_best.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
@@ -21,12 +24,14 @@ import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/plan_bar.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
 import 'package:tracker/ui/core/ui/set_note.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'session_edit_page.dart';
@@ -53,6 +58,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
 
   /// The exercises held for a time: their sets read as times.
   Set<int> _timed = const {};
+  Map<int, Exercise> _exercises = const {};
   bool _didLoad = false;
   bool _restoring = false;
 
@@ -112,6 +118,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
     final ids = _session.sets.map((set) => set.exerciseId);
     _names = repo.exercises.getTitlesSync(ids);
     _timed = repo.exercises.getTimedSync(ids);
+    _exercises = repo.exercises.getByIdsSync(ids);
   }
 
   Future<void> _resolveGymName() async {
@@ -154,13 +161,21 @@ class _SessionDetailPageState extends State<SessionDetailPage>
     final cubit = context.read<WorkoutCubit>();
     final navigator = Navigator.of(context);
     _restoring = true;
-    await cubit.restoreSavedWorkout();
+    final result = await cubit.restoreSavedWorkout(
+      defaultRest:
+          context.read<SettingsCubit?>()?.state.defaultRestSeconds ??
+          initialDefaultRestSeconds,
+    );
     if (!mounted) return;
     _restoring = false;
-    if (!cubit.state.isInProgress) {
+    if (result != RestoreResult.restored) {
       showFToast(
         context: context,
-        title: const Text('Could not restore the workout.'),
+        title: Text(
+          result == RestoreResult.workoutRunning
+              ? 'A workout is already running, so this one stays in History.'
+              : 'Could not restore the workout.',
+        ),
         duration: const Duration(seconds: 4),
       );
       return;
@@ -222,6 +237,10 @@ class _SessionDetailPageState extends State<SessionDetailPage>
                       height: _heightOf(group),
                       child: _ExerciseBlock(
                         name: _nameOf(group.exerciseId),
+                        machines: machinesUsedLabel(
+                          _exercises[group.exerciseId],
+                          group.sets.map((set) => set.machineId),
+                        ),
                         group: group,
                         record: records[group.exerciseId],
                         timed: _timed.contains(group.exerciseId),
@@ -331,7 +350,7 @@ class _Facts extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
-          timeRangeLabel(start, end),
+          timeRangeLabel(start, end, dateFormatOf(context)),
           style: theme.typography.body.sm.copyWith(
             fontWeight: FontWeight.w500,
             height: 1.3,
@@ -390,6 +409,7 @@ class _Bar extends StatelessWidget {
 class _ExerciseBlock extends StatelessWidget {
   const _ExerciseBlock({
     required this.name,
+    required this.machines,
     required this.group,
     required this.record,
     required this.timed,
@@ -399,6 +419,9 @@ class _ExerciseBlock extends StatelessWidget {
   });
 
   final String name;
+
+  /// Which of its machines it was done on, when they have names.
+  final String? machines;
   final ExerciseSets group;
 
   /// The PR set in this workout, if one was.
@@ -414,8 +437,10 @@ class _ExerciseBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     // Found by the rule itself, so a set just edited keeps the mark only
     // while it still beats what it was held against.
-    final beaten = record?.beaten;
-    final place = beaten?.recordIn(group.sets);
+    final place = record?.bests.recordIn(group.sets);
+    final beaten = place == null
+        ? null
+        : record?.bests.on(group.sets[place].machineId);
     final top = topSetOf(group.sets, timed: timed);
     final best = place == null ? top : group.sets[place];
     var working = 0;
@@ -498,13 +523,27 @@ class _ExerciseBlock extends StatelessWidget {
                   child: Row(
                     children: <Widget>[
                       Expanded(
-                        child: Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.typography.body.sm.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.typography.body.sm.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (machines case final machines?)
+                              Text(
+                                machines,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.typography.body.xs.copyWith(
+                                  color: muted,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 8),

@@ -1,10 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/domain/models/date_time_format.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 
@@ -52,9 +54,21 @@ String graphMetricDescription(GraphMetric metric) => switch (metric) {
   GraphMetric.best1rm => 'Your best set each session, worked out to one rep',
   GraphMetric.record1rm => 'Your best 1RM ever. It only climbs on a new PR',
   GraphMetric.peakWeight => 'The most weight on the bar each session, any reps',
-  GraphMetric.volume => 'Weight × reps of every working set, by week or month',
+  GraphMetric.volume => 'Weight × reps by week or month, in home gym weight',
   GraphMetric.longestHold => 'Your longest working set each session',
 };
+
+/// How machine weights count, under numbers that other gyms feed.
+const homeWeightsNote =
+    'Machine and cable weights count as on the one you use most at your home '
+    'gym, and are left out where a machine is not measured.';
+
+/// In place of a graph whose every set was left out.
+const allLeftOutNote = "These workouts can't be compared with your home gym.";
+
+/// Under a graph that left some sets out.
+const someLeftOutNote =
+    "Some machine sets can't be compared with your home gym and are left out.";
 
 /// "in 3 months", or "since Oct 2025" for all time.
 String graphRangeWords(GraphSeries series) => switch (series.range) {
@@ -79,7 +93,11 @@ String graphSpanWords(GraphSeries series) {
 }
 
 /// "Best ever, 24 Aug", "Best ever, Aug 2025", or for volume "Average week".
-String _overallNote(GraphSeries series, GraphOverall overall) {
+String _overallNote(
+  GraphSeries series,
+  GraphOverall overall,
+  DateTimeFormat format,
+) {
   final date = overall.date;
   if (date == null) {
     return series.period == GraphPeriod.month
@@ -87,22 +105,25 @@ String _overallNote(GraphSeries series, GraphOverall overall) {
         : 'Average week';
   }
   return date.year == series.to.year
-      ? 'Best ever, ${dayMonthLabel(date)}'
+      ? 'Best ever, ${dayMonthLabel(date, format)}'
       : 'Best ever, ${shortMonthName(date.month)} ${date.year}';
 }
 
 /// "Week of 2 Nov", "October 2025"; the running one "so far".
-String graphBucketLabel(GraphBucket bucket, GraphPeriod period) =>
-    switch (period) {
-      GraphPeriod.week =>
-        bucket.isCurrent
-            ? 'This week so far'
-            : 'Week of ${dayMonthLabel(bucket.start)}',
-      GraphPeriod.month =>
-        bucket.isCurrent
-            ? 'This month so far'
-            : monthLabel(bucket.start.year, bucket.start.month),
-    };
+String graphBucketLabel(
+  GraphBucket bucket,
+  GraphPeriod period,
+  DateTimeFormat format,
+) => switch (period) {
+  GraphPeriod.week =>
+    bucket.isCurrent
+        ? 'This week so far'
+        : 'Week of ${dayMonthLabel(bucket.start, format)}',
+  GraphPeriod.month =>
+    bucket.isCurrent
+        ? 'This month so far'
+        : monthLabel(bucket.start.year, bucket.start.month),
+};
 
 /// A graph value in the unit shown: kilograms to one decimal, volume
 /// rounded and grouped ("21,216"), a hold as a clock ("1:30").
@@ -132,7 +153,11 @@ class GraphHeadline {
     required this.note,
     this.record,
     this.hold = false,
+    this.empty = 'No sessions',
   });
+
+  /// What stands where the value would when there is none.
+  final String empty;
 
   /// The number, without its unit; null when there is nothing to show.
   final String? value;
@@ -172,6 +197,7 @@ GraphHeadline graphHeadline(
     note: headline.note,
     record: headline.record,
     hold: true,
+    empty: headline.empty,
   );
 }
 
@@ -183,6 +209,7 @@ GraphHeadline _graphHeadline(
 }) {
   String number(double kilograms) =>
       graphNumber(context, series.metric, kilograms);
+  final format = dateFormatOf(context);
   final words = graphSpanWords(series);
   final range = short && words != 'this block'
       ? '· ${graphRangeLabel(series.range)}'
@@ -195,14 +222,14 @@ GraphHeadline _graphHeadline(
   if (read != null) {
     if (series.metric == GraphMetric.volume) {
       final bucket = series.buckets[read];
-      final label = graphBucketLabel(bucket, series.period!);
+      final label = graphBucketLabel(bucket, series.period!, format);
       return GraphHeadline(
         value: number(bucket.value),
         note: short ? label : '$label · ${plural('workout', bucket.sessions)}',
       );
     }
     final session = series.sessions[read];
-    final date = shortDateLabel(session.date);
+    final date = shortDateLabel(session.date, format);
     return GraphHeadline(
       value: number(session.value),
       note: short ? date : '$date · ${session.title}',
@@ -214,11 +241,15 @@ GraphHeadline _graphHeadline(
   if (overall != null && comparison!.scope == GraphScope.overall) {
     return GraphHeadline(
       value: number(overall.value),
-      note: _overallNote(series, overall),
+      note: _overallNote(series, overall, format),
     );
   }
   final latest = series.latest;
   if (latest == null) {
+    // There were sessions: saying otherwise would be false.
+    if (series.leftOut) {
+      return const GraphHeadline(empty: 'Not compared', note: 'with home gym');
+    }
     // Read after "No sessions".
     return GraphHeadline(
       note: words == 'this block'
@@ -230,7 +261,7 @@ GraphHeadline _graphHeadline(
   }
   if (series.metric == GraphMetric.volume) {
     final bucket = series.headlineBucket!;
-    final label = graphBucketLabel(bucket, series.period!);
+    final label = graphBucketLabel(bucket, series.period!, format);
     final average = series.average;
     return GraphHeadline(
       value: number(latest),
@@ -244,7 +275,7 @@ GraphHeadline _graphHeadline(
     final last = series.sessions.last;
     return GraphHeadline(
       value: number(latest),
-      note: shortDateLabel(last.date),
+      note: shortDateLabel(last.date, format),
       record: series.metric == GraphMetric.record1rm
           ? series.sessions.lastWhere((session) => session.isRecord).record
           : null,
@@ -320,8 +351,8 @@ class GraphHeadlineView extends StatelessWidget {
                   value == null
                       ? TextSpan(
                           text: joined
-                              ? 'No sessions ${headline.note}'
-                              : 'No sessions',
+                              ? '${headline.empty} ${headline.note}'
+                              : headline.empty,
                           style: valueStyle.copyWith(
                             fontSize: unitSize + 2,
                             fontWeight: FontWeight.w500,
