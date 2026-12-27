@@ -140,6 +140,29 @@ void main() {
       );
     });
 
+    test('a column counts the workouts that add nothing to it', () {
+      final volume = graphSeries(
+        sessions: [
+          _session(DateTime(2026, 1, 5), 1, [_set(7, 100, 5, SetType.working)]),
+          _session(DateTime(2026, 2, 5), 1, [_set(7, -20, 5, SetType.working)]),
+          _session(DateTime(2026, 2, 9), 3, [_set(7, 100, 5, SetType.working)]),
+        ],
+        exerciseId: 7,
+        metric: GraphMetric.volume,
+        range: GraphTimeframe.lastYear,
+        now: DateTime(2026, 2, 20),
+        weights: HomeWeights(gyms, [press]),
+      );
+      expect(
+        volume.buckets
+            .map((b) => (b.value, b.sessions))
+            .toList()
+            .sublist(volume.buckets.length - 2),
+        [(500, 1), (0, 2)],
+      );
+      expect((volume.noEstimate, volume.leftOut), (true, true));
+    });
+
     test('keeps everything for who never set up a gym', () {
       final weights = HomeWeights(const [], [press]);
       expect(weights.of(100, exerciseId: 7, gymId: null), 100);

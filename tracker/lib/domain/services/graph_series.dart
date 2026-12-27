@@ -307,6 +307,8 @@ GraphSeries graphSeries({
   var leftOut = false;
   var noEstimate = false;
   var converted = false;
+  // Workouts done with nothing to add up: a column still counts them.
+  final unmeasured = <DateTime>[];
   final all = _measured(
     sessions: sessions,
     exerciseId: exerciseId,
@@ -318,6 +320,11 @@ GraphSeries graphSeries({
       leftOut |= measured.leftOut;
       noEstimate |= measured.noEstimate;
       converted |= measured.converted;
+      if (measured.value == null &&
+          (measured.leftOut || measured.noEstimate) &&
+          (notBefore == null || !date.isBefore(notBefore))) {
+        unmeasured.add(date);
+      }
     },
   );
 
@@ -346,7 +353,7 @@ GraphSeries graphSeries({
     period: period,
     buckets: period == null || all.isEmpty
         ? const []
-        : _buckets(shown, from, now, period),
+        : _buckets(shown, unmeasured, from, now, period),
     leftOut: leftOut,
     noEstimate: noEstimate,
     converted: converted,
@@ -510,6 +517,7 @@ _Measured _measure(
 
 List<GraphBucket> _buckets(
   List<GraphSession> sessions,
+  List<DateTime> unmeasured,
   DateTime from,
   DateTime now,
   GraphPeriod period,
@@ -530,6 +538,9 @@ List<GraphBucket> _buckets(
       count++;
       i++;
     }
+    count += unmeasured
+        .where((date) => !date.isBefore(start) && date.isBefore(end))
+        .length;
     buckets.add(
       GraphBucket(
         start: start,

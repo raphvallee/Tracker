@@ -65,15 +65,26 @@ const homeWeightsNote =
 const allLeftOutNote = "These workouts can't be compared with your home gym.";
 
 /// In place of a graph with sets but no number to plot; null when nothing was
-/// refused.
+/// refused. A set with no estimate counts first: not every workout is then
+/// short of comparing with the home gym.
 String? emptyGraphNote(GraphSeries series) {
-  if (series.leftOut) return allLeftOutNote;
-  if (!series.noEstimate) return null;
-  return series.metric == GraphMetric.volume
+  if (!series.noEstimate) return series.leftOut ? allLeftOutNote : null;
+  final why = series.metric == GraphMetric.volume
       ? 'Assisted sets have no volume, as what you lifted depends on your '
             'body weight.'
       : 'An estimate takes a weight above zero and 15 reps or fewer, counting '
             'reps in reserve.';
+  return series.leftOut ? '$why $someLeftOutNote' : why;
+}
+
+/// Under a graph that left some sets out for having no number; null when none
+/// were.
+String? noEstimateNote(GraphSeries series) {
+  if (!series.noEstimate) return null;
+  return series.metric == GraphMetric.volume
+      ? 'Assisted sets have no volume and are left out.'
+      : 'Sets without a weight above zero, or over 15 reps counting reps in '
+            'reserve, are left out.';
 }
 
 /// Under a graph that left some sets out.
@@ -249,9 +260,6 @@ GraphHeadline _graphHeadline(
   final latest = series.latest;
   if (latest == null) {
     // There were sessions: saying otherwise would be false.
-    if (series.leftOut) {
-      return const GraphHeadline(empty: 'Not compared', note: 'with home gym');
-    }
     if (series.noEstimate) {
       return GraphHeadline(
         empty: series.metric == GraphMetric.volume
@@ -259,6 +267,9 @@ GraphHeadline _graphHeadline(
             : 'No estimate',
         note: 'from these sets',
       );
+    }
+    if (series.leftOut) {
+      return const GraphHeadline(empty: 'Not compared', note: 'with home gym');
     }
     // Read after "No sessions".
     return GraphHeadline(

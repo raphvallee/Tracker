@@ -52,15 +52,19 @@ class _GraphPanelState extends State<GraphPanel> {
             height: widget.height,
             onSelect: (read) => setState(() => _read = read),
           ),
-        if (widget.series.leftOut && !widget.series.isEmpty) ...[
-          const SizedBox(height: 8),
-          Text(
-            someLeftOutNote,
-            style: theme.typography.body.xs.copyWith(
-              color: theme.colors.mutedForeground,
+        if (!widget.series.isEmpty)
+          for (final note in [
+            if (widget.series.leftOut) someLeftOutNote,
+            ?noEstimateNote(widget.series),
+          ]) ...[
+            const SizedBox(height: 8),
+            Text(
+              note,
+              style: theme.typography.body.xs.copyWith(
+                color: theme.colors.mutedForeground,
+              ),
             ),
-          ),
-        ],
+          ],
       ],
     );
   }

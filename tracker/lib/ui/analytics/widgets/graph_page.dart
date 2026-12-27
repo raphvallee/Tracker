@@ -225,6 +225,8 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                                               '${shortDateLabel(started)}. Log '
                                               '$name in a workout to fill this graph.'
                                         : 'Log $name in a workout to fill this graph.')
+                              : series.noEstimate
+                              ? emptyGraphNote(series)!
                               : 'Nothing in this range. Try a longer one.',
                           textAlign: TextAlign.center,
                           style: theme.typography.body.sm.copyWith(
@@ -246,10 +248,16 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                   ],
                   const SizedBox(height: 14),
                   GraphRangeControl(value: series.range, onChange: _setRange),
-                  if (series.converted || (series.leftOut && !nothing)) ...[
+                  for (final note in [
+                    if (series.converted)
+                      homeWeightsNote
+                    else if (series.leftOut && !nothing)
+                      someLeftOutNote,
+                    if (!nothing) ?noEstimateNote(series),
+                  ]) ...[
                     const SizedBox(height: 10),
                     Text(
-                      series.converted ? homeWeightsNote : someLeftOutNote,
+                      note,
                       style: theme.typography.body.xs.copyWith(
                         color: theme.colors.mutedForeground,
                       ),
