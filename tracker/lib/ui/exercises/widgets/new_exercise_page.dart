@@ -1,4 +1,5 @@
-import 'package:flutter/services.dart';
+import 'dart:async';
+
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
@@ -19,11 +20,17 @@ import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
+import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
+import 'package:tracker/ui/exercises/widgets/library_parts.dart';
+import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
+import 'package:tracker/domain/services/split_share.dart' show normalizedName;
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
 import 'package:tracker/utils/form_validators.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 class NewExercisePage extends StatefulWidget {
   const NewExercisePage({super.key, this.exercise});
@@ -75,6 +82,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
     }
     _title.addListener(() {
       if (_duplicateError != null) setState(() => _duplicateError = null);
+      _lookUp();
     });
   }
 
@@ -106,6 +114,42 @@ class _NewExercisePageState extends State<NewExercisePage> {
     super.dispose();
   }
 
+  /// Every exercise by its name in small letters: typing one says so at once.
+  Map<String, Exercise>? _library;
+
+  /// The one that already has the name typed for a new one.
+  Exercise? _existing;
+
+  void _lookUp() {
+    if (widget.exercise != null) return;
+    final library = _library ??= {
+      for (final exercise
+          in RepositoryScope.maybeOf(context)?.exercises.getAllSync() ??
+              const <Exercise>[])
+        exercise.title.trim().toLowerCase(): exercise,
+    };
+    final existing = library[_title.text.trim().toLowerCase()];
+    if (existing?.id != _existing?.id) setState(() => _existing = existing);
+  }
+
+  /// Opens the exercise there is in place of this page.
+  void _openExisting(Exercise exercise) => unawaited(
+    replaceWith<void>(context, ExerciseDetailPage(exercise: exercise)),
+  );
+
+  Future<void> _addMachineTo(Exercise exercise) async {
+    final repo = RepositoryScope.maybeOf(context);
+    final gyms = await repo?.gyms.getAll() ?? const [];
+    if (!mounted) return;
+    final id = await showAddMachineSheet(
+      context,
+      exercise: exercise,
+      gymId: homeGymOf(gyms)?.id,
+      picksGym: true,
+    );
+    if (id != null && mounted) _openExisting(exercise);
+  }
+
   /// The secondary muscles that count. One that is also primary stays in
   /// [_secondary], so unticking it as primary brings it back.
   Set<Muscle> get _shownSecondary => _secondary.difference(_primary);
@@ -119,10 +163,15 @@ class _NewExercisePageState extends State<NewExercisePage> {
 
     final repo = RepositoryScope.maybeOf(context);
     final name = _title.text.trim();
-    final duplicate = await repo?.exercises.getByTitle(
-      name,
-      excludeId: widget.exercise?.id,
-    );
+    // A name left as it was is not checked: two stored exercises may already
+    // share it, and editing either must still save.
+    final old = widget.exercise?.title;
+    final duplicate = old != null && normalizedName(old) == normalizedName(name)
+        ? null
+        : await repo?.exercises.getByTitle(
+            name,
+            excludeId: widget.exercise?.id,
+          );
     if (duplicate != null) {
       setState(() => _duplicateError = '"${duplicate.title}" already exists.');
       _formKey.currentState!.validate();
@@ -139,6 +188,11 @@ class _NewExercisePageState extends State<NewExercisePage> {
     if (!mounted) return;
 
     setState(() => _saving = true);
+    // Its machines may have changed since this page was opened.
+    final machines = widget.exercise == null
+        ? null
+        : (await repo?.exercises.getById(widget.exercise!.id))?.machines;
+    if (!mounted) return;
     final target = retargetFor(context, from: wasTimed ?? _timed, to: _timed);
     // Read now: a saved change must reach them even from a closed page.
     final drafts = context.read<SplitDraftsCubit?>();
@@ -163,7 +217,8 @@ class _NewExercisePageState extends State<NewExercisePage> {
           ? [Equipment.bodyweight]
           : _equipment.toList()
       ..movementPatterns = _movements
-      ..timed = _timed;
+      ..timed = _timed
+      ..machines = machines ?? widget.exercise?.machines ?? const [];
     // Error-surfacing contract for writes (mirrors session_detail_page): a
     // failed save keeps the form open with the Save button restored, and the
     // failure is toasted once. Without this the _saving flag would never
@@ -354,10 +409,23 @@ class _NewExercisePageState extends State<NewExercisePage> {
                     FTextFormField(
                       control: FTextFieldControl.managed(controller: _title),
                       label: const Text('Name'),
-                      inputFormatters: [
-                        LengthLimitingTextInputFormatter(maxNameLength),
-                      ],
+                      inputFormatters: [TextLimitFormatter(maxNameLength)],
                       validator: (v) => _duplicateError ?? requiredText(v),
+                    ),
+                    AnimatedReveal(
+                      child: switch (_existing) {
+                        final existing? => Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: _ExistingExercise(
+                            exercise: existing,
+                            onOpen: () => _openExisting(existing),
+                            onAddMachine: convertsAcrossGyms(existing)
+                                ? () => _addMachineTo(existing)
+                                : null,
+                          ),
+                        ),
+                        null => null,
+                      },
                     ),
                     const SizedBox(height: 16),
                     FTextFormField(
@@ -366,7 +434,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
                       ),
                       label: const Text('Description (optional)'),
                       inputFormatters: [
-                        LengthLimitingTextInputFormatter(maxDescriptionLength),
+                        TextLimitFormatter(maxDescriptionLength),
                       ],
                       minLines: 1,
                       maxLines: null,
@@ -598,4 +666,46 @@ class _EquipmentSelectGroup extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Shown while a new exercise has the name of one there is: open that one, or
+/// add the machine that was meant to it.
+class _ExistingExercise extends StatelessWidget {
+  const _ExistingExercise({
+    required this.exercise,
+    required this.onOpen,
+    required this.onAddMachine,
+  });
+
+  final Exercise exercise;
+  final VoidCallback onOpen;
+
+  /// Null for an exercise whose weights are the same everywhere.
+  final VoidCallback? onAddMachine;
+
+  @override
+  Widget build(BuildContext context) => ItemCard(
+    divider: .full,
+    children: <FItem>[
+      FItem(
+        prefix: const Icon(FLucideIcons.dumbbell),
+        title: wrappingText('You already have this exercise'),
+        subtitle: wrappingText(
+          '${exercise.title}: ${exerciseSubtitle(exercise)}',
+        ),
+        suffix: const Icon(FLucideIcons.chevronRight),
+        onPress: onOpen,
+      ),
+      if (onAddMachine != null)
+        FItem(
+          prefix: const Icon(FLucideIcons.plus),
+          title: wrappingText('Add a machine to it'),
+          subtitle: wrappingText(
+            'On a different machine? Each keeps its own weights, and they '
+            'still convert.',
+          ),
+          onPress: onAddMachine,
+        ),
+    ],
+  );
 }

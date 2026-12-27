@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io' show ZLibEncoder;
 
+import 'package:characters/characters.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
@@ -294,8 +295,81 @@ void main() {
     );
   });
 
+  test('a character larger than any real one never gets in', () {
+    final huge = 'a${'\u0301' * 100000}';
+    expect(clipText(huge, maxNameLength), isEmpty);
+    expect(clipText('Bench $huge press', maxNameLength), 'Bench ');
+    // Right at the end of what the longest real text can span.
+    expect(clipText('a${'\u0301' * 31}' * 201, 200), hasLength(200 * 32));
+
+    SplitBundle read(String title, String instructions) => parseSharedSplits(
+      SplitBundle(
+        splits: [
+          SharedSplit(
+            title: title,
+            days: [
+              SharedDay(
+                title: 'Push',
+                items: [
+                  SharedItem(
+                    exercise: 0,
+                    sets: [SharedSet(reps: 8, instructions: instructions)],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+        exercises: const [SharedExercise(title: 'Bench')],
+      ).toCode(),
+    );
+    expect(() => read(huge, ''), throwsA(isA<SplitShareException>()));
+    final split = read('Push $huge', 'Slow $huge').splits.single;
+    expect(split.title, 'Push');
+    expect(split.days.single.items.single.sets.single.instructions, 'Slow');
+  });
+
+  test('ordinary text is kept whole, and cut between characters', () {
+    for (final text in [
+      'e\u0301',
+      '👨🏽‍👩🏽‍👧🏽‍👦🏽',
+      '👩🏽‍❤️‍💋‍👨🏿',
+      '🏴󠁧󠁢󠁥󠁮󠁧󠁿',
+      '🇫🇷',
+      'Tập ngực',
+      'क्षत्रिय व्यायाम',
+      'ที่นี่ ออกกำลังกาย',
+      'تَمَارِينُ الصَّدْرِ',
+    ]) {
+      final count = text.characters.length;
+      expect(clipText(text, count), text);
+      final long = text * (maxNameLength ~/ count);
+      expect(clipText(long, maxNameLength), long);
+      expect(clipText(text * 300, count * 2), text * 2);
+    }
+  });
+
   group('planSplitImport', () {
     final bundle = SplitBundle.of([_split()], _library);
+
+    test('adds a name shared twice once, but once per kind', () {
+      SharedExercise press(String title, {bool timed = false}) =>
+          SharedExercise(title: title, timed: timed);
+      final plan = planSplitImport(
+        SplitBundle(
+          exercises: [
+            press('My Press'),
+            press('My  Press', timed: true),
+            press('my press'),
+          ],
+          splits: const [],
+        ),
+        library: const [],
+        splitTitles: const [],
+      );
+      expect(plan.newExercises, [0, 1]);
+      expect(plan.repeats, {2: 0});
+    });
 
     test('matches exercises by name, ignoring case and spaces', () {
       final plan = planSplitImport(

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/date_time_format.dart';
+import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
@@ -48,6 +50,7 @@ import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
@@ -60,7 +63,10 @@ import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
+import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/ui/workout/widgets/block_previous.dart';
+import 'package:tracker/ui/workout/widgets/machine_picker.dart';
+import 'package:tracker/ui/workout/widgets/swap_parts.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 import 'package:tracker/utils/decimal_input.dart';
 import 'package:tracker/utils/duration_input.dart';
@@ -140,14 +146,17 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   /// their weight is optional.
   Set<int> _timed = {};
 
+  /// The exercises by id, for the machines each is done on.
+  Map<int, Exercise> _exercisesById = {};
+
   /// What each exercise has to beat for a PR in this workout, and the draft
   /// they were read for.
-  Map<int, PersonalBest> _bests = const {};
+  Map<int, ExerciseBests> _bests = const {};
   Object? _bestsFor;
 
   /// The places in the draft of its PRs, for the draft and the bests they
   /// were last worked out from.
-  (SessionDraft, Map<int, PersonalBest>, Set<int>)? _records;
+  (SessionDraft, Map<int, ExerciseBests>, Set<int>)? _records;
   bool _didLoad = false;
 
   /// Saving or deleting: the page waits on the repository.
@@ -220,7 +229,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         for (final MapEntry(key: id, value: record) in personalRecordsOf(
           context,
         ).inSession(_saved.id).entries)
-          id: record.beaten,
+          id: record.bests,
       };
     }
     _followBests();
@@ -407,6 +416,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final ids = {..._saved.sets.map((set) => set.exerciseId), ..._names.keys};
     _names = {..._names, ...?repo?.exercises.getTitlesSync(ids)};
     _timed = {...?repo?.exercises.getTimedSync(ids)};
+    _exercisesById = {...?repo?.exercises.getByIdsSync(ids)};
     try {
       _gyms = repo?.gyms.getAllSync() ?? const [];
     } on Object catch (error, stackTrace) {
@@ -568,7 +578,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         check: (time) {
           final end = _draft.endTime;
           return end != null && time.isAfter(end)
-              ? 'It cannot start after it ended, at ${timeLabel(end)}.'
+              ? 'It cannot start after it ended, at ${timeLabel(end, dateFormatOf(context))}.'
               : null;
         },
       ),
@@ -585,7 +595,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         initial: _draft.endTime ?? _draft.startTime,
         check: (time) => time.isBefore(_draft.startTime)
             ? 'It cannot end before it started, at '
-                  '${timeLabel(_draft.startTime)}.'
+                  '${timeLabel(_draft.startTime, dateFormatOf(context))}.'
             : null,
       ),
     );
@@ -601,7 +611,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         end.year == start.year &&
         end.month == start.month &&
         end.day == start.day;
-    return sameDay ? timeLabel(end) : dateTimeLabel(end);
+    final format = dateFormatOf(context);
+    return sameDay ? timeLabel(end, format) : dateTimeLabel(end, format);
   }
 
   // Sets ----------------------------------------------------------------
@@ -725,13 +736,23 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     });
   }
 
-  void _addSet(int exerciseId, {double weight = 0, double reps = 1}) {
+  void _addSet(
+    int exerciseId, {
+    double weight = 0,
+    double reps = 1,
+    int? machineId,
+  }) {
     final at = _draft.addedSetIndex(exerciseId);
     final rowId = _nextRowId++;
     final isNew = !_draft.sets.any((set) => set.exerciseId == exerciseId);
     _remember('${isNew ? 'Exercise' : 'Set'} added, ${_nameOf(exerciseId)}');
     setState(() {
-      _draft = _draft.addSet(exerciseId, weight: weight, reps: reps);
+      _draft = _draft.addSet(
+        exerciseId,
+        weight: weight,
+        reps: reps,
+        machineId: machineId,
+      );
       _rowIds.insert(at, rowId);
     });
     _openRow(rowId);
@@ -747,6 +768,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     );
     if (exercise == null || !mounted) return;
     _names[exercise.id] = exercise.title;
+    _exercisesById[exercise.id] = exercise;
     if (_draft.sets.any((set) => set.exerciseId == exercise.id)) {
       _addSet(exercise.id);
       return;
@@ -757,39 +779,91 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     }
     // Start from last time's top set (inside the current block, or carried
     // over from the last block), so the new set needs a nudge at most.
-    final previous = repo == null
-        ? null
-        : await blockPreviousPerformance(
-            repo,
-            exercise.id,
-            block: settings?.currentBlock,
-            unit: settings?.unit ?? WeightUnit.kilograms,
-          );
+    final unit = settings?.unit ?? WeightUnit.kilograms;
+    final (last, gyms) = repo == null
+        ? (const LastTime(), const <Gym>[])
+        : await (
+            lastTimeAt(
+              repo,
+              exercise.id,
+              exercise: exercise,
+              gymId: _draft.gymId,
+              block: settings?.currentBlock,
+              unit: unit,
+            ),
+            repo.gyms.getAll(),
+          ).wait;
     if (!mounted) return;
-    final top = previous?.topSet(timed: exercise.timed);
-    // Another gym's machine counts only as far as it compares with the one
-    // of this workout.
-    var weight = top?.weight ?? 0;
-    if (repo != null && previous != null && convertsAcrossGyms(exercise)) {
-      final gyms = await repo.gyms.getAll();
-      if (!mounted) return;
-      weight =
-          machineLoad(
-            gyms,
-            exercise.id,
-            weight,
-            settings?.unit ?? WeightUnit.kilograms,
-            fromGymId: previous.gymId,
-            toGymId: _draft.gymId,
-          ) ??
-          0;
-    }
+    // Another machine's weight counts only as far as it compares with the
+    // one of this workout.
+    final read = last.readAt(exercise, gyms, unit);
+    final top = read.logged?.topSet(timed: exercise.timed);
     _addSet(
       exercise.id,
-      weight: weight,
+      weight: read.previous?.topSet(timed: exercise.timed)?.weight ?? 0,
+      machineId: last.machine?.id,
       reps:
           top?.reps ??
           (exercise.timed ? 30 : (settings?.defaultReps ?? 8).toDouble()),
+    );
+  }
+
+  /// Says which machine every set of [exerciseId] was done on.
+  Future<void> _pickMachine(Exercise exercise) async {
+    _closeRow();
+    final sets = _draft.sets.where((set) => set.exerciseId == exercise.id);
+    final gymId = _draft.gymId;
+    final id = await showMachinePicker(
+      context,
+      exercise: exercise,
+      gymId: gymId,
+      selectedId: _machineOf(exercise, sets.first.machineId)?.id,
+      loggedEarlier: sets.any((set) => set.machineId == null),
+      live: false,
+    );
+    if (id == null || !mounted) return;
+    // One just added is not in the exercise as last read.
+    setState(_readNames);
+    if (sets.every((set) => set.machineId == id)) return;
+    _change(
+      'Machine changed, ${_nameOf(exercise.id)}',
+      (draft) => draft.copyWith(
+        sets: [
+          for (final set in draft.sets)
+            set.exerciseId == exercise.id ? set.copyWith(machineId: id) : set,
+        ],
+      ),
+    );
+  }
+
+  /// The machine a set naming [machineId] was done on at the draft's gym.
+  ExerciseMachine? _machineOf(Exercise exercise, int? machineId) => machineById(
+    exercise,
+    machineSlotOf(
+      exercise,
+      machineId: machineId,
+      gymId: _draft.gymId,
+    ).machineId,
+  );
+
+  /// Which machine an exercise was done on, under its name; nothing while
+  /// its machines have no names.
+  Widget? _machineLine(int exerciseId, List<int> indices) {
+    final exercise = _exercisesById[exerciseId];
+    if (exercise == null || !convertsAcrossGyms(exercise)) return null;
+    final used = machinesUsedLabel(exercise, [
+      for (final i in indices)
+        _machineOf(exercise, _draft.sets[i].machineId)?.id,
+    ]);
+    if (used == null && machinesAt(exercise, _draft.gymId).isEmpty) return null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 0, 2, 4),
+      child: SwapNotice(
+        icon: machineIcon,
+        text: used ?? 'No machine said',
+        action: 'Change',
+        onPress: () => _pickMachine(exercise),
+      ),
     );
   }
 
@@ -831,7 +905,14 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (field == _Field.weight) {
       // A timed set's weight is optional: none is 0.
       final weightless = timed && text.trim().isEmpty;
-      final error = weightless ? null : requiredWeight(text);
+      // The stored weight left as shown stays valid: 10000 kg reads just
+      // over the pound limit.
+      final typed = parseDecimal(text, allowNegative: true);
+      final kept =
+          typed != null && formatDecimal(typed) == _displayWeight(set.weight);
+      final error = weightless || kept
+          ? null
+          : requiredWeight(text, unit: weightUnitOf(context));
       if (isOpen && error != _weightError) {
         setState(() => _weightError = error);
       }
@@ -968,16 +1049,25 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   }
 
   /// Asks [ask] for a step, keeping the steps after it (a hold, a drag on
-  /// the ruler) from asking again meanwhile.
+  /// the ruler) from asking again meanwhile. What the other field holds is
+  /// kept first: its own question must not open under this one, which would
+  /// take its focus. False when the step must not happen.
   Future<bool> _confirmStep(
     _Field field,
     int rowId,
-    Future<EntryAnswer> Function() ask,
+    Future<EntryAnswer> Function(SetDraft set) ask,
   ) async {
     _asking = true;
     try {
-      final answer = await ask();
-      if (!mounted) return false;
+      final other = field == _Field.weight ? _Field.reps : _Field.weight;
+      final kept = await _commitField(
+        other,
+        rowId: rowId,
+        text: _controllerOf(other).text,
+      );
+      if (!kept || !mounted || _openId != rowId) return false;
+      final answer = await ask(_draft.sets[_openIndex!]);
+      if (!mounted || _openId != rowId) return false;
       if (answer != EntryAnswer.use) _turnDown(field, rowId, answer);
       return answer == EntryAnswer.use;
     } finally {
@@ -997,24 +1087,21 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   Future<void> _step(_Field field, int direction) async {
     final rowId = _openId;
-    final index = _openIndex;
-    if (rowId == null || index == null || _asking) return;
+    if (rowId == null || _openIndex == null || _asking) return;
     final current = _stepBase(field);
     if (field == _Field.weight) {
       final unit = weightUnitOf(context);
-      final step = unit == WeightUnit.kilograms ? 2.5 : 5.0;
-      final next = (current + step * direction)
-          .clamp(minimumWeight, maximumWeight)
+      final next = (current + unit.weightStep * direction)
+          .clamp(unit.lowestWeight, unit.highestWeight)
           .toDouble();
       // Ask once, as the weight crosses into what needs a second look.
       final threshold = unit.heavyWeightThreshold;
       if ((current >= 0 && next < 0) ||
           (current <= threshold && next > threshold)) {
-        final set = _draft.sets[index];
         if (!await _confirmStep(
           field,
           rowId,
-          () => confirmWeightEntry(
+          (set) => confirmWeightEntry(
             context,
             next,
             reps: set.reps,
@@ -1048,11 +1135,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           .clamp(math.min(1.0, math.max(current, minimumReps)), maximumReps)
           .toDouble();
       if (current <= highRepsThreshold && next > highRepsThreshold) {
-        final set = _draft.sets[index];
         if (!await _confirmStep(
           field,
           rowId,
-          () => confirmRepsEntry(
+          (set) => confirmRepsEntry(
             context,
             next,
             weight: displayWeightOf(context, set.weight),
@@ -1385,8 +1471,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           SessionField.gym => ('Gym', _gymLabel, _gymNameOf(saved.gymId)),
           SessionField.start => (
             'Started',
-            dateTimeLabel(_draft.startTime),
-            dateTimeLabel(saved.startTime),
+            dateTimeLabel(_draft.startTime, dateFormatOf(context)),
+            dateTimeLabel(saved.startTime, dateFormatOf(context)),
           ),
           SessionField.end => (
             'Ended',
@@ -1402,6 +1488,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         final rated = edited && draft.rpe != was.rpe;
         final retyped = edited && draft.warmup != was.isWarmup;
         final noted = edited && draft.note != was.setNote;
+        final moved = edited && draft.machineId != was.machineId;
         String label(
           double kilograms,
           double reps,
@@ -1409,6 +1496,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           bool warmup,
           SetNote? note,
           SetNote? other,
+          int? machineId,
         ) => [
           setLabel(context, kilograms, reps, timed: _isTimed(exerciseId)),
           if (rated)
@@ -1417,6 +1505,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                 : effortLabel(effortScaleOf(context), rpe),
           if (retyped) warmup ? 'warm-up' : 'working set',
           if (noted) _noteWords(note, other),
+          if (moved) _onMachine(exerciseId, machineId),
         ].join(', ');
         return ConfirmRow(
           // The number never wraps away from its "set".
@@ -1431,6 +1520,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                   draft.warmup,
                   draft.note,
                   was?.setNote,
+                  draft.machineId,
                 ),
           after: was == null
               ? 'Removed'
@@ -1441,9 +1531,20 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                   was.isWarmup,
                   was.setNote,
                   draft?.note,
+                  was.machineId,
                 ),
         );
     }
+  }
+
+  /// "on Hammer Strength", for a set whose machine changed.
+  String _onMachine(int exerciseId, int? machineId) {
+    final name = machineById(
+      _exercisesById[exerciseId] ??
+          Exercise(title: '', primaryMuscle: const [], equipment: const []),
+      machineId,
+    )?.name;
+    return name == null ? 'no machine said' : 'on $name';
   }
 
   Future<void> _askDiscard() async {
@@ -1543,7 +1644,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       context,
       title: 'Delete ${session.title}?',
       message:
-          '${timeRangeLabel(session.startTime, session.endTime)}. This '
+          '${timeRangeLabel(session.startTime, session.endTime, dateFormatOf(context))}. This '
           "can't be undone.",
       confirmLabel: 'Delete workout',
       cancelLabel: 'Keep workout',
@@ -1651,7 +1752,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                             _draft.gymId,
                             _gymLabel,
                             _draft.startTime,
-                            dateTimeLabel(_draft.startTime),
+                            dateTimeLabel(
+                              _draft.startTime,
+                              dateFormatOf(context),
+                            ),
                             _draft.endTime,
                             _endLabel,
                             _saved,
@@ -1740,9 +1844,11 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         _valueRow(
           context,
           title: 'Started',
-          value: dateTimeLabel(_draft.startTime),
+          value: dateTimeLabel(_draft.startTime, dateFormatOf(context)),
           changed: !_draft.startTime.isAtSameMomentAs(saved.startTime),
           onPress: _pickStart,
+          // With a year and AM or PM it is wider than a small phone.
+          maxLines: 2,
         ),
         _valueRow(
           context,
@@ -1750,6 +1856,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           value: _endLabel,
           changed: _draft.endTime != saved.endTime,
           onPress: _pickEnd,
+          maxLines: 2,
         ),
       ],
     );
@@ -1762,6 +1869,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     required String value,
     required bool changed,
     required VoidCallback onPress,
+    int maxLines = 1,
   }) {
     final theme = context.theme;
     final muted = theme.colors.mutedForeground;
@@ -1775,7 +1883,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           Expanded(
             child: Text(
               value,
-              maxLines: 1,
+              maxLines: maxLines,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.end,
               style: TextStyle(color: muted),
@@ -1831,6 +1939,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
             ],
           ),
         ),
+        ?_machineLine(exerciseId, indices),
         for (final index in indices)
           LaterFrame(
             key: ValueKey('edit-set-${_rowIds[index]}'),
@@ -1954,6 +2063,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           TextSpan(text: type),
           if (saved.setNote != set.note)
             TextSpan(text: ', ${_noteWords(saved.setNote, set.note)}'),
+          if (saved.machineId != set.machineId)
+            TextSpan(
+              text: ', ${_onMachine(saved.exerciseId, saved.machineId)}',
+            ),
         ],
       ),
       maxLines: 1,
@@ -2708,9 +2821,18 @@ class _TimeSheetState extends State<_TimeSheet> {
     Navigator.of(context).pop(_picked);
   }
 
+  /// A day of the wheel, without its year: "Today", "Mon 9 Nov".
+  static String _dayOf(DateTime date, DateTimeFormat format) {
+    final now = DateTime.now();
+    return calendarDaysBetween(date, now) == 0
+        ? 'Today'
+        : shortDateLabel(date, format, now: date);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final format = dateFormatOf(context);
     return EditSheet(
       title: widget.title,
       onAction: _save,
@@ -2720,13 +2842,18 @@ class _TimeSheetState extends State<_TimeSheet> {
         children: <Widget>[
           SizedBox(
             height: 200,
-            child: FDateTimePicker(
-              control: .managed(
-                initial: widget.initial,
-                onChange: (value) => setState(() {
-                  _picked = value;
-                  _error = null;
-                }),
+            child: DateFormatLocale(
+              format: format,
+              child: FDateTimePicker(
+                hour24: format.hour24,
+                dateBuilder: (_, date, _) => Text(_dayOf(date, format)),
+                control: .managed(
+                  initial: widget.initial,
+                  onChange: (value) => setState(() {
+                    _picked = value;
+                    _error = null;
+                  }),
+                ),
               ),
             ),
           ),

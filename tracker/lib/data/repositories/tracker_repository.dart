@@ -33,12 +33,13 @@ class TrackerRepository {
 
   /// Writes every record given in one transaction: all of them or none.
   /// Records keep their ids, so a new one must carry one from [freeIds] or
-  /// none.
+  /// none. [changedExercises] are written over the stored ones.
   /// With [clearFirst], everything there was is removed first (a restore
   /// that replaces). Without it, an id that is already stored throws and
   /// nothing is written: it was planned before another record took it.
   Future<void> putEverything({
     List<Exercise> exercises = const [],
+    List<Exercise> changedExercises = const [],
     List<Gym> gyms = const [],
     List<WorkoutSplit> splits = const [],
     List<WorkoutSession> sessions = const [],
@@ -69,7 +70,7 @@ class TrackerRepository {
       sessions: sessions,
     );
     await ids.assign(exercises: exercises, gyms: gyms, splits: splits);
-    await _isar.exercises.putAll(exercises);
+    await _isar.exercises.putAll([...exercises, ...changedExercises]);
     await _isar.gyms.putAll(gyms);
     await _isar.workoutSplits.putAll(splits);
     await _isar.workoutSessions.putAll(sessions);

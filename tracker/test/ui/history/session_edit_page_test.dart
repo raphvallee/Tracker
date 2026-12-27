@@ -238,13 +238,44 @@ void main() {
       expect(find.textContaining('unsaved change'), findsNothing);
     });
 
+    testWidgets('a weight step asks with the reps still being typed', (
+      tester,
+    ) async {
+      await pumpAppPage(tester, SessionEditPage(session: pastSession()));
+      useRowSteppers(tester);
+      await openWorkingSet(tester);
+      await tester.enterText(field('edit set weight'), '500');
+      await tester.enterText(field('edit set reps'), '3');
+      await tester.tap(find.bySemanticsLabel('Increase weight'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Use 502.5 kg × 3?'), findsOneWidget);
+      await tapInDialog(tester, 'Change weight');
+
+      // A typed weight asks on its own, alone, and turned down takes the
+      // step with it.
+      await tester.enterText(field('edit set reps'), '200');
+      await tester.enterText(field('edit set weight'), '600');
+      await tester.tap(find.bySemanticsLabel('Increase reps'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ConfirmSheet), findsOneWidget);
+      expect(find.text('Use 600 kg × 200?'), findsOneWidget);
+      await tapInDialog(tester, 'Change weight');
+      expect(find.byType(ConfirmSheet), findsNothing);
+      expect(weightText(tester), '500');
+      expect(
+        tester.widget<TextField>(field('edit set reps')).controller!.text,
+        '200',
+      );
+    });
+
     testWidgets('an out-of-range weight shows its error and is not kept', (
       tester,
     ) async {
       await pumpAppPage(tester, SessionEditPage(session: pastSession()));
       await typeWeight(tester, '10001');
 
-      expect(find.text('Must be between -1000 and 10000'), findsOneWidget);
+      expect(find.text('Must be between -1000 and 10000 kg'), findsOneWidget);
       expect(find.byType(ConfirmSheet), findsNothing);
       expect(find.textContaining('unsaved change'), findsNothing);
     });
