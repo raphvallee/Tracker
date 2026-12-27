@@ -352,6 +352,12 @@ void main() {
       expect(cubit.state.lastSetAt, now);
     });
 
+    test('a removed set that can come back keeps the exercise logged', () {
+      cubit.removeSet(2);
+      expect(cubit.state.sets.any((s) => s.exerciseId == 2), isFalse);
+      expect(cubit.hasLogged(2), isTrue);
+    });
+
     test('never into another workout, or without its exercise', () {
       final removed = cubit.removeSet(1)!;
       cubit.removeExercise(1);
