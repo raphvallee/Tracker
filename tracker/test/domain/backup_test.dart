@@ -333,24 +333,5 @@ void main() {
       // The day removed before the export names none here.
       expect(merge.sessions.map((s) => s.splitDayId), [9, null]);
     });
-
-    test('a backup without day ids names only the day it can', () {
-      final json = backup(split([(1, 'Legs'), (2, 'Push')]), [
-        workout('PPL \u00b7 Push', 0, 1),
-        workout('Evening lift', 0, 2),
-      ]).toJson();
-      for (final day in (json['splits'] as List).single['days'] as List) {
-        (day as Map).remove('id');
-      }
-      for (final session in json['workouts'] as List) {
-        (session as Map)
-          ..remove('splitDayId')
-          // Position 0 held Push when these were logged.
-          ..['splitDayIndex'] = 0;
-      }
-      final read = Backup.fromJson(json);
-      expect(read.splits.single.splitDays.map((d) => d.id), [4, 5]);
-      expect(read.sessions.map((s) => s.splitDayId), [5, null]);
-    });
   });
 }
