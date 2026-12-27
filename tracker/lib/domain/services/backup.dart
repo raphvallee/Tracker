@@ -315,23 +315,25 @@ BackupMerge planBackupMerge(
   // Splits.
   var splitId = free.split;
   var splitOrder = nextId(current.splits.map((s) => s.order));
-  final takenTitles = {for (final s in current.splits) normalizedName(s.title)};
+  final givenNumbers = <(String, int), int>{};
+  final currentByTitle = <String, List<WorkoutSplit>>{};
+  for (final split in current.splits) {
+    (currentByTitle[normalizedName(split.title)] ??= []).add(split);
+  }
+  final takenTitles = currentByTitle.keys.toSet();
   final splitMap = <int, int>{};
   final newSplits = <WorkoutSplit>[];
   var skippedSplits = 0;
   for (final split in incoming.splits) {
     final days = _remapDays(split.splitDays, exerciseMap);
-    final same = current.splits.where(
-      (s) =>
-          normalizedName(s.title) == normalizedName(split.title) &&
-          _sameDays(s.splitDays, days),
-    );
+    final same = (currentByTitle[normalizedName(split.title)] ?? const [])
+        .where((s) => _sameDays(s.splitDays, days));
     if (same.isNotEmpty) {
       splitMap[split.id] = same.first.id;
       skippedSplits++;
       continue;
     }
-    final title = freeName(split.title, takenTitles);
+    final title = freeName(split.title, takenTitles, given: givenNumbers);
     takenTitles.add(normalizedName(title));
     final copy = WorkoutSplit(
       title: title,

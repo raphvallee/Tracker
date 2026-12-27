@@ -22,6 +22,7 @@ import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/plan_bar.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
@@ -341,7 +342,7 @@ class _Facts extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
-          timeRangeLabel(start, end),
+          timeRangeLabel(start, end, dateFormatOf(context)),
           style: theme.typography.body.sm.copyWith(
             fontWeight: FontWeight.w500,
             height: 1.3,

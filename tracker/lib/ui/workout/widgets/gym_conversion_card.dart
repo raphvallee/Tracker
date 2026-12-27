@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 
@@ -51,7 +52,7 @@ class GymConversionCard extends StatelessWidget {
         ? 'Last time'
         : 'From your last block at $carried%';
     final where = carried == null
-        ? '${conversion.from.name}, ${dayLabel(date)}'
+        ? '${conversion.from.name}, ${dayLabel(date, dateFormatOf(context))}'
         : '${conversion.from.name}, from your last block at $carried%';
     return Semantics(
       container: true,

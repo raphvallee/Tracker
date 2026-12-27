@@ -167,7 +167,8 @@ void main() {
       ..splitDays = [
         for (var i = 0; i <= maxPlanDays; i++)
           WorkoutSplitDay(
-            title: 'Day',
+            // One character to a text field, and minutes to lay out.
+            title: 'Day a${'\u0301' * 1000}',
             exercises: [
               ExerciseItem(
                 exerciseId: 1,
@@ -183,6 +184,7 @@ void main() {
     final split = read.splits.single;
     expect(split.title, hasLength(maxNameLength));
     expect(split.splitDays, hasLength(maxPlanDays));
+    expect(split.splitDays.first.title, 'Day');
     final sets = split.splitDays.first.exercises.single.sets;
     expect((sets.first.minReps, sets.last.maxReps), (1, maxHoldTarget));
     expect(read.sessions, hasLength(backup.sessions.length));
