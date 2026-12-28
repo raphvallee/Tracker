@@ -74,17 +74,6 @@ extension SupersetRows<T extends SupersetRow<T>> on List<T> {
     return [for (final run in order) ...sublist(run.start, run.end)];
   }
 
-  /// With the row at [index], in no superset yet, done right after the run
-  /// that [into] is in.
-  List<T> withRowJoined(int index, int into) {
-    final run = runOf(into);
-    if (run.contains(index) || runOf(index).isSuperset) return this;
-    final rows = [...this];
-    rows[run.last] = rows[run.last].withSuperset(true);
-    rows.insert(run.end, this[index].withSuperset(false));
-    return rows..removeAt(index < run.start ? index : index + 1);
-  }
-
   /// With the row at [index] out of its superset: above what is left of it
   /// when it came first, below it otherwise. Of two rows, both are alone.
   List<T> withRowTakenOut(int index) {

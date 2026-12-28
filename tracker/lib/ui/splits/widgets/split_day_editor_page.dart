@@ -24,7 +24,6 @@ import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
-import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
@@ -99,11 +98,6 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   /// Whether the last frame had all of the day's cards.
   bool _allBuilt = false;
 
-  /// An exercise is in the hand that could be dropped on another one.
-  final _canDropOnOne = ValueNotifier<bool>(false);
-
-  final _slides = GlobalKey<SlideScopeState>();
-
   /// The page builds again with every edit, most of which change one card.
   final _kept = KeptParts();
 
@@ -157,7 +151,6 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     }
     _title.dispose();
     _description.dispose();
-    _canDropOnOne.dispose();
     super.dispose();
   }
 
@@ -615,12 +608,10 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           ),
         ),
         if (_holdHint(day) case final hint?)
-          ValueListenableBuilder<bool>(
-            valueListenable: _canDropOnOne,
-            builder: (context, canDrop, _) => _Hint(
-              hint: hint,
-              drop: 'Drop it on another exercise for a superset',
-              canDrop: canDrop,
+          Text(
+            hint,
+            style: theme.typography.body.xs.copyWith(
+              color: theme.colors.mutedForeground,
             ),
           ),
         if (day.exercises.isEmpty && removed.isEmpty)
@@ -732,8 +723,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     ],
   );
 
-  /// The day's exercises and supersets, each a card that moves as one. An
-  /// exercise dropped on another card joins it in a superset.
+  /// The day's exercises and supersets, each a card that moves as one.
   Widget _exercises(
     BuildContext context,
     DayDraft day,
@@ -751,7 +741,6 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     _allBuilt = cards >= runs.length;
     String nameOf(int k) => day.exercises[k].nameWith(_nameOf);
     return SlideScope(
-      key: _slides,
       arrangement: [
         for (final run in runs) ids.sublist(run.start, run.end).join('+'),
       ].join('|'),
@@ -769,21 +758,6 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
             (day) => day.reorderRun(oldIndex, newIndex),
           );
         },
-        canJoin: (from, onto) => !runs[from].isSuperset,
-        onJoin: (from, onto, at) {
-          final index = runs[from].start;
-          _slides.currentState?.drop(ids[index], at.dy);
-          _editDay(
-            runs[onto].isSuperset ? 'Added to the superset' : 'Superset made',
-            nameOf(index),
-            (day) => day.joinSuperset(index, runs[onto].start),
-          );
-        },
-        joinMark: (index) => runs[index].isSuperset
-            ? const _JoinMark(onSuperset: true)
-            : const _JoinMark(onSuperset: false),
-        onLift: (index) => _canDropOnOne.value =
-            index != null && runs.length > 1 && !runs[index].isSuperset,
         children: <Widget>[
           for (final (index, run) in runs.indexed.take(cards))
             if (run.isSuperset)
@@ -1008,39 +982,6 @@ String? _holdHint(DayDraft day) {
   };
 }
 
-/// What a hold does on the page ([hint]), or with an exercise in the hand
-/// what else can be done with it ([drop]). Both keep the room of the taller
-/// one, so the list under the finger stays where it is.
-class _Hint extends StatelessWidget {
-  const _Hint({required this.hint, required this.drop, required this.canDrop});
-
-  final String hint;
-  final String drop;
-  final bool canDrop;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = context.theme.typography.body.xs.copyWith(
-      color: context.theme.colors.mutedForeground,
-    );
-    Widget line(String text, {required bool shown}) => AnimatedOpacity(
-      opacity: shown ? 1 : 0,
-      duration: Motion.of(context, Motion.label),
-      curve: Motion.enter,
-      child: ExcludeSemantics(
-        excluding: !shown,
-        child: Text(text, style: style),
-      ),
-    );
-    return Stack(
-      children: <Widget>[
-        line(hint, shown: !canDrop),
-        line(drop, shown: canDrop),
-      ],
-    );
-  }
-}
-
 /// The room under each card.
 const _cardGap = 8.0;
 
@@ -1131,43 +1072,6 @@ class _SupersetBlock extends StatelessWidget {
 
 /// Where "Superset" starts on a card's edge: over the exercises' numbers.
 const _labelInset = DragGrip.size - 6;
-
-/// The outline of the card that the one in the hand would join.
-class _JoinMark extends StatelessWidget {
-  const _JoinMark({required this.onSuperset});
-
-  final bool onSuperset;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = context.theme.colors.foreground;
-    return Padding(
-      padding: EdgeInsets.only(
-        top: onSuperset ? SupersetFrame.labelRoom : 0,
-        bottom: _cardGap,
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: <Widget>[
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(SupersetFrame.radius),
-                border: Border.all(color: ink, width: 2),
-              ),
-            ),
-          ),
-          Positioned(
-            left: _labelInset,
-            top: -SupersetFrame.labelRoom,
-            height: SupersetFrame.labelRoom * 2,
-            child: SupersetLabel(color: ink, weight: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// A card that a hold lifts, or its grip as soon as the finger moves.
 class _Liftable extends StatelessWidget {

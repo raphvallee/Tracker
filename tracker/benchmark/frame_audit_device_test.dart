@@ -1583,20 +1583,11 @@ Future<void> _supersetEditor(Audit a) async {
       ),
     );
     await Audit.wait(900);
-    final onto = await a.at(a.text('Triceps Pushdown'));
-    final from = await a.at(a.text('Incline Bench Press'));
-    await a.measure(
-      'Split day editor: an exercise dropped on another, a superset is made',
-      () => a.finger(
-        from,
-        Offset(0, onto.dy - from.dy),
-        700,
-        hold: 550,
-        linger: 500,
-      ),
-      settle: 1000,
-    );
-    await a.expectShown(a.text('Superset'), 'the drop');
+    final first = await a.at(a.text('Incline Bench Press'));
+    await a.tester.tapAt(Offset(a.screen.width - 40, first.dy));
+    await Audit.wait(650);
+    await a.quiet(a.text('Superset with Triceps Pushdown'));
+    await a.expectShown(a.text('Superset'), 'the menu');
     await a.tap(
       'Superset rest sheet: open',
       a.sem('Superset rest'),

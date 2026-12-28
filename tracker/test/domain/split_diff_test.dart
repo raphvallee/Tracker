@@ -85,7 +85,10 @@ void main() {
   });
 
   test('a superset made, grown and taken apart', () {
-    final made = _base.updateDay(0, (day) => day.joinSuperset(2, 0));
+    final made = _base.updateDay(
+      0,
+      (day) => day.reorderRun(2, 1).supersetWithNext(0),
+    );
     expect(_rows(diffSplit(_base, made, nameOf: _nameOf, timed: const {})), [
       (
         SplitChangeKind.added,
