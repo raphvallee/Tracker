@@ -19,10 +19,12 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/repositories/workout_session_repository.dart';
 import 'package:tracker/data/repositories/workout_split_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
+import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
@@ -57,6 +59,79 @@ Future<void> restoreOldWorkout(CaptureSession s) async {
   });
   s.switchTab(2);
   await s.settle();
+}
+
+/// Opens a day with an exercise over a superset of three.
+Future<void> _openReorderDay(CaptureSession s) async {
+  final split = s.fixtures.split;
+  final ids = [
+    for (final exercise in s.fixtures.exercises.take(4)) exercise.id,
+  ];
+  var dayIndex = 0;
+  s.drafts.edit(split, (draft) {
+    final added = draft.addDay('Reorder');
+    dayIndex = added.days.length - 1;
+    return added.updateDay(dayIndex, (day) {
+      for (final id in ids) {
+        day = day.addExercise(id, const [
+          SetTarget(6),
+          SetTarget(8),
+          SetTarget(12),
+        ]);
+      }
+      return day.supersetWithNext(1).supersetWithNext(2);
+    });
+  }, note: const SplitEditNote('Day added', 'Reorder'));
+  await s.openPage(
+    SplitDayEditorPage(splitId: split.id, dayIndex: dayIndex),
+    dataReady: () => hasText(s, 'Superset'),
+  );
+  await s.tester.drag(find.text('Day name'), const Offset(0, -2000));
+  await s.hold(const Duration(milliseconds: 600));
+}
+
+/// Holds at [from], moves slowly by [by], waits, and lets go. A dot shows the
+/// finger.
+Future<void> _slowDrag(CaptureSession s, Offset from, Offset by) async {
+  // Tests draw a shadow as a solid outline.
+  debugDisableShadows = false;
+  final finger = ValueNotifier(from);
+  final dot = OverlayEntry(
+    builder: (_) => ValueListenableBuilder(
+      valueListenable: finger,
+      builder: (_, at, _) => Positioned(
+        left: at.dx - 14,
+        top: at.dy - 14,
+        child: const IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Color(0x662563EB),
+              shape: BoxShape.circle,
+            ),
+            child: SizedBox.square(dimension: 28),
+          ),
+        ),
+      ),
+    ),
+  );
+  final gesture = await s.tester.startGesture(from);
+  await s.hold(const Duration(milliseconds: 600));
+  // Over the row in the hand, which is on the same overlay.
+  Overlay.of(
+    s.tester.element(find.byType(SplitDayEditorPage)),
+    rootOverlay: true,
+  ).insert(dot);
+  const steps = 75;
+  for (var i = 1; i <= steps; i++) {
+    finger.value = from + by * (i / steps);
+    await gesture.moveTo(finger.value);
+    await s.hold(const Duration(milliseconds: 33));
+  }
+  await s.hold(const Duration(milliseconds: 1000));
+  await gesture.up();
+  dot.remove();
+  await s.hold(const Duration(milliseconds: 1500));
+  debugDisableShadows = true;
 }
 
 Exercise _machinePress(CaptureSession s) => s.fixtures.exercises.firstWhere(
@@ -300,6 +375,34 @@ final Map<String, CaptureScenario> scenarios = {
       await s.hold(const Duration(milliseconds: 1200));
     }
     await s.hold(const Duration(milliseconds: 800));
+    await s.closePage();
+  },
+
+  // An exercise dragged most of the way over a superset more than twice its
+  // height.
+  'reorder-past-tall': (s) async {
+    await _openReorderDay(s);
+    // The superset is about 300 tall: this covers two thirds of it.
+    await _slowDrag(
+      s,
+      s.tester.getCenter(find.byType(DragGrip).first),
+      const Offset(0, 200),
+    );
+    await s.shot('Split day editor (moved past a superset)');
+    await s.closePage();
+  },
+
+  // A set held by its right edge, most of it dragged over the one before it.
+  'reorder-set-by-edge': (s) async {
+    await _openReorderDay(s);
+    final set = find.bySemanticsLabel(RegExp('^Set 2, ')).first;
+    final tile = s.tester.getRect(set);
+    await _slowDrag(
+      s,
+      tile.centerRight - const Offset(4, 0),
+      Offset(-tile.width * 0.7, 0),
+    );
+    await s.shot('Split day editor (set moved by its edge)');
     await s.closePage();
   },
 
