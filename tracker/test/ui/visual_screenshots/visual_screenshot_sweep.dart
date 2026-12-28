@@ -1028,7 +1028,7 @@ Future<void> captureScreensAt(
   });
 
   await guarded('Train from sheet', () async {
-    // The split's name opens the sheet, whose last row starts an empty
+    // The split's name opens the sheet, whose last row starts a free
     // workout.
     await tester.tap(
       find.descendant(
