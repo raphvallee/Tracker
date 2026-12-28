@@ -14,6 +14,7 @@ import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/backup.dart';
 import 'package:tracker/domain/services/import_choices.dart';
+import 'package:tracker/domain/services/rest_timer.dart';
 
 Exercise _exercise(int id, String title, {bool timed = false}) => Exercise(
   title: title,
@@ -185,6 +186,8 @@ void main() {
             exercises: [
               ExerciseItem(
                 exerciseId: 1,
+                // More seconds than a timer can count.
+                restSeconds: 9000000000000000,
                 sets: [
                   PlannedSet(minReps: 0),
                   PlannedSet(minReps: 8, maxReps: 99999),
@@ -198,7 +201,9 @@ void main() {
     expect(split.title, hasLength(maxNameLength));
     expect(split.splitDays, hasLength(maxPlanDays));
     expect(split.splitDays.first.title, 'Day');
-    final sets = split.splitDays.first.exercises.single.sets;
+    final row = split.splitDays.first.exercises.single;
+    expect(row.restSeconds, maxRestSeconds);
+    final sets = row.sets;
     expect((sets.first.minReps, sets.last.maxReps), (1, maxHoldTarget));
     expect(read.sessions, hasLength(backup.sessions.length));
   });
@@ -300,12 +305,12 @@ void main() {
     expect(lines[4], contains(',Pec deck,1,working,82.5,,8,8,'));
 
     // A name from a shared split is never a formula to a spreadsheet, in a
-    // country where a semicolon starts a cell too.
+    // country where a semicolon starts a cell too, behind a quote or not.
     final hostile = _backup();
-    hostile.exercises.first.title = '=HYPERLINK(A1); =A1;-1;up-down';
+    hostile.exercises.first.title = '=HYPERLINK(A1); =A1;-1;up-down;"=A1';
     expect(
       backupSetsCsv(hostile),
-      contains(",'=HYPERLINK(A1); '=A1;'-1;up-down,"),
+      contains(""","'=HYPERLINK(A1); '=A1;'-1;up-down;""'=A1","""),
     );
   });
 

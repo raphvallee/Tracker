@@ -15,6 +15,7 @@ import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/import_choices.dart';
+import 'package:tracker/domain/services/rest_timer.dart' show maxRestSeconds;
 import 'package:tracker/domain/services/session_changes.dart'
     show workingNumbers;
 import 'package:tracker/domain/services/session_merge.dart';
@@ -301,9 +302,10 @@ String backupSetsCsv(Backup backup) {
 /// [name] for a cell. A spreadsheet runs one that starts like a formula, and
 /// these names can come from a stranger's shared split: a leading apostrophe
 /// has it read as text. So does one after a semicolon, which starts a cell
-/// where the comma is the decimal point.
+/// where the comma is the decimal point. Quotes there count for nothing: a
+/// spreadsheet takes them off before it looks at the cell.
 String? _sheetName(String? name) => name?.replaceAllMapped(
-  RegExp(r'(^|;\s*)([=+@＝＋－＠-])'),
+  RegExp(r'(^|;[\s"]*)([=+@＝＋－＠-])'),
   (start) => "${start[1]}'${start[2]}",
 );
 
@@ -1606,6 +1608,13 @@ int _int(Object? json) =>
 
 int? _intOrNull(Object? json) => json == null ? null : _int(json);
 
+/// A row's own rest, no longer than one can be set to: a timer cannot count
+/// the seconds a file can spell.
+int? _restOrNull(Object? json) {
+  final rest = _intOrNull(json);
+  return rest == null ? null : math.min(rest, maxRestSeconds);
+}
+
 double _double(Object? json) =>
     json is num ? json.toDouble() : throw const FormatException('number');
 
@@ -1820,7 +1829,7 @@ WorkoutSplit _splitFrom(Object? json) {
                         item['movement'],
                       )],
                 order: _intOrNull(item['order']) ?? 0,
-                restSeconds: _intOrNull(item['restSeconds']),
+                restSeconds: _restOrNull(item['restSeconds']),
                 supersetWithNext: item['supersetWithNext'] == true,
                 sets: [
                   for (final set in _list(
