@@ -18,6 +18,9 @@ import 'motion.dart';
 /// Flutter's own edge scroll only moves the list it belongs to, never the
 /// page around it, and starts as soon as the row pokes past the edge, which a
 /// tall row does long before the finger is there.
+///
+/// The row goes to the place its own middle is nearest to, wherever on it the
+/// finger is.
 class ReorderList extends StatefulWidget {
   const ReorderList({
     super.key,
@@ -74,9 +77,8 @@ class _ReorderListState extends State<ReorderList>
   int _from = 0;
   EdgeInsets _room = EdgeInsets.zero;
 
-  /// Where the list puts the row, counted with the row still in its old
-  /// place.
-  int _insertAt = 0;
+  /// The index the row would get, let go now.
+  int _place = 0;
 
   Offset _finger = Offset.zero;
   Offset _liftedAt = Offset.zero;
@@ -93,6 +95,12 @@ class _ReorderListState extends State<ReorderList>
   /// Where the page was scrolled to when the row was let go, while it lands.
   double? _landingFrom;
 
+  /// The top of the row in the hand on the screen: when it was lifted, now,
+  /// and where Flutter's list was last told it is (see [_makeRoom]).
+  double _topAtLift = 0;
+  final _top = ValueNotifier<double>(0);
+  double _toldTop = 0;
+
   ScrollPosition? get _page =>
       Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
 
@@ -104,6 +112,7 @@ class _ReorderListState extends State<ReorderList>
 
   @override
   void dispose() {
+    _top.dispose();
     _ticker.dispose();
     super.dispose();
   }
@@ -155,6 +164,99 @@ class _ReorderListState extends State<ReorderList>
         visible != null &&
         finger.dy >= visible.top + _zone &&
         finger.dy <= visible.bottom - _zone;
+    _topAtLift = _toldTop = _top.value = _rows()?[_from].top ?? 0;
+  }
+
+  void _update(DragUpdateDetails details) {
+    _move(details.globalPosition);
+    _top.value = _topAtLift + _finger.dy - _liftedAt.dy;
+    _steer();
+  }
+
+  /// The rows on the screen, without the room made for the one in the hand.
+  List<({double top, double height})>? _rows() {
+    RenderSliverMultiBoxAdaptor? list;
+    void find(RenderObject node) {
+      if (list != null) return;
+      node is RenderSliverMultiBoxAdaptor
+          ? list = node
+          : node.visitChildren(find);
+    }
+
+    context.findRenderObject()?.visitChildren(find);
+    final rows = <({double top, double height})>[];
+    var child = list?.firstChild;
+    while (child != null && rows.length < widget.children.length) {
+      rows.add((
+        top: child.localToGlobal(Offset.zero).dy,
+        height: child.size.height,
+      ));
+      child = list!.childAfter(child);
+    }
+    return rows.length == widget.children.length ? rows : null;
+  }
+
+  /// The top of the room for the row in the hand at [place].
+  double _roomAt(List<({double top, double height})> rows, int place) =>
+      place > _from
+      ? rows[place].top + rows[place].height - rows[_from].height
+      : rows[place].top;
+
+  /// The row above or below the room at [place].
+  int _above(int place) => place > _from ? place : place - 1;
+  int _below(int place) => place < _from ? place : place + 1;
+
+  /// Works out where the row in the hand goes: past each row it covers more
+  /// than half of, which is where the next place becomes the nearest.
+  void _steer() {
+    final rows = _rows();
+    if (rows == null) return;
+    var place = _place;
+    while (true) {
+      final moved = _top.value - _roomAt(rows, place);
+      final next = moved > 0 ? _below(place) : _above(place);
+      if (next < 0 || next >= rows.length) break;
+      if (moved.abs() <= rows[next].height / 2) break;
+      place += moved > 0 ? 1 : -1;
+    }
+    _makeRoom(rows, place);
+  }
+
+  /// Has Flutter's list make room at [place]. It goes by where the row in the
+  /// hand starts and ends, and takes the first row either one matches, in no
+  /// fixed order: with rows of different heights that can be a wrong one. So
+  /// it is told of one step at a time, each where only one row matches.
+  void _makeRoom(List<({double top, double height})> rows, int place) {
+    final height = rows[_from].height;
+    while (_place < place) {
+      final room = _roomAt(rows, _place);
+      final next = rows[_below(_place)].height;
+      if (next < height * 2) {
+        // Ends in the lower half of the next row, starts in its own room.
+        _tell(room + (next / 2 + math.min(next, height)) / 2);
+        _place++;
+      } else {
+        // It would start in that tall row too: past every row, then back up.
+        _tell(rows.last.top + rows.last.height + height);
+        _place = rows.length - 1;
+      }
+    }
+    while (_place > place) {
+      // Starts in the upper half of the row above, and ends no lower than its
+      // own room.
+      _tell(_roomAt(rows, _place) - rows[_above(_place)].height * 0.75);
+      _place--;
+    }
+  }
+
+  void _tell(double top) {
+    _drag?.update(
+      DragUpdateDetails(
+        globalPosition: _finger,
+        delta: Offset(0, top - _toldTop),
+      ),
+    );
+    _toldTop = top;
   }
 
   void _move(Offset finger) {
@@ -259,7 +361,7 @@ class _ReorderListState extends State<ReorderList>
   void _refresh() {
     if (!_stale) return;
     _stale = false;
-    _drag?.update(DragUpdateDetails(globalPosition: _finger));
+    _steer();
   }
 
   void _drop(DragEndDetails details) {
@@ -292,31 +394,10 @@ class _ReorderListState extends State<ReorderList>
 
   /// The place the row lands in, on the screen.
   ({double top, double bottom})? _slot() {
-    RenderSliverMultiBoxAdaptor? rows;
-    void find(RenderObject node) {
-      if (rows != null) return;
-      node is RenderSliverMultiBoxAdaptor
-          ? rows = node
-          : node.visitChildren(find);
-    }
-
-    context.findRenderObject()?.visitChildren(find);
-    RenderBox? at(int index) {
-      var child = rows?.firstChild;
-      while (child != null && rows!.indexOf(child) != index) {
-        child = rows!.childAfter(child);
-      }
-      return child;
-    }
-
-    final row = at(_from);
-    final over = at(_insertAt > _from ? _insertAt - 1 : _insertAt);
-    if (row == null || over == null) return null;
-    final height = row.size.height;
-    final top = over.localToGlobal(Offset.zero).dy;
-    // Moving down, the rows it passed close up into its old place.
-    final start = _insertAt > _from ? top + over.size.height - height : top;
-    return (top: start, bottom: start + height);
+    final rows = _rows();
+    if (rows == null) return null;
+    final top = _roomAt(rows, _place);
+    return (top: top, bottom: top + rows[_from].height);
   }
 
   /// The list let go of the row: landed, or the drag was called off.
@@ -331,15 +412,20 @@ class _ReorderListState extends State<ReorderList>
   /// was let go, so it takes along what the page scrolls while it lands.
   Widget _proxy(Widget child, int index, Animation<double> animation) =>
       AnimatedBuilder(
-        animation: animation,
+        animation: Listenable.merge([animation, _top]),
         builder: (_, child) {
           final from = _landingFrom;
           final scrolled = from == null || !mounted
               ? 0.0
               : (_page?.pixels ?? from) - from;
-          final landed = 1 - Curves.easeOut.transform(animation.value);
+          final held = Curves.easeOut.transform(animation.value);
+          // Under the finger, wherever Flutter's list was told it is.
+          final steered = _top.value - _toldTop;
           return Transform.translate(
-            offset: Offset(0, -scrolled * landed),
+            offset: Offset(
+              0,
+              -scrolled * (1 - held) + steered * (from == null ? 1 : held),
+            ),
             child: Stack(
               fit: StackFit.passthrough,
               children: <Widget>[
@@ -375,11 +461,10 @@ class _ReorderListState extends State<ReorderList>
     buildDefaultDragHandles: false,
     proxyDecorator: _proxy,
     onReorderStart: (index) {
-      _from = _insertAt = index;
+      _from = _place = index;
       _room = widget.cardRoom?.call(index) ?? EdgeInsets.zero;
       Haptics.grab();
     },
-    onReorderEnd: (index) => _insertAt = index,
     onReorderItem: widget.onReorderItem,
     footer: widget.footer,
     children: widget.children,
@@ -417,9 +502,7 @@ class _RowDrag implements Drag {
 
   @override
   void update(DragUpdateDetails details) {
-    if (!_held) return;
-    _drag.update(details);
-    _list._move(details.globalPosition);
+    if (_held) _list._update(details);
   }
 
   @override
