@@ -27,6 +27,7 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
+import 'package:tracker/ui/splits/widgets/split_day_editor_page.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
 import 'package:tracker/ui/workout/widgets/workout_page.dart';
 
@@ -226,6 +227,31 @@ final Map<String, CaptureScenario> scenarios = {
     await s.settle();
     await s.hold(const Duration(milliseconds: 800));
     await s.shot('Discard workout');
+    await s.closePage();
+  },
+
+  // A day renamed and given two sets, then undone as far as Undo goes.
+  'split-day-undo': (s) async {
+    await s.openPage(
+      SplitDayEditorPage(splitId: s.fixtures.split.id, dayIndex: 0),
+      dataReady: () => hasText(s, 'Bench Press'),
+    );
+    await s.hold(const Duration(milliseconds: 800));
+    await s.tester.enterText(find.byType(EditableText).first, 'Chest Day');
+    await s.hold(const Duration(milliseconds: 1000));
+    for (var i = 0; i < 2; i++) {
+      await s.tap(find.bySemanticsLabel('Add set').first);
+      await s.hold(const Duration(milliseconds: 1000));
+    }
+    final undo = find.byIcon(FLucideIcons.undo2);
+    await s.tap(undo.last);
+    await s.hold(const Duration(milliseconds: 1200));
+    await s.shot('Split day editor (undone once)');
+    for (var i = 0; i < 2 && s.tester.any(undo); i++) {
+      await s.tap(undo.last);
+      await s.hold(const Duration(milliseconds: 1200));
+    }
+    await s.hold(const Duration(milliseconds: 800));
     await s.closePage();
   },
 

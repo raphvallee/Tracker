@@ -888,6 +888,7 @@ Future<void> captureScreensAt(
         )
         .updateDay(1, (day) => day.copyWith(title: 'Pull Day'))
         .addDay('Leg Day'),
+    note: const SplitEditNote('Day added', 'Leg Day'),
   );
   await guarded('Splits tab (unsaved changes)', () async {
     switchTab(3);
@@ -916,6 +917,7 @@ Future<void> captureScreensAt(
   drafts.edit(
     fixtures.split,
     (draft) => draft.updateDay(0, (day) => day.supersetWithNext(0)),
+    note: const SplitEditNote('Superset made', 'Bench Press', day: 0),
   );
   await visit(
     'Split day editor (superset)',

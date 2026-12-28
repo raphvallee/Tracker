@@ -21,6 +21,8 @@ WorkoutSplit _saved() => WorkoutSplit(
   ],
 )..id = 3;
 
+const _note = SplitEditNote('Edited', 'PPL');
+
 void main() {
   late SplitDraftsCubit cubit;
 
@@ -35,50 +37,82 @@ void main() {
     final saved = _saved();
     expect(cubit.draftOf(saved).title, 'PPL');
 
-    cubit.edit(saved, (draft) => draft.copyWith(title: 'Push Pull Legs'));
+    cubit.edit(
+      saved,
+      (draft) => draft.copyWith(title: 'Push Pull Legs'),
+      note: _note,
+    );
     expect(cubit.state.entries[3]!.base.title, 'PPL');
     expect(cubit.draftOf(saved).title, 'Push Pull Legs');
     expect(cubit.baseOf(saved).title, 'PPL');
 
-    cubit.edit(saved, (draft) => draft.copyWith(title: 'PPL'));
+    cubit.edit(saved, (draft) => draft.copyWith(title: 'PPL'), note: _note);
     expect(cubit.state.entries, isEmpty);
   });
 
-  test('undo takes back the last edit only, and not typing', () {
+  test('undo takes back every edit in order, typing in one go', () {
     final saved = _saved();
-    cubit
-      ..edit(saved, (draft) => draft.addDay('Pull'))
-      ..edit(
-        saved,
-        (draft) => draft.removeDay(0),
-        note: const SplitEditNote('Day removed', 'Push'),
-      )
-      ..undo(3);
-    expect(cubit.draftOf(saved).days.map((d) => d.title), ['Push', 'Pull']);
+    void type(String title) => cubit.edit(
+      saved,
+      (draft) => draft.updateDay(0, (day) => day.copyWith(title: title)),
+      note: const SplitEditNote('Day renamed', 'Push', day: 0, typed: true),
+    );
+    cubit.edit(saved, (draft) => draft.addDay('Pull'), note: _note);
+    type('C');
+    type('Ch');
+    cubit.edit(saved, (draft) => draft.removeDay(1), note: _note);
+    List<String> titles() => [
+      for (final day in cubit.draftOf(saved).days) day.title,
+    ];
+    expect(titles(), ['Ch']);
 
-    // A second undo has nothing to take back.
     cubit.undo(3);
-    expect(cubit.draftOf(saved).days, hasLength(2));
+    expect(titles(), ['Ch', 'Pull']);
+    cubit.undo(3);
+    expect(titles(), ['Push', 'Pull']);
+    cubit.undo(3);
+    expect(cubit.state.entries, isEmpty);
+  });
 
-    // Typing after an edit: undoing the edit would lose what was typed.
-    cubit
-      ..edit(
-        saved,
-        (draft) => draft.removeDay(1),
-        note: const SplitEditNote('Day removed', 'Pull'),
-      )
-      ..edit(
-        saved,
-        (draft) => draft.updateDay(0, (day) => day.copyWith(title: 'Chest')),
-      )
-      ..undo(3);
-    expect(cubit.draftOf(saved).days.single.title, 'Chest');
+  test("a day's undo follows the day and leaves the others' edits", () {
+    final saved = _saved();
+    void addSet(int day, int reps) => cubit.edit(
+      saved,
+      (draft) =>
+          draft.updateDay(day, (day) => day.addExercise(2, [SetTarget(reps)])),
+      note: SplitEditNote('Exercise added', '$reps', day: day),
+    );
+    List<(String, int)> days() => [
+      for (final day in cubit.draftOf(saved).days)
+        (day.title, day.exercises.length),
+    ];
+    addSet(0, 5);
+    addSet(0, 6);
+    cubit.edit(saved, (draft) => draft.addDay('Pull'), note: _note);
+    addSet(1, 7);
+    cubit.edit(saved, (draft) => draft.reorderDay(0, 1), note: _note);
+    expect(days(), [('Pull', 1), ('Push', 3)]);
+
+    expect(cubit.state.entries[3]!.lastEditOf(1)!.item, '6');
+    cubit.undoDay(3, 1);
+    expect(days(), [('Pull', 1), ('Push', 2)]);
+    cubit.undoDay(3, 1);
+    expect(days(), [('Pull', 1), ('Push', 1)]);
+    expect(cubit.state.entries[3]!.lastEditOf(1), isNull);
+
+    // What is left undoes in order, without Push's edits coming back.
+    cubit.undo(3);
+    expect(days(), [('Push', 1), ('Pull', 1)]);
+    cubit.undo(3);
+    expect(days(), [('Push', 1), ('Pull', 0)]);
+    cubit.undo(3);
+    expect(cubit.state.entries, isEmpty);
   });
 
   test('no undo brings back a deleted exercise', () {
     final saved = _saved();
     cubit
-      ..edit(saved, (draft) => draft.addDay('Pull'))
+      ..edit(saved, (draft) => draft.addDay('Pull'), note: _note)
       ..edit(
         saved,
         (draft) => draft.removeDay(0),
@@ -103,6 +137,7 @@ void main() {
           (exercise) => exercise.withSet(0, const SetTarget(6, 8)),
         ),
       ),
+      note: _note,
     );
 
     final restored = SplitDraftsState.fromJson(cubit.state.toJson());
@@ -115,11 +150,11 @@ void main() {
 
   test('the base stays the version editing started from', () {
     final saved = _saved();
-    cubit.edit(saved, (draft) => draft.addDay('Pull'));
+    cubit.edit(saved, (draft) => draft.addDay('Pull'), note: _note);
     // Even if the saved split changed meanwhile, the draft compares with
     // what it was made from.
     saved.title = 'Changed elsewhere';
-    cubit.edit(saved, (draft) => draft.addDay('Legs'));
+    cubit.edit(saved, (draft) => draft.addDay('Legs'), note: _note);
     expect(cubit.state.entries[3]!.base.title, 'PPL');
     expect(cubit.state.entries[3]!.draft.days.map((d) => d.title), [
       'Push',

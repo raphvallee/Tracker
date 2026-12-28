@@ -51,7 +51,7 @@ The shell does not resize for the phone's keyboard, it lies over the app. A page
 | Exercises, gyms, splits, past workouts | Isar, through the repositories | yes |
 | The running workout, settings, unsaved split edits | hydrated cubits | yes |
 | Edits to a past workout | the page's `SessionDraft` | no, and leaving asks first |
-| Undo of the last split edit, a discarded workout | memory | no |
+| Undo of split edits, a discarded workout | memory | no |
 
 [State and persistence](./02_state-and-persistence.md) has the rules for each.
 

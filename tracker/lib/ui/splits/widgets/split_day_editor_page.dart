@@ -181,20 +181,34 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   /// The day as it is now, for what is pressed on the page.
   DayDraft? get _day => _draft?.days.elementAtOrNull(widget.dayIndex);
 
-  /// Shows the draft's name and description, unless they are being typed.
-  void _syncFields() {
+  /// Shows the draft's name and description, unless they are being typed or
+  /// [always].
+  void _syncFields({bool always = false}) {
     final draft = _draft;
     if (draft == null || widget.dayIndex >= draft.days.length) return;
     final day = draft.days[widget.dayIndex];
-    if (!_titleFocused && _title.text != day.title) _title.text = day.title;
-    if (!_descriptionFocused && _description.text != day.description) {
-      _description.text = day.description;
+    void show(TextEditingController field, String text) {
+      if (field.text == text) return;
+      field.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
     }
+
+    if (always || !_titleFocused) show(_title, day.title);
+    if (always || !_descriptionFocused) show(_description, day.description);
+  }
+
+  /// A field left focused shows what was undone in it too: its next letter
+  /// would otherwise bring all of it back.
+  void _undo() {
+    context.read<SplitDraftsCubit>().undoDay(widget.splitId, widget.dayIndex);
+    _syncFields(always: true);
   }
 
   void _edit(
     SplitDraft Function(SplitDraft draft) change, {
-    SplitEditNote? note,
+    required SplitEditNote note,
   }) {
     final saved = _saved;
     if (saved == null || _saving) {
@@ -211,12 +225,20 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     );
   }
 
-  /// Typing, which is not undone in one go. A field also tells when only its
-  /// caret moved, which edits nothing.
-  void _type(DayDraft Function(DayDraft day) change) {
+  /// Typing in a field, undone in one go; [what] it did. A field also tells
+  /// when only its caret moved, which edits nothing.
+  void _type(String what, DayDraft Function(DayDraft day) change) {
     final day = _day;
-    if (day != null && change(day) == day) return;
-    _edit((draft) => draft.updateDay(widget.dayIndex, change));
+    if (day == null || change(day) == day) return;
+    _edit(
+      (draft) => draft.updateDay(widget.dayIndex, change),
+      note: SplitEditNote(
+        what,
+        day.title.trim(),
+        day: widget.dayIndex,
+        typed: true,
+      ),
+    );
   }
 
   /// Changes the day; the save bar then says [what] happened to the row
@@ -515,7 +537,6 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         final base = drafts.baseOf(saved, fallback: fallback);
         final diff = diffSplit(base, draft, nameOf: _nameOf, timed: _timed);
         final day = draft.days[widget.dayIndex];
-        final note = state.entries[saved.id]?.undo?.note;
         final page = Stack(
           children: <Widget>[
             CustomScrollView(
@@ -574,8 +595,10 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                     ? null
                     : _SaveBar(
                         count: diff.count,
-                        last: note?.day == widget.dayIndex ? note?.label : null,
-                        onUndo: () => drafts.undo(saved.id),
+                        last: state.entries[saved.id]
+                            ?.lastEditOf(widget.dayIndex)
+                            ?.label,
+                        onUndo: _undo,
                         onSave: _save,
                       ),
               ),
@@ -675,7 +698,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           control: FTextFieldControl.managed(
             controller: _title,
             onChange: (value) =>
-                _type((day) => day.copyWith(title: value.text)),
+                _type('Day renamed', (day) => day.copyWith(title: value.text)),
           ),
           label: const Text('Day name'),
           inputFormatters: [TextLimitFormatter(maxNameLength)],
@@ -693,8 +716,10 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           child: FTextField(
             control: FTextFieldControl.managed(
               controller: _description,
-              onChange: (value) =>
-                  _type((day) => day.copyWith(description: value.text)),
+              onChange: (value) => _type(
+                'Description changed',
+                (day) => day.copyWith(description: value.text),
+              ),
             ),
             label: const Text('Description (optional)'),
             inputFormatters: [TextLimitFormatter(maxDescriptionLength)],
