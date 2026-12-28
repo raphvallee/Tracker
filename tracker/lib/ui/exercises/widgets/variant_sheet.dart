@@ -22,6 +22,7 @@ import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/form_validators.dart';
 import 'package:tracker/utils/text_limit_formatter.dart';
@@ -362,11 +363,7 @@ class _VariantNameSheetState extends State<VariantNameSheet> {
     AppLog.error('variant-sheet', error, stackTrace);
     _busy = false;
     if (!mounted) return;
-    showFToast(
-      context: context,
-      title: const Text('Could not save the variant.'),
-      duration: const Duration(seconds: 4),
-    );
+    showFailureToast(context, 'Could not save the variant.');
   }
 
   @override

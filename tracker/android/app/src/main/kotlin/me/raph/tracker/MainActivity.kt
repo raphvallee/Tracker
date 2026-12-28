@@ -3,9 +3,11 @@ package me.raph.tracker
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.format.DateFormat
+import android.view.HapticFeedbackConstants
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -39,7 +41,30 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tracker/haptics")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "success" -> {
+                        feel(HapticFeedbackConstants.CONFIRM, before11 = HapticFeedbackConstants.VIRTUAL_KEY)
+                        result.success(null)
+                    }
+                    "error" -> {
+                        feel(HapticFeedbackConstants.REJECT, before11 = HapticFeedbackConstants.LONG_PRESS)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         receive(intent)
+    }
+
+    /**
+     * Plays [effect], or [before11] where Android does not know it yet: the
+     * same stand-ins as AndroidX's HapticFeedbackConstantsCompat.
+     */
+    private fun feel(effect: Int, before11: Int) {
+        val known = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        window.decorView.performHapticFeedback(if (known) effect else before11)
     }
 
     /**

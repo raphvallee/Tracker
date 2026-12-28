@@ -35,6 +35,7 @@ import 'package:tracker/ui/core/ui/rest_sheet.dart';
 import 'package:tracker/ui/core/ui/slide_scope.dart';
 import 'package:tracker/ui/core/ui/superset_frame.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/ui/exercises/widgets/variant_sheet.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -310,7 +311,8 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   String _nameOf(int id) => _names[id] ?? unknownExerciseName;
 
   /// Says why nothing more can be added.
-  void _full(String what) => showFToast(context: context, title: Text(what));
+  void _full(String what) =>
+      showFailureToast(context, what, duration: const Duration(seconds: 5));
 
   bool _dayIsFull() {
     if (!(_day?.isFull ?? false)) return false;
@@ -525,7 +527,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     if (draft == null || _saving) return;
     final problem = draftProblem(draft);
     if (problem != null) {
-      showFToast(context: context, title: Text(problem));
+      showFailureToast(context, problem, duration: const Duration(seconds: 5));
       return;
     }
     final drafts = context.read<SplitDraftsCubit>();
@@ -541,10 +543,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     } catch (error, stackTrace) {
       AppLog.error('split-save', error, stackTrace);
       if (mounted) {
-        showFToast(
-          context: context,
-          title: const Text('Could not save the changes. They are still here.'),
-          duration: const Duration(seconds: 4),
+        showFailureToast(
+          context,
+          'Could not save the changes. They are still here.',
         );
       }
     } finally {

@@ -2510,11 +2510,6 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         }
       } catch (error, stackTrace) {
         AppLog.error('workout-restore', error, stackTrace);
-        emit(
-          state.copyWith(
-            saveError: 'Could not restore the workout. Try again.',
-          ),
-        );
         return RestoreResult.failed;
       }
       // Started, or started and saved, since Restore was tapped.

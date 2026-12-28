@@ -12,6 +12,7 @@ import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 
@@ -85,10 +86,9 @@ class _ReviewChangesState extends State<_ReviewChanges> {
       AppLog.error('split-save', error, stackTrace);
       if (!mounted) return;
       setState(() => _saving = false);
-      showFToast(
-        context: context,
-        title: const Text('Could not save the changes. They are still here.'),
-        duration: const Duration(seconds: 4),
+      showFailureToast(
+        context,
+        'Could not save the changes. They are still here.',
       );
     }
   }

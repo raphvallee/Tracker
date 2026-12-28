@@ -19,6 +19,7 @@ import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
@@ -42,12 +43,12 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
 
   void _toast(String title, [String? description]) {
     if (!mounted) return;
-    showFToast(
-      context: context,
-      title: Text(title),
-      description: description == null ? null : Text(description),
-      duration: const Duration(seconds: 4),
-    );
+    showToast(context, title, description: description);
+  }
+
+  void _failed(String title, [String? description]) {
+    if (!mounted) return;
+    showFailureToast(context, title, description: description);
   }
 
   /// Runs [work] with the rows disabled, logging and saying what failed.
@@ -57,10 +58,10 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     try {
       await work();
     } on BackupException catch (error) {
-      _toast('Could not restore.', error.message);
+      _failed('Could not restore.', error.message);
     } catch (error, stackTrace) {
       AppLog.error('data-$what', error, stackTrace);
-      _toast('Could not $what.');
+      _failed('Could not $what.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -111,7 +112,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     final saved = await repo.splits.getAll();
     if (!mounted) return;
     if (saved.isEmpty) {
-      _toast('No splits yet', 'Make one in the Splits tab first.');
+      _failed('No splits yet', 'Make one in the Splits tab first.');
       return;
     }
     // What the Splits tab shows: drafts included, every exercise with sets.
@@ -138,7 +139,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     final settings = SettingsCubit.maybeOf(context);
     // The running workout is not stored yet: neither mode can see it.
     if (context.read<WorkoutCubit>().state.isInProgress) {
-      _toast(
+      _failed(
         'A workout is running',
         'Finish or discard it first, then restore.',
       );

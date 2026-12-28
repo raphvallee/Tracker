@@ -9,6 +9,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/services/movement_picks.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
@@ -108,9 +109,9 @@ bool swapTo(
     target: retargetFor(context, from: fromTimed, to: to.timed),
   );
   if (!swapped) {
-    showFToast(
-      context: context,
-      title: Text('${to.title} is already in this workout'),
+    showFailureToast(
+      context,
+      '${to.title} is already in this workout',
       duration: const Duration(seconds: 3),
     );
   }

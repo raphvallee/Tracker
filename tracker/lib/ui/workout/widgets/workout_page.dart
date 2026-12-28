@@ -1,6 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'hold_clock.dart';
@@ -24,11 +24,7 @@ class WorkoutPage extends StatelessWidget {
     return BlocListener<WorkoutCubit, WorkoutState>(
       listenWhen: (previous, current) =>
           current.saveError != null && current.saveError != previous.saveError,
-      listener: (context, state) => showFToast(
-        context: context,
-        title: Text(state.saveError!),
-        duration: const Duration(seconds: 4),
-      ),
+      listener: (context, state) => showFailureToast(context, state.saveError!),
       child: BlocSelector<WorkoutCubit, WorkoutState, bool>(
         selector: (state) => state.isInProgress,
         builder: (context, isInProgress) =>

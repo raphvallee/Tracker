@@ -15,6 +15,7 @@ import 'package:tracker/ui/core/ui/file_export.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/splits/widgets/import_split_page.dart';
 import 'package:tracker/ui/splits/widgets/scan_split_page.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
@@ -177,11 +178,7 @@ Future<void> showNewSplitSheet(BuildContext context) async {
   } catch (error, stackTrace) {
     AppLog.error('new-split', error, stackTrace);
     if (context.mounted) {
-      showFToast(
-        context: context,
-        title: const Text('Could not create the split.'),
-        duration: const Duration(seconds: 4),
-      );
+      showFailureToast(context, 'Could not create the split.');
     }
   }
 }
@@ -214,11 +211,7 @@ Future<void> _receive(BuildContext context, _FromFriend how) async {
       } catch (error, stackTrace) {
         AppLog.error('open-split-file', error, stackTrace);
         if (context.mounted) {
-          showFToast(
-            context: context,
-            title: const Text('Could not open the file.'),
-            duration: const Duration(seconds: 4),
-          );
+          showFailureToast(context, 'Could not open the file.');
         }
       }
       return;

@@ -11,6 +11,7 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
@@ -27,13 +28,10 @@ Future<bool> showNewBlockSheet(BuildContext context) async {
     workout = null;
   }
   if (workout?.state.isInProgress ?? false) {
-    showFToast(
-      context: context,
-      title: const Text('A workout is running'),
-      description: const Text(
-        'Finish or discard it first, then start a new block.',
-      ),
-      duration: const Duration(seconds: 4),
+    showFailureToast(
+      context,
+      'A workout is running',
+      description: 'Finish or discard it first, then start a new block.',
     );
     return false;
   }

@@ -16,6 +16,7 @@ import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 import 'package:tracker/utils/form_validators.dart';
@@ -251,11 +252,7 @@ class _MachineSheetState extends State<MachineSheet> {
     AppLog.error('machine-sheet', error, stackTrace);
     _busy = false;
     if (!mounted) return;
-    showFToast(
-      context: context,
-      title: const Text('Could not save the machine.'),
-      duration: const Duration(seconds: 4),
-    );
+    showFailureToast(context, 'Could not save the machine.');
   }
 
   @override
