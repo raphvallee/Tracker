@@ -483,11 +483,13 @@ class SplitBundle {
 
   /// The compressed code: [splitCodePrefix] then the JSON, deflated and
   /// base64url encoded without padding.
+  ///
+  /// At zlib's own level. The highest makes the code of a real plan 2% shorter,
+  /// but takes four seconds, 17 times as long, on a received plan that was made
+  /// to be slow, and the share sheet waits for it.
   String toCode() {
-    final bytes = ZLibEncoder(
-      raw: true,
-      level: 9,
-    ).convert(utf8.encode(jsonEncode(toJson())));
+    final bytes = ZLibEncoder(raw: true)
+        .convert(utf8.encode(jsonEncode(toJson())));
     return '$splitCodePrefix${base64Url.encode(bytes).replaceAll('=', '')}';
   }
 
@@ -525,18 +527,35 @@ class SplitBundle {
   bool get fitsShare =>
       _fitsCounts && _sizeProblem(jsonEncode(toJson())) == null;
 
+  /// Whether the pages that build all they show can show this without a freeze.
   bool get _fitsCounts {
-    // The sets of each day.
-    final days = [
-      for (final split in splits)
-        for (final day in split.days)
-          day.items.fold(0, (sum, item) => sum + item.sets.length),
-    ];
-    return splits.length <= maxSharedSplits &&
-        exercises.length <= _maxExercises &&
-        days.length <= maxSharedDays &&
-        days.every((sets) => sets <= maxSharedDaySets) &&
-        days.fold(0, (sum, sets) => sum + sets) <= maxSharedSets;
+    final days = [for (final split in splits) ...split.days];
+    if (splits.length > maxSharedSplits ||
+        exercises.length > _maxExercises ||
+        days.length > maxSharedDays) {
+      return false;
+    }
+    var sets = 0;
+    var text = 0;
+    for (final split in splits) {
+      text += split.title.length + split.description.length;
+    }
+    for (final day in days) {
+      var daySets = 0;
+      var dayText = day.title.length + day.description.length;
+      for (final item in day.items) {
+        daySets += item.sets.length;
+        if (item.exercise case final index?) {
+          dayText += exercises[index].title.length;
+        }
+      }
+      if (daySets > maxSharedDaySets || dayText > maxSharedPageText) {
+        return false;
+      }
+      sets += daySets;
+      text += day.title.length;
+    }
+    return sets <= maxSharedSets && text <= maxSharedPageText;
   }
 
   /// A chat message carrying the code, with how to open it. [code] is

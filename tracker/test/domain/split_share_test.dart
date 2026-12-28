@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io' show ZLibEncoder;
+import 'dart:math' show min;
 
 import 'package:characters/characters.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -346,22 +347,28 @@ void main() {
   });
 
   test('more than the pages can show is refused, and not sent', () {
-    SplitBundle of({int splits = 1, int days = 1, int rows = 0}) => SplitBundle(
-      exercises: const [],
+    SplitBundle of({
+      int splits = 1,
+      int days = 1,
+      int rows = 0,
+      int sets = maxRowSets,
+      int name = 1,
+    }) => SplitBundle(
+      exercises: [SharedExercise(title: 'E' * name)],
       splits: [
         for (var i = 0; i < splits; i++)
           SharedSplit(
-            title: 'S',
+            title: 'S' * name,
             days: [
               for (var d = 0; d < days; d++)
                 SharedDay(
-                  title: 'D',
+                  title: 'D' * name,
                   items: [
                     for (var r = 0; r < rows; r++)
-                      SharedItem.movement(
-                        MovementPattern.bicepsCurl,
+                      SharedItem(
+                        exercise: 0,
                         sets: [
-                          for (var k = 0; k < maxRowSets; k++)
+                          for (var k = 0; k < sets; k++)
                             const SharedSet(reps: 5),
                         ],
                       ),
@@ -379,6 +386,11 @@ void main() {
       (of(splits: 2, days: 50, rows: 2), true),
       (of(splits: 3, days: 34, rows: 2), false),
       (of(rows: 3), false),
+      // The text of the Splits page, then that of a day's own page.
+      (of(splits: 2, days: 14, name: maxNameLength), true),
+      (of(splits: 2, days: 15, name: maxNameLength), false),
+      (of(rows: 29, sets: 1, name: maxNameLength), true),
+      (of(rows: 30, sets: 1, name: maxNameLength), false),
     ]) {
       expect(bundle.fitsShare, fits);
       for (final text in [bundle.toFileText(), bundle.toCode()]) {
@@ -491,21 +503,22 @@ void main() {
     );
   });
 
-  test('a character larger than any real one never gets in', () {
+  test('text larger than any real one never gets in', () {
     final huge = 'a${'\u0301' * 100000}';
     expect(clipText(huge, maxNameLength), isEmpty);
     expect(clipText('Bench $huge press', maxNameLength), 'Bench ');
-    // Right at the end of what the longest real text can span.
-    expect(clipText('a${'\u0301' * 31}' * 201, 200), hasLength(200 * 32));
-    // Eleven emoji joined into one character are drawn as eleven, and
-    // thirty-two Korean letters as thirty-two: 200 of either would be a name
-    // a hundred lines tall. No more of them than four for each character.
-    final chain = List.filled(11, '\u{1F4AA}').join('\u200D');
-    expect(chain.characters, hasLength(1));
-    expect(clipText(chain * 200, 200), chain * 72);
-    final letters = '\u1100' * 31 + '\u1161';
-    expect(letters.characters, hasLength(1));
-    expect(clipText(letters * 200, 200), letters * 25);
+    // Each as large as a character gets, but not all of a text: it has two
+    // units for each character it may have. The marks would freeze the page
+    // that shows them. The joined emoji and the Korean letters are drawn side
+    // by side: 200 of either would be a name a hundred lines tall.
+    for (final large in [
+      'a${'\u0301' * 31}',
+      List.filled(11, '\u{1F4AA}').join('\u200D'),
+      '${'\u1100' * 31}\u1161',
+    ]) {
+      expect(large.characters, hasLength(1));
+      expect(clipText(large * 200, 200), large * 12);
+    }
 
     SplitBundle read(String title, String instructions) => parseSharedSplits(
       SplitBundle(
@@ -546,11 +559,15 @@ void main() {
       'ที่นี่ ออกกำลังกาย',
       'تَمَارِينُ الصَّدْرِ',
     ]) {
-      final count = text.characters.length;
-      expect(clipText(text, count), text);
-      final long = text * (maxNameLength ~/ count);
-      expect(clipText(long, maxNameLength), long);
-      expect(clipText(text * 300, count * 2), text * 2);
+      // As much of it as a name has room for.
+      final times = min(
+        maxNameLength ~/ text.characters.length,
+        maxNameLength * maxUnitsPerCharacter ~/ text.length,
+      );
+      expect(clipText(text * times, maxNameLength), text * times);
+      final cut = clipText(text * 300, maxNameLength).characters;
+      expect(cut.length, greaterThanOrEqualTo(times));
+      expect((text * 300).characters.take(cut.length), cut);
     }
   });
 

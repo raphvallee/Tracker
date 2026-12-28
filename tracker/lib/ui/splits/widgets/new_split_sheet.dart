@@ -235,13 +235,22 @@ class _PasteSheetState extends State<_PasteSheet> {
   /// characters.
   static const _maxShown = 20000;
 
+  /// How much of it may be anything but ASCII, which a code is made of. 20,000
+  /// letters and marks of many scripts take 10 seconds to lay out.
+  static const _maxOtherShown = 2000;
+
   final _text = TextEditingController();
   late final _formatters = [
     TextLimitFormatter(),
     TextInputFormatter.withFunction((old, now) {
-      if (now.text.length <= _maxShown) return now;
+      final text = now.text;
+      if (text.length <= _maxShown &&
+          text.codeUnits.where((unit) => unit > 0x7F).length <=
+              _maxOtherShown) {
+        return now;
+      }
       // Opened, or refused, without being shown.
-      _open(now.text);
+      _open(text);
       return old;
     }),
   ];
