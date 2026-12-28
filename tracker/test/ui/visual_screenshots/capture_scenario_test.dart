@@ -556,6 +556,8 @@ final Map<String, CaptureScenario> scenarios = {
   'edit-exercise-muscles-back': (s) async {
     await s.openPage(NewExercisePage(exercise: s.fixtures.bench));
     await s.tap(find.text('Primary muscles'));
+    // A page still scrolling takes no taps.
+    await s.settle();
     await s.tap(find.bySemanticsLabel('Upper chest'));
     await s.tap(find.byIcon(FLucideIcons.chevronLeft));
     await s.shot('Edit exercise (muscles, back)');
