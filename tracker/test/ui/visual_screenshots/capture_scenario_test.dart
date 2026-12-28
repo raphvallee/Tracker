@@ -547,6 +547,12 @@ final Map<String, CaptureScenario> scenarios = {
     await s.settle();
     await _dragRow(s, 'Incline Bench Press', by: -70);
   },
+  'splits': (s) async {
+    s.switchTab(3);
+    await s.settle();
+    await s.settleForData(() => hasText(s, 'Add day'));
+    await s.shot('Splits tab');
+  },
   'drag-split-day': (s) async {
     s.switchTab(3);
     final day = find.descendant(

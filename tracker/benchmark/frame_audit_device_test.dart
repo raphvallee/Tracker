@@ -1383,7 +1383,7 @@ Future<void> _splits(Audit a) async {
   await a.group('new', _runs, (_) async {
     await a.tap(
       'New split sheet: open',
-      a.tip('New split'),
+      a.text('New'),
       shows: a.text('Blank split'),
       settle: 800,
     );
