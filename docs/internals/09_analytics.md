@@ -1,6 +1,6 @@
 # Graphs
 
-Every graph follows one exercise. A line over all exercises would mix lifts that have nothing to do with each other, so there is none. What a graph plots is worked out in [`graph_series.dart`](../../tracker/lib/domain/services/graph_series.dart), without widgets.
+Every graph follows one exercise. A best weight or 1RM over all exercises would mix lifts that have nothing to do with each other, so there is none; volume adds up, so Progression also shows it for every exercise together. What a graph plots is worked out in [`graph_series.dart`](../../tracker/lib/domain/services/graph_series.dart), without widgets.
 
 | Measure | Drawn as | Why |
 | --- | --- | --- |

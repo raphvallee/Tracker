@@ -55,10 +55,10 @@ void main() {
 
     expect(best.recordIn([_set(100, 12)]), isNull);
     expect(best.recordIn([_set(110, 5, warmup: true)]), isNull);
-    // The heaviest holds it, then the one with more reps, then the first.
+    // The first of the heaviest holds it: more reps do not move it.
     expect(best.recordIn([_set(102.5, 5), _set(95, 5)]), 0);
     expect(best.recordIn([_set(102.5, 5), _set(105, 2), _set(105, 2)]), 1);
-    expect(best.recordIn([_set(102.5, 5), _set(102.5, 6)]), 1);
+    expect(best.recordIn([_set(102.5, 5), _set(102.5, 6)]), 0);
   });
 
   test('a first time is no PR', () {

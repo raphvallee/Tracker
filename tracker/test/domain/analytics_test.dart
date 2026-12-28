@@ -294,6 +294,19 @@ void main() {
         ),
         isFalse,
       );
+      // A rating corrected on a saved set changes its 1RM.
+      sessions.single.sets.single.rpe = 7;
+      expect(
+        identical(
+          first,
+          service.compute(
+            sessions: sessions,
+            weights: HomeWeights.asLogged(),
+            revision: 1,
+          ),
+        ),
+        isFalse,
+      );
     });
   });
 }

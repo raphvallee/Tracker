@@ -192,14 +192,21 @@ class LastTimeAtGym extends StatelessWidget {
     // A machine that cannot be compared: nothing to say about it here.
     if (atGym == null || atGym.incomparable) return '';
     final previous = atGym.previous;
-    final top = previous?.topSet(timed: atGym.exercise?.timed ?? false);
+    final timed = atGym.exercise?.timed ?? false;
+    final top = previous?.topSet(timed: timed);
+    // Done, but no set to name it by.
+    if (previous != null &&
+        previous.sets.isNotEmpty &&
+        top == null &&
+        carryOverLabel(previous) == null) {
+      return 'Warm-ups only, ${agoLabel(previous.date)}';
+    }
     if (previous == null || top == null) {
       return currentBlockIn(context) == null
           ? 'Not done yet'
           : 'Not done in this block yet';
     }
     final about = atGym.converted ? '≈ ' : '';
-    final timed = atGym.exercise?.timed ?? false;
     final set =
         '$about${setLabel(context, top.weight, top.reps, timed: timed)}';
     final carried = carryOverLabel(previous);

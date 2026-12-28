@@ -34,9 +34,6 @@ List<WorkoutSession> withoutTimedSets(
   ];
 }
 
-double epley1rm({required double weight, required double reps}) =>
-    reps <= 1 ? weight : weight * (1 + reps / 30);
-
 /// Wathen (1994): [weight] lifted [reps] times to failure as an estimated
 /// 1RM. It follows tested maxima closer than Epley at 2 to 5 reps (Epley
 /// reads 1 to 2% high there) and stays smooth past 10. Between 1 and 2 reps
@@ -298,6 +295,7 @@ int _fingerprint(List<WorkoutSession> sessions) {
         set.reps,
         set.type.index,
         set.machineId,
+        set.rpe,
       );
     }
   }

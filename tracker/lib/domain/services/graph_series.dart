@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
+import 'package:tracker/domain/services/personal_best.dart';
 
 /// Where [range] starts: the start of the day that many calendar months
 /// before [now]; null for all time.
@@ -72,8 +75,9 @@ class GraphSession {
   /// The highest [value] up to and including this session, all time.
   final double best;
 
-  /// Whether [value] beat every earlier session of the series (the first
-  /// one does): of the block, when the series starts at one.
+  /// Whether [value] beat every earlier session of the series, of the block
+  /// when the series starts at one. A first time beats nothing; a record
+  /// over all time is one in the block too.
   final bool isRecord;
 
   /// Whether [value] beat every earlier session, before a block included.
@@ -278,14 +282,14 @@ class GraphSeries {
     return buckets.last;
   }
 
-  /// Volume: the average finished week or month, empty ones included.
+  /// Volume: the average finished week or month trained in, so a break does
+  /// not sink it.
   double? get average {
-    final finished = [
-      for (final bucket in buckets)
-        if (!bucket.isCurrent) bucket.value,
-    ];
-    if (finished.isEmpty) return null;
-    return finished.reduce((a, b) => a + b) / finished.length;
+    final period = this.period;
+    if (period == null) return null;
+    final totals = _periodTotals(sessions, period)
+      ..remove(graphPeriodStart(to, period));
+    return totals.isEmpty ? null : _mean(totals.values);
   }
 }
 
@@ -395,24 +399,37 @@ GraphOverall? graphOverall({
   );
   if (all.isEmpty) return null;
   if (metric != GraphMetric.volume) {
-    final best = all.lastWhere((session) => session.isRecord);
+    // The first session to reach it.
+    final best = all.firstWhere(
+      (session) => !beats(all.last.best, session.value),
+    );
     return GraphOverall(
       value: best.value,
       date: best.date,
       sessionId: best.sessionId,
     );
   }
+  final totals = _periodTotals(all, period);
+  // The running week or month counts only while there is no finished one.
+  if (totals.length > 1) totals.remove(graphPeriodStart(now, period));
+  return GraphOverall(value: _mean(totals.values));
+}
+
+/// The volume of each [period] that has a measured session.
+Map<DateTime, double> _periodTotals(
+  List<GraphSession> sessions,
+  GraphPeriod period,
+) {
   final totals = <DateTime, double>{};
-  for (final session in all) {
+  for (final session in sessions) {
     final start = graphPeriodStart(session.date, period);
     totals[start] = (totals[start] ?? 0) + session.value;
   }
-  // The running week or month counts only while there is no finished one.
-  if (totals.length > 1) totals.remove(graphPeriodStart(now, period));
-  return GraphOverall(
-    value: totals.values.reduce((a, b) => a + b) / totals.length,
-  );
+  return totals;
 }
+
+double _mean(Iterable<double> values) =>
+    values.reduce((a, b) => a + b) / values.length;
 
 /// Every session of [exerciseId] since [notBefore], oldest first, measured.
 /// Sessions before [notBefore] are left out but still count for
@@ -430,16 +447,30 @@ List<GraphSession> _measured({
   final all = <GraphSession>[];
   var best = double.negativeInfinity;
   var bestEver = double.negativeInfinity;
+  // The bests before this start time: workouts that started at the same
+  // moment do not count for each other, as in PersonalRecords.
+  var earlierBest = best;
+  var earlierBestEver = bestEver;
+  DateTime? start;
   for (final session in ordered) {
+    if (session.startTime != start) {
+      start = session.startTime;
+      earlierBest = best;
+      earlierBestEver = bestEver;
+    }
     final read = _measure(session, exerciseId, metric, weights);
     onSession?.call(session.startTime, read);
     final measured = read.value;
     if (measured == null) continue;
-    final isOverallRecord = measured.value > bestEver;
-    if (isOverallRecord) bestEver = measured.value;
+    // Nothing before it: a first time, no record.
+    final isOverallRecord =
+        earlierBestEver.isFinite && beats(measured.value, earlierBestEver);
+    bestEver = math.max(bestEver, measured.value);
     if (notBefore != null && session.startTime.isBefore(notBefore)) continue;
-    final isRecord = measured.value > best;
-    if (isRecord) best = measured.value;
+    final isRecord =
+        isOverallRecord ||
+        (earlierBest.isFinite && beats(measured.value, earlierBest));
+    best = math.max(best, measured.value);
     all.add(
       GraphSession(
         date: session.startTime,

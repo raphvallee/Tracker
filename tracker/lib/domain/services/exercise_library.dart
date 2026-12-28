@@ -85,7 +85,7 @@ Set<MuscleGroup> _groupsOf(Exercise exercise) => {
 };
 
 /// The last time an exercise was trained, and its top set that day (see
-/// [topSetOf]).
+/// [topSetOf]). A day with only warm-ups of it does not count.
 class ExerciseActivity {
   const ExerciseActivity({required this.lastTrained, required this.topSet});
 

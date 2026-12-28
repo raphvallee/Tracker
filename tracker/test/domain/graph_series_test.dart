@@ -119,8 +119,9 @@ void main() {
     test('the best climbs only on a new record', () {
       final series = _series(sessions, GraphMetric.record1rm);
       expect(series.sessions.map((s) => s.best), [100, 100, 105, 105, 107.5]);
+      // A first time is no PR.
       expect(series.sessions.map((s) => s.isRecord), [
-        true,
+        false,
         false,
         true,
         false,
@@ -128,6 +129,23 @@ void main() {
       ]);
       expect(series.latest, 107.5);
       expect(series.change, 7.5);
+
+      // 132.28 lb is 60 kg with a hair on it: no PR, as in History.
+      final typed = _series([
+        _session(DateTime(2026, 11, 1), [_set(60, 5)]),
+        _session(DateTime(2026, 11, 2), [_set(132.28 * 0.45359237, 5)]),
+      ], GraphMetric.peakWeight);
+      expect(typed.sessions.map((s) => s.isRecord), [false, false]);
+    });
+
+    test('workouts of one moment are not held against each other', () {
+      final at = DateTime(2026, 11, 2);
+      final series = _series([
+        _session(DateTime(2026, 11, 1), [_set(90, 1)]),
+        _session(at, [_set(100, 1)]),
+        _session(at, [_set(95, 1)]),
+      ], GraphMetric.record1rm);
+      expect(series.sessions.map((s) => s.isRecord), [false, true, true]);
     });
 
     test('starts from the best before the range', () {
@@ -171,7 +189,7 @@ void main() {
       // The headline is the last finished week, not the running one.
       expect(series.headlineBucket!.start, DateTime(2026, 11, 2));
       expect(series.latest, 0);
-      expect(series.average, closeTo(2500 / 13, 1e-9));
+      expect(series.average, closeTo(2500, 1e-9));
       expect(series.change, isNull);
     });
   });

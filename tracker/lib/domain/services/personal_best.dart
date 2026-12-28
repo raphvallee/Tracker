@@ -23,20 +23,15 @@ class PersonalBest {
 
   /// Whether [value] at this set is more than ever before. Equal is not.
   bool isBeatenBy({required double weight, required double reps}) =>
-      (timed ? reps : weight) > value + _dust;
+      beats(timed ? reps : weight, value);
+
+  /// What of [set] counts: its weight, or its time.
+  double _countOf(WorkoutSet set) => timed ? set.reps : set.weight;
 
   /// How far [set] is past [value], as a share of it.
   double _stepOf(WorkoutSet set) {
-    final done = timed ? set.reps : set.weight;
+    final done = _countOf(set);
     return value == 0 ? done : (done - value) / value.abs();
-  }
-
-  /// Among equals the other count decides, so the PR is the set the
-  /// exercise is summed up by.
-  bool _ahead(WorkoutSet set, WorkoutSet than) {
-    final (a, b) = timed ? (set.reps, than.reps) : (set.weight, than.weight);
-    if (a != b) return a > b;
-    return timed ? set.weight > than.weight : set.reps > than.reps;
   }
 
   @override
@@ -67,8 +62,9 @@ class ExerciseBests {
 
   /// The place in [sets] (one workout's, of this exercise) of its PR: the
   /// best working set that beats what its machine has to beat. Only one set
-  /// holds it at a time, so a heavier one logged later takes it over. Between
-  /// two machines the bigger step counts.
+  /// holds it at a time: a heavier one (or a longer hold) logged later takes
+  /// it over, more reps at the same weight do not. Between two machines the
+  /// bigger step counts.
   int? recordIn(List<WorkoutSet> sets) {
     int? best;
     for (final (i, set) in sets.indexed) {
@@ -85,7 +81,7 @@ class ExerciseBests {
       final than = sets[best];
       final other = on(than.machineId)!;
       final ahead = identical(beaten, other) || beaten == other
-          ? beaten._ahead(set, than)
+          ? beats(beaten._countOf(set), beaten._countOf(than))
           : beaten._stepOf(set) > other._stepOf(than);
       if (ahead) best = i;
     }
@@ -105,6 +101,9 @@ class ExerciseBests {
 
 /// A weight typed in pounds comes back a hair off: that is no PR.
 const _dust = 0.005;
+
+/// Whether [value] is more than [best] by more than that hair.
+bool beats(double value, double best) => value > best + _dust;
 
 /// [exercise]'s bests over [sessions], as they read at gym [gymId]. Null when
 /// it was never done, so a first time is no PR, and when it was only done on

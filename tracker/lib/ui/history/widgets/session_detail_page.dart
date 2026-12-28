@@ -441,7 +441,6 @@ class _ExerciseBlock extends StatelessWidget {
         ? null
         : record?.bests.on(group.sets[place].machineId);
     final top = topSetOf(group.sets, timed: timed);
-    final best = place == null ? top : group.sets[place];
     var working = 0;
     final rows = <Widget>[
       for (final (i, set) in group.sets.indexed)
@@ -455,7 +454,7 @@ class _ExerciseBlock extends StatelessWidget {
     return RowMotion(
       open: !folded,
       builder: (context, motion) =>
-          _block(context, rows, top, best, motion, isRecord: place != null),
+          _block(context, rows, top, motion, isRecord: place != null),
     );
   }
 
@@ -493,7 +492,6 @@ class _ExerciseBlock extends StatelessWidget {
     BuildContext context,
     List<Widget> rows,
     WorkoutSet? top,
-    WorkoutSet? best,
     RowMotionValues motion, {
     required bool isRecord,
   }) {
@@ -525,13 +523,28 @@ class _ExerciseBlock extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.typography.body.sm.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
+                            Row(
+                              children: <Widget>[
+                                Flexible(
+                                  child: Text(
+                                    name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.typography.body.sm.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                // Folded, the PR shows on the exercise: its
+                                // set need not be the best set below.
+                                if (isRecord && motion.open < 1) ...[
+                                  const SizedBox(width: 8),
+                                  Opacity(
+                                    opacity: 1 - motion.open,
+                                    child: const RecordMark(size: 18),
+                                  ),
+                                ],
+                              ],
                             ),
                             if (machines case final machines?)
                               Text(
@@ -582,24 +595,15 @@ class _ExerciseBlock extends StatelessWidget {
                   children: rows,
                 ),
               ),
-            if (best != null && motion.open < 1)
+            if (top != null && motion.open < 1)
               _share(
                 1 - motion.open,
                 gone: !folded,
                 child: Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Row(
-                    children: <Widget>[
-                      Flexible(
-                        child: Text(
-                          'Best set ${_bestLabel(context, best)}',
-                          style: theme.typography.body.xs.copyWith(
-                            color: muted,
-                          ),
-                        ),
-                      ),
-                      if (isRecord) ...const [SizedBox(width: 8), RecordMark()],
-                    ],
+                  child: Text(
+                    'Best set ${_bestLabel(context, top)}',
+                    style: theme.typography.body.xs.copyWith(color: muted),
                   ),
                 ),
               ),

@@ -785,18 +785,14 @@ class _EntryTile extends StatelessWidget {
       subtitle = _WithPrevious(
         exerciseId: entry.exercise.exerciseId,
         builder: (context, atGym) {
-          final held = atGym?.exercise?.timed ?? false;
+          final timed = atGym?.exercise?.timed ?? false;
           final top = entry.sets.isEmpty
-              ? atGym?.previous?.topSet(timed: held)
+              ? atGym?.previous?.topSet(timed: timed)
               : null;
-          final detail = _upcomingDetail(
-            entry,
-            timed: atGym?.exercise?.timed ?? false,
-          );
+          final detail = _upcomingDetail(entry, timed: timed);
           // Converted from another gym's machine: about that much here.
           final about = atGym?.converted ?? false ? '≈ ' : '';
           final carried = carryOverLabel(atGym?.previous);
-          final timed = atGym?.exercise?.timed ?? false;
           return Text(
             top == null
                 ? detail
