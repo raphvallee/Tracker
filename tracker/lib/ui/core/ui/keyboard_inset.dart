@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:ui' show FlutterView;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
@@ -139,6 +139,80 @@ class FieldRoom extends StatelessWidget {
       },
     ),
   );
+}
+
+/// Hides the phone's keyboard once a finger drags up or down over [child]: on
+/// what scrolls, and where nothing does. What was typed stays. The app's own
+/// keypad and a keyboard on a desk take no room on the screen, so they keep
+/// the focus.
+///
+/// Wraps the whole app in `MyApp`'s builder, so no page opts in. Not the scroll
+/// views' `keyboardDismissBehavior`: that one also answers a long text scrolled
+/// sideways in its field, closes the app's keypad too, and does nothing on a
+/// page too short to scroll.
+class KeyboardDismiss extends StatelessWidget {
+  const KeyboardDismiss({
+    super.key,
+    this.slop = kPanSlop + 4,
+    required this.child,
+  });
+
+  /// How far a finger goes where nothing scrolls. The default is further than
+  /// any other drag needs, so a text selection's handles keep theirs.
+  final double slop;
+  final Widget child;
+
+  static void _hide() => FocusManager.instance.primaryFocus?.unfocus();
+
+  @override
+  Widget build(BuildContext context) {
+    // Not MediaQuery: a sheet takes the keyboard out of its own.
+    final view = View.of(context);
+    return NotificationListener<ScrollStartNotification>(
+      onNotification: (start) {
+        if (start.dragDetails != null &&
+            start.metrics.axis == Axis.vertical &&
+            view.viewInsets.bottom > 0 &&
+            // A long note scrolls in its own field.
+            start.context?.findAncestorStateOfType<EditableTextState>() ==
+                null) {
+          _hide();
+        }
+        return false;
+      },
+      child: RawGestureDetector(
+        excludeFromSemantics: true,
+        gestures: {
+          _KeyboardDrag: GestureRecognizerFactoryWithHandlers<_KeyboardDrag>(
+            _KeyboardDrag.new,
+            (drag) => drag
+              ..view = view
+              ..gestureSettings = DeviceGestureSettings(touchSlop: slop)
+              ..onStart = (_) => _hide(),
+          ),
+        },
+        child: child,
+      ),
+    );
+  }
+}
+
+/// A drag that only exists while the keyboard is up.
+class _KeyboardDrag extends VerticalDragGestureRecognizer {
+  _KeyboardDrag()
+    : super(
+        supportedDevices: const {
+          PointerDeviceKind.touch,
+          PointerDeviceKind.stylus,
+          PointerDeviceKind.invertedStylus,
+        },
+      );
+
+  late FlutterView view;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) =>
+      view.viewInsets.bottom > 0 && super.isPointerAllowed(event);
 }
 
 /// Keeps the focused text field [kKeyboardRevealGap] above the on-screen
