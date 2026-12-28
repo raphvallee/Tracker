@@ -92,7 +92,9 @@ class _InheritedDeviceDates extends InheritedWidget {
 /// builds again when either changes; safe to read from a callback too.
 DateTimeFormat dateFormatOf(BuildContext context) {
   final settings = settingsOf(context, DisplaySetting.dates);
-  final device = _deviceFormatOf(context);
+  final device = context
+      .dependOnInheritedWidgetOfExactType<_InheritedDeviceDates>()
+      ?.format;
   return DateTimeFormat(
     hour24: switch (settings?.timeFormat ?? TimeFormat.system) {
       TimeFormat.system =>
@@ -100,20 +102,13 @@ DateTimeFormat dateFormatOf(BuildContext context) {
       TimeFormat.twelveHour => false,
       TimeFormat.twentyFourHour => true,
     },
-    monthFirst: monthFirstOf(context, settings?.dateOrder ?? DateOrder.system),
+    monthFirst: switch (settings?.dateOrder ?? DateOrder.system) {
+      DateOrder.system => device?.monthFirst ?? _regionMonthFirst(),
+      DateOrder.dayFirst => false,
+      DateOrder.monthFirst => true,
+    },
   );
 }
-
-/// Whether [order] puts the month first on this device.
-bool monthFirstOf(BuildContext context, DateOrder order) => switch (order) {
-  DateOrder.system =>
-    _deviceFormatOf(context)?.monthFirst ?? _regionMonthFirst(),
-  DateOrder.dayFirst => false,
-  DateOrder.monthFirst => true,
-};
-
-DeviceDateFormat? _deviceFormatOf(BuildContext context) =>
-    context.dependOnInheritedWidgetOfExactType<_InheritedDeviceDates>()?.format;
 
 /// Has the Forui calendars and pickers in [child] write and speak dates in
 /// [format]: they only know the formats of a locale.
