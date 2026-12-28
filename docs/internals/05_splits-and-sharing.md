@@ -6,7 +6,8 @@ The Splits tab plans only. It has no button that starts a workout.
 
 Every edit lands at once in a draft ([`SplitDraftsCubit`](../../tracker/lib/ui/splits/view_models/split_drafts_cubit.dart)) that survives a restart. The saved split changes only on Save, which writes the whole split. An edit that brings the draft back to its base removes the draft, so there is never an unsaved mark over nothing.
 
-- The last edit can be undone until the next one. The undo itself is not saved. Typing has none.
+- Every edit can be undone, back to the saved split. What was typed in one go in a field is undone in one go. The history itself is not saved, so after a restart only new edits can be undone.
+- The Splits page undoes the split's edits in order. A day's page undoes only that day's, and keeps what was done to other days since: a page never takes back something it does not show.
 - Days and rows remember their place in the saved split (`origin`) and whether they were dragged. [`split_diff.dart`](../../tracker/lib/domain/services/split_diff.dart) needs both to name the row that was moved, and not the neighbor it passed.
 - Every change the diff can find is worded for people, since the review sheet lists it before Save. A new field of a plan needs a line there, or it is saved without being shown.
 

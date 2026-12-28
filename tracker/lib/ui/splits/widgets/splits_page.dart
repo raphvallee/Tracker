@@ -578,7 +578,7 @@ class _SplitSectionState extends State<_SplitSection> {
                       padding: const EdgeInsets.only(bottom: 8),
                       child: DraftStrip(
                         count: diff.count,
-                        last: entry?.undo?.note.label,
+                        last: entry?.lastEdit?.label,
                         onUndo: () => drafts.undo(split.id),
                         onReview: () => showReviewChangesSheet(
                           context,
