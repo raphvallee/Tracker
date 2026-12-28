@@ -13,6 +13,7 @@ import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/backup.dart';
+import 'package:tracker/domain/services/import_choices.dart';
 
 import '../../testing/test_helpers.dart';
 
@@ -95,5 +96,21 @@ void main() {
     final again = await restoreByAdding(repo, backup);
     expect(again.isEmpty, isTrue);
     expect(await repo.sessions.getAll(), hasLength(2));
+
+    // Other numbers for a workout that is here only land when chosen, and on
+    // the stored one.
+    backup.sessions.first.sets.single.weight = 102.5;
+    expect((await restoreByAdding(repo, backup)).isEmpty, isTrue);
+    await restoreByAdding(
+      repo,
+      backup,
+      choices: const ImportChoices().withPick([
+        (kind: ImportKind.workout, id: 1),
+      ], ImportPick.theirs),
+    );
+    final stored = await repo.sessions.getAll();
+    expect(stored, hasLength(2));
+    final changed = stored.firstWhere((s) => s.startTime.day == 10);
+    expect(changed.sets.single.weight, 102.5);
   });
 }

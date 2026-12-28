@@ -50,6 +50,7 @@ import 'package:tracker/ui/feed/widgets/feed_page.dart';
 import 'package:tracker/ui/history/widgets/calendar/history_calendar.dart';
 import 'package:tracker/ui/history/widgets/session_detail_page.dart';
 import 'package:tracker/ui/history/widgets/session_edit_page.dart';
+import 'package:tracker/ui/import/widgets/import_backup_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/gyms_page.dart';
 import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
@@ -340,6 +341,44 @@ Future<void> captureScreensAt(
     const ImportSplitPage(bundle: sharedSplitFixture),
     dataReady: () => tester.any(find.textContaining('your library')),
   );
+  await visit(
+    'Import split page (already here)',
+    const ImportSplitPage(bundle: sharedChangesFixture),
+    dataReady: () => tester.any(find.text('Is this the same exercise?')),
+  );
+  final backup = (await tester.runAsync(() => importBackupFixture(repo)))!;
+  await guarded('Import backup page', () async {
+    unawaited(
+      pushTo<void>(navigator.context, ImportBackupPage(backup: backup)),
+    );
+    await settleForData(
+      () => tester.any(find.text('What do you want to import?')),
+    );
+    await recorder.capture('Import backup page');
+    await tester.tap(find.textContaining('new workouts'));
+    await settle();
+    await recorder.capture('Import items page');
+    navigator.pop();
+    await settle();
+    for (final (answer, next) in const [
+      ('Next', 'exercise'),
+      ('Yes, merge them', 'split'),
+      ('Merge', 'merging a split'),
+      ('Next', 'workout'),
+      ('Skip all', 'ready'),
+    ]) {
+      await tester.tap(find.text(answer).last);
+      await settle();
+      await recorder.capture('Import backup page ($next)');
+    }
+    await tester.tap(find.text('Same name, other plan'));
+    await settle();
+    await recorder.capture('Import answer sheet');
+    await tester.tap(find.text('Done'));
+    await settle();
+    navigator.pop();
+    await settle();
+  });
   await visit('Split QR page', const SplitQrPage(bundle: sharedSplitFixture));
   await visit('Logging settings page', const LoggingSettingsPage());
   for (final (entry, label) in const [

@@ -25,7 +25,7 @@ Splits go from phone to phone without a server: as a `.tracksplit` file, a QR co
 - **A length in characters bounds nothing by itself.** One letter can carry 650,000 accents, count as one character, fit in a QR code and freeze every page that shows it. `clipText` and `TextLimitFormatter` also cap the size of each character; a limited text or field goes through them.
 - **A share is never refused for a missing or unknown muscle.** A matched exercise needs none, and a new one that nothing can give one is listed as such in the library, where its editor asks for one. Refusing would punish the friend for something the sender cannot see.
 - **Nothing is written until Import**, and then in one transaction.
-- **A share always adds a new split**, numbered when its name is taken. Only a backup's Add skips a split that is already there.
+- **A share of a split that is here is always asked about**, the very same plan included: the person opened it to do something with it. A backup's Add skips one that is the same. What is asked and what the answers do is in [Importing next to what is here](#importing-next-to-what-is-here).
 - A link longer than a QR code holds greys the code out and says so. File and text still work.
 
 On iOS and Android the platform side keeps an opened file or link until Dart takes it, so one that launched the app is not lost. Dart reads them one at a time.
@@ -37,9 +37,21 @@ On iOS and Android the platform side keeps an opened file or link until Dart tak
 The export is a zip of `backup.json` (everything, ids kept), `sets.csv` (a row per set, for spreadsheets) and `backup.schema.json` (for reading the JSON in any language). The code is in [`backup.dart`](../../tracker/lib/domain/services/backup.dart) and [`data_transfer.dart`](../../tracker/lib/data/services/data_transfer.dart).
 
 - **Replace** puts back everything with its ids, settings included, and drops split drafts, which may point at splits that are gone. It asks first, and is refused while a workout runs.
-- **Add** gives new records fresh ids with every reference remapped, and leaves settings as they are. It is refused while a workout runs, which it could not see.
-- **Add has no identity to match by**, so it goes by what records say and keeps them apart when that is unclear: a duplicate can be deleted, two gyms' mixed workouts cannot be told apart again. The one exception is the only gym of a name on each side, which is taken for the same unless both are described and differently: a new phone's home gym must take the old phone's workouts. A matched gym takes only what it has nothing for here, so a setup note or unavailable mark removed here can come back from a backup. The rules are on `planBackupMerge`; whatever they become, adding the same backup twice must add nothing the second time.
+- **Add** gives new records fresh ids with every reference remapped, and leaves settings as they are unless they are ticked. It is refused while a workout runs, which it could not see. The rest is in [Importing next to what is here](#importing-next-to-what-is-here).
 - **A file is read and checked whole before anything changes** (`Backup.fromJson`), so nothing after that may refuse it. A value no editor takes is brought into range, so no logged set is lost over it; what cannot be understood (another format version, a newer settings version, an unknown set type, two records under one id) refuses the file.
 - A backup always holds everything, whatever training block is in view.
 
 A new stored field that is missing here is silently lost on the next restore. Add it to `backup.json` and its schema, and to `sets.csv` when it is about a set.
+
+## Importing next to what is here
+
+A backup that is added and a shared split go through the same pages and the same planner, `planBackupMerge`: a share is read as a small backup. The pages only ever show a plan, and Import writes that plan, so what is on the last page is what happens. A rule that lives in a page instead of the planner breaks that.
+
+- **There is no identity to match by.** Ids mean nothing on another device, so records are matched by what they say. The rules are on `planBackupMerge`. The only gym of a name on each side is taken for the same unless both are described and differently: a new phone's home gym must take the old phone's workouts. A matched gym takes only what it has nothing for here, so a setup note or unavailable mark removed here can come back from a backup.
+- **What the records do not settle is a question, never a guess.** Names that are close, such as "DB Row" and "Dumbbell Row", only lead to one. Two gyms' or two exercises' mixed workouts cannot be told apart again.
+- **No answer changes nothing that is here.** Gyms, exercises and splits are then kept apart, since a duplicate can be deleted, and a workout keeps its own sets. So a person can skip every question and lose nothing.
+- **Questions come in the order gym, exercise, split, workout.** An answer changes the questions after it and never one before it: whether two rows of a split are the same exercise has to be known before the two plans can be compared.
+- **What takes something away is confirmed** before Import, in one sheet that names all of it: a plan, parts of one, logged numbers, unsaved edits of a split, settings. A new way to overwrite something needs its line there (`importLosses`).
+- **Sets that only the workout here has are never offered for removal.** The other side may have deleted them, or may never have had them, and nothing says which.
+- **An answer is kept by what it is about**, not by its place on the page or by a planned id. The data can change while the pages are open, and Import plans once more with ids from the database.
+- **Adding the same backup twice with the same answers must add nothing the second time.** A merge leaves no trace in the data, so where the two still differ it is asked about again.

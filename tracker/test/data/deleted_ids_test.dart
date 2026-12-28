@@ -74,11 +74,11 @@ void main() {
     // And the next one counts on from what is stored now.
     expect(await repo.exercises.put(exercise('Another')), exerciseId + 2);
     expect(await repo.gyms.put(Gym(name: 'New gym')), homeId + 1);
-    final imported = await importSplits(
+    final imported = await restoreByAdding(
       repo,
-      await planImport(repo, SplitBundle.of([split('Shared')], const {})),
+      Backup.ofShare(SplitBundle.of([split('Shared')], const {})),
     );
-    expect(imported, [splitId + 1]);
+    expect(imported.splits.single.id, splitId + 1);
 
     // A backup from another phone names a split that was deleted there.
     await restoreByReplacing(

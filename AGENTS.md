@@ -36,7 +36,7 @@ Prefer simple systems. Do the smallest change that makes the right behavior unsu
 
 - `domain/models/` - Isar models, drafts and value types. `domain/services/` - the pure logic: analytics, planning, sharing, backup. No database, no widgets.
 - `data/repositories/` - the only way to stored records, through `TrackerRepository`. `data/services/` - opening the database, seeding, import and export, test mode, logging.
-- `ui/<feature>/` - `widgets/` and `view_models/` of `feed`, `history`, `workout`, `splits`, `exercises`, `settings` and `analytics`. `ui/core/ui/` - the shared widgets. `ui/core/themes/` - theme and accents.
+- `ui/<feature>/` - `widgets/` and `view_models/` of `feed`, `history`, `workout`, `splits`, `exercises`, `import`, `settings` and `analytics`. `ui/core/ui/` - the shared widgets. `ui/core/themes/` - theme and accents.
 - `routing/` - the five-tab shell and the app session. `utils/` - input parsing and validators. `main.dart` - the composition root.
 
 Dependencies point one way: `ui` to `data` to `domain`. `domain` imports nothing of the app outside itself, and `ui` never imports Isar. The whole picture is in [01_architecture.md](docs/internals/01_architecture.md).

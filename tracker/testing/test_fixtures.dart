@@ -1,4 +1,5 @@
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/data/services/data_transfer.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
@@ -6,6 +7,7 @@ import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/backup.dart';
 import 'package:tracker/domain/services/split_share.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/workout/widgets/start_workout.dart';
@@ -348,6 +350,198 @@ const sharedSplitFixture = SplitBundle(
       title: 'Chest-supported row with a very long name',
       primaryMuscles: [Muscle.lats],
       equipment: [Equipment.machine],
+    ),
+  ],
+);
+
+/// A backup of the sweep's data from another phone, where it went on: a gym,
+/// an exercise, a split and two workouts are not quite the ones here, and
+/// there are more of each. With [many], a dozen exercises are named otherwise.
+Future<Backup> importBackupFixture(
+  TrackerRepository repo, {
+  bool many = false,
+}) async {
+  final now = _fixtureNow;
+  // Read from JSON, so that changing it changes nothing stored.
+  final Backup(:exercises, :gyms, :splits, :sessions) = Backup.fromJson(
+    (await readBackup(repo)).toJson(),
+  );
+  int idOf(String title) => exercises.firstWhere((e) => e.title == title).id;
+  final bench = idOf('Bench Press');
+  final overhead = idOf('Overhead Press');
+  final incline = idOf('Incline Bench Press');
+  final names = {
+    'Overhead Press': 'OHP',
+    if (many) ...{
+      'Romanian Deadlift': 'RDL',
+      'Barbell Row': 'BB Row',
+      'Dumbbell Curl': 'DB Curl',
+      'Face Pull': 'Face Pulls',
+      'Triceps Pushdown': 'Tricep Push-down',
+      'Hammer Curl': 'Dumbbell Hammer Curls',
+      'Dumbbell Row': 'DB Row',
+      'Lat Pulldown': 'Lat Pull Down',
+      'Hack Squat': 'Hack Squats',
+      'Leg Extension': 'Leg Extensions',
+      'Skull Crusher': 'Skullcrushers',
+    },
+  };
+  for (final exercise in exercises) {
+    exercise.title = names[exercise.title] ?? exercise.title;
+  }
+  const newExercises = ['Cable Y Raise', 'Meadows Row', 'Zercher Squat'];
+  for (final (i, title) in newExercises.indexed) {
+    exercises.add(
+      Exercise(
+        title: title,
+        primaryMuscle: [Muscle.sideDelts],
+        equipment: [Equipment.cable],
+      )..id = 9001 + i,
+    );
+  }
+
+  final otherGym = gyms.last
+    ..id = 901
+    ..description = 'Second floor, by the cinema';
+  gyms.add(Gym(name: 'Garage', order: 2)..id = 902);
+
+  List<PlannedSet> plan(int sets, int min, [int? max]) => [
+    for (var i = 0; i < sets; i++)
+      PlannedSet(order: i, minReps: min, maxReps: max),
+  ];
+  final split = splits.first;
+  split.splitDays.first.exercises = [
+    ExerciseItem(exerciseId: bench, sets: plan(3, 5)),
+    ...split.splitDays.first.exercises.skip(1),
+    ExerciseItem(exerciseId: overhead, order: 3, sets: plan(3, 8, 10)),
+  ];
+  splits.add(
+    WorkoutSplit(
+      title: 'Arms Focus',
+      order: 1,
+      splitDays: [
+        WorkoutSplitDay(
+          id: 1,
+          title: 'Arms',
+          order: 0,
+          exercises: [
+            ExerciseItem(exerciseId: idOf('EZ Bar Curl'), sets: plan(3, 10)),
+          ],
+        ),
+      ],
+      lastDayId: 1,
+    )..id = 901,
+  );
+
+  // The ones at the other gym are gone, so that only its name says which
+  // gym it is.
+  sessions.removeWhere((s) => s.gymId != null && s.gymId != gyms.first.id);
+  sessions.firstWhere((s) => s.title == 'Push Day').sets[1].weight = 85;
+  final upper = sessions.firstWhere((s) => s.title == 'Upper Body');
+  upper.sets = [
+    ...upper.sets,
+    for (final reps in const [8.0, 7.0])
+      WorkoutSet(exerciseId: bench, weight: 82.5, reps: reps, order: 9),
+  ];
+  for (var i = 0; i < 32; i++) {
+    final start = now.subtract(Duration(days: 12 + i * 12, hours: 5));
+    sessions.add(
+      WorkoutSession(
+        title: const ['Push', 'Pull', 'Legs'][i % 3],
+        startTime: start,
+        endTime: start.add(const Duration(minutes: 55)),
+        gymId: i.isEven ? otherGym.id : gyms.first.id,
+        sets: [
+          for (var k = 0; k < 6; k++)
+            WorkoutSet(
+              exerciseId: [overhead, 9001 + i % 2, incline][k ~/ 2],
+              weight: 40 + 2.5 * (i % 4),
+              reps: 10,
+              order: k,
+            ),
+        ],
+      )..id = 9001 + i,
+    );
+  }
+  return Backup(
+    exportedAt: now.subtract(const Duration(days: 2)),
+    exercises: exercises,
+    gyms: gyms,
+    splits: splits,
+    sessions: sessions,
+    settings: const {'v': 13},
+  );
+}
+
+/// A friend's version of the split here: other sets, an exercise more, and
+/// another whose name is close to one here.
+const sharedChangesFixture = SplitBundle(
+  splits: [
+    SharedSplit(
+      title: 'Push Pull Legs - Complete Program',
+      description: 'A three-day split for the weekday warrior',
+      days: [
+        SharedDay(
+          title: 'Push Day',
+          description: 'Chest, shoulders, triceps',
+          items: [
+            SharedItem(
+              exercise: 0,
+              sets: [
+                SharedSet(reps: 5),
+                SharedSet(reps: 5),
+                SharedSet(reps: 5),
+              ],
+            ),
+            SharedItem(
+              exercise: 1,
+              sets: [
+                SharedSet(reps: 8, maxReps: 12),
+                SharedSet(reps: 8, maxReps: 12),
+                SharedSet(reps: 8, maxReps: 12),
+              ],
+            ),
+            SharedItem(
+              exercise: 2,
+              sets: [
+                SharedSet(reps: 12, maxReps: 15),
+                SharedSet(reps: 12, maxReps: 15),
+              ],
+            ),
+            SharedItem(
+              exercise: 3,
+              sets: [SharedSet(reps: 15), SharedSet(reps: 15)],
+            ),
+          ],
+        ),
+        SharedDay(
+          title: 'Pull Day - a rather long day title for overflow checks',
+          description: 'Back and biceps',
+          items: [SharedItem(exercise: 1, sets: [])],
+        ),
+      ],
+    ),
+  ],
+  exercises: [
+    SharedExercise(
+      title: 'Bench Press',
+      primaryMuscles: [Muscle.chest],
+      equipment: [Equipment.barbell],
+    ),
+    SharedExercise(
+      title: 'Incline Bench Press',
+      primaryMuscles: [Muscle.upperChest],
+      equipment: [Equipment.barbell],
+    ),
+    SharedExercise(
+      title: 'Tricep Push-down',
+      primaryMuscles: [Muscle.triceps],
+      equipment: [Equipment.cable],
+    ),
+    SharedExercise(
+      title: 'Cable Y Raise',
+      primaryMuscles: [Muscle.sideDelts],
+      equipment: [Equipment.cable],
     ),
   ],
 );

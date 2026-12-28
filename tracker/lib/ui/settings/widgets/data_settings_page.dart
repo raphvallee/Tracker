@@ -7,11 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/data_transfer.dart';
-import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/backup.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/file_export.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
@@ -20,6 +20,7 @@ import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
+import 'package:tracker/ui/import/widgets/import_backup_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
@@ -136,7 +137,6 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     final backup = readBackupFile(bytes);
     final mode = await _askMode(backup);
     if (mode == null || !mounted) return;
-    final settings = SettingsCubit.maybeOf(context);
     // The running workout is not stored yet: neither mode can see it.
     if (context.read<WorkoutCubit>().state.isInProgress) {
       _failed(
@@ -147,12 +147,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     }
     switch (mode) {
       case _RestoreMode.add:
-        final merge = await restoreByAdding(repo, backup);
-        _refreshFactors(repo);
-        _toast(
-          merge.isEmpty ? 'Nothing new to add' : 'Backup added',
-          _mergeSummary(merge),
-        );
+        unawaited(pushTo<void>(context, ImportBackupPage(backup: backup)));
       case _RestoreMode.replace:
         final confirmed = await showConfirmSheet(
           context,
@@ -165,6 +160,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
           tone: ConfirmTone.destructive,
         );
         if (!confirmed || !mounted) return;
+        final settings = SettingsCubit.maybeOf(context);
         final drafts = context.read<SplitDraftsCubit>();
         final workout = context.read<WorkoutCubit>();
         final here = Navigator.of(context);
@@ -174,7 +170,13 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         workout.forgetRestorable();
         if (here.mounted) HomePageSingleton().closeOtherPages(here);
         if (backup.settings case final saved?) settings?.restore(saved);
-        _refreshFactors(repo);
+        // The factors the file carries may be older than its workouts.
+        unawaited(
+          refreshGymFactors(repo).catchError(
+            (Object error, StackTrace stack) =>
+                AppLog.error('gym-factors', error, stack),
+          ),
+        );
         _toast(
           'Backup restored',
           '${_count(backup.sessions.length, 'workout')}, '
@@ -183,14 +185,6 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         );
     }
   });
-
-  /// The factors a restored file carries may be older than its workouts.
-  void _refreshFactors(TrackerRepository repo) => unawaited(
-    refreshGymFactors(repo).catchError(
-      (Object error, StackTrace stack) =>
-          AppLog.error('gym-factors', error, stack),
-    ),
-  );
 
   Future<_RestoreMode?> _askMode(Backup backup) => showFSheet<_RestoreMode>(
     context: context,
@@ -228,9 +222,8 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
                   prefix: const Icon(FLucideIcons.listPlus),
                   title: const Text('Add to what is here'),
                   subtitle: wrappingText(
-                    'Keeps everything on this device and adds the workouts, '
-                    'splits, exercises and gyms it does not have yet. '
-                    'Settings stay as they are.',
+                    'Keeps what is on this device. You choose what comes in '
+                    'and what is merged.',
                   ),
                   onPress: () =>
                       Navigator.of(sheetContext).pop(_RestoreMode.add),
@@ -314,27 +307,3 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
 }
 
 String _count(int n, String noun) => '$n ${n == 1 ? noun : '${noun}s'}';
-
-String _mergeSummary(BackupMerge merge) {
-  final added = <String>[
-    if (merge.sessions.isNotEmpty) _count(merge.sessions.length, 'workout'),
-    if (merge.splits.isNotEmpty) _count(merge.splits.length, 'split'),
-    if (merge.exercises.isNotEmpty) _count(merge.exercises.length, 'exercise'),
-    if (merge.gyms.isNotEmpty) _count(merge.gyms.length, 'gym'),
-    if (merge.updatedGyms.isNotEmpty)
-      'details to ${_count(merge.updatedGyms.length, 'gym')}',
-  ];
-  final numbered = merge.numberedGyms;
-  final addedAs = numbered.isEmpty ? '' : ' Added as ${_and(numbered)}.';
-  final skipped = merge.skippedSessions + merge.skippedSplits;
-  final already = skipped == 0
-      ? ''
-      : '${added.isEmpty ? '' : ' '}${_count(skipped, 'item')} already here '
-            'left as is.';
-  if (added.isEmpty) return 'Everything in it is already here.';
-  return 'Added ${_and(added)}.$addedAs$already';
-}
-
-String _and(List<String> items) => items.length == 1
-    ? items.single
-    : '${items.sublist(0, items.length - 1).join(', ')} and ${items.last}';

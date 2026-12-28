@@ -1,23 +1,23 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show compute;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
-import 'package:tracker/data/services/data_transfer.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/backup.dart';
+import 'package:tracker/domain/services/import_choices.dart';
 import 'package:tracker/domain/services/split_share.dart';
 import 'package:tracker/routing/tab_navigation.dart';
-import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
-import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
-import 'package:tracker/ui/core/ui/max_width.dart';
-import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
+import 'package:tracker/ui/import/view_models/import_cubit.dart';
+import 'package:tracker/ui/import/widgets/import_flow.dart';
+import 'package:tracker/ui/import/widgets/import_question.dart';
+import 'package:tracker/ui/import/widgets/import_words.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/widgets/share_split_sheet.dart';
 
@@ -61,9 +61,9 @@ Future<void> _openSplit<T>(
   }
 }
 
-/// A shared split before it is saved: its days and exercises, the name it
-/// gets here, which exercises are new to this library. Nothing is written
-/// until Import.
+/// A shared split before it is saved: what looks like something here is asked
+/// about first, then come its days and exercises as they will be here.
+/// Nothing is written until Import.
 class ImportSplitPage extends StatefulWidget {
   const ImportSplitPage({super.key, required this.bundle});
 
@@ -73,42 +73,71 @@ class ImportSplitPage extends StatefulWidget {
   State<ImportSplitPage> createState() => _ImportSplitPageState();
 }
 
-class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
-  SplitImportPlan? _plan;
+class _ImportSplitPageState extends State<ImportSplitPage> {
+  late final Backup _incoming = Backup.ofShare(widget.bundle);
   bool _makeCurrent = false;
-  bool _saving = false;
-  bool _didLoad = false;
 
-  // Every split's name, days and exercises in one list, so that only what is
-  // in view is built: a short code can hold hundreds of splits and thousands
-  // of rows.
-  late final List<_Entry> _entries = [
-    for (final (i, split) in widget.bundle.splits.indexed) ...[
-      (split: i, day: null, row: -1),
-      for (final day in split.days) ...[
-        (split: i, day: day, row: -1),
-        for (var row = 0; row < day.items.length; row++)
-          (split: i, day: day, row: row),
-      ],
-    ],
-  ];
+  bool get _several => widget.bundle.splits.length > 1;
 
-  Widget _entry(BuildContext context, SplitImportPlan plan, int i) {
-    final (split: index, :day, :row) = _entries[i];
+  /// Kept while the answers stay the same: a shared code can hold thousands
+  /// of rows.
+  (BackupMerge, _Preview)? _kept;
+
+  _Preview _previewOf(ImportState state) {
+    if (_kept case (final merge, final preview)
+        when identical(merge, state.merge)) {
+      return preview;
+    }
+    final preview = _Preview.of(state);
+    _kept = (state.merge, preview);
+    return preview;
+  }
+
+  List<Widget> _overview(
+    BuildContext context,
+    ImportCubit cubit,
+    ImportState state,
+  ) {
+    final preview = _previewOf(state);
+    return [
+      if (state.merge.questions.isNotEmpty)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 24),
+            child: ImportAnswers(cubit: cubit, state: state),
+          ),
+        ),
+      SliverList.builder(
+        itemCount: preview.entries.length,
+        itemBuilder: (context, i) => _entry(preview, i),
+      ),
+      if (preview.imports)
+        SliverPadding(
+          padding: const EdgeInsets.only(top: 16),
+          sliver: SliverToBoxAdapter(
+            child: _Summary(
+              newExercises: preview.newExercises,
+              makeCurrent: _several ? null : _makeCurrent,
+              onMakeCurrent: (value) => setState(() => _makeCurrent = value),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  Widget _entry(_Preview preview, int i) {
+    final entries = preview.entries;
+    final (split: index, :day, :row) = entries[i];
     if (day == null) {
       return Padding(
         padding: EdgeInsets.only(top: i == 0 ? 0 : 24, bottom: 10),
-        child: _SplitHeading(
-          split: widget.bundle.splits[index],
-          title: plan.titles[index],
-          plan: plan,
-        ),
+        child: _SplitHeading(split: preview.splits[index]),
       );
     }
-    final first = _entries[i - 1].day == null;
+    final first = entries[i - 1].day == null;
     return _CardPiece(
       first: first,
-      last: i == _entries.length - 1 || _entries[i + 1].day == null,
+      last: i == entries.length - 1 || entries[i + 1].day == null,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           12,
@@ -119,161 +148,149 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
         ),
         child: row < 0
             ? _DayHeading(day: day, divided: !first)
-            : _ItemPreview(item: day.items[row], plan: plan),
+            : _ItemPreview(item: day.items[row], preview: preview),
       ),
     );
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_didLoad) return;
-    _didLoad = true;
-    final repo = RepositoryScope.maybeOf(context);
-    if (repo == null) {
-      _plan = planSplitImport(
-        widget.bundle,
-        library: const [],
-        splitTitles: const [],
-      );
-      return;
+  void _imported(BuildContext context, ImportState state, BackupMerge merge) {
+    final settings = SettingsCubit.maybeOf(context);
+    final id = merge.splitIds[_incoming.splits.first.id];
+    if (_makeCurrent && !_several && id != null && settings != null) {
+      settings.setCurrentSplit(id, previous: settings.state.currentSplitId);
     }
-    unawaited(refreshData());
-  }
-
-  // What is new and what its name is taken by follow the library.
-  @override
-  List<Stream<void>> dataChanges(TrackerRepository repo) => [
-    repo.exercises.watchChanges(),
-    repo.splits.watchChanges(),
-  ];
-
-  @override
-  Future<void> refreshData() async {
-    final repo = RepositoryScope.maybeOf(context);
-    // Its own import changes both: the page is then on its way out.
-    if (repo == null || _saving) return;
-    final plan = await planImport(repo, widget.bundle);
-    if (mounted && !_saving) setState(() => _plan = plan);
-  }
-
-  Future<void> _import() async {
-    final repo = RepositoryScope.maybeOf(context);
-    if (_plan == null || repo == null || _saving) return;
-    setState(() => _saving = true);
-    try {
-      // Planned again: the library may have changed since the preview.
-      final plan = await planImport(repo, widget.bundle);
-      final ids = await importSplits(repo, plan);
-      if (!mounted) return;
-      final settings = SettingsCubit.maybeOf(context);
-      if (_makeCurrent && ids.length == 1 && settings != null) {
-        settings.setCurrentSplit(
-          ids.single,
-          previous: settings.state.currentSplitId,
-        );
-      }
-      showToast(
-        context,
-        ids.length == 1
-            ? 'Added ${plan.titles.single} to your splits'
-            : 'Added ${ids.length} splits',
-        duration: const Duration(seconds: 3),
-      );
-      // Only this page: it may have been left while it saved, or another share
-      // may have opened over it.
-      final route = ModalRoute.of(context);
-      if (route != null && route.isCurrent) {
-        Navigator.of(context).pop();
-      } else if (route != null && route.isActive) {
-        Navigator.of(context).removeRoute(route);
-      }
-    } catch (error, stackTrace) {
-      AppLog.error('import-split', error, stackTrace);
-      if (!mounted) return;
-      setState(() => _saving = false);
-      showFailureToast(context, 'Could not import the split.');
-    }
+    final split = [
+      ...merge.splits,
+      ...merge.changedSplits,
+    ].where((split) => split.id == id).firstOrNull;
+    final added = merge.changedSplits.isEmpty;
+    showToast(
+      context,
+      _several || split == null
+          ? added
+                ? 'Added ${merge.splits.length} splits'
+                : 'Splits imported'
+          : added
+          ? 'Added ${split.title} to your splits'
+          : 'Updated ${split.title}',
+      description: _several && !added
+          ? importSentence(state, done: true)
+          : null,
+      duration: const Duration(seconds: 3),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final plan = _plan;
-    final bundle = widget.bundle;
-    final several = bundle.splits.length > 1;
-    return Column(
-      children: <Widget>[
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              // As wide as [MaxWidth] lets the rest of the page be.
-              final side = math.max(
-                16.0,
-                (constraints.maxWidth - MaxWidth.defaultMaxWidth) / 2,
-              );
-              return CustomScrollView(
-                slivers: <Widget>[
-                  CustomAppBar(
-                    context,
-                    title: several ? 'Import splits' : 'Import split',
-                  ),
-                  if (plan != null) ...[
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(side, 4, side, 16),
-                      sliver: SliverList.builder(
-                        itemCount: _entries.length,
-                        itemBuilder: (context, i) => _entry(context, plan, i),
-                      ),
-                    ),
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(side, 0, side, 24),
-                      sliver: SliverToBoxAdapter(
-                        child: _Summary(
-                          plan: plan,
-                          makeCurrent: several ? null : _makeCurrent,
-                          onMakeCurrent: (value) =>
-                              setState(() => _makeCurrent = value),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              );
-            },
-          ),
-        ),
-        SafeArea(
-          top: false,
-          child: MaxWidth(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: FButton(
-                      variant: .outline,
-                      onPress: _saving
-                          ? null
-                          : () => Navigator.of(context).maybePop(),
-                      child: const Text('Cancel'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 2,
-                    child: FButton(
-                      onPress: plan == null || _saving ? null : _import,
-                      child: Text(several ? 'Import splits' : 'Import split'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
+    final title = _several ? 'Import splits' : 'Import split';
+    return ImportFlow(
+      incoming: _incoming,
+      title: title,
+      importLabel: title,
+      overview: _overview,
+      onImported: _imported,
     );
   }
+}
+
+/// A split of the page: as it will be here, and what is said about it.
+typedef _PreviewSplit = ({SharedSplit split, String about});
+
+/// The shared splits as they come out with the answers as they are.
+class _Preview {
+  _Preview({
+    required this.splits,
+    required this.exercises,
+    required this.newExercises,
+    required this.imports,
+  });
+
+  factory _Preview.of(ImportState state) {
+    final merge = state.merge;
+    final questions = {
+      for (final question in merge.questions)
+        if (question is SplitQuestion) question.id: question,
+    };
+    final written = {
+      for (final split in [...merge.splits, ...merge.changedSplits])
+        split.id: split,
+    };
+    final library = {
+      for (final exercise in [
+        ...state.current.exercises,
+        ...merge.changedExercises,
+        ...merge.exercises,
+      ])
+        exercise.id: exercise,
+    };
+    // One that stays as it is only says so.
+    final results = [
+      for (final split in state.incoming.splits)
+        written[merge.splitIds[split.id]] ??
+            WorkoutSplit(title: questions[split.id]?.mine.title ?? split.title),
+    ];
+    final bundle = SplitBundle.of(results, library);
+    return _Preview(
+      splits: [
+        for (final (i, split) in state.incoming.splits.indexed)
+          (
+            split: bundle.splits[i],
+            about: switch (questions[split.id]) {
+              SplitQuestion(pick: ImportPick.mine) =>
+                'Yours stays as it is. Nothing is imported.',
+              SplitQuestion(pick: ImportPick.merge) =>
+                'Yours, with what you chose from the shared one.',
+              SplitQuestion(pick: ImportPick.theirs) =>
+                'The shared plan takes the place of yours. Past workouts '
+                    'stay.',
+              _ when bundle.splits[i].title != split.title =>
+                'You already have a split called ${split.title}, so this '
+                    'one is saved as ${bundle.splits[i].title}.',
+              _ => bundleSummary(
+                SplitBundle(
+                  splits: [bundle.splits[i]],
+                  exercises: bundle.exercises,
+                ),
+              ),
+            },
+          ),
+      ],
+      exercises: bundle.exercises,
+      newExercises: {
+        for (final exercise in merge.exercises)
+          nameAndKind(exercise.title, exercise.timed): exercise.title,
+      },
+      imports: written.isNotEmpty,
+    );
+  }
+
+  final List<_PreviewSplit> splits;
+
+  /// What the rows' exercise numbers name.
+  final List<SharedExercise> exercises;
+
+  /// The exercises that come with the splits: name and kind, and the name.
+  final Map<(String, bool), String> newExercises;
+
+  /// Whether any split is written.
+  final bool imports;
+
+  bool isNew(SharedExercise exercise) =>
+      newExercises.containsKey(nameAndKind(exercise.title, exercise.timed));
+
+  // Every split's name, days and exercises in one list, so that only what is
+  // in view is built: a short code can hold hundreds of splits and thousands
+  // of rows.
+  late final List<_Entry> entries = [
+    for (final (i, (:split, about: _)) in splits.indexed) ...[
+      (split: i, day: null, row: -1),
+      for (final day in split.days) ...[
+        (split: i, day: day, row: -1),
+        for (var row = 0; row < day.items.length; row++)
+          (split: i, day: day, row: row),
+      ],
+    ],
+  ];
 }
 
 /// A line of the page: a split's name (no day), a day's name (no row), or a
@@ -351,21 +368,15 @@ class _CardPiecePainter extends CustomPainter {
 }
 
 class _SplitHeading extends StatelessWidget {
-  const _SplitHeading({
-    required this.split,
-    required this.title,
-    required this.plan,
-  });
+  const _SplitHeading({required this.split});
 
-  final SharedSplit split;
-  final String title;
-  final SplitImportPlan plan;
+  final _PreviewSplit split;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final muted = theme.colors.mutedForeground;
-    final renamed = title != split.title;
+    final (split: SharedSplit(:title, :description), :about) = split;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -375,27 +386,12 @@ class _SplitHeading extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          renamed
-              ? 'You already have a split called ${split.title}, so this '
-                    'one is saved as $title.'
-              : bundleSummary(
-                  SplitBundle(
-                    splits: [split],
-                    exercises: plan.bundle.exercises,
-                  ),
-                ),
-          style: theme.typography.body.xs.copyWith(color: muted),
+          about,
+          style: theme.typography.body.xs.copyWith(color: muted, height: 1.35),
         ),
-        if (split.description.isNotEmpty) ...[
+        if (description.isNotEmpty) ...[
           const SizedBox(height: 6),
-          Text(split.description, style: theme.typography.body.sm),
-        ],
-        if (split.days.isEmpty) ...[
-          const SizedBox(height: 10),
-          Text(
-            'No days yet.',
-            style: theme.typography.body.sm.copyWith(color: muted),
-          ),
+          Text(description, style: theme.typography.body.sm),
         ],
       ],
     );
@@ -445,14 +441,18 @@ class _DayHeading extends StatelessWidget {
 }
 
 class _ItemPreview extends StatelessWidget {
-  const _ItemPreview({required this.item, required this.plan});
+  const _ItemPreview({required this.item, required this.preview});
 
   final SharedItem item;
-  final SplitImportPlan plan;
+  final _Preview preview;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final exercise = switch (item.exercise) {
+      final index? => preview.exercises[index],
+      null => null,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -462,7 +462,7 @@ class _ItemPreview extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             Text(
-              item.movement?.label ?? plan.titleOf(item.exercise!),
+              item.movement?.label ?? exercise!.title,
               style: theme.typography.body.sm.copyWith(
                 fontWeight: FontWeight.w600,
                 height: 1.4,
@@ -470,7 +470,7 @@ class _ItemPreview extends StatelessWidget {
             ),
             if (item.movement != null)
               FBadge(variant: .outline, child: const Text('Your choice'))
-            else if (plan.isNew(item.exercise!))
+            else if (preview.isNew(exercise!))
               FBadge(variant: .outline, child: const Text('New exercise')),
           ],
         ),
@@ -478,12 +478,7 @@ class _ItemPreview extends StatelessWidget {
         for (final (i, line) in setLines(item.sets).indexed)
           Padding(
             padding: EdgeInsets.only(top: i == 0 ? 0 : 3),
-            child: _SetLine(
-              line: line,
-              timed:
-                  item.exercise != null &&
-                  plan.bundle.exercises[item.exercise!].timed,
-            ),
+            child: _SetLine(line: line, timed: exercise?.timed ?? false),
           ),
       ],
     );
@@ -544,12 +539,12 @@ class _SetLine extends StatelessWidget {
 
 class _Summary extends StatelessWidget {
   const _Summary({
-    required this.plan,
+    required this.newExercises,
     required this.makeCurrent,
     required this.onMakeCurrent,
   });
 
-  final SplitImportPlan plan;
+  final Map<(String, bool), String> newExercises;
 
   /// Null when importing several splits: none of them is made current.
   final bool? makeCurrent;
@@ -557,7 +552,7 @@ class _Summary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final names = [for (final index in plan.newExercises) plan.titleOf(index)];
+    final names = [...newExercises.values];
     final current = makeCurrent;
     return FCard(
       child: FItemGroup(
@@ -573,9 +568,8 @@ class _Summary extends StatelessWidget {
             ),
             subtitle: wrappingText(
               names.isEmpty
-                  ? 'Matched to yours by name.'
-                  : '${_list(names)} will be added. The rest match yours by '
-                        'name.',
+                  ? 'Matched to yours.'
+                  : '${_list(names)} will be added.',
             ),
           ),
           if (current != null)
@@ -594,11 +588,7 @@ class _Summary extends StatelessWidget {
 }
 
 String _list(List<String> names) {
-  if (names.length <= 4) {
-    if (names.length == 1) return names.single;
-    return '${names.sublist(0, names.length - 1).join(', ')} and '
-        '${names.last}';
-  }
+  if (names.length <= 4) return listed(names);
   return '${names.take(3).join(', ')} and ${names.length - 3} more';
 }
 
