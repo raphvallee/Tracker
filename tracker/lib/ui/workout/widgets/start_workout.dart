@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tracker/data/services/app_log.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/split_draft.dart';
@@ -85,7 +86,7 @@ List<PlanExercise> planOf(
       else
         PlanExercise(
           exerciseId: exercise.exerciseId ?? 0,
-          name: exercise.nameWith((id) => names[id] ?? 'Exercise $id'),
+          name: exercise.nameWith((id) => names[id] ?? unknownExerciseName),
           order: i,
           sets: [
             for (final (k, set) in exercise.sets.indexed) set.toPlanned(k),

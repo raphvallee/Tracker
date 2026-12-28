@@ -8,8 +8,8 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/active_hold.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
-import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/superset.dart';
@@ -777,7 +777,7 @@ class WorkoutSnapshot {
       for (final (i, set) in saved.indexed)
         ActiveSet(
           exerciseId: set.exerciseId,
-          exerciseName: known[set.exerciseId] ?? 'Exercise ${set.exerciseId}',
+          exerciseName: known[set.exerciseId] ?? unknownExerciseName,
           weight: set.weight,
           reps: set.reps,
           type: set.type,

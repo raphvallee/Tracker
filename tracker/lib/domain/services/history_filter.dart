@@ -38,7 +38,7 @@ class HistoryEntry {
       title: session.title,
       splitId: session.splitId,
       dayId: session.splitId == null ? null : session.splitDayId,
-      gymId: session.gymId,
+      gymId: gymName == null ? null : session.gymId,
       exerciseIds: exerciseIds,
       workingSets: workingSetCount(session.sets),
       words: {
@@ -66,12 +66,11 @@ class HistoryEntry {
   /// Every word it can be searched by.
   final Set<String> words;
 
-  /// How long it took, in whole minutes; null while it has no end.
+  /// How long it took, in whole minutes; null when unknown
+  /// (see [sessionLength]).
   int? get minutes {
-    final end = this.end;
-    if (end == null) return null;
-    final length = end.difference(start).inMinutes;
-    return length < 0 ? 0 : length;
+    final length = sessionLength(start, end)?.inMinutes;
+    return length == null || length >= 0 ? length : 0;
   }
 }
 
@@ -122,7 +121,9 @@ class HistoryFilter {
 
   /// Exercises a workout must all hold.
   final Set<int> exerciseIds;
-  final Set<int> gymIds;
+
+  /// Gyms to show; null stands for workouts at no gym on the list.
+  final Set<int?> gymIds;
 
   static const HistoryFilter none = HistoryFilter();
 
@@ -216,7 +217,7 @@ class HistoryFilter {
     Object? from = _keep,
     Object? to = _keep,
     Set<int>? exerciseIds,
-    Set<int>? gymIds,
+    Set<int?>? gymIds,
   }) => HistoryFilter(
     splitIds: splitIds ?? this.splitIds,
     days: days ?? this.days,

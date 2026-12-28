@@ -22,6 +22,7 @@ import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
@@ -275,6 +276,8 @@ class _NewExercisePageState extends State<NewExercisePage> {
   Set<Muscle> get _shownSecondary => _secondary.difference(_primary);
 
   Future<void> _save() async {
+    // The button is disabled only from the next frame on.
+    if (_saving) return;
     setState(() {
       _duplicateError = null;
       _saveAttempted = true;
@@ -286,33 +289,43 @@ class _NewExercisePageState extends State<NewExercisePage> {
     // A name left as it was is not checked: two stored exercises may already
     // share it, and editing either must still save.
     final old = widget.exercise?.title;
-    final duplicate = old != null && normalizedName(old) == normalizedName(name)
-        ? null
-        : await repo?.exercises.getByTitle(
-            name,
-            excludeId: widget.exercise?.id,
-          );
+    final renamed = old == null || normalizedName(old) != normalizedName(name);
+    final wasTimed = widget.exercise?.timed;
+    final flipped = wasTimed != null && wasTimed != _timed;
+    setState(() => _saving = true);
+    Exercise? duplicate;
+    var locked = false;
+    List<ExerciseMachine>? machines;
+    final checked = await tryWrite(context, 'exercise-editor', () async {
+      if (renamed) {
+        duplicate = await repo?.exercises.getByTitle(
+          name,
+          excludeId: widget.exercise?.id,
+        );
+      }
+      if (duplicate != null) return;
+      // A set can have been logged since the page opened.
+      locked = flipped && await _checkLogged();
+      // Its machines may have changed since this page was opened.
+      if (widget.exercise case final saved? when !locked) {
+        machines = (await repo?.exercises.getById(saved.id))?.machines;
+      }
+    });
+    if (!mounted) return;
+    if (!checked || duplicate != null || locked) {
+      setState(() {
+        _saving = false;
+        if (locked) _timed = wasTimed!;
+      });
+    }
+    if (!checked || locked) return;
     if (duplicate != null) {
-      setState(() => _duplicateError = '"${duplicate.title}" already exists.');
+      final title = duplicate!.title;
+      setState(() => _duplicateError = '"$title" already exists.');
       _formKey.currentState!.validate();
       return;
     }
 
-    final wasTimed = widget.exercise?.timed;
-    final flipped = wasTimed != null && wasTimed != _timed;
-    // A set can have been logged since the page opened.
-    if (flipped && await _checkLogged()) {
-      if (mounted) setState(() => _timed = wasTimed);
-      return;
-    }
-    if (!mounted) return;
-
-    setState(() => _saving = true);
-    // Its machines may have changed since this page was opened.
-    final machines = widget.exercise == null
-        ? null
-        : (await repo?.exercises.getById(widget.exercise!.id))?.machines;
-    if (!mounted) return;
     final target = retargetFor(context, from: wasTimed ?? _timed, to: _timed);
     // Read now: a saved change must reach them even from a closed page.
     final drafts = context.read<SplitDraftsCubit?>();
@@ -367,6 +380,10 @@ class _NewExercisePageState extends State<NewExercisePage> {
         training?.retarget(exercise.id, target);
       }
       if (!mounted) return;
+      // Before the route check: a form only covered must not stay dead.
+      setState(() => _saving = false);
+      // Gone back during the write: a pop would close the page beneath.
+      if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
       Navigator.of(context).pop(exercise);
     } catch (error, stackTrace) {
       AppLog.error('exercise-editor', error, stackTrace);
@@ -496,12 +513,19 @@ class _NewExercisePageState extends State<NewExercisePage> {
       cancelLabel: referenced ? 'Close' : 'Keep exercise',
       tone: ConfirmTone.destructive,
     );
-    if (confirmed == true) {
-      await repo.exercises.delete(exercise.id);
-      drafts?.forgetExercise(exercise.id);
-      settings?.forgetExercise(exercise.id);
-      if (mounted) Navigator.of(context).pop();
-    }
+    if (confirmed != true || !mounted) return;
+    final deleted = await tryWrite(
+      context,
+      'exercise-delete',
+      () => repo.exercises.delete(exercise.id),
+      message: 'Could not delete the exercise.',
+    );
+    if (!deleted) return;
+    drafts?.forgetExercise(exercise.id);
+    settings?.forgetExercise(exercise.id);
+    // Gone back during the delete: a pop would close the page beneath.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    Navigator.of(context).pop();
   }
 
   /// The lists of muscles and equipment, as last built.

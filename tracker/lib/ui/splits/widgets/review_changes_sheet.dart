@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/services/app_log.dart';
+import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/split_diff.dart';
@@ -62,7 +63,7 @@ class _ReviewChanges extends StatefulWidget {
 class _ReviewChangesState extends State<_ReviewChanges> {
   bool _saving = false;
 
-  String _nameOf(int id) => widget.names[id] ?? 'Exercise $id';
+  String _nameOf(int id) => widget.names[id] ?? unknownExerciseName;
 
   Future<void> _save(SplitDraftsCubit drafts) async {
     setState(() => _saving = true);

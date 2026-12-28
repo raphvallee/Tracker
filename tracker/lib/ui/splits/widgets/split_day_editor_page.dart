@@ -242,7 +242,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     (day) => day.updateExercise(index, change),
   );
 
-  String _nameOf(int id) => _names[id] ?? 'Exercise $id';
+  String _nameOf(int id) => _names[id] ?? unknownExerciseName;
 
   /// Says why nothing more can be added.
   void _full(String what) => showFToast(context: context, title: Text(what));

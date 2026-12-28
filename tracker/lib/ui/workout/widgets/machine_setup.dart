@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/try_write.dart';
 
 /// How a machine is set up at the workout's gym ("Seat 4, back pad 2"),
 /// under the exercise's name: a tap edits it. Without a note, a quiet line
@@ -153,14 +154,29 @@ class _MachineSetupSheetState extends State<MachineSetupSheet> {
     super.dispose();
   }
 
+  /// Set while the setup is written: a second tap would close the page
+  /// beneath the sheet too.
+  bool _saving = false;
+
   Future<void> _save() async {
-    await RepositoryScope.maybeOf(context)?.gyms.setMachineSetup(
-      widget.gymId,
-      widget.exerciseId,
-      _note.text,
-      setupId: setupIdOf(widget.machine),
+    if (_saving) return;
+    _saving = true;
+    final repo = RepositoryScope.maybeOf(context);
+    final saved = await tryWrite(
+      context,
+      'machine-setup',
+      () async => repo?.gyms.setMachineSetup(
+        widget.gymId,
+        widget.exerciseId,
+        _note.text,
+        setupId: setupIdOf(widget.machine),
+      ),
     );
-    if (mounted) Navigator.of(context).pop();
+    // Before the route check: a sheet only covered must not stay dead.
+    _saving = false;
+    // Swiped away during the write: a pop would close the page beneath.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    if (saved) Navigator.of(context).pop();
   }
 
   @override

@@ -1133,9 +1133,10 @@ Map<String, dynamic> _sessionJson(WorkoutSession s) => {
 WorkoutSession _sessionFrom(Object? json) {
   final map = _map(json);
   final end = map['endTime'];
-  return WorkoutSession(
+  final start = _parseTime(map['startTime']);
+  final session = WorkoutSession(
     title: _string(map['title']),
-    startTime: _parseTime(map['startTime']),
+    startTime: start,
     endTime: end == null ? null : _parseTime(end),
     gymId: _intOrNull(map['gymId']),
     splitId: _intOrNull(map['splitId']),
@@ -1159,6 +1160,13 @@ WorkoutSession _sessionFrom(Object? json) {
         ),
     ],
   )..id = _int(map['id']);
+  // A stored workout is finished. A file without an end gets the last moment
+  // it shows, so that no screen leaves the workout out.
+  session.endTime ??= session.sets
+      .map((set) => set.loggedAt)
+      .whereType<DateTime>()
+      .fold<DateTime>(start, (last, at) => at.isAfter(last) ? at : last);
+  return session;
 }
 
 // -- Schema -------------------------------------------------------------------

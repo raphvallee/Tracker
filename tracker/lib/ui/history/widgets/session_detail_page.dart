@@ -132,8 +132,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
     setState(() => _gymName = gym?.name);
   }
 
-  String _nameOf(int exerciseId) =>
-      _names[exerciseId] ?? 'Exercise $exerciseId';
+  String _nameOf(int exerciseId) => _names[exerciseId] ?? unknownExerciseName;
 
   Future<void> _edit() async {
     final result = await pushTo<SessionEditResult>(

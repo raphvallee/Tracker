@@ -140,7 +140,7 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
     _set(
       _filter.copyWith(
         splitIds: splitIds,
-        days: kept.isEmpty
+        days: splitIds.isEmpty
             ? _filter.days
             : {
                 for (final day in _filter.days)
@@ -520,7 +520,7 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                   ),
                 ),
               ),
-            if (data.gymsByUse.length > 1)
+            if (data.gymsByUse.length + (data.hasOtherGym ? 1 : 0) > 1)
               _later(
                 FilterPart.gym,
                 3,
@@ -546,6 +546,16 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                             onPress: () => _set(
                               _filter.copyWith(
                                 gymIds: _toggled(_filter.gymIds, id),
+                              ),
+                            ),
+                          ),
+                        if (data.hasOtherGym)
+                          _Choice(
+                            label: 'Other gym',
+                            selected: _filter.gymIds.contains(null),
+                            onPress: () => _set(
+                              _filter.copyWith(
+                                gymIds: _toggled(_filter.gymIds, null),
                               ),
                             ),
                           ),

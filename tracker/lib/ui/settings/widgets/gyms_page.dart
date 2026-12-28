@@ -12,6 +12,7 @@ import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
@@ -70,10 +71,10 @@ class _GymsPageState extends State<GymsPage> {
       title: 'New gym',
       initial: Gym(name: '', order: nextOrder, isPrimary: gyms.isEmpty),
       getExistingGyms: repo?.gyms.getAll,
+      save: repo?.gyms.put,
     );
-    if (created != null && repo != null) {
-      await repo.gyms.put(created.gym);
-      if (mounted) await askPastWorkoutsGym(context, created.gym);
+    if (created != null && mounted) {
+      await askPastWorkoutsGym(context, created.gym);
     }
   }
 
@@ -86,6 +87,7 @@ class _GymsPageState extends State<GymsPage> {
       title: 'Edit gym',
       initial: gym,
       getExistingGyms: repo?.gyms.getAll,
+      save: repo?.gyms.put,
       missing: [
         for (final exercise in library)
           if (gym.unavailableExercises.contains(exercise.id)) exercise,
@@ -103,12 +105,12 @@ class _GymsPageState extends State<GymsPage> {
     );
     if (edit == null || repo == null) return;
     if (edit.action == GymAction.delete) return _deleteGym(gym);
-    await repo.gyms.put(edit.gym);
+    if (!mounted) return;
     switch (edit.action) {
       case GymAction.makeHome:
-        await _makeHome(edit.gym);
+        await tryWrite(context, 'gym-home', () => _makeHome(edit.gym));
       case GymAction.estimate:
-        await _estimate(edit.gym);
+        await tryWrite(context, 'gym-estimate', () => _estimate(edit.gym));
       case GymAction.delete || null:
         break;
     }
@@ -154,9 +156,13 @@ class _GymsPageState extends State<GymsPage> {
       cancelLabel: 'Keep gym',
       tone: ConfirmTone.destructive,
     );
-    if (confirmed) {
-      await repo.gyms.delete(gym.id);
-    }
+    if (!confirmed || !mounted) return;
+    await tryWrite(
+      context,
+      'gym-delete',
+      () => repo.gyms.delete(gym.id),
+      message: 'Could not delete the gym.',
+    );
   }
 
   void _snack(String message) {

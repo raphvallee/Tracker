@@ -89,5 +89,5 @@ class GymRepository {
   Stream<void> watchChanges() => _isar.gyms.watchLazy();
 
   Stream<List<Gym>> watchAll() =>
-      _isar.gyms.where().watch(fireImmediately: true);
+      _isar.gyms.where().sortByOrder().watch(fireImmediately: true);
 }

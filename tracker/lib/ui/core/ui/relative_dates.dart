@@ -136,7 +136,8 @@ String timeRangeLabel(
   DateTime? now,
 }) {
   final from = dateTimeLabel(start, format, now: now);
-  if (end == null) return from;
+  // An end equal to the start was never measured (see sessionLength).
+  if (end == null || end == start) return from;
   final sameDay =
       end.year == start.year &&
       end.month == start.month &&

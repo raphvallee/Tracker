@@ -59,7 +59,7 @@ class AnalyticsData {
     for (final exercise in exercises) exercise.id: exercise.title,
   };
 
-  String exerciseName(int id) => _exerciseNames[id] ?? 'Exercise';
+  String exerciseName(int id) => _exerciseNames[id] ?? unknownExerciseName;
 
   late final Set<int> _timed = {
     for (final exercise in exercises)
