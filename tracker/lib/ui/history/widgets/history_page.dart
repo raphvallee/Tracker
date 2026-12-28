@@ -105,6 +105,10 @@ class _HistoryPageState extends State<HistoryPage> {
   /// Sessions read so far, by page of [_pageSize] rows.
   final Map<int, List<WorkoutSession?>> _pages = {};
 
+  /// Pages of rows that could not be read. [_load] tries them again: left to
+  /// the rows, its success would take the error away for a frame each time.
+  final Set<int> _unreadPages = {};
+
   /// Exercise names of the sessions read so far.
   final Map<int, String> _names = {};
 
@@ -271,6 +275,16 @@ class _HistoryPageState extends State<HistoryPage> {
           ? all
           : repo.sessions.since(blockStart).getTimelineSync();
       final count = math.min(timeline.ids.length, timeline.starts.length);
+      for (final page in _unreadPages) {
+        final sessions = repo.sessions.getByIdsSync(
+          _idsOfPage(page, timeline.ids),
+        );
+        repo.exercises.getTitlesSync({
+          for (final session in sessions)
+            if (session != null)
+              for (final set in session.sets) set.exerciseId,
+        });
+      }
       final earlier = blockStart == null
           ? 0
           : all.starts.where((start) => start.isBefore(blockStart)).length;
@@ -282,6 +296,7 @@ class _HistoryPageState extends State<HistoryPage> {
       _earlierCount = earlier;
       _blockCount = showEarlier ? count - earlier : count;
       _pages.clear();
+      _unreadPages.clear();
       _names.clear();
       _error = null;
     } on Object catch (error, stackTrace) {
@@ -422,11 +437,13 @@ class _HistoryPageState extends State<HistoryPage> {
     return at < sessions.length ? sessions[at] : null;
   }
 
+  static List<int> _idsOfPage(int page, List<int> ids) =>
+      ids.skip(page * _pageSize).take(_pageSize).toList();
+
   List<WorkoutSession?> _readPage(int page) {
     final repo = _repo;
     if (repo == null) return const [];
-    final from = page * _pageSize;
-    final ids = _ids.sublist(from, math.min(from + _pageSize, _ids.length));
+    final ids = _idsOfPage(page, _ids);
     try {
       final sessions = repo.sessions.getByIdsSync(ids);
       final missing = <int>{
@@ -443,6 +460,7 @@ class _HistoryPageState extends State<HistoryPage> {
       }
       return sessions;
     } on Object catch (error, stackTrace) {
+      _unreadPages.add(page);
       // Read while the list builds: said right after, with a Retry.
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _onLoadError(error, stackTrace),
@@ -662,13 +680,7 @@ class _HistoryPageState extends State<HistoryPage> {
             child: Column(
               children: <Widget>[
                 const _RestoreSlot(),
-                if (_error != null)
-                  _loadError(
-                    nothing
-                        ? 'Could not load your history. Your workouts are '
-                              'still saved.'
-                        : 'Could not refresh your history.',
-                  ),
+                if (_error != null) _loadError(stale: !nothing),
               ],
             ),
           ),
@@ -733,9 +745,14 @@ class _HistoryPageState extends State<HistoryPage> {
     );
   }
 
-  Widget _loadError(String message) => Padding(
+  Widget _loadError({required bool stale}) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-    child: LoadError(message: message, onRetry: _reload),
+    child: LoadError(
+      what: 'your history',
+      stale: stale,
+      note: stale ? null : 'Your workouts are still saved.',
+      onRetry: _reload,
+    ),
   );
 
   Widget _buildSearch(BuildContext context, _Metrics metrics) {
@@ -763,14 +780,7 @@ class _HistoryPageState extends State<HistoryPage> {
           ),
           if (failed)
             SliverToBoxAdapter(
-              child: MaxWidth(
-                child: _loadError(
-                  unread
-                      ? 'Could not search your history. Your workouts are '
-                            'still saved.'
-                      : 'Could not refresh your history.',
-                ),
-              ),
+              child: MaxWidth(child: _loadError(stale: !unread)),
             ),
           // Grows in with the first search instead of pushing the results
           // down in one frame, and shrinks away when it is cleared.

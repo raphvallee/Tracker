@@ -123,9 +123,15 @@ short because the room was not there yet.
 | A panel sliding in and out (sheet, bar) | 240 ms in, 170 ms out | `easeOutCubic` in, `easeInCubic` out |
 | The keypad sliding in and out | 240 ms in, 250 ms out | `easeOutCubic` in, `Motion.leave` out: seen all the way down |
 | Room opening and closing (`AnimatedReveal`) | 320 ms in, 240 ms out | `easeOutCubic` |
+| A try to read again (`Motion.attempt`), then failing | 900 ms at least, then 320 ms | `easeOutCubic` up, `easeInCubic` down |
 | A PR filling its row (`Motion.record`) | 480 ms, starting 30 % in | `easeOutCubic`, reverse `easeInCubic` |
 
-A PR is the one motion made to be watched: the row folds as any logged set
+A failed read is over within a frame, which looks as if Retry did nothing. So
+`LoadError` shows each retry for 900 ms before it says it failed, with a haptic.
+Only a failure is held back: what a retry reads is shown as soon as it is there.
+The first failure stands still, as nobody asked for a try yet.
+
+A PR is the one motion made only to be watched: the row folds as any logged set
 does, then fills from its start as the plan bar fills, each number turning as
 the edge passes it. When a heavier set takes the PR over, one row drains as
 the other fills. It only plays for a set lifted now, never as a page loads.

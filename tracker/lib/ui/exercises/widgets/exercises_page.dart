@@ -147,10 +147,7 @@ class _ExercisesPageState extends State<ExercisesPage>
           sliver: SliverToBoxAdapter(
             child: MaxWidth(
               child: _failed && library.isEmpty
-                  ? LoadError(
-                      message: 'Could not load your exercises.',
-                      onRetry: refreshData,
-                    )
+                  ? LoadError(what: 'your exercises', onRetry: refreshData)
                   : !_loaded
                   ? const SizedBox.shrink()
                   : library.isEmpty
@@ -160,7 +157,8 @@ class _ExercisesPageState extends State<ExercisesPage>
                       children: <Widget>[
                         if (_failed) ...[
                           LoadError(
-                            message: 'Could not refresh your exercises.',
+                            what: 'your exercises',
+                            stale: true,
                             onRetry: refreshData,
                           ),
                           const SizedBox(height: 12),

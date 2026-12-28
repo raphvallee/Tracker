@@ -29,25 +29,28 @@ class FeedCubit extends Cubit<FeedState> {
   int _limit = 3;
   int _reads = 0;
 
-  void load({int limit = 3, DateTime? blockStart}) {
+  /// Done once the first read has worked or failed.
+  Future<void> load({int limit = 3, DateTime? blockStart}) async {
     final repo = repository;
     if (repo == null) return;
-    // Another block's workouts are not the ones asked for.
-    if (blockStart != _blockStart || state.sessions.isEmpty) {
+    // Another block's workouts are not the ones asked for. A failed read
+    // stays said while it is tried again.
+    if (blockStart != _blockStart ||
+        (state.sessions.isEmpty && state.status != FeedStatus.error)) {
       emit(const FeedState());
     }
     _limit = limit;
     _blockStart = blockStart;
-    unawaited(_subscribe(repo, limit, blockStart));
+    await _subscribe(repo, limit, blockStart);
   }
 
-  void retry() => load(limit: _limit, blockStart: _blockStart);
+  Future<void> retry() => load(limit: _limit, blockStart: _blockStart);
 
   /// Re-subscribes scoped to a new training block start (null reads
   /// everything), unless it is the one already in view.
   void setBlockStart(DateTime? blockStart) {
     if (blockStart == _blockStart && _subscription != null) return;
-    load(limit: _limit, blockStart: blockStart);
+    unawaited(load(limit: _limit, blockStart: blockStart));
   }
 
   Future<void> _subscribe(
@@ -59,19 +62,28 @@ class FeedCubit extends Cubit<FeedState> {
     await _subscription?.cancel();
     if (isClosed || read != _reads) return;
     _subscription = null;
+    final first = Completer<void>();
+    void answered() {
+      if (!first.isCompleted) first.complete();
+    }
+
     try {
       final sessionsRepo = blockStart == null
           ? repo.sessions
           : repo.sessions.since(blockStart);
       final stream = sessionsRepo.watchRecent(limit: limit);
       _subscription = stream.listen(
-        (sessions) =>
-            emit(FeedState(status: FeedStatus.ready, sessions: sessions)),
+        (sessions) {
+          emit(FeedState(status: FeedStatus.ready, sessions: sessions));
+          answered();
+        },
         onError: (Object error, StackTrace stackTrace) {
           AppLog.error('feed', error, stackTrace);
           emit(FeedState(status: FeedStatus.error, sessions: state.sessions));
+          answered();
         },
       );
+      await first.future;
     } catch (error, stackTrace) {
       AppLog.error('feed', error, stackTrace);
       emit(FeedState(status: FeedStatus.error, sessions: state.sessions));

@@ -274,10 +274,7 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
                                 onHere: () => _itIsHere(gymId),
                               ),
                             if (_failed && loaded == null)
-                              LoadError(
-                                message: 'Could not load the exercises.',
-                                onRetry: _load,
-                              ),
+                              LoadError(what: 'the exercises', onRetry: _load),
                             if (picks != null && picks.isEmpty)
                               NoSwapPicks(movement: pattern?.inSentence),
                             ExerciseOptions(
