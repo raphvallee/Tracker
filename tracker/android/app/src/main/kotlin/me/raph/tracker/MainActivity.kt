@@ -70,7 +70,9 @@ class MainActivity : FlutterActivity() {
             // Null for a file that can't be read: Dart says so.
             val bytes = if (uri.scheme == "trackersplit") uri.toString().toByteArray() else read(resolver, uri)
             main.post {
-                pending.add(bytes)
+                // Two of the largest files at most: more would run out of memory.
+                val waiting = pending.sumOf { it?.size ?: 0 }
+                pending.add(bytes?.takeIf { waiting + it.size <= 2 * (MAX_BYTES + 1) })
                 channel?.invokeMethod("available", null)
             }
         }

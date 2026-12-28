@@ -77,17 +77,29 @@ class IncomingShares: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate {
 
   private func receive(_ urls: [URL]) -> Bool {
     var handled = false
-    for url in urls where url.isFileURL || url.scheme == "trackersplit" {
+    for url in urls where url.isFileURL || IncomingShares.isLink(url) {
+      // Two of the largest files at most: more would run out of memory.
+      let waiting = pending.reduce(0) {
+        $0 + (($1 as? FlutterStandardTypedData)?.data.count ?? 0)
+      }
+      let data = read(url).flatMap {
+        waiting + $0.count <= 2 * (IncomingShares.maxBytes + 1) ? $0 : nil
+      }
       // Null for a file that can't be read: Dart says so.
-      pending.append(read(url).map { FlutterStandardTypedData(bytes: $0) } ?? NSNull())
+      pending.append(data.map { FlutterStandardTypedData(bytes: $0) } ?? NSNull())
       handled = true
     }
     if handled { channel.invokeMethod("available", arguments: nil) }
     return handled
   }
 
+  /// iOS opens the app for the scheme in any case.
+  private static func isLink(_ url: URL) -> Bool {
+    return url.scheme?.lowercased() == "trackersplit"
+  }
+
   private func read(_ url: URL) -> Data? {
-    if url.scheme == "trackersplit" { return Data(url.absoluteString.utf8) }
+    if IncomingShares.isLink(url) { return Data(url.absoluteString.utf8) }
     let scoped = url.startAccessingSecurityScopedResource()
     defer {
       if scoped { url.stopAccessingSecurityScopedResource() }

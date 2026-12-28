@@ -297,6 +297,17 @@ void main() {
     expect(lines[3], contains(',Home gym,,,Pec deck,W,'));
     // A timed exercise's sets hold seconds, in their own column.
     expect(lines[4], contains(',Pec deck,1,working,82.5,,8,8,'));
+
+    // A name from a shared split is never a formula to a spreadsheet.
+    final hostile = _backup();
+    hostile.exercises.first.title = '=HYPERLINK(A1)';
+    expect(backupSetsCsv(hostile), contains(",'=HYPERLINK(A1),"));
+  });
+
+  test('half a character is replaced: Isar could never read it again', () {
+    final json = jsonDecode(_backup().toJsonText()) as Map<String, dynamic>;
+    json['exercises'][0]['title'] = 'Bench\udfff';
+    expect(Backup.fromJson(json).exercises.first.title, 'Bench\uFFFD');
   });
 
   group('planBackupMerge', () {

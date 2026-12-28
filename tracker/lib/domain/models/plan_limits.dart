@@ -6,8 +6,12 @@ library;
 import 'package:characters/characters.dart';
 import 'package:tracker/domain/models/rep_limits.dart';
 
-/// The most splits one share or file carries.
-const maxSharedSplits = 500;
+/// The most one share carries, together: far past what anyone plans, and
+/// little enough that the Splits page, which builds every split and day, does
+/// not freeze on what a small code can hold.
+const maxSharedSplits = 50;
+const maxSharedDays = 350;
+const maxSharedSets = 20000;
 
 /// The most days in a split, rows in a day and planned sets in a row.
 const maxPlanDays = 60;
@@ -33,6 +37,15 @@ const maxInstructionsLength = 300;
 /// QR code and takes minutes to lay out: that time grows with the square of
 /// the marks on one letter.
 const _maxCharacterUnits = 32;
+
+/// Halves of a surrogate pair without the other half.
+final _halfPair = RegExp(r'\p{Cs}', unicode: true);
+
+/// [text] with the replacement character for each half of a surrogate pair,
+/// which JSON can spell (`"\udfff"`). Isar stores one as bytes it then fails to
+/// read, and with them every record of the collection: all text from a file
+/// goes through here.
+String wellFormed(String text) => text.replaceAll(_halfPair, '\uFFFD');
 
 /// The first [max] characters of [text], never half of one. Ends before a
 /// character that is larger than any real one, so [text] can come out empty.
