@@ -27,7 +27,9 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
+import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/splits/widgets/split_day_editor_page.dart';
+import 'package:tracker/ui/splits/widgets/splits_page.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
 import 'package:tracker/ui/workout/widgets/workout_page.dart';
 
@@ -111,6 +113,52 @@ class _BrokenSessions extends WorkoutSessionRepository {
   @override
   Future<List<WorkoutSession>> getAll() async =>
       _sessionsBroken ? throw StateError('unreadable') : await super.getAll();
+}
+
+/// Holds the row with [text], drags it down over the next ones and up again,
+/// and lands it, with the shadows tests leave out.
+Future<void> _dragRow(CaptureSession s, String text, {double by = 70}) async {
+  final row = find.text(text).hitTestable().last;
+  await s.hold(const Duration(milliseconds: 400));
+  debugDisableShadows = false;
+  try {
+    final finger = await s.tester.startGesture(s.tester.getCenter(row));
+    await s.tester.pump(const Duration(milliseconds: 400));
+    for (final step in [by / 20, -by / 40]) {
+      for (var i = 0; i < 20; i++) {
+        await finger.moveBy(Offset(0, step));
+        s.isVideo
+            ? await s.hold(const Duration(milliseconds: 33))
+            : await s.tester.pump(const Duration(milliseconds: 33));
+      }
+      await s.hold(const Duration(milliseconds: 500));
+      if (step > 0) await s.shot('Dragged $text');
+    }
+    await finger.up();
+    await s.hold(const Duration(milliseconds: 700));
+  } finally {
+    debugDisableShadows = true;
+  }
+}
+
+Future<void> _dragInDayEditor(
+  CaptureSession s,
+  String text, {
+  bool superset = false,
+}) async {
+  if (superset) {
+    s.drafts.edit(
+      s.fixtures.split,
+      (draft) => draft.updateDay(0, (day) => day.supersetWithNext(0)),
+      note: const SplitEditNote('Superset made', 'Bench Press'),
+    );
+  }
+  await s.openPage(
+    SplitDayEditorPage(splitId: s.fixtures.split.id, dayIndex: 0),
+    dataReady: () => hasText(s, 'Bench Press'),
+  );
+  await _dragRow(s, text);
+  await s.closePage();
 }
 
 /// Scenario name -> drive the app. visit()/shot() labels become still file
@@ -380,6 +428,32 @@ final Map<String, CaptureScenario> scenarios = {
     await s.tap(find.text('Keep going'));
     await s.hold(const Duration(milliseconds: 800));
     await s.closePage();
+  },
+
+  // Rows in the hand, over the ones they pass.
+  'drag-day-exercise': (s) => _dragInDayEditor(s, 'Bench Press'),
+  'drag-day-superset': (s) =>
+      _dragInDayEditor(s, 'Bench Press', superset: true),
+  'drag-workout-current': (s) async {
+    s.switchTab(2);
+    await s.settle();
+    await _dragRow(s, 'Bench Press');
+  },
+  'drag-workout-row': (s) async {
+    s.switchTab(2);
+    await s.settle();
+    await _dragRow(s, 'Incline Bench Press', by: -70);
+  },
+  'drag-split-day': (s) async {
+    s.switchTab(3);
+    final day = find.descendant(
+      of: find.byType(SplitsPage),
+      matching: find.text('Push Day'),
+    );
+    await s.settleForData(() => s.tester.any(day));
+    await s.tester.ensureVisible(day.last);
+    await s.settle();
+    await _dragRow(s, 'Push Day', by: 40);
   },
 
   'picker-search': (s) => _searchPicker(s, 'lats'),

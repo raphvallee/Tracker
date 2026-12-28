@@ -26,6 +26,7 @@ class ReorderList extends StatefulWidget {
     this.footer,
     this.bottomCover = 0,
     this.topRoom = 0,
+    this.cardRoom,
   });
 
   /// As [ReorderableListView.onReorderItem].
@@ -40,6 +41,11 @@ class ReorderList extends StatefulWidget {
 
   /// Room over the first row, inside what the list clips.
   final double topRoom;
+
+  /// The room the row at an index keeps around its card, which is not lifted
+  /// with it. What stands in the room over the card (a superset's name) is.
+  /// Without it, the card is the whole row.
+  final EdgeInsets Function(int index)? cardRoom;
 
   @override
   State<ReorderList> createState() => _ReorderListState();
@@ -66,6 +72,7 @@ class _ReorderListState extends State<ReorderList>
   /// The row in the hand, as the list tracks it.
   Drag? _drag;
   int _from = 0;
+  EdgeInsets _room = EdgeInsets.zero;
 
   /// Where the list puts the row, counted with the row still in its old
   /// place.
@@ -333,13 +340,31 @@ class _ReorderListState extends State<ReorderList>
           final landed = 1 - Curves.easeOut.transform(animation.value);
           return Transform.translate(
             offset: Offset(0, -scrolled * landed),
-            child: Material(
-              elevation: 6 * Curves.easeInOut.transform(animation.value),
-              child: child,
+            child: Stack(
+              fit: StackFit.passthrough,
+              children: <Widget>[
+                // The fill and the shadow, under what stands over the card.
+                Positioned.fill(
+                  child: Padding(
+                    padding: _room,
+                    child: Material(
+                      color: context.theme.colors.background,
+                      borderRadius: _LiftedCard.corners,
+                      elevation:
+                          6 * Curves.easeInOut.transform(animation.value),
+                    ),
+                  ),
+                ),
+                child!,
+              ],
             ),
           );
         },
-        child: child,
+        // Rows paint square backgrounds, unseen on the page behind them.
+        child: ClipPath(
+          clipper: _LiftedCard(_room),
+          child: Material(type: MaterialType.transparency, child: child),
+        ),
       );
 
   @override
@@ -351,6 +376,7 @@ class _ReorderListState extends State<ReorderList>
     proxyDecorator: _proxy,
     onReorderStart: (index) {
       _from = _insertAt = index;
+      _room = widget.cardRoom?.call(index) ?? EdgeInsets.zero;
       Haptics.grab();
     },
     onReorderEnd: (index) => _insertAt = index,
@@ -358,6 +384,23 @@ class _ReorderListState extends State<ReorderList>
     footer: widget.footer,
     children: widget.children,
   );
+}
+
+/// A lifted row's rounded card, and the room over it.
+class _LiftedCard extends CustomClipper<Path> {
+  const _LiftedCard(this.room);
+
+  final EdgeInsets room;
+
+  static const corners = BorderRadius.all(Radius.circular(12));
+
+  @override
+  Path getClip(Size size) => Path()
+    ..addRect(Rect.fromLTWH(0, 0, size.width, room.top))
+    ..addRRect(corners.toRRect(room.deflateRect(Offset.zero & size)));
+
+  @override
+  bool shouldReclip(_LiftedCard oldClipper) => oldClipper.room != room;
 }
 
 /// The drag of a row, told to the list that reorders it and to the
