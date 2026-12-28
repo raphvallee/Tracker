@@ -10,6 +10,7 @@ import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
+import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
@@ -160,7 +161,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
     String muscles(Set<Muscle> ticked) => or(
       [
         for (final muscle in Muscle.muscleToGroup.keys)
-          if (ticked.contains(muscle)) muscle.scientificName,
+          if (ticked.contains(muscle)) muscleLabel(muscle),
       ].join(', '),
       'None',
     );
@@ -450,7 +451,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
       ..addAll(worked.secondary.difference(_ownSecondary).difference(_primary));
   }
 
-  /// "From Chest press: pectoralis major": what the movements filled in of
+  /// "From Chest press: mid chest": what the movements filled in of
   /// [selected], whose ticks may be off screen. Null when nothing.
   String? _filledNote(
     Set<Muscle> worked,
@@ -461,7 +462,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
     final filled = [
       for (final m in Muscle.muscleToGroup.keys)
         if (worked.contains(m) && selected.contains(m) && !own.contains(m))
-          m.scientificName,
+          muscleLabel(m).toLowerCase(),
     ];
     if (filled.isEmpty) return null;
     return 'From ${_movements.map((m) => m.label).join(', ')}: '
@@ -791,7 +792,7 @@ class _MuscleSelectGroup extends StatelessWidget {
         for (final m in Muscle.muscleToGroup.keys)
           FSelectGroupItemMixin.checkbox(
             value: m,
-            label: Text(m.scientificName),
+            label: Text(muscleLabel(m)),
             description: taken.contains(m)
                 ? const Text('Already primary')
                 : null,

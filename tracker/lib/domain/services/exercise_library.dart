@@ -43,7 +43,8 @@ String muscleGroupLabel(MuscleGroup group) => switch (group) {
   MuscleGroup.chest => 'Chest',
 };
 
-/// A muscle's everyday name: "Lats", "Front delts", "Quads".
+/// A muscle's everyday name, the only one shown: "Lats", "Front delts",
+/// "Quads".
 String muscleLabel(Muscle muscle) => switch (muscle) {
   Muscle.abdominals => 'Abs',
   Muscle.obliques => 'Obliques',
@@ -59,7 +60,7 @@ String muscleLabel(Muscle muscle) => switch (muscle) {
   Muscle.chest => 'Mid chest',
   Muscle.glutes => 'Glutes',
   Muscle.gastroc => 'Calves',
-  Muscle.soleus => 'Soleus',
+  Muscle.soleus => 'Lower calves',
   Muscle.hamstrings => 'Hamstrings',
   Muscle.quadriceps => 'Quads',
   Muscle.adductors => 'Adductors',
@@ -416,9 +417,14 @@ class ExerciseLibrary {
   static Iterable<String> _otherWords(Exercise exercise) => searchWords(
     [
       for (final equipment in exercise.equipment) equipment.displayName,
-      for (final muscle in exercise.primaryMuscle) muscleLabel(muscle),
-      for (final muscle in exercise.secondaryMuscle ?? const <Muscle>[])
+      for (final muscle in [
+        ...exercise.primaryMuscle,
+        ...?exercise.secondaryMuscle,
+      ]) ...[
         muscleLabel(muscle),
+        // "soleus" is typed too, though it is shown as "Lower calves".
+        muscle.name,
+      ],
       for (final group in _groupsOf(exercise)) muscleGroupLabel(group),
       for (final pattern in exercise.movementPatterns) pattern.label,
       for (final machine in exercise.machines) machine.name,

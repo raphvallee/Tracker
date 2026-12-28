@@ -12,6 +12,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/analytics.dart';
+import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/personal_best.dart';
@@ -223,16 +224,14 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                   ),
                   _InfoRow(
                     label: 'Primary muscles',
-                    value: exercise.primaryMuscle
-                        .map((m) => m.scientificName)
-                        .join(', '),
+                    value: exercise.primaryMuscle.map(muscleLabel).join(', '),
                   ),
                   if (exercise.secondaryMuscle != null &&
                       exercise.secondaryMuscle!.isNotEmpty)
                     _InfoRow(
                       label: 'Secondary muscles',
                       value: exercise.secondaryMuscle!
-                          .map((m) => m.scientificName)
+                          .map(muscleLabel)
                           .join(', '),
                     ),
                   _InfoRow(

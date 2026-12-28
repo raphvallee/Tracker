@@ -418,6 +418,46 @@ final Map<String, CaptureScenario> scenarios = {
     await s.closePage();
   },
 
+  // The muscles a movement filled in.
+  'new-exercise-muscles': (s) async {
+    await s.openPage(const NewExercisePage());
+    await s.tap(find.text('None'));
+    await s.settle();
+    await s.tap(find.text('Chest press'));
+    await s.tap(find.text('Done'));
+    await s.settle();
+    await Scrollable.ensureVisible(
+      s.tester.element(find.text('Primary muscles')),
+    );
+    await s.settle();
+    await s.shot('New exercise page (muscles)');
+    await s.closePage();
+  },
+
+  // Back from a saved exercise with another muscle ticked.
+  'edit-exercise-muscles-back': (s) async {
+    await s.openPage(NewExercisePage(exercise: s.fixtures.bench));
+    await Scrollable.ensureVisible(
+      s.tester.element(find.text('Primary muscles')),
+    );
+    await s.settle();
+    await s.tap(find.byType(FCheckbox).first);
+    await s.tap(find.byIcon(FLucideIcons.chevronLeft));
+    await s.shot('Edit exercise (muscles, back)');
+  },
+
+  'exercises': (s) async {
+    s.switchTab(4);
+    await s.settle();
+    await s.settleForData(() => hasText(s, 'Upper chest'));
+    await s.shot('Exercises tab');
+  },
+  'exercise-detail': (s) => s.visit(
+    'Exercise detail page',
+    ExerciseDetailPage(exercise: s.fixtures.bench),
+    dataReady: () => s.tester.any(find.byType(GraphChart)),
+  ),
+
   // Scrolled to the end, where the machines are.
   'exercise-machines': (s) async {
     await s.openPage(ExerciseDetailPage(exercise: _machinePress(s)));
