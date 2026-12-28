@@ -758,7 +758,7 @@ class WorkoutSnapshot {
   String get sessionTitle =>
       title ??
       switch ((planTitle, splitTitle)) {
-        (null, _) => gymName != null ? '$gymName workout' : 'Workout',
+        (null, _) => name,
         (final plan?, null) => plan,
         (final plan?, final split?) => '$split · $plan',
       };
