@@ -32,7 +32,9 @@ class _ScanSplitPageState extends State<ScanSplitPage> {
   }
 
   void _onDetect(BarcodeCapture capture) {
-    if (_done) return;
+    // The camera still sees codes while the page slides away: a pop then would
+    // take the page under it, and leave the app with none.
+    if (_done || !(ModalRoute.isCurrentOf(context) ?? false)) return;
     for (final barcode in capture.barcodes) {
       final text = barcode.rawValue;
       if (text == null) continue;
@@ -65,7 +67,7 @@ class _ScanSplitPageState extends State<ScanSplitPage> {
                       ? 'Tracker needs the camera to scan a split. Allow it '
                             'in Settings, or ask your friend to copy it as '
                             'text.'
-                      : "The camera can't start. Ask your friend to send "
+                      : 'The camera cannot start. Ask your friend to send '
                             'the split or copy it as text.',
                   textAlign: TextAlign.center,
                   style: theme.typography.body.sm.copyWith(color: white),

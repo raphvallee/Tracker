@@ -108,6 +108,7 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
     final result = await GraphEditor.show(
       context,
       exercises: _analytics?.exercises ?? const [],
+      isAssisted: _analytics?.isAssisted,
     );
     if (!mounted || result == null) return;
     settings.addGraph(result);
@@ -201,7 +202,7 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
                       for (var i = 0; i < state.graphs.length; i++)
                         if (data.hasExercise(state.graphs[i].exerciseId))
                           GraphTile(
-                            name: data.exerciseName(state.graphs[i].exerciseId),
+                            name: data.nameOf(state.graphs[i]),
                             series: data.graph(
                               state.graphs[i],
                               state.graphRange,

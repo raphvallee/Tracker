@@ -3,12 +3,11 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
-import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/split_share.dart' show normalizedName;
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
@@ -17,10 +16,13 @@ import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 import 'package:tracker/utils/form_validators.dart';
 import 'package:tracker/utils/text_limit_formatter.dart';
+
+import 'variant_sheet.dart';
 
 /// The icon of a machine wherever one is named.
 const machineIcon = FLucideIcons.weight;
@@ -29,28 +31,51 @@ const machineIcon = FLucideIcons.weight;
 /// Fitness, then Hammer Strength". Null when they name none.
 String? machinesUsedLabel(Exercise? exercise, Iterable<int?> ids) {
   if (exercise == null) return null;
-  final names = [
-    for (final id in ids.toSet()) ?machineById(exercise, id)?.name,
-  ];
+  final names = {
+    for (final id in ids)
+      if (machineById(exercise, id) case final machine?)
+        exercise.variants.isEmpty
+            ? machineNameOf(exercise, machine)
+            : machineLabel(exercise, machine),
+  };
   return names.isEmpty ? null : names.join(', then ');
 }
 
-/// "Hammer Strength, plates": a machine with how it is loaded.
-String machineLabel(ExerciseMachine machine) => [
-  machine.name,
-  if (machine.loading case final loading?) loading.label.toLowerCase(),
-].join(', ');
+/// "Hammer Strength, plates": a machine with how it is loaded. With variants
+/// it is the variant that counts: "Variant 2", and the machine only where
+/// its gym has two of that variant.
+String machineLabel(Exercise exercise, ExerciseMachine machine) {
+  final variant = variantById(exercise, machine.variantId);
+  if (variant == null) {
+    return [
+      machineNameOf(exercise, machine),
+      if (machine.loading case final loading?) loading.label.toLowerCase(),
+    ].join(', ');
+  }
+  final alone = !exercise.machines.any(
+    (other) =>
+        other.id != machine.id &&
+        other.variantId == machine.variantId &&
+        other.gymId == machine.gymId,
+  );
+  return [
+    variant.name,
+    if (!alone && machine.name.isNotEmpty) machine.name,
+  ].join(', ');
+}
 
 /// Adds a machine to [exercise] and gives back its id; null when the sheet is
 /// closed without one. It stands at [gymId]; with [picksGym] the sheet asks
 /// where. [loggedEarlier] says that sets of the running workout, or of a
-/// draft, were done there without one.
+/// draft, were done there without one. With variants it is one of
+/// [variantId].
 Future<int?> showAddMachineSheet(
   BuildContext context, {
   required Exercise exercise,
   required int? gymId,
   bool picksGym = false,
   bool loggedEarlier = false,
+  int? variantId,
 }) => showEditSheet<int>(
   context,
   builder: (_) => MachineSheet(
@@ -58,6 +83,7 @@ Future<int?> showAddMachineSheet(
     gymId: gymId,
     picksGym: picksGym,
     loggedEarlier: loggedEarlier,
+    variantId: variantId,
   ),
 );
 
@@ -80,6 +106,7 @@ class MachineSheet extends StatefulWidget {
     this.machine,
     this.picksGym = false,
     this.loggedEarlier = false,
+    this.variantId,
   });
 
   final Exercise exercise;
@@ -89,6 +116,9 @@ class MachineSheet extends StatefulWidget {
   final ExerciseMachine? machine;
   final bool picksGym;
   final bool loggedEarlier;
+
+  /// The variant a new one is.
+  final int? variantId;
 
   @override
   State<MachineSheet> createState() => _MachineSheetState();
@@ -176,10 +206,11 @@ class _MachineSheetState extends State<MachineSheet> {
         name: name,
         loading: _loading,
         gymId: _gymId,
+        variantId: widget.variantId,
         loggedEarlier: widget.loggedEarlier,
       );
       if (mounted) navigator.pop(id);
-      _measure(repo);
+      measureInBackground(repo);
     } catch (error, stackTrace) {
       _failed(error, stackTrace);
     }
@@ -194,17 +225,16 @@ class _MachineSheetState extends State<MachineSheet> {
     final removable =
         !(workout?.usesMachine(widget.exercise.id, machine.id) ?? false) &&
         await repo.exercises.canRemoveMachine(widget.exercise.id, machine.id);
+    final name = machineNameOf(widget.exercise, machine);
     if (!mounted) return;
     final confirmed = await askInSheet(
       context,
-      title: removable
-          ? 'Remove ${machine.name}?'
-          : '${machine.name} is in use',
+      title: removable ? 'Delete $name?' : '$name is in use',
       message: removable
           ? 'It leaves ${widget.exercise.title}. No set was logged on it.'
           : 'You logged sets on it, so it stays: they would no longer say '
                 'which machine they were done on.',
-      confirmLabel: removable ? 'Remove machine' : null,
+      confirmLabel: removable ? 'Delete machine' : null,
       cancelLabel: removable ? 'Keep machine' : 'Close',
       tone: ConfirmTone.destructive,
     );
@@ -212,30 +242,17 @@ class _MachineSheetState extends State<MachineSheet> {
     try {
       await repo.exercises.removeMachine(widget.exercise.id, machine.id);
       if (mounted) navigator.pop();
-      _measure(repo);
+      measureInBackground(repo);
     } catch (error, stackTrace) {
       _failed(error, stackTrace);
     }
   }
 
-  /// The sets from before may now belong to another machine, which has to be
-  /// measured. Nothing waits for it.
-  static void _measure(TrackerRepository repo) => unawaited(
-    refreshGymFactors(repo).catchError(
-      (Object error, StackTrace stackTrace) =>
-          AppLog.error('machine-factors', error, stackTrace),
-    ),
-  );
-
   void _failed(Object error, StackTrace stackTrace) {
     AppLog.error('machine-sheet', error, stackTrace);
     _busy = false;
     if (!mounted) return;
-    showFToast(
-      context: context,
-      title: const Text('Could not save the machine.'),
-      duration: const Duration(seconds: 4),
-    );
+    showFailureToast(context, 'Could not save the machine.');
   }
 
   @override
@@ -244,7 +261,7 @@ class _MachineSheetState extends State<MachineSheet> {
     final machine = widget.machine;
     final gymName = _gymName;
     return EditSheet(
-      title: machine == null ? 'Add a machine' : 'Edit machine',
+      title: machine == null ? 'Add machine' : 'Edit machine',
       description: gymName == null || widget.picksGym
           ? widget.exercise.title
           : '${widget.exercise.title} at $gymName',
@@ -299,7 +316,7 @@ class _MachineSheetState extends State<MachineSheet> {
             ] else ...[
               const SizedBox(height: 16),
               DestructiveButton(
-                label: 'Remove machine',
+                label: 'Delete machine',
                 onPress: () => _remove(machine),
               ),
             ],
@@ -327,10 +344,13 @@ String machineFactorLabel(
   final baseline = machinePlaceOf(
     exercise,
     gyms,
-    baselineSlotOf(exercise, gyms),
+    baselineSlotOf(exercise, gyms, variantId: machine.variantId),
   );
   return switch (factor.source) {
-    FactorSource.home => 'Your most used one, the others compare with it',
+    FactorSource.home =>
+      exercise.variants.isEmpty
+          ? 'Your most used one, the others compare with it'
+          : 'The other gyms compare with it',
     FactorSource.estimated =>
       '${weight(reference)} here counts as '
           '${weight(round(reference * factor.value))}',

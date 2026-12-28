@@ -538,7 +538,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
   }
 }
 
-/// One planned set: its reps over "reps" or "warm-up", with a clipboard
+/// One planned set: its reps over "reps" or "warmup", with a clipboard
 /// beside that when it has instructions.
 class _SetTile extends StatelessWidget {
   const _SetTile({
@@ -608,7 +608,7 @@ class _SetTile extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Text(
-                  warmup ? 'warm-up' : (timed ? 'hold' : target.unit),
+                  warmup ? 'warmup' : (timed ? 'hold' : target.unit),
                   style: theme.typography.body.xs3.copyWith(
                     height: 1.1,
                     color: quiet,

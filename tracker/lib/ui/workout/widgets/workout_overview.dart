@@ -26,6 +26,7 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/superset_frame.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/when_seen.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -41,6 +42,7 @@ import 'hold_clock.dart';
 import 'gym_picker.dart';
 import 'personal_best.dart';
 import 'plan_bar.dart';
+import 'start_workout.dart';
 import 'swap_exercise.dart';
 import 'swap_parts.dart';
 import 'workout_dock.dart';
@@ -222,7 +224,7 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
     if (upNext != null && overview.isMissing(upNext)) {
       return AccentButton(
         large: true,
-        label: 'Replace ${upNext.exercise.name}',
+        label: 'Swap ${upNext.exercise.name}',
         labelKey: ('replace', upNext.exercise.exerciseId),
         onPress: () => _replace(context, upNext),
       );
@@ -232,7 +234,7 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
           settingsOf(context, DisplaySetting.prefillSets)?.prefillSets ?? true;
       // The set the page opens on rides on the side: "Set 3".
       return _WithPrevious(
-        exerciseId: upNext.exercise.exerciseId,
+        exercise: upNext.exercise,
         builder: (context, atGym) => AccentButton(
           large: true,
           label: upNext.exercise.isOpen
@@ -280,9 +282,9 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
       name: exercise.title,
     );
     if (!added) {
-      showFToast(
-        context: context,
-        title: Text('${exercise.title} is already in this workout'),
+      showFailureToast(
+        context,
+        '${exercise.title} is already in this workout',
         duration: const Duration(seconds: 3),
       );
       return;
@@ -452,7 +454,8 @@ class _Header extends StatelessWidget {
       currentId: cubit.state.gymId,
       oneWorkoutOnly: true,
     );
-    if (picked is Gym) cubit.setGym(picked);
+    if (picked is! Gym || !context.mounted) return;
+    await moveWorkoutTo(context, picked);
   }
 
   Future<void> _discard(BuildContext context) async {
@@ -460,10 +463,9 @@ class _Header extends StatelessWidget {
     // with sets logged History offers the workout back for a while.
     final discarded = await context.read<WorkoutCubit>().discardWorkout();
     if (discarded || !context.mounted) return;
-    showFToast(
-      context: context,
-      title: const Text('The workout is being saved, so it was not discarded.'),
-      duration: const Duration(seconds: 4),
+    showFailureToast(
+      context,
+      'The workout is being saved, so it was not discarded.',
     );
   }
 }
@@ -620,7 +622,7 @@ class _ExerciseList extends StatelessWidget {
   }
 
   /// Removed the way a set is: the first swipe opens the row on a red
-  /// Delete, the second slides it out, and it resists past each of them. The
+  /// Remove, the second slides it out, and it resists past each of them. The
   /// difference is that an exercise asks first, because its logged sets go
   /// with it.
   Widget _swipeable(
@@ -631,6 +633,7 @@ class _ExerciseList extends StatelessWidget {
   }) => SwipeToDelete(
     key: key,
     canDelete: true,
+    action: 'Remove',
     confirm: () => _confirmRemove(context, entry),
     onDelete: () =>
         context.read<WorkoutCubit>().removeExercise(entry.exercise.exerciseId),
@@ -797,7 +800,7 @@ class _EntryTile extends StatelessWidget {
       // What it asks for, and what it did last time: enough to go and load
       // the bar before its turn.
       subtitle = _WithPrevious(
-        exerciseId: entry.exercise.exerciseId,
+        exercise: entry.exercise,
         builder: (context, atGym) {
           final timed = atGym?.exercise?.timed ?? false;
           final top = entry.sets.isEmpty
@@ -1039,18 +1042,20 @@ String? _nextSetName(WorkoutEntry entry, PreviousPerformance? previous) {
   return 'Set ${entry.workingLogged + 1}';
 }
 
-/// Builds with what [exerciseId] did last time as it reads at the
-/// workout's gym ([WithExerciseAtGym]): null until it loads.
+/// Builds with what [exercise] did last time as it reads at the workout's
+/// gym ([WithExerciseAtGym]): null until it loads.
 class _WithPrevious extends StatelessWidget {
-  const _WithPrevious({required this.exerciseId, required this.builder});
+  const _WithPrevious({required this.exercise, required this.builder});
 
-  final int exerciseId;
+  final PlanExercise exercise;
   final Widget Function(BuildContext context, ExerciseAtGym? atGym) builder;
 
   @override
   Widget build(BuildContext context) => WithExerciseAtGym(
-    exerciseId: exerciseId,
+    exerciseId: exercise.exerciseId,
     gymId: context.select((WorkoutCubit cubit) => cubit.state.gymId),
+    machineId: exercise.machineId,
+    plannedVariant: exercise.plannedVariant,
     builder: builder,
   );
 }
@@ -1068,7 +1073,7 @@ class _NextSet extends StatelessWidget {
     final prefill =
         settingsOf(context, DisplaySetting.prefillSets)?.prefillSets ?? true;
     return _WithPrevious(
-      exerciseId: entry.exercise.exerciseId,
+      exercise: entry.exercise,
       builder: (context, atGym) {
         final loaded = atGym?.beside(entry.exercise);
         final index = entry.sets.length;

@@ -503,8 +503,8 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
                     semanticsLabel: focused == _Bound.min
                         ? (widget.timed
                               ? (_range ? 'Shortest hold' : 'Time')
-                              : (_range ? 'Fewest reps' : 'Reps'))
-                        : (widget.timed ? 'Longest hold' : 'Most reps'),
+                              : (_range ? 'Min reps' : 'Reps'))
+                        : (widget.timed ? 'Longest hold' : 'Max reps'),
                     allowSign: false,
                     // A plan stores whole reps.
                     allowDecimal: false,

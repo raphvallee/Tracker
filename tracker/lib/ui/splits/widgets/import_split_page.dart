@@ -17,6 +17,7 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/widgets/share_split_sheet.dart';
 
@@ -38,12 +39,14 @@ Future<void> _openSplit<T>(
   final SplitBundle bundle;
   try {
     bundle = await compute(read, shared);
-  } on SplitShareException catch (error) {
+  } catch (error, stackTrace) {
+    final known = error is SplitShareException;
+    if (!known) AppLog.error('open-split', error, stackTrace);
     if (!context.mounted) return;
-    showFToast(
-      context: context,
-      title: const Text("Couldn't open the split"),
-      description: Text(error.message),
+    showFailureToast(
+      context,
+      'Could not open the split.',
+      description: known ? error.message : null,
       duration: const Duration(seconds: 5),
     );
     return;
@@ -170,25 +173,26 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
           previous: settings.state.currentSplitId,
         );
       }
-      showFToast(
-        context: context,
-        title: Text(
-          ids.length == 1
-              ? 'Added ${plan.titles.single} to your splits'
-              : 'Added ${ids.length} splits',
-        ),
+      showToast(
+        context,
+        ids.length == 1
+            ? 'Added ${plan.titles.single} to your splits'
+            : 'Added ${ids.length} splits',
         duration: const Duration(seconds: 3),
       );
-      Navigator.of(context).pop();
+      // Only this page: it may have been left while it saved, or another share
+      // may have opened over it.
+      final route = ModalRoute.of(context);
+      if (route != null && route.isCurrent) {
+        Navigator.of(context).pop();
+      } else if (route != null && route.isActive) {
+        Navigator.of(context).removeRoute(route);
+      }
     } catch (error, stackTrace) {
       AppLog.error('import-split', error, stackTrace);
       if (!mounted) return;
       setState(() => _saving = false);
-      showFToast(
-        context: context,
-        title: const Text("Couldn't import the split."),
-        duration: const Duration(seconds: 4),
-      );
+      showFailureToast(context, 'Could not import the split.');
     }
   }
 

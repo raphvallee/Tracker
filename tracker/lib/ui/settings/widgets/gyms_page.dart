@@ -12,6 +12,7 @@ import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -68,7 +69,7 @@ class _GymsPageState extends State<GymsPage> {
         : gyms.map((g) => g.order).reduce((a, b) => a > b ? a : b) + 1;
     final created = await editGymSheet(
       context,
-      title: 'New gym',
+      title: 'Add gym',
       initial: Gym(name: '', order: nextOrder, isPrimary: gyms.isEmpty),
       getExistingGyms: repo?.gyms.getAll,
       save: repo?.gyms.put,
@@ -129,16 +130,24 @@ class _GymsPageState extends State<GymsPage> {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
     if (await repo.gyms.getPrimary() == null) {
-      _snack('Make one of your gyms the home gym first.');
+      if (!mounted) return;
+      showFailureToast(
+        context,
+        'Make one of your gyms the home gym first.',
+        duration: const Duration(seconds: 2),
+      );
       return;
     }
     await refreshGymFactors(repo);
     final fresh = await repo.gyms.getById(gym.id);
     final count = fresh?.perExerciseMultipliers.length ?? 0;
-    _snack(
+    if (!mounted) return;
+    showToast(
+      context,
       count == 0
           ? 'No machine or cable workouts here to compare yet.'
           : 'Estimated ${plural('machine', count)}.',
+      duration: const Duration(seconds: 2),
     );
   }
 
@@ -151,7 +160,7 @@ class _GymsPageState extends State<GymsPage> {
       title: 'Delete ${gym.name}?',
       message:
           'Past workouts keep their logged weights and reps. Its machine '
-          'and cable workouts leave graphs and suggestions.',
+          'and cable workouts leave graphs and suggested weights.',
       confirmLabel: 'Delete gym',
       cancelLabel: 'Keep gym',
       tone: ConfirmTone.destructive,
@@ -162,15 +171,6 @@ class _GymsPageState extends State<GymsPage> {
       'gym-delete',
       () => repo.gyms.delete(gym.id),
       message: 'Could not delete the gym.',
-    );
-  }
-
-  void _snack(String message) {
-    if (!mounted) return;
-    showFToast(
-      context: context,
-      title: Text(message),
-      duration: const Duration(seconds: 2),
     );
   }
 
@@ -303,7 +303,7 @@ class _AddGym extends StatelessWidget {
               const Icon(FLucideIcons.plus, size: 18),
               const SizedBox(width: 8),
               Text(
-                'Add a gym',
+                'Add gym',
                 style: theme.typography.body.sm.copyWith(
                   fontWeight: FontWeight.w500,
                 ),

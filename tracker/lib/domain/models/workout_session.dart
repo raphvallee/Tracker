@@ -26,7 +26,7 @@ class WorkoutSession {
   List<WorkoutSet> sets;
 
   /// The split and day (by position) a session was started from; both null
-  /// for empty workouts and sessions saved before splits were tracked. They
+  /// for free workouts and sessions saved before splits were tracked. They
   /// drive the Workout tab's "Up next" rotation.
   int? splitId;
   int? splitDayId;

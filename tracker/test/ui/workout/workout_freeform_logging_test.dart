@@ -114,12 +114,12 @@ void main() {
     );
     await pumpUntil(find.byType(FBottomNavigationBar));
 
-    // No split yet: the start view offers an empty workout.
+    // No split yet: the start view offers a free workout.
     tester
         .widget<FBottomNavigationBar>(find.byType(FBottomNavigationBar))
         .onChange!(2);
-    await pumpUntil(find.text('Start empty workout'));
-    await tester.tap(find.text('Start empty workout'));
+    await pumpUntil(find.text('Start free workout'));
+    await tester.tap(find.text('Start free workout'));
     await pumpUntil(find.text('Add an exercise to start logging sets.'));
     expect(find.text('Free workout'), findsOneWidget);
 

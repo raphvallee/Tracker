@@ -18,6 +18,7 @@ import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/session_changes.dart';
@@ -60,12 +61,14 @@ import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/ui/workout/widgets/block_previous.dart';
 import 'package:tracker/ui/workout/widgets/machine_picker.dart';
+import 'package:tracker/ui/workout/widgets/variant_picker.dart';
 import 'package:tracker/ui/workout/widgets/swap_parts.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
@@ -387,11 +390,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   /// The workout left History elsewhere: saving would bring it back.
   void _leaveGone() {
-    showFToast(
-      context: context,
-      title: const Text('This workout is no longer in History.'),
-      duration: const Duration(seconds: 4),
-    );
+    showToast(context, 'This workout is no longer in History.');
     Navigator.of(context).pop(const SessionDeleted());
   }
 
@@ -403,8 +402,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       title: 'Workout no longer in History',
       message:
           'It was deleted or restored somewhere else after you opened it, so '
-          'these edits cannot be saved.',
-      confirmLabel: 'Discard my edits',
+          'these changes cannot be saved.',
+      confirmLabel: 'Discard changes',
       cancelLabel: 'Keep reading',
       tone: ConfirmTone.destructive,
     );
@@ -428,9 +427,9 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       context,
       title: 'Workout changed elsewhere',
       message:
-          'It was saved somewhere else after you opened it, so these edits '
+          'It was saved somewhere else after you opened it, so these changes '
           'cannot be saved over it.',
-      confirmLabel: 'Discard my edits',
+      confirmLabel: 'Discard changes',
       cancelLabel: 'Keep reading',
       tone: ConfirmTone.destructive,
     );
@@ -711,7 +710,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (index < 0) return;
     final choice = await showEffortSheet(
       context,
-      title: label == 'W' ? 'Warm-up effort' : 'Set $label effort',
+      title: label == 'W' ? 'Warm-up rating' : 'Set $label rating',
       scale: effortScaleOf(context),
       rpe: _draft.sets[index].rpe,
       live: false,
@@ -760,7 +759,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       FocusManager.instance.primaryFocus?.unfocus();
       _openId = null;
     }
-    _remember('Set removed, ${_nameOf(_draft.sets[index].exerciseId)}');
+    _remember('Set deleted, ${_nameOf(_draft.sets[index].exerciseId)}');
     setState(() {
       _draft = _draft.removeSet(index);
       _rowIds.removeAt(index);
@@ -839,25 +838,37 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     );
   }
 
-  /// Says which machine every set of [exerciseId] was done on.
+  /// Says which machine, or variant, every set of [exercise] was done on.
   Future<void> _pickMachine(Exercise exercise) async {
     _closeRow();
     final sets = _draft.sets.where((set) => set.exerciseId == exercise.id);
     final gymId = _draft.gymId;
-    final id = await showMachinePicker(
-      context,
-      exercise: exercise,
-      gymId: gymId,
-      selectedId: _machineOf(exercise, sets.first.machineId)?.id,
-      loggedEarlier: sets.any((set) => set.machineId == null),
-      live: false,
-    );
+    final selectedId = _machineOf(exercise, sets.first.machineId)?.id;
+    final id = exercise.variants.isNotEmpty
+        ? await showVariantPicker(
+            context,
+            exercise: exercise,
+            gymId: gymId,
+            gymName: _gyms.where((gym) => gym.id == gymId).firstOrNull?.name,
+            selectedId: selectedId,
+            weights: false,
+            live: false,
+          )
+        : await showMachinePicker(
+            context,
+            exercise: exercise,
+            gymId: gymId,
+            selectedId: selectedId,
+            loggedEarlier: sets.any((set) => set.machineId == null),
+            live: false,
+          );
     if (id == null || !mounted) return;
     // One just added is not in the exercise as last read.
     setState(_readNames);
     if (sets.every((set) => set.machineId == id)) return;
     _change(
-      'Machine changed, ${_nameOf(exercise.id)}',
+      '${exercise.variants.isEmpty ? 'Machine' : 'Variant'} changed, '
+      '${_nameOf(exercise.id)}',
       (draft) => draft.copyWith(
         sets: [
           for (final set in draft.sets)
@@ -867,13 +878,15 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     );
   }
 
-  /// The machine a set naming [machineId] was done on at the draft's gym.
+  /// The machine a set naming [machineId] was done on at the draft's gym. Of
+  /// an exercise with variants it stays the same one when the gym changes
+  /// ([ExerciseRepository.followGym]).
   ExerciseMachine? _machineOf(Exercise exercise, int? machineId) => machineById(
     exercise,
     machineSlotOf(
       exercise,
       machineId: machineId,
-      gymId: _draft.gymId,
+      gymId: exercise.variants.isEmpty ? _draft.gymId : _saved.gymId,
     ).machineId,
   );
 
@@ -886,13 +899,16 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       for (final i in indices)
         _machineOf(exercise, _draft.sets[i].machineId)?.id,
     ]);
-    if (used == null && machinesAt(exercise, _draft.gymId).isEmpty) return null;
+    final asks = used == null && exercise.variants.isNotEmpty;
+    if (used == null && !asks && machinesAt(exercise, _draft.gymId).isEmpty) {
+      return null;
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(2, 0, 2, 4),
       child: SwapNotice(
         icon: machineIcon,
-        text: used ?? 'No machine said',
-        action: 'Change',
+        text: used ?? (asks ? 'Which variant is this?' : 'No machine said'),
+        action: asks ? 'Choose' : 'Change',
         onPress: () => _pickMachine(exercise),
       ),
     );
@@ -1554,7 +1570,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                   draft.machineId,
                 ),
           after: was == null
-              ? 'Removed'
+              ? 'Deleted'
               : label(
                   was.weight,
                   was.reps,
@@ -1570,12 +1586,16 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   /// "on Hammer Strength", for a set whose machine changed.
   String _onMachine(int exerciseId, int? machineId) {
-    final name = machineById(
-      _exercisesById[exerciseId] ??
-          Exercise(title: '', primaryMuscle: const [], equipment: const []),
-      machineId,
-    )?.name;
-    return name == null ? 'no machine said' : 'on $name';
+    final exercise = _exercisesById[exerciseId];
+    final machine = exercise == null ? null : _machineOf(exercise, machineId);
+    if (exercise == null || machine == null) {
+      return exercise?.variants.isEmpty ?? true
+          ? 'no machine said'
+          : 'no variant said';
+    }
+    return exercise.variants.isEmpty
+        ? 'on ${machineNameOf(exercise, machine)}'
+        : 'on ${machineLabel(exercise, machine)}';
   }
 
   Future<void> _askDiscard() async {
@@ -1622,29 +1642,35 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final repo = RepositoryScope.maybeOf(context);
     if (repo != null) {
       if (_deletedSinceAdded(repo).firstOrNull case final id?) {
-        showFToast(
-          context: context,
-          title: Text(
-            '${_nameOf(id)} was deleted. Remove its sets to save the workout.',
-          ),
-          duration: const Duration(seconds: 4),
+        showFailureToast(
+          context,
+          '${_nameOf(id)} was deleted. Delete its sets to save the workout.',
         );
         return;
       }
     }
-    final updated = _draft.applyTo(fresh);
+    var updated = _draft.applyTo(fresh);
     setState(() => _busy = true);
     try {
+      if (repo != null && updated.gymId != fresh.gymId) {
+        final moved = await repo.exercises.followGym(
+          [for (final set in updated.sets) (set.exerciseId, set.machineId)],
+          from: fresh.gymId,
+          to: updated.gymId,
+        );
+        for (final set in updated.sets) {
+          set.machineId =
+              moved[(set.exerciseId, set.machineId)] ?? set.machineId;
+        }
+      }
       final switched = repo == null ? null : await _switched(repo);
       if (switched != null) {
         if (!mounted) return;
         setState(() => _busy = false);
-        showFToast(
-          context: context,
-          title: Text(
-            '$switched changed between timed and counted. Remove its sets '
-            'and add it again to save.',
-          ),
+        showFailureToast(
+          context,
+          '$switched changed between timed and counted. Delete its sets '
+          'and add it again to save.',
           duration: const Duration(seconds: 6),
         );
         return;
@@ -1656,11 +1682,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       AppLog.error('history-edit', error, stackTrace);
       if (!mounted) return;
       setState(() => _busy = false);
-      showFToast(
-        context: context,
-        title: const Text('Could not save the changes.'),
-        duration: const Duration(seconds: 4),
-      );
+      showFailureToast(context, 'Could not save the changes.');
       return;
     }
     if (repo != null) {
@@ -1678,7 +1700,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       title: 'Delete ${session.title}?',
       message:
           '${timeRangeLabel(session.startTime, session.endTime, dateFormatOf(context))}. This '
-          "can't be undone.",
+          'cannot be undone.',
       confirmLabel: 'Delete workout',
       cancelLabel: 'Keep workout',
       tone: ConfirmTone.destructive,
@@ -1708,11 +1730,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       AppLog.error('history-delete', error, stackTrace);
       if (!mounted) return;
       setState(() => _busy = false);
-      showFToast(
-        context: context,
-        title: const Text('Could not delete the workout.'),
-        duration: const Duration(seconds: 4),
-      );
+      showFailureToast(context, 'Could not delete the workout.');
       return;
     }
     if (repo != null) {

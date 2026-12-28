@@ -13,6 +13,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
@@ -32,6 +33,7 @@ import 'package:tracker/ui/core/ui/peek.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/sliding_column.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
@@ -92,6 +94,7 @@ class _SplitsPageState extends State<SplitsPage>
   int _visitReads = 0;
   Map<int, String> _names = const {};
   Set<int> _timed = const {};
+  Map<(int, int), String> _variants = const {};
   bool _didLoad = false;
 
   /// The splits as last built: an edit builds only the one it changed.
@@ -127,6 +130,7 @@ class _SplitsPageState extends State<SplitsPage>
               for (final exercise in exercises)
                 if (exercise.timed) exercise.id,
             };
+            _variants = variantNamesOf(exercises);
           }),
         ),
       )
@@ -386,6 +390,7 @@ class _SplitsPageState extends State<SplitsPage>
         trained,
         _names,
         _timed,
+        _variants,
         for (final day in split.splitDays) lastDone[day.id],
       ],
       () => _SplitSection(
@@ -401,6 +406,7 @@ class _SplitsPageState extends State<SplitsPage>
         lastDone: lastDone,
         names: _names,
         timed: _timed,
+        variants: _variants,
         menuEnd: _menuEnds.putIfAbsent(split.id, GlobalKey.new),
         onMenuShown: _revealMenu,
         onMenuHidden: _releaseRoom,
@@ -470,6 +476,7 @@ class _SplitSection extends StatefulWidget {
     required this.lastDone,
     required this.names,
     required this.timed,
+    required this.variants,
     required this.menuEnd,
     required this.onMenuShown,
     required this.onMenuHidden,
@@ -498,6 +505,7 @@ class _SplitSection extends StatefulWidget {
   final Map<int, DateTime> lastDone;
   final Map<int, String> names;
   final Set<int> timed;
+  final Map<(int, int), String> variants;
 
   /// Keys the menu's last row, so the page can scroll it into view.
   final GlobalKey menuEnd;
@@ -524,7 +532,13 @@ class _SplitSectionState extends State<_SplitSection> {
     final draft =
         entry?.draft ?? SplitDraft.fromSplit(split, fallback: fallback);
     final base = entry?.base ?? draft;
-    final diff = diffSplit(base, draft, nameOf: _nameOf, timed: widget.timed);
+    final diff = diffSplit(
+      base,
+      draft,
+      nameOf: _nameOf,
+      timed: widget.timed,
+      variants: widget.variants,
+    );
     // Opaque: sections pass over each other while the order slides.
     return ColoredBox(
       color: theme.colors.background,
@@ -584,6 +598,7 @@ class _SplitSectionState extends State<_SplitSection> {
                           split: split,
                           names: widget.names,
                           timed: widget.timed,
+                          variants: widget.variants,
                         ),
                       ),
                     ),
@@ -711,7 +726,7 @@ class _SplitSectionState extends State<_SplitSection> {
           context,
           title: 'Delete ${split.title}?',
           message:
-              'This removes the split and its days. Workouts you logged '
+              'This deletes the split and its days. Workouts you logged '
               'stay in History.',
           confirmLabel: 'Delete split',
           cancelLabel: 'Keep split',
@@ -800,7 +815,7 @@ class _DayList extends StatelessWidget {
                     split,
                     (current) => current.removeDay(i),
                     fallback: fallback,
-                    note: SplitEditNote('Day removed', day.title),
+                    note: SplitEditNote('Day deleted', day.title),
                   ),
                 ),
             ],
@@ -810,6 +825,7 @@ class _DayList extends StatelessWidget {
               key: ValueKey('removed-day-$origin'),
               appear: arriving,
               child: RemovedRow(
+                what: 'deleted',
                 label: base.days[origin].title,
                 onRestore: () {
                   if (_splitIsFull(context, draft)) return;
@@ -1311,7 +1327,7 @@ class _DayPeekCard extends StatelessWidget {
             Text(
               '${plural('exercise', exercises.length)}, '
               '${setCountsLabel(day.workingSetCount, day.warmupCount)} · '
-              '${last == null ? 'not done yet' : 'last done ${agoLabel(last)}'}',
+              '${last == null ? 'not trained yet' : 'last trained ${agoLabel(last)}'}',
               style: muted,
             ),
             if (day.description.isNotEmpty) ...[
@@ -1378,9 +1394,10 @@ class _DayPeekCard extends StatelessWidget {
 /// Whether no day can be added to [draft], saying so.
 bool _splitIsFull(BuildContext context, SplitDraft draft) {
   if (!draft.isFull) return false;
-  showFToast(
-    context: context,
-    title: const Text('A split holds at most $maxPlanDays days.'),
+  showFailureToast(
+    context,
+    'A split holds at most $maxPlanDays days.',
+    duration: const Duration(seconds: 5),
   );
   return true;
 }

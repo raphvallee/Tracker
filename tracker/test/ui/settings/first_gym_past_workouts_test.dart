@@ -58,9 +58,9 @@ void main() {
       find.byType(Navigator).first,
     );
     pushTo<void>(navigator.context, const GymsPage());
-    await pumpUntil(tester, find.text('Add a gym'));
+    await pumpUntil(tester, find.text('Add gym'));
 
-    await tester.tap(find.text('Add a gym'));
+    await tester.tap(find.text('Add gym'));
     await pumpUntil(tester, find.text('Gym name'));
     await pumpRounds(tester);
     await tester.enterText(find.byType(EditableText).first, 'Home');

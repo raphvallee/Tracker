@@ -45,8 +45,11 @@ import 'start_workout.dart';
 import 'swap_parts.dart';
 import 'workout_dock.dart';
 
+/// An exercise as a day plans it: its id, and the variant it asks for.
+typedef _Planned = (int exerciseId, int? variantId);
+
 /// The Workout tab before a workout: the split's name, whose sheet trains
-/// from another split or from an empty workout, then the split's days in a
+/// from another split or from a free workout, then the split's days in a
 /// row, the one that is up next opened with its plan (a tap on another day
 /// opens that one in its place). Start is docked at the bottom, over the gym
 /// the workout starts at, and starts the day that is open.
@@ -80,12 +83,13 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
   /// picked in.
   ({int splitId, int dayId})? _pickedDay;
 
-  /// Last session's sets by exercise: the plan's "Last 70 kg × 8".
-  Map<int, LastTime> _last = const {};
+  /// Last session's sets by exercise and the variant asked for: the plan's
+  /// "Last 70 kg × 8".
+  Map<_Planned, LastTime> _last = const {};
 
   /// The gym [_last] was read for.
   int? _lastGymId;
-  final Set<int> _lastAsked = {};
+  final Set<_Planned> _lastAsked = {};
 
   /// The block (and unit) the cached visits and last performances were
   /// read for, so a block change reloads them instead of showing stale
@@ -182,16 +186,19 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     });
   }
 
-  /// Loads what [exerciseIds] did last time inside the block (or carried
+  static _Planned _planned(PlanExercise exercise) =>
+      (exercise.exerciseId, exercise.plannedVariant);
+
+  /// Loads what [exercises] did last time inside the block (or carried
   /// over from before it), once per exercise per block.
-  void _ensureLast(Iterable<int> exerciseIds, int? gymId) {
+  void _ensureLast(Iterable<_Planned> exercises, int? gymId) {
     if (gymId != _lastGymId) {
       _lastGymId = gymId;
       _lastAsked.clear();
     }
     final missing = [
-      for (final id in exerciseIds)
-        if (_lastAsked.add(id)) id,
+      for (final exercise in exercises)
+        if (_lastAsked.add(exercise)) exercise,
     ];
     if (missing.isEmpty) return;
     final repo = RepositoryScope.maybeOf(context);
@@ -199,12 +206,13 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     final block = _scopedBlock;
     final unit = _scopedUnit ?? weightUnitOf(context);
     Future.wait([
-      for (final id in missing)
+      for (final (id, variantId) in missing)
         lastTimeAt(
           repo,
           id,
           exercise: _exercises[id],
           gymId: gymId,
+          planned: variantId,
           block: block,
           unit: unit,
         ),
@@ -415,7 +423,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
   }
 
   /// The one next step: start the day that is open, or with no day to
-  /// start, an empty workout. The gym it starts at sits right above.
+  /// start, a free workout. The gym it starts at sits right above.
   Widget _dock(BuildContext context, UpNext? shown, int? dayIndex) {
     return BlocSelector<WorkoutCubit, WorkoutState, int?>(
       selector: (state) => state.nextGymId,
@@ -429,9 +437,9 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
               ? AccentButton(
                   large: true,
                   prefix: FLucideIcons.play,
-                  label: 'Start empty workout',
+                  label: 'Start free workout',
                   labelKey: 'start-empty',
-                  onPress: () => startEmptyWorkout(context),
+                  onPress: () => startFreeWorkout(context),
                 )
               : AccentButton(
                   large: true,
@@ -482,8 +490,8 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     final visit = lastVisitOf(split, day.id, _visits);
     final length = visit?.duration;
     final facts = visit == null
-        ? 'Not done yet'
-        : 'Last done ${agoLabel(visit.startTime)}'
+        ? 'Not trained yet'
+        : 'Last trained ${agoLabel(visit.startTime)}'
               '${length == null ? '' : ', in ${lengthLabel(length)}'}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -531,12 +539,12 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
               final gym = startGymOf(_gyms, nextGymId);
               _ensureLast([
                 for (final exercise in plan)
-                  if (!exercise.isOpen) exercise.exerciseId,
+                  if (!exercise.isOpen) _planned(exercise),
               ], gym?.id);
               final unit = weightUnitOf(context);
               final last = [
                 for (final exercise in plan)
-                  _last[exercise.exerciseId]?.readAt(
+                  _last[_planned(exercise)]?.readAt(
                     _exercises[exercise.exerciseId],
                     _gyms,
                     unit,
@@ -699,8 +707,8 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     );
   }
 
-  /// The split sheet: which split's days this tab shows, and last of all an
-  /// empty workout. Picking a split moves the tab, not the current split.
+  /// The split sheet: which split's days this tab shows, and last of all a
+  /// free workout. Picking a split moves the tab, not the current split.
   Future<void> _pickSplit(
     BuildContext context,
     List<WorkoutSplit> saved, {
@@ -757,11 +765,11 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
                     ),
                   FItem(
                     key: const ValueKey('train-from-empty'),
-                    title: const Text('Empty workout'),
-                    subtitle: const Text('Pick exercises as you go'),
+                    title: const Text(freeWorkoutName),
+                    subtitle: const Text('Choose exercises as you go'),
                     onPress: () async {
                       Navigator.of(sheetContext).pop();
-                      await startEmptyWorkout(context);
+                      await startFreeWorkout(context);
                     },
                   ),
                 ],
@@ -836,7 +844,7 @@ String _compactSets(PlanExercise exercise, {required bool timed}) {
 }
 
 /// The split the days below belong to. A tap opens the sheet to train from
-/// another split, or from an empty workout.
+/// another split, or from a free workout.
 class _SplitName extends StatelessWidget {
   const _SplitName({required this.title, required this.onPress});
 
@@ -1025,7 +1033,7 @@ class _DayChip extends StatelessWidget {
     final when = isDue
         ? 'Up next'
         : last == null
-        ? 'Not done yet'
+        ? 'Not trained yet'
         : _capitalized(agoLabel(last));
     return FTappable(
       semanticsLabel: '$title, ${when.toLowerCase()}',
@@ -1227,7 +1235,7 @@ class _FirstRun extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: 14),
           child: Text(
-            'Or just train: start an empty workout and add exercises as '
+            'Or just train: start a free workout and add exercises as '
             'you go.',
             textAlign: TextAlign.center,
             style: theme.typography.body.xs.copyWith(color: muted),

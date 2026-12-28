@@ -699,10 +699,10 @@ Future<void> _start(Audit a) async {
     await a.tap('Start view: another split shown', a.text('Upper Lower'));
     await a.quiet(a.sem('Split: '));
     await a.quiet(a.key('train-from-${a.sample.currentSplitId}'));
-    await a.tap('Gym sheet: open', a.sem('Gym: '), shows: a.text('Add a gym'));
+    await a.tap('Gym sheet: open', a.sem('Gym: '), shows: a.text('Add gym'));
     await a.tap(
       'Gym sheet: Add a gym, keyboard up',
-      a.text('Add a gym'),
+      a.text('Add gym'),
       settle: 1100,
     );
     FocusManager.instance.primaryFocus?.unfocus();
@@ -751,7 +751,7 @@ Future<void> _overview(Audit a) async {
     await a.tap(
       'Workout gym sheet: open',
       a.sem('Gym: '),
-      shows: a.text('Add a gym'),
+      shows: a.text('Add gym'),
     );
     await a.tap(
       'Workout: gym changed, last times convert',
@@ -781,13 +781,14 @@ Future<void> _overview(Audit a) async {
     await a.tap(
       'Finish sheet: open',
       a.text('Finish'),
-      shows: a.text('Save workout'),
+      shows: a.text('Finish workout'),
     );
     await a.tap('Finish sheet: close', a.text('Keep going'));
     await a.quiet(a.text('Finish'));
     await a.tap(
       'Save workout: back to Start',
-      a.text('Save workout'),
+      a.text('Finish workout'),
+      last: true,
       settle: 1500,
     );
   }, cleanUp: a.dropSaved);
@@ -1203,7 +1204,7 @@ Future<void> _superset(Audit a) async {
     await a.quiet(a.tip('Exercise options'));
     await a.tap(
       'Superset (list): Add a round',
-      a.text('Add a round'),
+      a.text('Add round'),
       settle: 900,
     );
     await a.quiet(a.tip('Exercise options'));
@@ -1292,12 +1293,13 @@ Future<void> _records(Audit a) async {
     await a.tap(
       'Finish sheet with a PR: open',
       a.text('Finish'),
-      shows: a.text('Save workout'),
+      shows: a.text('Finish workout'),
       settle: 900,
     );
     await a.tap(
       'Save workout with a PR: back to Start',
-      a.text('Save workout'),
+      a.text('Finish workout'),
+      last: true,
       settle: 1500,
     );
     await a.openTab(1);
@@ -1799,7 +1801,7 @@ Future<void> _settings(Audit a) async {
   await page('Training block', 'Training block', () async {
     await a.tap(
       'New block sheet: open',
-      a.text('Start a new block'),
+      a.text('Start new block'),
       last: true,
       shows: a.text('Starting weights'),
       settle: 900,

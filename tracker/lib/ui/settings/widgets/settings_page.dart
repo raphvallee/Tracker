@@ -20,6 +20,7 @@ import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/core/ui/test_mode_scope.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/data_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/gyms_page.dart';
@@ -346,12 +347,11 @@ class _BuildFooterState extends State<_BuildFooter> {
           : () async {
               await Clipboard.setData(const ClipboardData(text: gitCommit));
               if (!context.mounted) return;
-              showFToast(
-                context: context,
-                title: const Text('Copied'),
-                description: const Text(
-                  'The full commit hash is on the clipboard.',
-                ),
+              showToast(
+                context,
+                'Copied',
+                description: 'The full commit hash is on the clipboard.',
+                duration: const Duration(seconds: 5),
               );
             },
       child: footer,

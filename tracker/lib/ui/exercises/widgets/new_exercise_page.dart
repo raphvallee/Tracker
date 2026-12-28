@@ -33,6 +33,7 @@ import 'package:tracker/ui/core/ui/option_chip.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
@@ -333,7 +334,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
     setState(() => _saving = true);
     Exercise? duplicate;
     var locked = false;
-    List<ExerciseMachine>? machines;
+    Exercise? stored;
     final checked = await tryWrite(context, 'exercise-editor', () async {
       if (renamed) {
         duplicate = await repo?.exercises.getByTitle(
@@ -346,7 +347,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
       locked = flipped && await _checkLogged();
       // Its machines may have changed since this page was opened.
       if (widget.exercise case final saved? when !locked) {
-        machines = (await repo?.exercises.getById(saved.id))?.machines;
+        stored = await repo?.exercises.getById(saved.id);
       }
     });
     if (!mounted) return;
@@ -384,7 +385,8 @@ class _NewExercisePageState extends State<NewExercisePage> {
       ..equipment = [...values.equipment]
       ..movementPatterns = values.movements
       ..timed = timed
-      ..machines = machines ?? widget.exercise?.machines ?? const [];
+      ..machines = (stored ?? widget.exercise)?.machines ?? const []
+      ..variants = (stored ?? widget.exercise)?.variants ?? const [];
     // Error-surfacing contract for writes (mirrors session_detail_page): a
     // failed save keeps the form open with the Save button restored, and the
     // failure is toasted once. Without this the _saving flag would never
@@ -422,11 +424,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
       AppLog.error('exercise-editor', error, stackTrace);
       if (!mounted) return;
       setState(() => _saving = false);
-      showFToast(
-        context: context,
-        title: const Text('Could not save the changes.'),
-        duration: const Duration(seconds: 4),
-      );
+      showFailureToast(context, 'Could not save the changes.');
     }
   }
 
@@ -547,7 +545,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
           ? '${exercise.title} is in use'
           : 'Delete ${exercise.title}?',
       message: !referenced
-          ? "It leaves your exercises. This can't be undone."
+          ? 'It leaves your library. This cannot be undone.'
           : [
               if (places.isNotEmpty)
                 'It is in $where. Remove it from there first to delete it.',
@@ -793,9 +791,9 @@ class _NewExercisePageState extends State<NewExercisePage> {
     final theme = context.theme;
     final named = values.title.isNotEmpty;
     final (missing, label) = named && values.primary.isEmpty
-        ? (_Row.primary, 'Pick a muscle')
+        ? (_Row.primary, 'Choose a muscle')
         : named && values.equipment.isEmpty
-        ? (_Row.equipment, 'Pick equipment')
+        ? (_Row.equipment, 'Choose equipment')
         : (null, _isNew ? 'Create exercise' : 'Save changes');
     final ready = named && _taken == null && (_isNew || _asks);
     return DecoratedBox(

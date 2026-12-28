@@ -65,7 +65,7 @@ void main() {
     expect(sessions, hasLength(1));
 
     final session = sessions.first;
-    expect(session.title, 'Home workout');
+    expect(session.title, 'Free workout');
     expect(session.gymId, gymId);
     expect(session.sets, hasLength(3));
     expect(session.sets[1].type, SetType.warmup);

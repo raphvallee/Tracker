@@ -9,6 +9,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/services/movement_picks.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
@@ -108,9 +109,9 @@ bool swapTo(
     target: retargetFor(context, from: fromTimed, to: to.timed),
   );
   if (!swapped) {
-    showFToast(
-      context: context,
-      title: Text('${to.title} is already in this workout'),
+    showFailureToast(
+      context,
+      '${to.title} is already in this workout',
       duration: const Duration(seconds: 3),
     );
   }
@@ -192,6 +193,8 @@ class LastTimeAtGym extends StatelessWidget {
     // A machine that cannot be compared: nothing to say about it here.
     if (atGym == null || atGym.incomparable) return '';
     final previous = atGym.previous;
+    // Which variant it would be done on is not said yet.
+    if (previous == null && atGym.asksVariant) return '';
     final timed = atGym.exercise?.timed ?? false;
     final top = previous?.topSet(timed: timed);
     // Done, but no set to name it by.
@@ -203,8 +206,8 @@ class LastTimeAtGym extends StatelessWidget {
     }
     if (previous == null || top == null) {
       return currentBlockIn(context) == null
-          ? 'Not done yet'
-          : 'Not done in this block yet';
+          ? 'Not trained yet'
+          : 'Not trained in this block yet';
     }
     final about = atGym.converted ? '≈ ' : '';
     final set =
@@ -275,10 +278,10 @@ class NoSwapPicks extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         movement == null
-            ? 'No other exercise shares its movement here. Pick any '
+            ? 'No other exercise shares its movement here. Choose any '
                   'exercise, or edit one in the Exercises tab to add the '
                   'movement.'
-            : 'No exercise in your library is marked as $movement. Pick any '
+            : 'No exercise in your library is marked as $movement. Choose any '
                   'exercise, or edit one in the Exercises tab to add the '
                   'movement.',
         style: theme.typography.body.sm.copyWith(

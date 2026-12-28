@@ -183,19 +183,28 @@ class WorkoutSessionRepository {
     return _previousOf(session, exerciseId);
   }
 
-  /// [exercise]'s sets in the most recent (visible) session that did it on
-  /// [slot], or null when none did.
-  Future<PreviousPerformance?> getPreviousPerformanceOn(
+  /// [exercise]'s sets on the machines that [wanted] in the most recent
+  /// (visible) session that has any, or null when none does. [before] as in
+  /// [getPreviousPerformanceBefore].
+  Future<PreviousPerformance?> getPreviousPerformanceWhere(
     Exercise exercise,
-    MachineSlot slot,
-  ) async {
+    bool Function(MachineSlot slot) wanted, {
+    DateTime? before,
+  }) async {
     final sessions = await _filtered()
         .setsElement((set) => set.exerciseIdEqualTo(exercise.id))
+        .optional(
+          before != null,
+          (query) => query.and().startTimeLessThan(before!),
+        )
         .sortByStartTimeDesc()
         .findAll();
     for (final session in sessions) {
-      final previous = _previousOf(session, exercise.id)!.on(exercise, slot);
-      if (previous.slotOf(exercise) == slot) return previous;
+      final previous = _previousOf(
+        session,
+        exercise.id,
+      )!.only(exercise, wanted);
+      if (previous != null) return previous;
     }
     return null;
   }
@@ -271,6 +280,13 @@ class WorkoutSessionRepository {
   /// The sessions with [ids], in that order; null where one is gone.
   List<WorkoutSession?> getByIdsSync(List<int> ids) =>
       _isar.workoutSessions.getAllSync(ids);
+
+  /// Whether any set was ever done with help (a negative weight). Never
+  /// scoped: a new block carries over weights from before it.
+  bool hasAssistedSync() => _isar.workoutSessions
+      .filter()
+      .setsElement((set) => set.weightLessThan(0))
+      .isNotEmptySync();
 
   /// The notes last written about sets, newest first, each once. Never
   /// scoped: they are only offered to be written again.

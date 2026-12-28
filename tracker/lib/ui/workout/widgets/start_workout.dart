@@ -93,8 +93,54 @@ List<PlanExercise> planOf(
           ],
           restSeconds: ownRest(exercise.restSeconds),
           supersetWithNext: supersetWithNext(i),
+          variantId: exercise.variantId,
         ),
   ];
+}
+
+/// Gives every variant [plan] asks for a machine at [gymId], so its sets can
+/// name one from the first. Without it the workout asks which variant it is.
+Future<void> placePlannedVariants(
+  BuildContext context,
+  List<PlanExercise> plan,
+  int? gymId,
+) async {
+  try {
+    await RepositoryScope.maybeOf(context)?.exercises.placeVariants([
+      for (final row in plan)
+        if (!row.isOpen)
+          (
+            exerciseId: row.exerciseId,
+            picked: row.machineId,
+            planned: row.plannedVariant,
+          ),
+    ], gymId);
+  } catch (error, stackTrace) {
+    // It never keeps a workout from starting or moving.
+    AppLog.error('place-variants', error, stackTrace);
+  }
+}
+
+/// Changes the gym of the running workout. Its sets keep the variant they
+/// were done on ([ExerciseRepository.followGym]).
+Future<void> moveWorkoutTo(BuildContext context, Gym gym) async {
+  final cubit = context.read<WorkoutCubit>();
+  final repo = RepositoryScope.maybeOf(context);
+  var moved = const <(int, int?), int>{};
+  try {
+    moved =
+        await repo?.exercises.followGym(
+          [for (final set in cubit.state.sets) (set.exerciseId, set.machineId)],
+          from: cubit.state.gymId,
+          to: gym.id,
+        ) ??
+        moved;
+  } catch (error, stackTrace) {
+    AppLog.error('move-workout', error, stackTrace);
+  }
+  if (!context.mounted) return;
+  await placePlannedVariants(context, cubit.state.plan, gym.id);
+  cubit.setGym(gym, moved: moved);
 }
 
 /// After a long break, asks whether this workout starts a new training block
@@ -129,8 +175,8 @@ Future<bool> _settleBlock(BuildContext context) async {
     context,
     title: '${plural('week', weeks)} since your last workout',
     message:
-        'Start a new training block? Progress and suggested weights start '
-        'over from today. Past workouts stay in History.',
+        'Start a new training block? Graphs, PRs and suggested weights '
+        'start over from today. Past workouts stay in History.',
     confirmLabel: 'Start new block',
     cancelLabel: 'Keep my current progress',
   );
@@ -156,6 +202,10 @@ Future<void> startSplitDay(
   final fallback = defaultSetTargetOf(context);
   if (!await _settleBlock(context) || !context.mounted) return;
   final gyms = await RepositoryScope.maybeOf(context)?.gyms.getAll() ?? [];
+  if (!context.mounted) return;
+  final gym = startGymOf(gyms, cubit.state.nextGymId);
+  final exercises = planOf(split, dayIndex, names, fallback: fallback);
+  await placePlannedVariants(context, exercises, gym?.id);
   // Never clobber an active session: it would drop every logged set.
   if (!context.mounted || cubit.state.isInProgress) return;
   cubit.startPlanWorkout(
@@ -163,15 +213,15 @@ Future<void> startSplitDay(
     splitTitle: split.title,
     splitId: split.id,
     splitDayId: split.splitDays[dayIndex].id,
-    gym: startGymOf(gyms, cubit.state.nextGymId),
-    exercises: planOf(split, dayIndex, names, fallback: fallback),
+    gym: gym,
+    exercises: exercises,
   );
   HomePageSingleton().changeTab(TabName.currentWorkout);
 }
 
 /// Starts a workout with no plan, at the home gym or the one picked for this
 /// workout.
-Future<void> startEmptyWorkout(BuildContext context) async {
+Future<void> startFreeWorkout(BuildContext context) async {
   final cubit = context.read<WorkoutCubit>();
   if (!await _settleBlock(context) || !context.mounted) return;
   final gyms = await RepositoryScope.maybeOf(context)?.gyms.getAll() ?? [];

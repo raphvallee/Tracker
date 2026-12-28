@@ -12,6 +12,8 @@
 //
 // Fake-async like the sweep: drive with session.settle()/settleForData() and
 // session.hold(), never pumpAndSettle (spinners animate forever here).
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,15 +21,20 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/repositories/workout_session_repository.dart';
 import 'package:tracker/data/repositories/workout_split_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/ui/analytics/view_models/analytics_data.dart';
+import 'package:tracker/ui/analytics/widgets/graph_page.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
+import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/splits/widgets/split_day_editor_page.dart';
@@ -236,6 +243,53 @@ Future<void> _dragInDayEditor(
   await s.closePage();
 }
 
+Exercise _assistedPullUp(CaptureSession s) => s.fixtures.exercises.firstWhere(
+  (exercise) => exercise.title == 'Assisted Pull Up',
+);
+
+/// Logs weeks of assisted pull-ups, needing less help over time.
+Future<void> _logAssisted(CaptureSession s) async {
+  final id = _assistedPullUp(s).id;
+  final repo = RepositoryScope.of(s.navigator.context);
+  final gymId = s.fixtures.allGyms.first.id;
+  const done = [(-35.0, 8.0), (-32.5, 8.0), (-30.0, 9.0), (-27.5, 8.0)];
+  await s.tester.runAsync(
+    () => repo.sessions.putAll([
+      for (final (i, (weight, reps)) in done.indexed)
+        WorkoutSession(
+          title: 'Pull',
+          startTime: DateTime.now().subtract(Duration(days: 29 - i * 7)),
+          endTime: DateTime.now().subtract(Duration(days: 29 - i * 7)),
+          gymId: gymId,
+          sets: [
+            for (var order = 0; order < 3; order++)
+              WorkoutSet(
+                exerciseId: id,
+                weight: weight,
+                reps: reps - order,
+                order: order,
+              ),
+          ],
+        ),
+    ]),
+  );
+  await s.settle();
+}
+
+/// Opens the sheet that starts a block, at 80% of the last weights.
+Future<void> _newBlockAt80(CaptureSession s) async {
+  await s.tester.runAsync(s.cubit.discardWorkout);
+  unawaited(showNewBlockSheet(s.navigator.context));
+  await s.settle();
+  await s.tap(find.text('Start fresh'));
+  await s.settle();
+  await s.tap(find.text('80%').last);
+  await s.settle();
+  await s.shot('New block sheet');
+  s.navigator.pop();
+  await s.settle();
+}
+
 /// Scenario name -> drive the app. visit()/shot() labels become still file
 /// names; in video mode a shot just marks the interesting frame.
 final Map<String, CaptureScenario> scenarios = {
@@ -274,6 +328,55 @@ final Map<String, CaptureScenario> scenarios = {
     if (!s.isVideo) return;
     await s.tap(find.text('Retry'));
     await s.hold(const Duration(seconds: 2));
+  },
+
+  // An exercise only ever done with help from the machine.
+  'assisted-exercise': (s) async {
+    await _logAssisted(s);
+    await s.openPage(
+      ExerciseDetailPage(exercise: _assistedPullUp(s)),
+      dataReady: () => hasText(s, '4'),
+    );
+    await s.tester.drag(find.text('Movement'), const Offset(0, -200));
+    await s.settle();
+    await s.shot('Exercise details (assisted)');
+    await s.closePage();
+  },
+
+  'assisted-graph': (s) async {
+    await _logAssisted(s);
+    s.settings.addGraph(GraphConfig(exerciseId: _assistedPullUp(s).id));
+    final repo = RepositoryScope.of(s.navigator.context);
+    final data = (await s.tester.runAsync(() => AnalyticsData.load(repo)))!;
+    await s.visit(
+      'Graph page (assisted)',
+      GraphPage(index: s.settings.state.graphs.length - 1, data: data),
+    );
+  },
+
+  'assisted-graph-editor': (s) async {
+    await _logAssisted(s);
+    s.settings.addGraph(GraphConfig(exerciseId: _assistedPullUp(s).id));
+    final repo = RepositoryScope.of(s.navigator.context);
+    final data = (await s.tester.runAsync(() => AnalyticsData.load(repo)))!;
+    await s.openPage(
+      GraphPage(index: s.settings.state.graphs.length - 1, data: data),
+    );
+    await s.tap(find.byIcon(FLucideIcons.ellipsis).last);
+    await s.settle();
+    await s.tap(find.text('Edit graph'));
+    await s.settle();
+    await s.shot('Graph editor sheet (assisted)');
+    s.navigator.pop();
+    await s.settle();
+    await s.closePage();
+  },
+
+  // Without and with assisted sets logged.
+  'new-block': _newBlockAt80,
+  'new-block-assisted': (s) async {
+    await _logAssisted(s);
+    await _newBlockAt80(s);
   },
 
   'settings': (s) => s.visit(
@@ -412,7 +515,9 @@ final Map<String, CaptureScenario> scenarios = {
       _nameExercise(s, 'Paused Dumbbell Row', open: 'Movement'),
   'new-exercise-muscles': (s) =>
       _nameExercise(s, 'Paused Dumbbell Row', open: 'Primary muscles'),
-  // Video: typed, checked, a muscle added on the body, then created.
+  'edit-exercise': (s) =>
+      s.visit('Edit exercise', NewExercisePage(exercise: s.fixtures.bench)),
+  // Video: typed, checked, then a muscle added on the body.
   'new-exercise-flow': (s) async {
     await s.openPage(const NewExercisePage());
     await s.hold(const Duration(milliseconds: 900));
@@ -446,6 +551,27 @@ final Map<String, CaptureScenario> scenarios = {
     await s.shot('New exercise page (name taken)');
     await s.closePage();
   },
+
+  // Back from a saved exercise with another muscle ticked.
+  'edit-exercise-muscles-back': (s) async {
+    await s.openPage(NewExercisePage(exercise: s.fixtures.bench));
+    await s.tap(find.text('Primary muscles'));
+    await s.tap(find.bySemanticsLabel('Upper chest'));
+    await s.tap(find.byIcon(FLucideIcons.chevronLeft));
+    await s.shot('Edit exercise (muscles, back)');
+  },
+
+  'exercises': (s) async {
+    s.switchTab(4);
+    await s.settle();
+    await s.settleForData(() => hasText(s, 'Upper chest'));
+    await s.shot('Exercises tab');
+  },
+  'exercise-detail': (s) => s.visit(
+    'Exercise detail page',
+    ExerciseDetailPage(exercise: s.fixtures.bench),
+    dataReady: () => s.tester.any(find.byType(GraphChart)),
+  ),
 
   // Scrolled to the end, where the machines are.
   'exercise-machines': (s) async {

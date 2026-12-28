@@ -116,7 +116,7 @@ void main() {
       ..edit(
         saved,
         (draft) => draft.removeDay(0),
-        note: const SplitEditNote('Day removed', 'Push'),
+        note: const SplitEditNote('Day deleted', 'Push'),
       );
     expect(cubit.uses(1), isFalse);
 

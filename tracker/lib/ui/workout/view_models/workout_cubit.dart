@@ -20,6 +20,9 @@ import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/superset_order.dart';
 
+/// What a workout started without a plan is called, from its start to History.
+const freeWorkoutName = 'Free workout';
+
 class ActiveSet {
   const ActiveSet({
     required this.exerciseId,
@@ -66,6 +69,20 @@ class ActiveSet {
     rpe: rpe,
     loggedAt: loggedAt,
     restBeforeSeconds: seconds,
+    note: note,
+    machineId: machineId,
+  );
+
+  ActiveSet onMachine(int machineId) => ActiveSet(
+    exerciseId: exerciseId,
+    exerciseName: exerciseName,
+    weight: weight,
+    reps: reps,
+    type: type,
+    order: order,
+    rpe: rpe,
+    loggedAt: loggedAt,
+    restBeforeSeconds: restBeforeSeconds,
     note: note,
     machineId: machineId,
   );
@@ -220,6 +237,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
     this.swappedSets,
     this.lastOrder,
     this.typed = const [],
+    this.variantId,
     this.machineId,
   });
 
@@ -236,6 +254,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
        swappedSets = null,
        lastOrder = null,
        typed = const [],
+       variantId = null,
        machineId = null;
 
   factory PlanExercise.fromJson(Map<String, dynamic> json) {
@@ -287,6 +306,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
         ],
         _ => const [],
       },
+      variantId: _intValueOrNull(json['variantId']),
       machineId: _intValueOrNull(json['machineId']),
     );
   }
@@ -346,6 +366,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
         other.lastOrder ?? const <int>[],
       ) &&
       WorkoutState._listEquals(typed, other.typed) &&
+      variantId == other.variantId &&
       machineId == other.machineId &&
       _listEquals(sets, other.sets);
 
@@ -360,6 +381,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
     swappedFrom,
     Object.hashAll(lastOrder ?? const <int>[]),
     Object.hashAll(typed),
+    variantId,
     machineId,
     Object.hashAll(sets),
   );
@@ -394,9 +416,16 @@ class PlanExercise implements SupersetRow<PlanExercise> {
   /// What was typed in its rows and waits for Log.
   final List<TypedSet> typed;
 
+  /// The variant its split day asks for, of the exercise planned here, also
+  /// while another one is swapped in; null for any.
+  final int? variantId;
+
   /// The machine picked for the next sets, among the exercise's own at this
   /// gym; null for the one it was last done on there.
   final int? machineId;
+
+  /// The variant to do this exercise on, as planned; null for any.
+  int? get plannedVariant => swappedFrom == null ? variantId : null;
 
   /// Last time's sets in the order this exercise's rows stand beside them.
   PreviousPerformance? lastTime(PreviousPerformance? previous) {
@@ -424,6 +453,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
     lastOrder: lastOrder,
     swappedSets: swappedSets,
     typed: typed,
+    variantId: variantId,
     machineId: machineId,
   );
 
@@ -442,6 +472,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
           lastOrder: lastOrder,
           swappedSets: swappedSets,
           typed: typed,
+          variantId: variantId,
           machineId: machineId,
         );
 
@@ -457,6 +488,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
       restSeconds: restSeconds,
       supersetWithNext: supersetWithNext,
       swappedFrom: from.id == exerciseId ? null : from,
+      variantId: variantId,
     );
   }
 
@@ -474,6 +506,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
         lastOrder: lastOrder,
         swappedSets: swappedSets,
         typed: typed,
+        variantId: variantId,
         machineId: machineId,
       );
 
@@ -490,6 +523,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
     lastOrder: lastOrder,
     swappedSets: swappedSets,
     typed: typed,
+    variantId: variantId,
     machineId: machineId,
   );
 
@@ -505,6 +539,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
     swappedFrom: swappedFrom,
     lastOrder: lastOrder,
     typed: typed,
+    variantId: variantId,
     machineId: machineId,
   );
 
@@ -522,6 +557,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
         swappedSets: swappedSets,
         lastOrder: lastOrder,
         typed: typed,
+        variantId: variantId,
       );
 
   /// The same row with its exercises named as in [names], by id.
@@ -541,6 +577,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
       lastOrder: lastOrder,
       swappedSets: swappedSets,
       typed: typed,
+      variantId: variantId,
       machineId: machineId,
     );
   }
@@ -569,6 +606,7 @@ class PlanExercise implements SupersetRow<PlanExercise> {
     if (swappedSets case final kept?)
       'swappedSets': [for (final set in kept) _plannedSetJson(set)],
     'lastOrder': ?lastOrder,
+    'variantId': ?variantId,
     'machineId': ?machineId,
     if (typed.isNotEmpty)
       'typed': [
@@ -752,13 +790,13 @@ class WorkoutSnapshot {
       sets.any((set) => set.exerciseId == exerciseId);
 
   /// What it is called where it shows on its own.
-  String get name => title ?? planTitle ?? 'Free workout';
+  String get name => title ?? planTitle ?? freeWorkoutName;
 
   /// What it is saved to History as.
   String get sessionTitle =>
       title ??
       switch ((planTitle, splitTitle)) {
-        (null, _) => gymName != null ? '$gymName workout' : 'Workout',
+        (null, _) => name,
         (final plan?, null) => plan,
         (final plan?, final split?) => '$split · $plan',
       };
@@ -1222,7 +1260,7 @@ class WorkoutState {
   final String? planTitle;
 
   /// What the running workout is called.
-  String get name => title ?? planTitle ?? 'Free workout';
+  String get name => title ?? planTitle ?? freeWorkoutName;
 
   /// Title of the split a plan workout came from; [planTitle] holds the day.
   final String? splitTitle;
@@ -1419,6 +1457,18 @@ class WorkoutState {
     ...sets,
     ...?discardedSnapshot?.sets,
   ].any((set) => set.exerciseId == exerciseId && set.machineId == machineId);
+
+  /// The gyms where sets of [exerciseId] that are in no saved workout yet
+  /// were logged without a machine.
+  Set<int?> unnamedAt(int exerciseId) => {
+    for (final (sets, gymId) in [
+      (sets, gymId),
+      if (discardedSnapshot case final discarded?)
+        (discarded.sets, discarded.gymId),
+    ])
+      if (sets.any((s) => s.exerciseId == exerciseId && s.machineId == null))
+        gymId,
+  };
 
   /// Whether [other] differs from this only in what is typed, not logged.
   bool sameButTyped(WorkoutState other) {
@@ -1623,8 +1673,25 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
 
   /// Move the running workout to [gym]. The next workout still starts at
   /// the home gym.
-  void setGym(Gym gym) {
-    emit(state.copyWith(gymId: gym.id, gymName: gym.name));
+  ///
+  /// [moved] has the machines there of the sets logged so far, by their
+  /// exercise and the one they named, for those that go along.
+  void setGym(Gym gym, {Map<(int, int?), int> moved = const {}}) {
+    emit(
+      state.copyWith(
+        gymId: gym.id,
+        gymName: gym.name,
+        sets: moved.isEmpty
+            ? null
+            : [
+                for (final set in state.sets)
+                  switch (moved[(set.exerciseId, set.machineId)]) {
+                    final id? => set.onMachine(id),
+                    null => set,
+                  },
+              ],
+      ),
+    );
   }
 
   /// Follows names changed since the workout started: [exercises] and
@@ -2148,16 +2215,54 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     ),
   );
 
-  /// Does [exerciseId]'s next sets on its machine [machineId]. The ones
-  /// logged stay on theirs.
-  void pickMachine(int exerciseId, int machineId) => emit(
+  /// Does [exerciseId]'s next sets on its machine [machineId], or for null
+  /// on the one it would start on. The ones logged stay on theirs; with
+  /// [claimsUnnamed] those logged without one were done on it too.
+  void pickMachine(
+    int exerciseId,
+    int? machineId, {
+    bool claimsUnnamed = false,
+  }) => emit(
     state.copyWith(
       plan: [
         for (final e in state.plan)
           if (e.exerciseId == exerciseId) e.onMachine(machineId) else e,
       ],
+      sets: claimsUnnamed && machineId != null
+          ? [
+              for (final set in state.sets)
+                if (set.exerciseId == exerciseId && set.machineId == null)
+                  set.onMachine(machineId)
+                else
+                  set,
+            ]
+          : null,
     ),
   );
+
+  /// Follows two machines of [exerciseId] that became one: what was on
+  /// [from] is on [to].
+  void joinMachines(int exerciseId, {required int from, required int to}) {
+    if (from == to) return;
+    emit(
+      state.copyWith(
+        plan: [
+          for (final e in state.plan)
+            if (e.exerciseId == exerciseId && e.machineId == from)
+              e.onMachine(to)
+            else
+              e,
+        ],
+        sets: [
+          for (final set in state.sets)
+            if (set.exerciseId == exerciseId && set.machineId == from)
+              set.onMachine(to)
+            else
+              set,
+        ],
+      ),
+    );
+  }
 
   /// Changes the set at [order]. A new type can finish or reopen a superset's
   /// round, so the rest follows; [planBefore] is its exercise's row as it was
@@ -2299,8 +2404,7 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         AppLog.error('workout', error, stackTrace);
         emit(
           state.copyWith(
-            saveError:
-                'Could not save the workout. Your session is still active.',
+            saveError: 'Could not save the workout. It is still running.',
           ),
         );
       }
@@ -2406,11 +2510,6 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         }
       } catch (error, stackTrace) {
         AppLog.error('workout-restore', error, stackTrace);
-        emit(
-          state.copyWith(
-            saveError: 'Could not restore the workout. Try again.',
-          ),
-        );
         return RestoreResult.failed;
       }
       // Started, or started and saved, since Restore was tapped.

@@ -88,23 +88,37 @@ class PreviousPerformance {
     gymId: gymId,
   );
 
+  /// The sets done on a machine of [exercise] that [keeps]; null without
+  /// any.
+  PreviousPerformance? only(
+    Exercise exercise,
+    bool Function(MachineSlot slot) keeps,
+  ) {
+    final kept = [
+      for (final set in sets)
+        if (keeps(
+          machineSlotOf(exercise, machineId: set.machineId, gymId: gymId),
+        ))
+          set,
+    ];
+    return kept.isEmpty
+        ? null
+        : PreviousPerformance(
+            date: date,
+            gymId: gymId,
+            carryOverPercent: carryOverPercent,
+            sets: kept,
+          );
+  }
+
   /// The sets of one machine only: [slot]'s when there are any, else those
   /// of the one it started on. Their weights then convert as one.
   PreviousPerformance on(Exercise exercise, MachineSlot slot) {
-    List<WorkoutSet> of(MachineSlot slot) => [
-      for (final set in sets)
-        if (machineSlotOf(exercise, machineId: set.machineId, gymId: gymId) ==
-            slot)
-          set,
-    ];
     if (exercise.machines.isEmpty) return this;
-    final there = of(slot);
-    return PreviousPerformance(
-      date: date,
-      gymId: gymId,
-      carryOverPercent: carryOverPercent,
-      sets: there.isEmpty ? of(slotOf(exercise)) : there,
-    );
+    final first = slotOf(exercise);
+    return only(exercise, (other) => other == slot) ??
+        only(exercise, (other) => other == first) ??
+        this;
   }
 }
 

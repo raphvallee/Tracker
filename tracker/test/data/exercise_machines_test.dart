@@ -78,10 +78,10 @@ void main() {
       machineFactorOf(press, gyms, (machineId: plates, gymId: null)).value,
       closeTo(0.8, 0.001),
     );
-    final last = await repo.sessions.getPreviousPerformanceOn(press, (
-      machineId: plates,
-      gymId: null,
-    ));
+    final last = await repo.sessions.getPreviousPerformanceWhere(
+      press,
+      (slot) => slot == (machineId: plates, gymId: null),
+    );
     expect(last!.topSet(timed: false)!.weight, 100);
 
     // Both were logged on, so neither can go; an unused one can.

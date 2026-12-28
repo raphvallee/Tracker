@@ -6,6 +6,8 @@
 
 Only machines and cables, and never a timed exercise. Plates and dumbbells weigh the same everywhere.
 
+When an exercise has variants, only machines of the same one do ([below](#variants)).
+
 That goes by the exercise's equipment, not by how one machine loads: a plate-loaded machine converts, as its levers decide what its plates weigh. How it loads is only shown.
 
 A **factor** is baseline kilograms per kilogram on that machine. At 0.9, 100 kg there counts as 90 kg on the baseline. The baseline is always 1.
@@ -19,10 +21,21 @@ A deleted gym is as unknown as an unmeasured one. So is a workout with no gym, o
 One exercise can have several machines, at one gym or at many. They are one exercise so that its history, PRs and plans stay together: a second exercise with the same name would split all of them. Most people never name one, and then each gym counts as having one machine without a name.
 
 - **The first machine named at a gym does not take over the sets from before.** They were done on another one, so that one gets an entry too ("First machine", which can be renamed). Sets keep no machine; the entry says that it stands for them.
-- **The baseline is the machine used most at the home gym**, not one the person has to choose. When another one overtakes it, every factor is measured again.
+- **The baseline is the machine used most at the home gym**, one per variant, and not one the person has to choose. When another one overtakes it, every factor is measured again.
 - **Which machine is said per set**, so one can be changed mid-workout. The next workout opens on the one used last at that gym.
-- **Plans and shared splits never name one.** Which machine is free is only known at the gym.
+- **Plans never name one.** Which machine is free is only known at the gym. What a plan can ask for is a variant.
 - A machine that sets were logged on cannot be removed, as they would no longer say what they were done on.
+
+## Variants
+
+Two chest presses can move so differently, one angled and one converging, that a ratio between them says nothing. A **variant** is the person's own word for machines that feel like the same movement. It sits between the exercise and its machines.
+
+- **Only the person decides what is one variant.** The test is whether they would notice the difference with their eyes closed. Brand and loading do not count, so the app never suggests one from them.
+- **Nothing crosses two variants**: no suggestion, last time, PR, graph or conversion, not even a rough one. They share the exercise, its muscles and its place in a plan, and nothing else. Whoever wants two to compare puts them in the same variant.
+- **An exercise has none until a second one is added.** All that was logged so far then becomes the first, so no number changes. Most exercises never need one and must look as if variants did not exist.
+- **A set names a machine, never a variant.** The machine says which variant it is, so a wrong choice is corrected once and every set follows. A variant at a gym where no machine has a name is stood for by a machine without one, which the page calls by its gym.
+- **At a gym where nobody said which variant it is, the app asks and guesses nothing.** Logging does not wait for the answer: the sets so far take the variant chosen later. Changing from a known variant is another matter, as the sets before it were done on the first one and stay there.
+- **A plan can ask for a variant, or for any**, which is then the one used last at that gym. Asking for one at a gym where it was never done suggests no weight and says in words what was lifted elsewhere, until it is measured there.
 
 ## Another exercise of the same movement
 
@@ -54,4 +67,4 @@ Every factor is measured against the home gym, so making another gym the home gy
 
 ## When it is worked out again
 
-`refreshGymFactors` reads **all** sessions, training blocks or not: a machine's ratio does not depend on how strong you are. Call it after anything that changes past workouts or how sets are read: a workout ends, a past one is saved or deleted, a restore, a machine added or removed, a change to whether an exercise converts, another home gym. One workout on the baseline moves the trend every other machine is measured against, so all of them are worked out again.
+`refreshGymFactors` reads **all** sessions, training blocks or not: a machine's ratio does not depend on how strong you are. Call it after anything that changes past workouts or how sets are read: a workout ends, a past one is saved or deleted, a restore, a machine added or removed or moved to another variant, a change to whether an exercise converts, another home gym. One workout on the baseline moves the trend every other machine is measured against, so all of them are worked out again.

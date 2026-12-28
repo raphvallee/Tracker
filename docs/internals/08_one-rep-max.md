@@ -4,7 +4,7 @@ How the app turns a set (weight, reps, RPE) into an estimated 1RM (e1RM), which 
 
 ## Rule
 
-**Only a weight above zero has an estimate.** An assisted (negative) weight is the help a machine gave: what was lifted depends on the body weight, which the app does not know. Such a set gives no 1RM and no volume. Its logged weight still counts as heaviest weight, where less help is heavier.
+**A set without a weight has no estimate.** An assisted (negative) weight has one of its own, see [Assisted weights](#assisted-weights).
 
 1. **Effective reps** = `reps + min(max(10 - RPE, 0), 4)`. A set with no rating counts its bare reps (treated as RIR 0).
 2. **Above 15 effective reps: no estimate.** The set is left out of every 1RM number, never shortened. 15 effective reps is included. It still counts for volume and heaviest weight.
@@ -22,8 +22,10 @@ const double maxOneRmReps = 15;
 
 double? oneRmOf({required double weight, required double reps, double? rpe}) {
   final effective = effectiveRepsOf(reps, rpe);
-  if (weight <= 0 || effective > maxOneRmReps) return null;
-  return wathen1rm(weight: weight, reps: effective);
+  if (weight == 0 || effective > maxOneRmReps) return null;
+  return weight < 0
+      ? weight / wathen1rm(weight: 1, reps: effective)
+      : wathen1rm(weight: weight, reps: effective);
 }
 ```
 
@@ -33,6 +35,25 @@ One formula for the whole range 2 to 15. No per-range mix. Example boundaries:
 - 13 reps at RPE 7: 16 effective reps, excluded.
 - 15 unrated reps: 15 effective reps, included.
 - 16 unrated reps: 16 effective reps, excluded.
+
+## Assisted weights
+
+An assisted weight is the help a machine gave, stored below zero. Its 1RM is the help needed for one rep, which is less than for many. Wathen's curve gives the share of a 1RM that can be lifted for some reps, and the app **multiplies the help by that share** instead of dividing by it:
+
+```
+helpForOneRep = help * (48.8 + 53.8 * e^(-0.075 * effectiveReps)) / 100
+```
+
+30 of help for 10 reps reads 22.3 for one. Dividing, as for a lifted weight, would read 40: more help for fewer reps, which is backwards.
+
+**This is a rule of thumb of ours, not a published formula.** The exact calculation needs the body weight `B`. What was lifted is `B - help`, so the help for one rep is `B - (B - help) / share`. The app does not ask for a body weight, so it cannot do that. What the rule does and does not get right, compared with it:
+
+- **It is careful while the help is at most half the body weight.** It then never reads stronger than the exact calculation (it holds up to `B / (1 + share)`, which is 50 to 60% of `B`), and often much weaker: at 80 kg, 14 kg of help for 10 reps works out to about 9 kg *added* for one rep, where the app reads 10.4 kg of help.
+- **With more help than that it reads too strong**, by 7.7 kg for 70 kg of help and 10 reps at 100 kg.
+- **It counts reps for less than they are worth.** Less help for fewer reps can read as progress where the exact calculation sees none. Sets of about the same reps compare well.
+- **It never reaches zero.** Whether someone needs no help at all is what cannot be known without the body weight.
+
+The graphs say it is rough. Such sets have no volume: help times reps is not what was lifted, and grows as someone gets weaker. They do not measure machines against each other either ([gym factors](./06_gym-factors.md)). An exercise only ever done with help is shown without volume, with the least help in its place; one set with a weight above zero brings volume back.
 
 ## Why one formula, not a mix
 

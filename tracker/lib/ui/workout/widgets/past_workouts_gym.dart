@@ -8,6 +8,7 @@ import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 
 /// The toast offering Undo, while it can still be up.
@@ -37,17 +38,20 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
       message:
           '${plural('past workout', count)} ${count == 1 ? 'has' : 'have'} no '
           'gym. Without one, machine and cable sets stay out of graphs and '
-          'suggestions.',
+          'suggested weights.',
       confirmLabel: 'Yes',
       cancelLabel: 'No',
     );
     if (!yes) return;
     final changed = await repo.sessions.addGymWhereNone(gym.id);
+    // What stood for a variant without a gym stands there too.
+    final placed = await repo.exercises.placeVariantsAt(gym.id);
     unawaited(_refreshFactors(repo));
     if (!root.mounted) return;
-    _offer = showFToast(
-      context: root,
-      title: const Text('Gym added'),
+    _offer = showToast(
+      root,
+      'Gym added',
+      duration: const Duration(seconds: 5),
       suffixBuilder: (_, entry) => FButton(
         variant: .outline,
         size: .sm,
@@ -56,6 +60,7 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
           entry.dismiss();
           try {
             await repo.sessions.removeGym(gym.id, changed);
+            await repo.exercises.placeVariantsAt(gym.id, undo: placed);
           } catch (error, stackTrace) {
             AppLog.error('first-gym-undo', error, stackTrace);
             if (root.mounted) _say(root, 'Could not undo.');
@@ -75,7 +80,7 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
 }
 
 void _say(BuildContext context, String message) =>
-    showFToast(context: context, title: Text(message));
+    showFailureToast(context, message, duration: const Duration(seconds: 5));
 
 Future<void> _refreshFactors(TrackerRepository repo) async {
   try {

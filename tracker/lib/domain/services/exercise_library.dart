@@ -43,7 +43,8 @@ String muscleGroupLabel(MuscleGroup group) => switch (group) {
   MuscleGroup.chest => 'Chest',
 };
 
-/// A muscle's everyday name: "Lats", "Front delts", "Quads".
+/// A muscle's everyday name, the only one shown: "Lats", "Front delts",
+/// "Quads".
 String muscleLabel(Muscle muscle) => switch (muscle) {
   Muscle.abdominals => 'Abs',
   Muscle.obliques => 'Obliques',
@@ -59,7 +60,7 @@ String muscleLabel(Muscle muscle) => switch (muscle) {
   Muscle.chest => 'Mid chest',
   Muscle.glutes => 'Glutes',
   Muscle.gastroc => 'Calves',
-  Muscle.soleus => 'Soleus',
+  Muscle.soleus => 'Lower calves',
   Muscle.hamstrings => 'Hamstrings',
   Muscle.quadriceps => 'Quads',
   Muscle.adductors => 'Adductors',
@@ -357,7 +358,7 @@ class ExerciseLibrary {
       if (!query.isEmpty && query.findsAll(name)) {
         byName.add(exercise);
       } else if ((!query.isEmpty && query.findsAll(all)) ||
-          exercise.machines.any((m) => _holds(m.name, needle))) {
+          _namesIn(exercise).any((name) => _holds(name, needle))) {
         byOther.add(exercise);
       }
     }
@@ -395,10 +396,17 @@ class ExerciseLibrary {
     );
   }
 
-  /// The machine of [exercise] that the search [text] names, when its own
-  /// name does not match: why it was found.
+  /// The person's own names in [exercise]: its machines' and variants'.
+  static Iterable<String> _namesIn(Exercise exercise) => [
+    for (final machine in exercise.machines)
+      if (machine.name.isNotEmpty) machine.name,
+    for (final variant in exercise.variants) variant.name,
+  ];
+
+  /// The machine or variant of [exercise] that the search [text] names, when
+  /// its own name does not match: why it was found.
   static String? machineFoundBy(String text, Exercise exercise) {
-    if (exercise.machines.isEmpty) return null;
+    if (_namesIn(exercise).isEmpty) return null;
     final typed = normalizedName(text);
     if (typed.isEmpty) return null;
     final query = FuzzyQuery(typed);
@@ -407,21 +415,23 @@ class ExerciseLibrary {
         _holds(name, needle) ||
         (!query.isEmpty && query.findsAll(searchWords(name)));
     if (finds(exercise.title)) return null;
-    for (final machine in exercise.machines) {
-      if (finds(machine.name)) return machine.name;
-    }
-    return null;
+    return _namesIn(exercise).where(finds).firstOrNull;
   }
 
   static Iterable<String> _otherWords(Exercise exercise) => searchWords(
     [
       for (final equipment in exercise.equipment) equipment.displayName,
-      for (final muscle in exercise.primaryMuscle) muscleLabel(muscle),
-      for (final muscle in exercise.secondaryMuscle ?? const <Muscle>[])
+      for (final muscle in [
+        ...exercise.primaryMuscle,
+        ...?exercise.secondaryMuscle,
+      ]) ...[
         muscleLabel(muscle),
+        // "soleus" is typed too, though it is shown as "Lower calves".
+        muscle.name,
+      ],
       for (final group in _groupsOf(exercise)) muscleGroupLabel(group),
       for (final pattern in exercise.movementPatterns) pattern.label,
-      for (final machine in exercise.machines) machine.name,
+      ..._namesIn(exercise),
     ].join(' '),
   );
 }

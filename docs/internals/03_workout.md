@@ -27,7 +27,7 @@ Starting a day copies it. Adding or deleting a set, swapping an exercise, taking
 
 ## What a row suggests
 
-A pending row shows last time's values in grey, or the plan's target. Last time means last time in the current training block, else the block's carry-over ([training blocks](./07_training-blocks.md)), converted when it was done on another machine ([gym factors](./06_gym-factors.md)). A machine that is not measured at both gyms suggests nothing: no number is better than a wrong one.
+A pending row shows last time's values in grey, or the plan's target. Last time means last time in the current training block, else the block's carry-over ([training blocks](./07_training-blocks.md)), converted when it was done on another machine ([gym factors](./06_gym-factors.md)). A machine that is not measured at both gyms suggests nothing: no number is better than a wrong one. Neither does another [variant](./06_gym-factors.md#variants), whose last time is not this one's.
 
 Once a working set is logged at another weight than last time's, the rows after it continue from there. The rules are in [`set_prefill.dart`](../../tracker/lib/domain/services/set_prefill.dart).
 
@@ -62,7 +62,7 @@ The rules are in [`personal_best.dart`](../../tracker/lib/domain/services/person
 - Training blocks do not matter: a PR is over the whole history.
 - One set of a workout holds the PR. A heavier one logged later takes it over.
 - A PR stays one after a later workout beats it.
-- A set on another machine counts converted, or not at all when it is not measured. A set has to beat the best of its own machine.
+- A set on another machine counts converted, or not at all when it is not measured. A set has to beat the best of its own machine. Each variant has its own PRs.
 
 ## Finishing
 

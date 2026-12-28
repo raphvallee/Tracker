@@ -22,6 +22,7 @@ class Exercise {
     this.movementPatterns = const [],
     this.timed = false,
     this.machines = const [],
+    this.variants = const [],
   });
 
   Id id = Isar.autoIncrement;
@@ -47,6 +48,21 @@ class Exercise {
   /// presses in one gym, or a plate-loaded and a stack chest press. Empty
   /// while every gym has one, which then needs no name.
   List<ExerciseMachine> machines;
+
+  /// The ways its machines move that the person tells apart by feel. Weights
+  /// compare within one, never between two. Empty while they all feel alike.
+  List<ExerciseVariant> variants;
+}
+
+/// One way an exercise moves, by the person's own judgment. A machine names
+/// it by [id] ([ExerciseMachine.variantId]), and so does a split's row.
+@embedded
+class ExerciseVariant {
+  ExerciseVariant({this.id = 0, this.name = ''});
+
+  /// Unique within its exercise.
+  int id;
+  String name;
 }
 
 /// One machine an exercise is done on. Sets name it by [id]
@@ -58,6 +74,7 @@ class ExerciseMachine {
     this.name = '',
     this.loading,
     this.gymId,
+    this.variantId,
     this.earlier = false,
     this.isBaseline = false,
     this.factor,
@@ -68,7 +85,8 @@ class ExerciseMachine {
   /// Unique within its exercise.
   int id;
 
-  /// A brand or a nickname: "Hammer Strength".
+  /// A brand or a nickname: "Hammer Strength". Empty for the one that only
+  /// stands for a variant at its gym.
   String name;
 
   /// How it is loaded; null when the person never said.
@@ -79,11 +97,15 @@ class ExerciseMachine {
   /// then it can be picked at every gym.
   int? gymId;
 
+  /// Which of the exercise's variants it is; null while there are none.
+  int? variantId;
+
   /// Whether it also stands for the sets logged at [gymId] before this
   /// exercise had machines there.
   bool earlier;
 
-  /// Whether the exercise's other machines are measured against this one.
+  /// Whether the exercise's other machines, of its variant when it has
+  /// some, are measured against this one.
   bool isBaseline;
 
   /// Baseline kilograms per kilogram here, only ever estimated from logged

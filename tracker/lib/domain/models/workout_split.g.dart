@@ -1581,6 +1581,11 @@ const ExerciseItemSchema = Schema(
       name: r'supersetWithNext',
       type: IsarType.bool,
     ),
+    r'variantId': PropertySchema(
+      id: 6,
+      name: r'variantId',
+      type: IsarType.long,
+    ),
   },
 
   estimateSize: _exerciseItemEstimateSize,
@@ -1629,6 +1634,7 @@ void _exerciseItemSerialize(
     object.sets,
   );
   writer.writeBool(offsets[5], object.supersetWithNext);
+  writer.writeLong(offsets[6], object.variantId);
 }
 
 ExerciseItem _exerciseItemDeserialize(
@@ -1652,6 +1658,7 @@ ExerciseItem _exerciseItemDeserialize(
         ) ??
         const [],
     supersetWithNext: reader.readBoolOrNull(offsets[5]) ?? false,
+    variantId: reader.readLongOrNull(offsets[6]),
   );
   return object;
 }
@@ -1683,6 +1690,8 @@ P _exerciseItemDeserializeProp<P>(
           as P;
     case 5:
       return (reader.readBoolOrNull(offset) ?? false) as P;
+    case 6:
+      return (reader.readLongOrNull(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -2165,6 +2174,79 @@ extension ExerciseItemQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.equalTo(property: r'supersetWithNext', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseItem, ExerciseItem, QAfterFilterCondition>
+  variantIdIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'variantId'),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseItem, ExerciseItem, QAfterFilterCondition>
+  variantIdIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'variantId'),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseItem, ExerciseItem, QAfterFilterCondition>
+  variantIdEqualTo(int? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'variantId', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseItem, ExerciseItem, QAfterFilterCondition>
+  variantIdGreaterThan(int? value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'variantId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseItem, ExerciseItem, QAfterFilterCondition>
+  variantIdLessThan(int? value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'variantId',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ExerciseItem, ExerciseItem, QAfterFilterCondition>
+  variantIdBetween(
+    int? lower,
+    int? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'variantId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
       );
     });
   }

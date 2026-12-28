@@ -5,11 +5,11 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/error/error.dart';
 
-/// A convention of the app's UI. It only looks at `lib/ui/`, and not at the
+/// A convention of the app's UI. It only looks at [folder], and not at the
 /// [homes]: the files that hold the shared version, which everything else has
 /// to go through.
 abstract class UiRule extends AnalysisRule {
-  UiRule(this.diagnosticCode, {this.homes = const []})
+  UiRule(this.diagnosticCode, {this.homes = const [], this.folder = 'lib/ui/'})
     : super(
         name: diagnosticCode.lowerCaseName,
         description: diagnosticCode.problemMessage,
@@ -18,7 +18,10 @@ abstract class UiRule extends AnalysisRule {
   @override
   final LintCode diagnosticCode;
 
-  /// Paths under `lib/ui/`; one that ends in a slash is a whole folder.
+  /// Where the rule looks.
+  final String folder;
+
+  /// Paths under [folder]; one that ends in a slash is a whole folder.
   final List<String> homes;
 
   @override
@@ -27,9 +30,9 @@ abstract class UiRule extends AnalysisRule {
     RuleContext context,
   ) {
     final path = context.definingUnit.file.path.replaceAll(r'\', '/');
-    final start = path.lastIndexOf('/lib/ui/');
+    final start = path.lastIndexOf('/$folder');
     if (start < 0) return;
-    final file = path.substring(start + '/lib/ui/'.length);
+    final file = path.substring(start + 1 + folder.length);
     if (homes.any(
       (home) => home.endsWith('/') ? file.startsWith(home) : file == home,
     )) {

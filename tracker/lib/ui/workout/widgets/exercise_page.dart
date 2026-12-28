@@ -17,6 +17,7 @@ import 'package:tracker/domain/models/superset_layout.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/superset_order.dart';
@@ -51,6 +52,7 @@ import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -79,6 +81,7 @@ import 'slide_track.dart';
 import 'start_workout.dart';
 import 'swap_exercise.dart';
 import 'swap_parts.dart';
+import 'variant_picker.dart';
 import 'workout_dock.dart';
 import 'workout_entries.dart';
 
@@ -252,6 +255,7 @@ class _WithExercisesAtGym extends StatelessWidget {
       exerciseId: id,
       gymId: gymId,
       machineId: entries[loaded.length].exercise.machineId,
+      plannedVariant: entries[loaded.length].exercise.plannedVariant,
       builder: (context, atGym) => WithPersonalBest(
         exerciseId: id,
         builder: (context, bests) =>
@@ -1170,6 +1174,21 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   bool _justLogged(int index, List<ActiveSet> sets) =>
       index < sets.length &&
       _cubit.state.sets.lastOrNull?.order == sets[index].order;
+
+  /// The variant the set at [index] was done on, once this workout has sets
+  /// on more than one or the next ones are on another; else null.
+  String? _variantAt(_Lane lane, int index, List<ActiveSet> sets) {
+    final atGym = lane.atGym;
+    if (index >= sets.length || atGym == null || !atGym.hasVariants) {
+      return null;
+    }
+    final own = atGym.variantOfSet(sets[index]);
+    return own == null ||
+            sets.every((set) => atGym.variantOfSet(set)?.id == own.id) &&
+                atGym.variant?.id == own.id
+        ? null
+        : own.name;
+  }
 
   /// The row of [lane] holding this workout's PR, or null.
   int? _recordIndex(_Lane lane, List<ActiveSet> sets) =>
@@ -2113,7 +2132,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final badge = _badges(lane, sets, _ghosts(lane, sets))[index];
     final choice = await showEffortSheet(
       context,
-      title: badge == 'W' ? 'Warm-up effort' : 'Set $badge effort',
+      title: badge == 'W' ? 'Warm-up rating' : 'Set $badge rating',
       scale: widget.effort,
       rpe: _rpeAt(lane, index, sets),
     );
@@ -2396,9 +2415,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         ),
       );
       if (!saved || !mounted) return;
-      showFToast(
-        context: context,
-        title: Text('${planned.name} is back at ${gym.name}'),
+      showToast(
+        context,
+        '${planned.name} is back at ${gym.name}',
         duration: const Duration(seconds: 3),
       );
     }
@@ -2597,6 +2616,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     lane.atGym?.conversion,
     lane.entry.exercise.pattern,
     lane.entry.exercise.swappedFrom,
+    lane.entry.exercise.plannedVariant,
     lane.canSwap,
   ];
 
@@ -2766,7 +2786,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         if (_inOrder) ...[
           MenuAction(
             icon: FLucideIcons.plus,
-            label: 'Add a round',
+            label: 'Add round',
             onPress: () => _lanes.forEach(_addRow),
           ),
           if (gym != null &&
@@ -2785,15 +2805,24 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               ),
             ),
         ],
-        if (lane.atGym case final atGym?
-            when atGym.isMachine && atGym.machines.isEmpty)
-          MenuAction(
-            icon: machineIcon,
-            label: _isSuperset
-                ? 'Another machine for ${lane.name}'
-                : 'On a different machine',
-            onPress: () => _pickMachine(lane),
-          ),
+        if (lane.atGym case final atGym? when atGym.isMachine) ...[
+          if (!atGym.hasVariants)
+            MenuAction(
+              icon: FLucideIcons.plus,
+              label: _isSuperset
+                  ? 'New variant of ${lane.name}'
+                  : 'New variant',
+              onPress: () => _pickVariant(lane),
+            ),
+          if (atGym.hasVariants ? !atGym.asksVariant : atGym.machines.isEmpty)
+            MenuAction(
+              icon: machineIcon,
+              label: _isSuperset
+                  ? 'Another machine for ${lane.name}'
+                  : 'On a different machine',
+              onPress: () => _addMachine(lane),
+            ),
+        ],
         if (_isSuperset)
           MenuAction(
             icon: FLucideIcons.unlink2,
@@ -2820,7 +2849,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         text: _inOrder
             ? '${lane.name} is not at ${gym.name}'
             : 'Not at ${gym.name}',
-        action: 'Replace',
+        action: 'Swap',
         onPress: () => _swap(lane),
       );
     } else if (planned != null) {
@@ -2843,50 +2872,179 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     ];
   }
 
-  /// Which of the exercise's machines the next sets are on.
+  /// Which of the exercise's machines or variants the next sets are on, and
+  /// what is known of it.
   List<Widget> _machine(BuildContext context, _Lane lane) {
-    final machine = lane.atGym?.machine;
-    if (machine == null) return const [];
+    final atGym = lane.atGym;
+    final exercise = atGym?.exercise;
+    final machine = atGym?.machine;
+    if (atGym == null ||
+        exercise == null ||
+        (machine == null && !atGym.hasVariants)) {
+      return const [];
+    }
+    final label = machine == null
+        ? 'Which variant is this?'
+        : machineLabel(exercise, machine);
+    final planned = !atGym.hasVariants || atGym.asksVariant
+        ? null
+        : variantById(exercise, lane.entry.exercise.plannedVariant);
+    final hint = atGym.hasVariants ? _variantHint(context, lane, atGym) : null;
     return <Widget>[
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-        child: SwapNotice(
-          icon: machineIcon,
-          text: _inOrder
-              ? '${lane.name}: ${machineLabel(machine)}'
-              : machineLabel(machine),
-          action: 'Change',
-          onPress: () => _pickMachine(lane),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            SwapNotice(
+              icon: machineIcon,
+              text: _inOrder ? '${lane.name}: $label' : label,
+              action: atGym.asksVariant ? 'Choose' : 'Change',
+              onPress: () =>
+                  atGym.hasVariants ? _pickVariant(lane) : _pickMachine(lane),
+            ),
+            if (planned != null && planned.id != atGym.variant?.id)
+              SwapNotice(
+                icon: FLucideIcons.calendar,
+                text: 'Your split plans ${planned.name}',
+                action: 'Put back',
+                onPress: () => _putVariantBack(lane, planned.id),
+              ),
+            if (hint != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(23, 0, 0, 6),
+                child: Text(
+                  hint,
+                  style: context.theme.typography.body.xs.copyWith(
+                    color: context.theme.colors.mutedForeground,
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     ];
   }
 
-  /// Asks which machine the next sets are on, or for a new one's name while
-  /// there is none to choose from.
+  /// Why no weight is suggested on the variant the next sets are on; null
+  /// when one is.
+  String? _variantHint(BuildContext context, _Lane lane, ExerciseAtGym atGym) {
+    final gym = atGym.gym?.name;
+    final logged = atGym.logged;
+    final firstTime = gym == null ? 'First time here' : 'First time at $gym';
+    // Inside a block "first" would only be the first of the block.
+    final everything = currentBlockIn(context) == null;
+    if (atGym.asksVariant) {
+      const choose = 'You can log first and choose later.';
+      return logged != null
+          ? choose
+          : everything
+          ? '$firstTime, so nothing is suggested. $choose'
+          : 'Nothing is suggested until then. $choose';
+    }
+    if (logged == null) {
+      return everything
+          ? 'First time on this variant, so no weight is suggested.'
+          : null;
+    }
+    final top = logged.topSet(timed: lane.timed);
+    if (atGym.previous != null || top == null) return null;
+    final from = atGym.conversion?.from.phrase;
+    return [
+      if (everything) '$firstTime.',
+      'Last ${setLabel(context, top.weight, top.reps, timed: lane.timed)}'
+          '${from == null ? '' : ' $from'}.',
+    ].join(' ');
+  }
+
+  /// Asks which variant the next sets are on. Those logged before anyone
+  /// said were done on the one chosen now.
+  Future<void> _pickVariant(_Lane lane) async {
+    final atGym = lane.atGym;
+    final exercise = atGym?.exercise;
+    if (atGym == null || exercise == null) return;
+    _unfocus();
+    final id = await showVariantPicker(
+      context,
+      exercise: exercise,
+      gymId: atGym.gym?.id,
+      gymName: atGym.gym?.name,
+      selectedId: atGym.machine?.id,
+      planned: lane.entry.exercise.plannedVariant,
+    );
+    if (id == null || !mounted) return;
+    // Its first variant is what it was done on so far, a new one is not.
+    if (!atGym.hasVariants) await _claimUnnamed(lane, exercise.id, atGym);
+    if (mounted) {
+      _cubit.pickMachine(lane.exerciseId, id, claimsUnnamed: atGym.asksVariant);
+    }
+  }
+
+  /// Puts the sets of this workout logged before [exerciseId] had variants on
+  /// its first one, where nothing else at the gym says so.
+  Future<void> _claimUnnamed(
+    _Lane lane,
+    int exerciseId,
+    ExerciseAtGym atGym,
+  ) async {
+    if (lane.liveSets.every((set) => set.machineId != null)) return;
+    final repo = RepositoryScope.maybeOf(context);
+    final now = await repo?.exercises.getById(exerciseId);
+    final gymId = atGym.gym?.id;
+    if (repo == null ||
+        now == null ||
+        now.variants.isEmpty ||
+        now.machines.any((m) => m.earlier && m.gymId == gymId)) {
+      return;
+    }
+    final first = await repo.exercises.placeVariant(
+      exerciseId,
+      now.variants.first.id,
+      gymId,
+    );
+    if (first != null && mounted) {
+      _cubit.pickMachine(lane.exerciseId, first, claimsUnnamed: true);
+    }
+  }
+
+  Future<void> _putVariantBack(_Lane lane, int variantId) async {
+    final id = await RepositoryScope.maybeOf(context)?.exercises
+        .placeVariant(lane.exerciseId, variantId, lane.atGym?.gym?.id);
+    if (id != null && mounted) _cubit.pickMachine(lane.exerciseId, id);
+  }
+
+  /// Asks which machine the next sets are on.
   Future<void> _pickMachine(_Lane lane) async {
     final atGym = lane.atGym;
     final exercise = atGym?.exercise;
     if (atGym == null || exercise == null) return;
     _unfocus();
-    // The gym may be one deleted since the workout started.
-    final gymId = atGym.gym?.id;
-    final loggedEarlier = lane.liveSets.any((set) => set.machineId == null);
-    final id = atGym.machines.isEmpty
-        ? await showAddMachineSheet(
-            context,
-            exercise: exercise,
-            gymId: gymId,
-            loggedEarlier: loggedEarlier,
-          )
-        : await showMachinePicker(
-            context,
-            exercise: exercise,
-            gymId: gymId,
-            selectedId: atGym.machine?.id,
-            last: atGym.logged,
-            loggedEarlier: loggedEarlier,
-          );
+    final id = await showMachinePicker(
+      context,
+      exercise: exercise,
+      // The gym may be one deleted since the workout started.
+      gymId: atGym.gym?.id,
+      selectedId: atGym.machine?.id,
+      last: atGym.logged,
+      loggedEarlier: lane.liveSets.any((set) => set.machineId == null),
+    );
+    if (id != null && mounted) _cubit.pickMachine(lane.exerciseId, id);
+  }
+
+  /// Asks for the name of another machine the next sets are on: another one
+  /// of the same variant, when there are some.
+  Future<void> _addMachine(_Lane lane) async {
+    final atGym = lane.atGym;
+    final exercise = atGym?.exercise;
+    if (atGym == null || exercise == null) return;
+    _unfocus();
+    final id = await showAddMachineSheet(
+      context,
+      exercise: exercise,
+      gymId: atGym.gym?.id,
+      loggedEarlier: lane.liveSets.any((set) => set.machineId == null),
+      variantId: atGym.variant?.id,
+    );
     if (id != null && mounted) _cubit.pickMachine(lane.exerciseId, id);
   }
 
@@ -3165,7 +3323,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       (lane.name, lane.timed, _entryModeOf(lane), widget.effort),
       (index, isCurrent, index < sets.length, badges[index], warmup),
       (_inOrder, tiedAbove, tiedBelow, gap),
-      _rpeAt(lane, index, sets),
+      (_rpeAt(lane, index, sets), _variantAt(lane, index, sets)),
       (_noteAt(lane, index, sets), lane.lastNotes[index]),
       (comparison != null, record, lane.bestAt(index)),
       (
@@ -3566,6 +3724,34 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               ),
             ),
           ),
+        if (closed)
+          if (_variantAt(lane, index, sets) case final variant?)
+            folding(
+              kept.part(
+                'variant',
+                const [],
+                () => SetMotionPart(
+                  motion: motion,
+                  from: (motion) => [motion.litAt(0.24)],
+                  builder: (context) => Container(
+                    alignment: AlignmentDirectional.centerStart,
+                    padding: const EdgeInsets.fromLTRB(36, 0, 6, 6),
+                    child: Text(
+                      variant,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.typography.body.xs.copyWith(
+                        color: _onFill(
+                          context,
+                          colors.mutedForeground,
+                          motion.litAt(0.24),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         if (closed)
           folding(
             kept.part(

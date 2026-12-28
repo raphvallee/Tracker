@@ -190,6 +190,7 @@ MemoryStorage sandboxStorage(Storage real, SampleData sample) {
         ('Squat', GraphMetric.record1rm),
         ('Deadlift', GraphMetric.peakWeight),
         ('Squat', GraphMetric.volume),
+        ('Machine Chest Press', GraphMetric.best1rm),
       ])
         if (ids[name] case final id?)
           GraphConfig(exerciseId: id, metric: metric),

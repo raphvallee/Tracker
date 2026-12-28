@@ -328,7 +328,7 @@ class _TabBar extends StatelessWidget {
                       ),
                       semanticsLabel: start == null
                           ? 'Workout'
-                          : 'Workout in progress',
+                          : 'Workout running',
                     );
                   },
                 ),

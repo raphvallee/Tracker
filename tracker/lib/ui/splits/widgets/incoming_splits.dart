@@ -3,8 +3,8 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
-import 'package:forui/forui.dart';
 import 'package:tracker/data/services/incoming_shares.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/splits/widgets/import_split_page.dart';
 
 /// Opens splits the system hands the app (a `.tracksplit` file from
@@ -40,11 +40,7 @@ class _IncomingSplitsState extends State<IncomingSplits> {
           unawaited(openSharedSplitFile(context, bytes));
           return;
         }
-        showFToast(
-          context: context,
-          title: const Text("Couldn't open the file."),
-          duration: const Duration(seconds: 4),
-        );
+        showFailureToast(context, 'Could not open the file.');
       });
     });
   }

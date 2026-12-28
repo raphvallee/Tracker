@@ -70,7 +70,7 @@ Backup readBackupFile(List<int> bytes) {
     // Verified, so a damaged file is refused and not read as other numbers.
     archive = ZipDecoder().decodeBytes(bytes, verify: true);
   } catch (_) {
-    throw const BackupException("This zip can't be opened.");
+    throw const BackupException('This zip cannot be opened.');
   }
   final file =
       archive.findFile(backupJsonName) ??
@@ -88,7 +88,7 @@ Backup readBackupFile(List<int> bytes) {
     content = file.content;
   } catch (_) {
     throw const BackupException(
-      "This backup can't be read: part of it is damaged.",
+      'This backup cannot be read: part of it is damaged.',
     );
   }
   return Backup.parse(_text(content));
