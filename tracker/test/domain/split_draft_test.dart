@@ -103,7 +103,7 @@ void main() {
 
   test('a superset is saved, kept through JSON and restored', () {
     final draft = SplitDraft.fromSplit(_saved())
-        .updateDay(0, (day) => day.joinSuperset(2, 0));
+        .updateDay(0, (day) => day.reorderRun(2, 1).supersetWithNext(0));
     final kept = SplitDraft.fromJson(draft.toJson());
     expect(kept, draft);
 

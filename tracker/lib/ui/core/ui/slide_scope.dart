@@ -14,10 +14,10 @@ class SlideScope extends StatefulWidget {
   final Widget child;
 
   @override
-  State<SlideScope> createState() => SlideScopeState();
+  State<SlideScope> createState() => _SlideScopeState();
 }
 
-class SlideScopeState extends State<SlideScope>
+class _SlideScopeState extends State<SlideScope>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
@@ -33,12 +33,6 @@ class SlideScopeState extends State<SlideScope>
   /// Where each part was when the arrangement last changed.
   var _from = <Object, double>{};
 
-  /// The next change starts here for the part [id], let go at [top] on the
-  /// screen.
-  final _dropped = <Object, double>{};
-
-  void drop(Object id, double top) => _dropped[id] = top;
-
   RenderBox? get _box => context.findRenderObject() as RenderBox?;
 
   @override
@@ -53,12 +47,9 @@ class SlideScopeState extends State<SlideScope>
       _from = {
         for (final part in _parts)
           if (part.hasSize) part.id: part._topIn(box) + part._shift,
-        for (final MapEntry(key: id, value: top) in _dropped.entries)
-          id: box.globalToLocal(Offset(0, top)).dy,
       };
       _controller.forward(from: 0);
     }
-    _dropped.clear();
   }
 
   @override
@@ -76,7 +67,7 @@ class SlideScopeState extends State<SlideScope>
 class _SlideScope extends InheritedWidget {
   const _SlideScope({required this.state, required super.child});
 
-  final SlideScopeState state;
+  final _SlideScopeState state;
 
   @override
   bool updateShouldNotify(_SlideScope oldWidget) => state != oldWidget.state;
@@ -89,7 +80,7 @@ class SlidePart extends SingleChildRenderObjectWidget {
 
   final Object id;
 
-  static SlideScopeState? _scopeOf(BuildContext context) =>
+  static _SlideScopeState? _scopeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_SlideScope>()?.state;
 
   @override
@@ -109,8 +100,8 @@ class _RenderSlidePart extends RenderProxyBox {
 
   Object id;
 
-  SlideScopeState? _scope;
-  set scope(SlideScopeState? value) {
+  _SlideScopeState? _scope;
+  set scope(_SlideScopeState? value) {
     if (value == _scope) return;
     if (attached) _leave();
     _scope = value;

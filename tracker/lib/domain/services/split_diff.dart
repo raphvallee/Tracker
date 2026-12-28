@@ -281,9 +281,9 @@ void _diffDay(
       );
       continue;
     }
-    // Dropped into a superset: the superset says where it is now.
-    final dropped = exercise.reordered && supersets.joined.contains(k);
-    if (moved.contains(k) && !dropped) {
+    // Moved to join a superset: the superset says where it is now.
+    final movedToJoin = exercise.reordered && supersets.joined.contains(k);
+    if (moved.contains(k) && !movedToJoin) {
       (diff.changedExercises[dayIndex] ??= {}).add(k);
       changes.add(
         _move(

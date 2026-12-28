@@ -542,16 +542,6 @@ class DayDraft {
     return copyWith(exercises: _marked(runs[from]).withRunMoved(from, to));
   }
 
-  /// Drops the exercise at [index] on the one at [onto]: done right after
-  /// it, in one superset.
-  DayDraft joinSuperset(int index, int onto) {
-    if (index < 0 || index >= exercises.length) return this;
-    if (onto < 0 || onto >= exercises.length) return this;
-    return copyWith(
-      exercises: _marked(RowRun(index, 1)).withRowJoined(index, onto),
-    );
-  }
-
   /// Makes the exercise at [index] and the row below it one superset.
   DayDraft supersetWithNext(int index) {
     if (index < 0 || index >= exercises.length - 1) return this;
