@@ -70,14 +70,22 @@ double effectiveRepsOf(double reps, double? rpe) => rpe == null
 const double maxOneRmReps = 15;
 
 /// [weight] lifted [reps] times, rated [rpe], as an estimated 1RM
-/// ([wathen1rm]), or null when the set is above [maxOneRmReps] effective
-/// reps and so says too little. A rated set counts the reps it had left
-/// ([effectiveRepsOf]), so going easier reads as no heavier.
+/// ([wathen1rm]), or null when the set says too little: above [maxOneRmReps]
+/// effective reps, or without a weight above zero. An assisted (negative)
+/// weight is not the load lifted without the body weight. A rated set counts
+/// the reps it had left ([effectiveRepsOf]), so going easier reads as no
+/// heavier.
 double? oneRmOf({required double weight, required double reps, double? rpe}) {
   final effective = effectiveRepsOf(reps, rpe);
-  if (effective > maxOneRmReps) return null;
+  if (weight <= 0 || effective > maxOneRmReps) return null;
   return wathen1rm(weight: weight, reps: effective);
 }
+
+/// Kilograms a set lifted, or null for an assisted (negative) [weight]: what
+/// was lifted then depends on the body weight, which the app does not know,
+/// so the set adds nothing to any volume.
+double? volumeOf({required double weight, required double reps}) =>
+    weight < 0 ? null : weight * reps;
 
 class ProgressionPoint {
   const ProgressionPoint({required this.date, required this.value});
@@ -93,7 +101,8 @@ class ExerciseSummary {
     required this.sessionCount,
   });
 
-  final double best1rm;
+  /// Null when no set can give an estimate.
+  final double? best1rm;
   final Volume peakVolume;
   final int sessionCount;
 }
@@ -130,7 +139,7 @@ class AnalyticsService {
     final best1rm = <ProgressionPoint>[];
     final peakWeight = <ProgressionPoint>[];
     final volume = <ProgressionPoint>[];
-    var best = 0.0;
+    double? best;
     var peakVolume = 0.0;
     var sessionCount = 0;
 
@@ -140,7 +149,7 @@ class AnalyticsService {
       var selectedVolume = 0.0;
       var hasSelectedSets = false;
       var hasSelectedWeight = false;
-      var selectedPeakWeight = 0.0;
+      var selectedPeakWeight = double.negativeInfinity;
       var hasWorkingSets = false;
       var hasSelectedOneRm = false;
 
@@ -156,11 +165,12 @@ class AnalyticsService {
           machineId: set.machineId,
         );
         if (weight == null) continue;
-        sessionVolume += weight * set.reps;
+        final lifted = volumeOf(weight: weight, reps: set.reps) ?? 0;
+        sessionVolume += lifted;
         hasWorkingSets = true;
         if (!selected) continue;
         hasSelectedWeight = true;
-        selectedVolume += weight * set.reps;
+        selectedVolume += lifted;
         if (weight > selectedPeakWeight) selectedPeakWeight = weight;
         final oneRm = oneRmOf(weight: weight, reps: set.reps, rpe: set.rpe);
         if (oneRm == null) continue;
@@ -180,7 +190,7 @@ class AnalyticsService {
         best1rm.add(
           ProgressionPoint(date: session.startTime, value: sessionBest),
         );
-        if (sessionBest > best) best = sessionBest;
+        if (best == null || sessionBest > best) best = sessionBest;
       }
       if (hasSelectedWeight) {
         peakWeight.add(

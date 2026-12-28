@@ -127,6 +127,69 @@ void main() {
       expect((graph(1).leftOut, graph(1).converted), (false, false));
     });
 
+    test('an assisted set is no estimate, not a set left out', () {
+      final graph = graphSeries(
+        sessions: [
+          _session(DateTime(2026), 1, [_set(7, -20, 5, SetType.working)]),
+        ],
+        exerciseId: 7,
+        metric: GraphMetric.best1rm,
+        range: GraphTimeframe.all,
+        now: DateTime(2026, 6),
+        weights: HomeWeights(gyms, [press]),
+      );
+      expect(
+        (graph.isEmpty, graph.noEstimate, graph.leftOut),
+        (true, true, false),
+      );
+
+      GraphSeries of(List<WorkoutSet> sets, {DateTime? notBefore}) =>
+          graphSeries(
+            sessions: [_session(DateTime(2026), 1, sets)],
+            exerciseId: 7,
+            metric: GraphMetric.best1rm,
+            range: GraphTimeframe.all,
+            now: DateTime(2026, 6),
+            notBefore: notBefore,
+            weights: HomeWeights(gyms, [press]),
+          );
+      // A refused set beside a good one costs the workout no point.
+      final mixed = of([
+        _set(7, 100, 5, SetType.working),
+        _set(7, 100, 20, SetType.working),
+      ]);
+      expect((mixed.noEstimate, mixed.noEstimateWorkout), (true, false));
+      expect(graph.noEstimateWorkout, isTrue);
+      // What came before a block says nothing about it.
+      final block = of([
+        _set(7, -20, 5, SetType.working),
+      ], notBefore: DateTime(2026, 3));
+      expect((block.noEstimate, block.noEstimateWorkout), (false, false));
+    });
+
+    test('a column counts the workouts that add nothing to it', () {
+      final volume = graphSeries(
+        sessions: [
+          _session(DateTime(2026, 1, 5), 1, [_set(7, 100, 5, SetType.working)]),
+          _session(DateTime(2026, 2, 5), 1, [_set(7, -20, 5, SetType.working)]),
+          _session(DateTime(2026, 2, 9), 3, [_set(7, 100, 5, SetType.working)]),
+        ],
+        exerciseId: 7,
+        metric: GraphMetric.volume,
+        range: GraphTimeframe.lastYear,
+        now: DateTime(2026, 2, 20),
+        weights: HomeWeights(gyms, [press]),
+      );
+      expect(
+        volume.buckets
+            .map((b) => (b.value, b.sessions))
+            .toList()
+            .sublist(volume.buckets.length - 2),
+        [(500, 1), (0, 2)],
+      );
+      expect((volume.noEstimate, volume.leftOut), (true, true));
+    });
+
     test('keeps everything for who never set up a gym', () {
       final weights = HomeWeights(const [], [press]);
       expect(weights.of(100, exerciseId: 7, gymId: null, machineId: null), 100);
@@ -168,6 +231,20 @@ void main() {
       expect(snapshot.volume.map((p) => p.value), [1600, 500]);
       expect(snapshot.summary.peakVolume.kilograms, 1600);
     });
+  });
+
+  test('an assisted set has no 1RM or volume, only its logged weight', () {
+    final snapshot = AnalyticsService().compute(
+      sessions: [
+        _session(DateTime(2026, 1, 1), 1, [_set(7, -20, 10, SetType.working)]),
+      ],
+      weights: HomeWeights.asLogged(),
+      exerciseId: 7,
+    );
+    expect(snapshot.best1rm, isEmpty);
+    expect(snapshot.summary.best1rm, isNull);
+    expect(snapshot.summary.peakVolume.kilograms, 0);
+    expect(snapshot.peakWeight.single.value, -20);
   });
 
   group('AnalyticsService snapshots', () {

@@ -66,6 +66,33 @@ const homeWeightsNote =
 /// In place of a graph whose every set was left out.
 const allLeftOutNote = "These workouts can't be compared with your home gym.";
 
+/// In place of a graph with sets but no number to plot; null when nothing was
+/// refused. A set with no estimate counts first: not every workout is then
+/// short of comparing with the home gym.
+String? emptyGraphNote(GraphSeries series) {
+  if (!series.noEstimate) return series.leftOut ? allLeftOutNote : null;
+  final why = series.metric == GraphMetric.volume
+      ? 'Assisted sets have no volume, as what you lifted depends on your '
+            'body weight.'
+      : 'An estimate takes a weight above zero and 15 reps or fewer, counting '
+            'reps in reserve.';
+  return series.leftOut ? '$why $someLeftOutNote' : why;
+}
+
+/// Under a graph that is missing something for want of a number: for volume
+/// any set, for a 1RM a whole workout's point. Null otherwise.
+String? noEstimateNote(GraphSeries series) {
+  if (series.metric == GraphMetric.volume) {
+    return series.noEstimate
+        ? 'Assisted sets have no volume and are left out.'
+        : null;
+  }
+  return series.noEstimateWorkout
+      ? "Sets with no weight, assisted sets and very high-rep sets can't give "
+            'a 1RM and are left out.'
+      : null;
+}
+
 /// Under a graph that left some sets out.
 const someLeftOutNote =
     "Some machine sets can't be compared with your home gym and are left out.";
@@ -247,6 +274,14 @@ GraphHeadline _graphHeadline(
   final latest = series.latest;
   if (latest == null) {
     // There were sessions: saying otherwise would be false.
+    if (series.noEstimate) {
+      return GraphHeadline(
+        empty: series.metric == GraphMetric.volume
+            ? 'No volume'
+            : 'No estimate',
+        note: 'from these sets',
+      );
+    }
     if (series.leftOut) {
       return const GraphHeadline(empty: 'Not compared', note: 'with home gym');
     }

@@ -32,13 +32,12 @@ class _GraphPanelState extends State<GraphPanel> {
         ),
         const SizedBox(height: 10),
         if (widget.series.isEmpty)
-          SizedBox(
-            height: widget.height,
+          ConstrainedBox(
+            constraints: BoxConstraints(minHeight: widget.height),
             child: Center(
               child: Text(
-                widget.series.leftOut
-                    ? allLeftOutNote
-                    : 'Finish a workout to fill this graph.',
+                emptyGraphNote(widget.series) ??
+                    'Finish a workout to fill this graph.',
                 textAlign: TextAlign.center,
                 style: theme.typography.body.sm.copyWith(
                   color: theme.colors.mutedForeground,
@@ -53,15 +52,19 @@ class _GraphPanelState extends State<GraphPanel> {
             height: widget.height,
             onSelect: (read) => setState(() => _read = read),
           ),
-        if (widget.series.leftOut && !widget.series.isEmpty) ...[
-          const SizedBox(height: 8),
-          Text(
-            someLeftOutNote,
-            style: theme.typography.body.xs.copyWith(
-              color: theme.colors.mutedForeground,
+        if (!widget.series.isEmpty)
+          for (final note in [
+            if (widget.series.leftOut) someLeftOutNote,
+            ?noEstimateNote(widget.series),
+          ]) ...[
+            const SizedBox(height: 8),
+            Text(
+              note,
+              style: theme.typography.body.xs.copyWith(
+                color: theme.colors.mutedForeground,
+              ),
             ),
-          ),
-        ],
+          ],
       ],
     );
   }

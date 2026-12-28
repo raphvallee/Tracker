@@ -251,20 +251,22 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                   if (unread)
                     const SizedBox(height: _chartHeight)
                   else if (nothing)
-                    SizedBox(
-                      height: _chartHeight,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: _chartHeight,
+                      ),
                       child: Center(
                         child: Text(
-                          series.leftOut && series.bestBefore == null
-                              ? allLeftOutNote
-                              : series.bestBefore == null
-                              ? (started != null
-                                    ? 'No workouts in this block yet. This '
-                                          'block started '
-                                          '${shortDateLabel(started, dateFormatOf(context))}. Log '
-                                          '$name in a workout to fill this graph.'
-                                    : 'Log $name in a workout to fill this graph.')
-                              : 'Nothing in this range. Try a longer one.',
+                          series.bestBefore == null
+                              ? emptyGraphNote(series) ??
+                                    (started != null
+                                        ? 'No workouts in this block yet. This '
+                                              'block started '
+                                              '${shortDateLabel(started, dateFormatOf(context))}. Log '
+                                              '$name in a workout to fill this graph.'
+                                        : 'Log $name in a workout to fill this graph.')
+                              : emptyGraphNote(series) ??
+                                    'Nothing in this range. Try a longer one.',
                           textAlign: TextAlign.center,
                           style: theme.typography.body.sm.copyWith(
                             color: theme.colors.mutedForeground,
@@ -285,10 +287,16 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                   ],
                   const SizedBox(height: 14),
                   GraphRangeControl(value: series.range, onChange: _setRange),
-                  if (series.converted || (series.leftOut && !nothing)) ...[
+                  for (final note in [
+                    if (series.converted)
+                      homeWeightsNote
+                    else if (series.leftOut && !nothing)
+                      someLeftOutNote,
+                    if (!nothing) ?noEstimateNote(series),
+                  ]) ...[
                     const SizedBox(height: 10),
                     Text(
-                      series.converted ? homeWeightsNote : someLeftOutNote,
+                      note,
                       style: theme.typography.body.xs.copyWith(
                         color: theme.colors.mutedForeground,
                       ),
@@ -309,7 +317,9 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                           ),
                         ),
                         Text(
-                          '${sessions.length} ${graphSpanWords(series)}',
+                          '${sessions.length} '
+                          '${series.metric == GraphMetric.volume && series.unlisted ? 'with volume ' : ''}'
+                          '${graphSpanWords(series)}',
                           style: theme.typography.body.xs.copyWith(
                             color: theme.colors.mutedForeground,
                           ),

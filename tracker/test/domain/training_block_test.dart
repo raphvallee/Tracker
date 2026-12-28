@@ -32,6 +32,22 @@ void main() {
   });
 
   group('carriedOver', () {
+    test('leaves an assisted weight and its date as they were', () {
+      final before = PreviousPerformance(
+        date: DateTime(2026, 10, 20),
+        gymId: 3,
+        sets: [
+          WorkoutSet(exerciseId: 1, weight: -20, reps: 8, order: 0),
+          // Not a loadable weight: rounding would take help away.
+          WorkoutSet(exerciseId: 1, weight: -21, reps: 8, order: 1),
+        ],
+      );
+      final carried = carriedOver(before, 10, unit: WeightUnit.pounds);
+
+      expect(carried.sets.map((s) => s.weight), [-20, -21]);
+      expect(carried.carryOverPercent, isNull);
+    });
+
     test('scales weights in kg and copies the sets', () {
       final before = PreviousPerformance(
         date: DateTime(2026, 10, 20),

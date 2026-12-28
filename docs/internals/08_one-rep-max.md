@@ -4,6 +4,8 @@ How the app turns a set (weight, reps, RPE) into an estimated 1RM (e1RM), which 
 
 ## Rule
 
+**Only a weight above zero has an estimate.** An assisted (negative) weight is the help a machine gave: what was lifted depends on the body weight, which the app does not know. Such a set gives no 1RM and no volume. Its logged weight still counts as heaviest weight, where less help is heavier.
+
 1. **Effective reps** = `reps + min(max(10 - RPE, 0), 4)`. A set with no rating counts its bare reps (treated as RIR 0).
 2. **Above 15 effective reps: no estimate.** The set is left out of every 1RM number, never shortened. 15 effective reps is included. It still counts for volume and heaviest weight.
 3. **1 effective rep: e1RM = weight** (a single at RPE 10 is the max).
@@ -20,7 +22,7 @@ const double maxOneRmReps = 15;
 
 double? oneRmOf({required double weight, required double reps, double? rpe}) {
   final effective = effectiveRepsOf(reps, rpe);
-  if (effective > maxOneRmReps) return null;
+  if (weight <= 0 || effective > maxOneRmReps) return null;
   return wathen1rm(weight: weight, reps: effective);
 }
 ```

@@ -164,12 +164,26 @@ class GraphSeries {
     this.buckets = const [],
     this.comparison,
     this.leftOut = false,
+    this.noEstimate = false,
+    this.noEstimateWorkout = false,
+    this.unlisted = false,
     this.converted = false,
   });
 
   /// Whether a set in range was left out, as its machine cannot be compared
   /// with the home gym's.
   final bool leftOut;
+
+  /// Whether a set in range gives this metric nothing to plot ([oneRmOf],
+  /// [volumeOf]): no number is possible, unlike [leftOut].
+  final bool noEstimate;
+
+  /// Whether a whole workout in range has no point because of [noEstimate].
+  final bool noEstimateWorkout;
+
+  /// Whether a workout in range is not among [sessions], as nothing of it
+  /// could be measured. A volume column still counts it.
+  final bool unlisted;
 
   /// Whether a weight in range was converted from another gym's machine.
   final bool converted;
@@ -207,6 +221,9 @@ class GraphSeries {
     buckets: buckets,
     comparison: comparison,
     leftOut: leftOut,
+    noEstimate: noEstimate,
+    noEstimateWorkout: noEstimateWorkout,
+    unlisted: unlisted,
     converted: converted,
   );
 
@@ -299,7 +316,11 @@ GraphSeries graphSeries({
     cut = graphPeriodStart(cut, graphPeriodOf(range));
   }
   var leftOut = false;
+  var noEstimate = false;
+  var noEstimateWorkout = false;
   var converted = false;
+  // Workouts done with nothing to add up: a column still counts them.
+  final unmeasured = <DateTime>[];
   final all = _measured(
     sessions: sessions,
     exerciseId: exerciseId,
@@ -307,9 +328,16 @@ GraphSeries graphSeries({
     notBefore: notBefore,
     weights: weights,
     onSession: (date, measured) {
+      // Before the block, nothing is in view.
+      if (notBefore != null && date.isBefore(notBefore)) return;
       if (cut != null && date.isBefore(cut)) return;
       leftOut |= measured.leftOut;
+      noEstimate |= measured.noEstimate;
       converted |= measured.converted;
+      noEstimateWorkout |= measured.value == null && measured.noEstimate;
+      if (measured.value == null && (measured.leftOut || measured.noEstimate)) {
+        unmeasured.add(date);
+      }
     },
   );
 
@@ -338,8 +366,11 @@ GraphSeries graphSeries({
     period: period,
     buckets: period == null || all.isEmpty
         ? const []
-        : _buckets(shown, from, now, period),
+        : _buckets(shown, unmeasured, from, now, period),
     leftOut: leftOut,
+    noEstimate: noEstimate,
+    noEstimateWorkout: noEstimateWorkout,
+    unlisted: unmeasured.any((date) => !date.isBefore(from)),
     converted: converted,
   );
 }
@@ -430,6 +461,7 @@ List<GraphSession> _measured({
 typedef _Measured = ({
   ({double value, int sets, GraphSet? set})? value,
   bool leftOut,
+  bool noEstimate,
   bool converted,
 });
 
@@ -444,6 +476,7 @@ _Measured _measure(
   double? best;
   GraphSet? top;
   var leftOut = false;
+  var noEstimate = false;
   var converted = false;
   for (final set in session.sets) {
     if (set.isWarmup) continue;
@@ -460,7 +493,7 @@ _Measured _measure(
     }
     if (weight != set.weight) converted = true;
     final value = switch (metric) {
-      GraphMetric.volume => weight * set.reps,
+      GraphMetric.volume => volumeOf(weight: weight, reps: set.reps),
       GraphMetric.peakWeight => weight,
       // Seconds: a timed exercise's reps are the seconds held.
       GraphMetric.longestHold => set.reps,
@@ -470,9 +503,12 @@ _Measured _measure(
         rpe: set.rpe,
       ),
     };
-    // A set above [maxOneRmReps] effective reps gives no 1RM at all, so it
-    // does not count here either; volume and peak weight still count it.
-    if (value == null) continue;
+    // A set with no 1RM or volume ([oneRmOf], [volumeOf]) does not count for
+    // that metric; peak weight still counts it.
+    if (value == null) {
+      noEstimate = true;
+      continue;
+    }
     count++;
     total += value;
     // Of equally heavy sets, the one with the most reps tells most.
@@ -490,12 +526,14 @@ _Measured _measure(
         ? (value: total, sets: count, set: null)
         : (value: best!, sets: count, set: top),
     leftOut: leftOut,
+    noEstimate: noEstimate,
     converted: converted,
   );
 }
 
 List<GraphBucket> _buckets(
   List<GraphSession> sessions,
+  List<DateTime> unmeasured,
   DateTime from,
   DateTime now,
   GraphPeriod period,
@@ -516,6 +554,9 @@ List<GraphBucket> _buckets(
       count++;
       i++;
     }
+    count += unmeasured
+        .where((date) => !date.isBefore(start) && date.isBefore(end))
+        .length;
     buckets.add(
       GraphBucket(
         start: start,

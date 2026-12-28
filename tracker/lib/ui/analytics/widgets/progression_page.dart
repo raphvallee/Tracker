@@ -42,7 +42,7 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
     peakWeight: const [],
     volume: const [],
     summary: const ExerciseSummary(
-      best1rm: 0,
+      best1rm: null,
       peakVolume: Volume.zero,
       sessionCount: 0,
     ),
@@ -203,9 +203,10 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
               const SizedBox(width: 8),
               _Stat(
                 label: 'Best 1RM',
-                value: summary.best1rm > 0
-                    ? formatWeight(context, summary.best1rm)
-                    : '-',
+                value: switch (summary.best1rm) {
+                  final best? => formatWeight(context, best),
+                  null => '-',
+                },
               ),
               const SizedBox(width: 8),
               _Stat(

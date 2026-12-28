@@ -1,5 +1,6 @@
 import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/analytics.dart';
 
 /// One exercise of a past workout: its sets in the order they were logged.
 class ExerciseSets {
@@ -60,13 +61,17 @@ bool _longer(WorkoutSet set, WorkoutSet? than) =>
 int workingSetCount(Iterable<WorkoutSet> sets) =>
     sets.where((set) => !set.isWarmup).length;
 
-/// Kilograms lifted in working sets: weight times reps, warm-ups and the
-/// sets of [timed] exercises (their reps are seconds) left out.
+/// Kilograms lifted in working sets ([volumeOf]), warm-ups and the sets of
+/// [timed] exercises (their reps are seconds) left out.
 Volume workingVolumeOf(Iterable<WorkoutSet> sets, {required Set<int> timed}) =>
     Volume(
       sets
           .where((set) => !set.isWarmup && !timed.contains(set.exerciseId))
-          .fold<double>(0, (sum, set) => sum + set.weight * set.reps),
+          .fold<double>(
+            0,
+            (sum, set) =>
+                sum + (volumeOf(weight: set.weight, reps: set.reps) ?? 0),
+          ),
     );
 
 /// What a workout comes down to, wherever it is summed up: the Feed, the past
