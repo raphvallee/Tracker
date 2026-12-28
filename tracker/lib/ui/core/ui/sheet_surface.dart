@@ -1,5 +1,7 @@
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 
@@ -59,13 +61,15 @@ class SheetSurface extends StatelessWidget {
                 ),
                 if (scrollable)
                   Flexible(
-                    child: SingleChildScrollView(
-                      controller: controller,
-                      child: RepaintBoundary(child: padded),
+                    child: _keyboardFirst(
+                      SingleChildScrollView(
+                        controller: controller,
+                        child: RepaintBoundary(child: padded),
+                      ),
                     ),
                   )
                 else
-                  padded,
+                  _keyboardFirst(padded),
                 if (footer case final footer?)
                   DecoratedBox(
                     decoration: BoxDecoration(
@@ -85,6 +89,12 @@ class SheetSurface extends StatelessWidget {
       ),
     );
   }
+
+  /// While the keyboard is up, a swipe on the content hides it instead of
+  /// closing the sheet with what was typed. The next swipe closes, and so does
+  /// one on the grab handle.
+  static Widget _keyboardFirst(Widget content) =>
+      KeyboardDismiss(slop: kTouchSlop, child: content);
 
   static Widget _column(EdgeInsets padding, Widget child) => MaxWidth(
     child: SizedBox(

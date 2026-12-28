@@ -289,8 +289,10 @@ class MyApp extends StatelessWidget {
                     ? themes.light
                     : themes.dark,
                 child: TestModeBanner(
-                  child: KeyboardReveal(
-                    child: FToaster(child: FTooltipGroup(child: child!)),
+                  child: KeyboardDismiss(
+                    child: KeyboardReveal(
+                      child: FToaster(child: FTooltipGroup(child: child!)),
+                    ),
                   ),
                 ),
               ),
