@@ -285,10 +285,9 @@ class _SplitsPageState extends State<SplitsPage>
         CustomAppBar(
           context,
           title: 'Splits',
-          trailing: AppIconButton(
-            icon: FLucideIcons.plus,
-            tooltip: 'New split',
-            onPress: () => showNewSplitSheet(context),
+          actionButton: (
+            title: 'New',
+            onPressed: () => showNewSplitSheet(context),
           ),
         ),
         SliverToBoxAdapter(
