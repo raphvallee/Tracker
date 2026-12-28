@@ -317,6 +317,16 @@ class _HistoryPageState extends State<HistoryPage> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
+  /// Not the scroll view's `keyboardDismissBehavior`: that one also answers a
+  /// long search scrolled sideways in its field, and on Android misses a
+  /// swipe down from the top of the list, where nothing scrolls.
+  bool _hideKeyboardOnDrag(ScrollStartNotification start) {
+    if (start.depth == 0 && start.dragDetails != null) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+    return false;
+  }
+
   void _closeSearch() {
     _kept.clear();
     setState(() {
@@ -747,104 +757,110 @@ class _HistoryPageState extends State<HistoryPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _closeSearch();
       },
-      child: CustomScrollView(
-        controller: _scroll,
-        slivers: <Widget>[
-          _kept.part(
-            'search bar',
-            [_filter.activeCount, unread],
-            () => _SearchBar(
-              controller: _queryText,
-              filters: _filter.activeCount,
-              onChanged: _onQueryChanged,
-              onClose: _closeSearch,
-              onFilters: unread ? null : () => _openFilters(),
-            ),
-          ),
-          if (failed)
-            SliverToBoxAdapter(
-              child: MaxWidth(
-                child: _loadError(
-                  unread
-                      ? 'Could not search your history. Your workouts are '
-                            'still saved.'
-                      : 'Could not refresh your history.',
-                ),
+      child: NotificationListener<ScrollStartNotification>(
+        onNotification: _hideKeyboardOnDrag,
+        child: CustomScrollView(
+          controller: _scroll,
+          // A few results do not fill the page, and still take the swipe that
+          // hides the keyboard.
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: <Widget>[
+            _kept.part(
+              'search bar',
+              [_filter.activeCount, unread],
+              () => _SearchBar(
+                controller: _queryText,
+                filters: _filter.activeCount,
+                onChanged: _onQueryChanged,
+                onClose: _closeSearch,
+                onFilters: unread ? null : () => _openFilters(),
               ),
             ),
-          // Grows in with the first search instead of pushing the results
-          // down in one frame, and shrinks away when it is cleared.
-          SliverToBoxAdapter(
-            child: AnimatedReveal(
-              child: !(searched && _results.isNotEmpty)
-                  ? null
-                  : MaxWidth(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                        child: _FilterSentence(
-                          pieces: filterSummary(
-                            _filter,
-                            _search,
-                            dateFormatOf(context),
-                            count: _results.length,
-                            matching: _query.isEmpty
-                                ? null
-                                : _readsAs ?? _queryText.text.trim(),
-                          ),
-                          boxed: !_filter.isEmpty,
-                          onPart: (part) => _openFilters(focus: part),
-                          onClear: _filter.isEmpty
-                              ? null
-                              : () => _setFilter(HistoryFilter.none),
-                        ),
-                      ),
-                    ),
-            ),
-          ),
-          if (_results.isEmpty && !unread)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: _HistoryMessage(
-                icon: FLucideIcons.searchX,
-                title: 'No workouts match',
-                message: _filter.isEmpty
-                    ? 'Try another name: a split, a day, an exercise or a gym.'
-                    : 'Try fewer filters, or another search.',
-                action: (
-                  label: _filter.isEmpty
-                      ? 'Clear search'
-                      : 'Clear search and filters',
-                  onPress: _clearSearch,
-                ),
-              ),
-            )
-          else if (!unread) ...[
-            SliverPadding(
-              padding: EdgeInsets.only(top: searched ? 0 : 4, bottom: 32),
-              sliver: SteppedRows(
-                run: _run,
-                steps: _steps,
-                count: _results.length,
-                builder: (context, count) => SliverVariedExtentList.builder(
-                  itemCount: count,
-                  itemExtentBuilder: (index, _) => index < count
-                      ? _extentAt(index, metrics, _resultDates)
-                      : null,
-                  itemBuilder: (context, index) => _row(
-                    context,
-                    index,
-                    metrics,
-                    dates: _resultDates,
-                    session: _search.sessions[_results[index].id],
-                    names: _search.exerciseNames,
-                    query: _query,
+            if (failed)
+              SliverToBoxAdapter(
+                child: MaxWidth(
+                  child: _loadError(
+                    unread
+                        ? 'Could not search your history. Your workouts are '
+                              'still saved.'
+                        : 'Could not refresh your history.',
                   ),
                 ),
               ),
+            // Grows in with the first search instead of pushing the results
+            // down in one frame, and shrinks away when it is cleared.
+            SliverToBoxAdapter(
+              child: AnimatedReveal(
+                child: !(searched && _results.isNotEmpty)
+                    ? null
+                    : MaxWidth(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                          child: _FilterSentence(
+                            pieces: filterSummary(
+                              _filter,
+                              _search,
+                              dateFormatOf(context),
+                              count: _results.length,
+                              matching: _query.isEmpty
+                                  ? null
+                                  : _readsAs ?? _queryText.text.trim(),
+                            ),
+                            boxed: !_filter.isEmpty,
+                            onPart: (part) => _openFilters(focus: part),
+                            onClear: _filter.isEmpty
+                                ? null
+                                : () => _setFilter(HistoryFilter.none),
+                          ),
+                        ),
+                      ),
+              ),
             ),
-            const KeyboardRoom(),
+            if (_results.isEmpty && !unread)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _HistoryMessage(
+                  icon: FLucideIcons.searchX,
+                  title: 'No workouts match',
+                  message: _filter.isEmpty
+                      ? 'Try another name: a split, a day, an exercise or a gym.'
+                      : 'Try fewer filters, or another search.',
+                  action: (
+                    label: _filter.isEmpty
+                        ? 'Clear search'
+                        : 'Clear search and filters',
+                    onPress: _clearSearch,
+                  ),
+                ),
+              )
+            else if (!unread) ...[
+              SliverPadding(
+                padding: EdgeInsets.only(top: searched ? 0 : 4, bottom: 32),
+                sliver: SteppedRows(
+                  run: _run,
+                  steps: _steps,
+                  count: _results.length,
+                  builder: (context, count) => SliverVariedExtentList.builder(
+                    itemCount: count,
+                    itemExtentBuilder: (index, _) => index < count
+                        ? _extentAt(index, metrics, _resultDates)
+                        : null,
+                    itemBuilder: (context, index) => _row(
+                      context,
+                      index,
+                      metrics,
+                      dates: _resultDates,
+                      session: _search.sessions[_results[index].id],
+                      names: _search.exerciseNames,
+                      query: _query,
+                    ),
+                  ),
+                ),
+              ),
+              const KeyboardRoom(),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1500,14 +1516,9 @@ class _SearchBar extends StatelessWidget {
           padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
           child: MaxWidth(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
+              padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
               child: Row(
                 children: <Widget>[
-                  AppIconButton(
-                    icon: FLucideIcons.chevronLeft,
-                    tooltip: 'Close search',
-                    onPress: onClose,
-                  ),
                   Expanded(
                     child: FTextField(
                       control: FTextFieldControl.managed(
@@ -1515,7 +1526,7 @@ class _SearchBar extends StatelessWidget {
                         onChange: (value) => onChanged(value.text),
                       ),
                       autofocus: true,
-                      hint: 'Name, split, day, exercise or gym',
+                      hint: 'Search workouts',
                       textInputAction: TextInputAction.search,
                       prefixBuilder: (context, style, variants) =>
                           FTextField.prefixIconBuilder(
@@ -1529,6 +1540,12 @@ class _SearchBar extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   _FilterButton(count: filters, onPress: onFilters),
+                  FButton(
+                    variant: .ghost,
+                    mainAxisSize: .min,
+                    onPress: onClose,
+                    child: const Text('Cancel'),
+                  ),
                 ],
               ),
             ),
