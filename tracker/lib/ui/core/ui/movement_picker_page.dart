@@ -5,8 +5,7 @@ import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
-import 'package:tracker/ui/core/ui/motion.dart';
-import 'package:tracker/ui/core/ui/movement_figure.dart';
+import 'package:tracker/ui/core/ui/movement_tile.dart';
 
 /// Every movement as a tile to tick, by muscle group. Pops with the ticked
 /// ones in the order they were ticked, or null when left.
@@ -163,7 +162,7 @@ class _Tiles extends StatelessWidget {
                       if (i > from) const SizedBox(width: _gap),
                       Expanded(
                         child: i < patterns.length
-                            ? _Tile(
+                            ? MovementTile(
                                 pattern: patterns[i],
                                 ticked: ticked.contains(patterns[i]),
                                 onPress: () => onPress(patterns[i]),
@@ -179,86 +178,4 @@ class _Tiles extends StatelessWidget {
       );
     },
   );
-}
-
-class _Tile extends StatelessWidget {
-  const _Tile({
-    required this.pattern,
-    required this.ticked,
-    required this.onPress,
-  });
-
-  final MovementPattern pattern;
-  final bool ticked;
-  final VoidCallback onPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final changes = Motion.of(context, Motion.state);
-    return FTappable(
-      semanticsLabel: pattern.label,
-      selected: ticked,
-      onPress: onPress,
-      child: Stack(
-        fit: StackFit.passthrough,
-        children: <Widget>[
-          AnimatedContainer(
-            duration: changes,
-            curve: Motion.enter,
-            constraints: const BoxConstraints(minHeight: 96),
-            // The outline grows inward: what is inside stays in place.
-            padding: EdgeInsets.all(ticked ? 7 : 8),
-            decoration: BoxDecoration(
-              color: theme.colors.background,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: ticked ? theme.colors.primary : theme.colors.border,
-                width: ticked ? 2 : 1,
-              ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                MovementFigure(pattern, size: 48),
-                const SizedBox(height: 6),
-                ExcludeSemantics(
-                  child: Text(
-                    pattern.label,
-                    textAlign: TextAlign.center,
-                    style: theme.typography.body.xs.copyWith(
-                      fontWeight: FontWeight.w600,
-                      height: 1.2,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Positioned(
-            top: 6,
-            right: 6,
-            child: AnimatedOpacity(
-              opacity: ticked ? 1 : 0,
-              duration: changes,
-              curve: Motion.enter,
-              child: Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: theme.colors.primary,
-                ),
-                child: Icon(
-                  FLucideIcons.check,
-                  size: 12,
-                  color: theme.colors.primaryForeground,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

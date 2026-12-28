@@ -155,3 +155,27 @@ enum MovementPattern {
     secondary: {for (final m in movements) ...m.secondary}.difference(primary),
   );
 }
+
+/// Every movement, the likely ones first: those [picked], then those that
+/// train [muscles], then those listed beside them.
+List<MovementPattern> movementsNear(
+  Iterable<MovementPattern> picked,
+  Set<Muscle> muscles,
+) {
+  final groups = {
+    for (final movement in picked) movement.group,
+    for (final muscle in muscles) Muscle.muscleToGroup[muscle],
+  };
+  int nearness(MovementPattern movement) => picked.contains(movement)
+      ? 3
+      : movement.primary.any(muscles.contains)
+      ? 2
+      : groups.contains(movement.group)
+      ? 1
+      : 0;
+  return [
+    for (var near = 3; near >= 0; near--)
+      for (final movement in MovementPattern.values)
+        if (nearness(movement) == near) movement,
+  ];
+}

@@ -1707,7 +1707,9 @@ Future<void> _exercises(Audit a) async {
   await a.group('new exercise', _runs, (_) async {
     await a.tap('New exercise page: open', a.text('New'), settle: 900);
     await a.scroll('New exercise page');
-    await a.tap('New exercise: Timed switched', find.byType(FSwitch));
+    await a.tap('New exercise: movement row open', a.text('Movement'));
+    await a.tap('New exercise: muscle row open', a.text('Primary muscles'));
+    await a.tap('New exercise: muscle row closed', a.text('Primary muscles'));
     await a.back('New exercise page: close');
   });
 }
