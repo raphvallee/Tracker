@@ -304,6 +304,7 @@ double? bestOneRmOn(
       session,
       exercise,
       slot: (machineId: machine.id, gymId: null),
+      assisted: true,
     );
     if (value != null && (best == null || value > best)) best = value;
   }
@@ -311,17 +312,19 @@ double? bestOneRmOn(
 }
 
 /// The best working set of [exercise] on [slot] in [session] as an estimated 1RM
-/// ([oneRmOf]); null when it has none with a weight that gives one.
+/// ([oneRmOf]); null when it has none with a weight that gives one. Assisted
+/// sets count only when [assisted]: how two amounts of help compare says
+/// nothing about how two machines do.
 double? _bestOneRm(
   WorkoutSession session,
   Exercise exercise, {
   required MachineSlot slot,
+  bool assisted = false,
 }) {
   double? best;
   for (final set in session.sets) {
-    if (set.exerciseId != exercise.id || set.isWarmup || set.weight <= 0) {
-      continue;
-    }
+    if (set.exerciseId != exercise.id || set.isWarmup) continue;
+    if (set.weight < 0 && !assisted) continue;
     if (machineSlotOf(
           exercise,
           machineId: set.machineId,

@@ -3,6 +3,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 
@@ -66,11 +67,17 @@ class AnalyticsData {
       if (exercise.timed) exercise.id,
   };
 
+  /// The exercises only ever done with help.
+  late final Set<int> assisted = assistedExercisesIn(sessions);
+
   bool hasExercise(int id) => _exerciseNames.containsKey(id);
 
   /// [config] with a measure its exercise can show.
   GraphConfig fitting(GraphConfig config) => hasExercise(config.exerciseId)
-      ? config.fitting(timed: _timed.contains(config.exerciseId))
+      ? config.fitting(
+          timed: _timed.contains(config.exerciseId),
+          assisted: assisted.contains(config.exerciseId),
+        )
       : config;
 
   WorkoutSession? session(int id) {
@@ -113,6 +120,7 @@ class AnalyticsData {
       now: at,
       notBefore: from,
       weights: weights,
+      assisted: assisted.contains(exerciseId),
     );
   }
 

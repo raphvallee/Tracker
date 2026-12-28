@@ -10,6 +10,7 @@ import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
+import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
@@ -36,9 +37,14 @@ Future<bool> showNewBlockSheet(BuildContext context) async {
     );
     return false;
   }
+  final hasAssisted =
+      RepositoryScope.maybeOf(context)?.sessions.hasAssistedSync() ?? false;
   final started = await showEditSheet<bool>(
     context,
-    builder: (_) => _NewBlockSheet(settings: SettingsCubit.maybeOf(context)),
+    builder: (_) => _NewBlockSheet(
+      settings: SettingsCubit.maybeOf(context),
+      hasAssisted: hasAssisted,
+    ),
   );
   return started ?? false;
 }
@@ -46,9 +52,12 @@ Future<bool> showNewBlockSheet(BuildContext context) async {
 enum _StartingWeights { fresh, p60, p70, p80, custom }
 
 class _NewBlockSheet extends StatefulWidget {
-  const _NewBlockSheet({required this.settings});
+  const _NewBlockSheet({required this.settings, required this.hasAssisted});
 
   final SettingsCubit? settings;
+
+  /// Whether any set was ever done with help, which is not scaled.
+  final bool hasAssisted;
 
   @override
   State<_NewBlockSheet> createState() => _NewBlockSheetState();
@@ -81,26 +90,16 @@ class _NewBlockSheetState extends State<_NewBlockSheet> {
     _StartingWeights.custom => _customPercent,
   };
 
-  static const _assistedStays = 'Assisted weights stay the same.';
-
-  String get _startingWeightsDescription => switch (_startingWeights) {
-    _StartingWeights.fresh =>
-      'No suggested weights. Work back up from your first set.',
-    _StartingWeights.p60 =>
-      'Suggested weights are 60% of what you last lifted before this block. '
-          '$_assistedStays',
-    _StartingWeights.p70 =>
-      'Suggested weights are 70% of what you last lifted before this block. '
-          '$_assistedStays',
-    _StartingWeights.p80 =>
-      'Suggested weights are 80% of what you last lifted before this block. '
-          '$_assistedStays',
-    _StartingWeights.custom =>
-      _customPercent == null
-          ? 'Choose a percentage between 10 and 100.'
-          : 'Suggested weights are $_customPercent% of what you last lifted '
-                'before this block. $_assistedStays',
-  };
+  String get _startingWeightsDescription {
+    if (_startingWeights == _StartingWeights.fresh) {
+      return 'No suggested weights. Work back up from your first set.';
+    }
+    final percent = _carryOverPercent;
+    if (percent == null) return 'Choose a percentage between 10 and 100.';
+    return 'Suggested weights are $percent% of what you last lifted before '
+        'this block.'
+        '${widget.hasAssisted ? ' Assisted weights stay the same.' : ''}';
+  }
 
   /// The earliest a new block may start: the current block's start, or null
   /// when there is no current block.

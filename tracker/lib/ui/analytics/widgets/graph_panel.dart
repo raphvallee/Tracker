@@ -56,6 +56,7 @@ class _GraphPanelState extends State<GraphPanel> {
           for (final note in [
             if (widget.series.leftOut) someLeftOutNote,
             ?noEstimateNote(widget.series),
+            ?assistedNote(widget.series),
           ]) ...[
             const SizedBox(height: 8),
             Text(

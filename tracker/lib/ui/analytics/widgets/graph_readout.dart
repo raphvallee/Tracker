@@ -34,26 +34,35 @@ String graphRangeLabel(GraphTimeframe range) => switch (range) {
   GraphTimeframe.all => 'All',
 };
 
-String graphMetricLabel(GraphMetric metric) => switch (metric) {
-  GraphMetric.best1rm => 'Estimated 1RM',
-  GraphMetric.record1rm => '1RM PR',
-  GraphMetric.peakWeight => 'Heaviest weight',
-  GraphMetric.volume => 'Volume',
-  GraphMetric.longestHold => 'Longest hold',
-};
+/// [assisted] words it for an exercise only ever done with help.
+String graphMetricLabel(GraphMetric metric, {bool assisted = false}) =>
+    switch (metric) {
+      GraphMetric.best1rm => 'Estimated 1RM',
+      GraphMetric.record1rm => '1RM PR',
+      GraphMetric.peakWeight => assisted ? 'Least help' : 'Heaviest weight',
+      GraphMetric.volume => 'Volume',
+      GraphMetric.longestHold => 'Longest hold',
+    };
 
-String graphMetricShortLabel(GraphMetric metric) => switch (metric) {
-  GraphMetric.best1rm => 'Est. 1RM',
-  GraphMetric.record1rm => '1RM PR',
-  GraphMetric.peakWeight => 'Heaviest',
-  GraphMetric.volume => 'Volume',
-  GraphMetric.longestHold => 'Longest',
-};
+String graphMetricShortLabel(GraphMetric metric, {bool assisted = false}) =>
+    switch (metric) {
+      GraphMetric.best1rm => 'Est. 1RM',
+      GraphMetric.record1rm => '1RM PR',
+      GraphMetric.peakWeight => assisted ? 'Least help' : 'Heaviest',
+      GraphMetric.volume => 'Volume',
+      GraphMetric.longestHold => 'Longest',
+    };
 
-String graphMetricDescription(GraphMetric metric) => switch (metric) {
+String graphMetricDescription(
+  GraphMetric metric, {
+  bool assisted = false,
+}) => switch (metric) {
   GraphMetric.best1rm => 'Your best set each workout, worked out to one rep',
   GraphMetric.record1rm => 'Your best 1RM ever. It only climbs on a new PR',
-  GraphMetric.peakWeight => 'The most weight on the bar each workout, any reps',
+  GraphMetric.peakWeight =>
+    assisted
+        ? 'The least help from the machine each workout, any reps'
+        : 'The most weight on the bar each workout, any reps',
   GraphMetric.volume => 'Weight × reps by week or month, in home gym weight',
   GraphMetric.longestHold => 'Your longest working set each workout',
 };
@@ -74,8 +83,8 @@ String? emptyGraphNote(GraphSeries series) {
   final why = series.metric == GraphMetric.volume
       ? 'Assisted sets have no volume, as what you lifted depends on your '
             'body weight.'
-      : 'An estimate takes a weight above zero and 15 reps or fewer, counting '
-            'reps in reserve.';
+      : 'An estimate takes a weight and 15 reps or fewer, counting reps in '
+            'reserve.';
   return series.leftOut ? '$why $someLeftOutNote' : why;
 }
 
@@ -88,10 +97,25 @@ String? noEstimateNote(GraphSeries series) {
         : null;
   }
   return series.noEstimateWorkout
-      ? 'Sets with no weight, assisted sets and very high-rep sets cannot give '
-            'a 1RM and are left out.'
+      ? 'Sets with no weight and very high-rep sets cannot give a 1RM and are '
+            'left out.'
       : null;
 }
+
+/// Under a graph of an exercise only ever done with help: how to read values
+/// below zero, and how far to trust the 1RM. Null for any other.
+String? assistedNote(GraphSeries series) => !series.assisted
+    ? null
+    : switch (series.metric) {
+        GraphMetric.best1rm || GraphMetric.record1rm =>
+          'Weights below zero are help from the machine: closer to zero is '
+              'stronger. The 1RM is a rough estimate, as the app does not '
+              'know your body weight.',
+        GraphMetric.peakWeight =>
+          'Weights below zero are help from the machine: closer to zero is '
+              'stronger.',
+        GraphMetric.volume || GraphMetric.longestHold => null,
+      };
 
 /// Under a graph that left some sets out.
 const someLeftOutNote =

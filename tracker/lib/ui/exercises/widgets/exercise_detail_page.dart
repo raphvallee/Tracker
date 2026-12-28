@@ -152,6 +152,9 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
           now: DateTime.now(),
           notBefore: _blockStart,
           weights: weights,
+          assisted:
+              !_exercise.timed &&
+              assistedExercisesIn(allSessions).contains(_exercise.id),
         );
       });
     } catch (error, stackTrace) {
@@ -188,6 +191,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
     final exercise = _exercise;
     final best1rm = _best1rm;
     final summary = _snapshot.summary;
+    final assisted = best1rm?.assisted ?? false;
     final records = personalRecordsOf(context).ofExercise(exercise.id);
     // Without a session on screen, zeros and an empty graph would read as
     // never done.
@@ -290,17 +294,34 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                             _Stat(
                               label: 'Best est. 1RM',
                               value: switch (summary.best1rm) {
-                                final best? => formatWeight(context, best),
+                                final best? => graphValueLabel(
+                                  context,
+                                  GraphMetric.best1rm,
+                                  best,
+                                ),
                                 null => '-',
                               },
                             ),
                             const SizedBox(width: 8),
-                            _Stat(
-                              label: 'Peak volume',
-                              value: summary.peakVolume != Volume.zero
-                                  ? formatVolume(context, summary.peakVolume)
-                                  : '-',
-                            ),
+                            if (assisted)
+                              _Stat(
+                                label: 'Least help',
+                                value: _snapshot.peakWeight.isEmpty
+                                    ? '-'
+                                    : formatWeight(
+                                        context,
+                                        _snapshot.peakWeight
+                                            .map((point) => point.value)
+                                            .reduce(math.max),
+                                      ),
+                              )
+                            else
+                              _Stat(
+                                label: 'Peak volume',
+                                value: summary.peakVolume != Volume.zero
+                                    ? formatVolume(context, summary.peakVolume)
+                                    : '-',
+                              ),
                           ],
                           const SizedBox(width: 8),
                           _Stat(
@@ -322,7 +343,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                     const SizedBox(height: 16),
                   ],
                   if (records.isNotEmpty) ...[
-                    _Records(records: records),
+                    _Records(records: records, assisted: assisted),
                     const SizedBox(height: 24),
                   ],
                   if (!unread) ...[
@@ -365,9 +386,12 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
 /// the set, its day and how much it beat the best before it by. Only the one
 /// that still stands has the mark.
 class _Records extends StatefulWidget {
-  const _Records({required this.records});
+  const _Records({required this.records, required this.assisted});
 
   final List<PersonalRecord> records;
+
+  /// Whether the exercise was only ever done with help.
+  final bool assisted;
 
   /// How many show before "Show N more".
   static const int shownAtFirst = 5;
@@ -414,7 +438,12 @@ class _RecordsState extends State<_Records> {
               ),
             ),
             Text(
-              records.first.beaten.timed ? 'Longest hold' : 'Heaviest weight',
+              graphMetricLabel(
+                records.first.beaten.timed
+                    ? GraphMetric.longestHold
+                    : GraphMetric.peakWeight,
+                assisted: widget.assisted,
+              ),
               style: quiet,
             ),
           ],
