@@ -43,6 +43,24 @@ const maxInstructionsLength = 300;
 /// the marks on one letter.
 const _maxCharacterUnits = 32;
 
+/// The most parts drawn side by side that a text has for each character it
+/// may have. A family of four is one character and four emoji, a Korean
+/// syllable up to three letters: no real text has more on average. But eleven
+/// unrelated emoji joined together are one character too, and so are thirty
+/// Korean letters: a name of 200 such was 100 lines tall on every page that
+/// shows it.
+const _meanCharacterParts = 4;
+
+/// What takes no room beside the others in its character: a mark on a letter,
+/// a joiner and its like, an emoji's skin tone.
+final _noRoom = RegExp(
+  r'[\p{Mn}\p{Me}\p{Cf}\u{1F3FB}-\u{1F3FF}]',
+  unicode: true,
+);
+
+/// How many parts of [text] are drawn side by side.
+int _parts(String text) => text.runes.length - _noRoom.allMatches(text).length;
+
 /// Halves of a surrogate pair without the other half.
 final _halfPair = RegExp(r'\p{Cs}', unicode: true);
 
@@ -52,7 +70,8 @@ final _halfPair = RegExp(r'\p{Cs}', unicode: true);
 /// goes through here.
 String wellFormed(String text) => text.replaceAll(_halfPair, '\uFFFD');
 
-/// The first [max] characters of [text], never half of one. Ends before a
+/// The first [max] characters of [text], never half of one, and no more of
+/// them than have [max] times [_meanCharacterParts] parts. Ends before a
 /// character that is larger than any real one, so [text] can come out empty.
 String clipText(String text, int max) {
   // All that [max] characters can span, and one more code point to see
@@ -60,10 +79,19 @@ String clipText(String text, int max) {
   final reach = max * _maxCharacterUnits + 2;
   final window = text.length <= reach ? text : text.substring(0, reach);
   final range = window.characters.iterator;
+  final most = max * _meanCharacterParts;
+  // Counted from where they could run out: a part is a unit at least, and
+  // ordinary text has fewer units than that.
+  int? parts;
   var end = 0;
   for (var count = 0; count < max && range.moveNext(); count++) {
     final next = window.length - range.stringAfterLength;
     if (next - end > _maxCharacterUnits) break;
+    if (next > most) {
+      parts =
+          (parts ?? _parts(window.substring(0, end))) + _parts(range.current);
+      if (parts > most) break;
+    }
     end = next;
   }
   return end == text.length ? text : text.substring(0, end);

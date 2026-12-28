@@ -1,7 +1,9 @@
 package me.raph.tracker
 
 import android.content.ContentResolver
+import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,10 +23,25 @@ import java.util.concurrent.TimeUnit
  * Share, Files or a chat, or a `trackersplit:` link from a QR code, passed on
  * by [OpenSplitActivity]. Each is kept until Dart takes it ("take"), and Dart
  * is told when one arrives ("available"), so nothing is lost on a cold start.
+ *
+ * The home screen has to start this activity, so any app can. It takes
+ * nothing from them but an address, and never runs a second time:
+ *
+ * - Flutter obeys some extras of an intent whoever sent it: an unknown
+ *   "background_mode" closed the app at once. [plain] drops them.
+ * - For an app that waits for a result, Android makes a second copy inside
+ *   that app, whatever the manifest says. That copy ([isCopy]) runs nothing of
+ *   the app, opens the real one and is gone.
  */
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        plain(intent)
         super.onCreate(savedInstanceState)
+        if (isCopy) {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish()
+            return
+        }
         // Android opens an app it had closed with the intent that first opened
         // it. That split was handled then.
         val reopened = savedInstanceState != null ||
@@ -32,8 +49,32 @@ class MainActivity : FlutterActivity() {
         if (!reopened) receive(intent)
     }
 
+    /**
+     * Whether an app that waits for a result started this. Asked once: Android
+     * forgets who waits as soon as this finishes.
+     */
+    private val isCopy by lazy { callingActivity != null }
+
+    // An engine Flutter makes itself starts Dart at once. This one waits for
+    // onStart, which an activity that finishes in onCreate never reaches.
+    override fun provideFlutterEngine(context: Context): FlutterEngine? =
+        if (isCopy) FlutterEngine(context, null, false) else null
+
+    override fun shouldDestroyEngineWithHost() = isCopy || super.shouldDestroyEngineWithHost()
+
+    /**
+     * Takes the extras off [intent], except in a build Flutter's tools drive
+     * with them.
+     */
+    private fun plain(intent: Intent) {
+        val tooled = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        if (!tooled) intent.replaceExtras(null as Bundle?)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // The channels below belong to the engine that runs.
+        if (isCopy) return
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tracker/incoming").also {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -89,6 +130,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        plain(intent)
         super.onNewIntent(intent)
         setIntent(intent)
         receive(intent)

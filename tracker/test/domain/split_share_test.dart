@@ -194,17 +194,22 @@ void main() {
 
     // Reading a map takes time that grows with the square of its names when
     // they are made to share a hash: 1 MB of them took half a minute.
-    test('more names or nesting than any split has, without reading them', () {
+    test('more names, nesting or lists than any split has, without reading '
+        'them', () {
+      String file(String extra) =>
+          '{"format":"tracker.splits","version":2,'
+          '"splits":[{"title":"A"}],"x":$extra}';
       for (final extra in [
         jsonEncode({for (var i = 0; i < 101; i++) '$i': 0}),
         '${'[' * 32}${']' * 32}',
       ]) {
-        final json =
-            '{"format":"tracker.splits","version":2,'
-            '"splits":[{"title":"A"}],"x":$extra}';
-        expectRefused(json, "isn't a shared split");
-        expectRefused(_codeOf(json), "isn't a shared split");
+        expectRefused(file(extra), "isn't a shared split");
+        expectRefused(_codeOf(file(extra)), "isn't a shared split");
       }
+      // A million empty lists fit in the size limit and took a second to read.
+      final lists = file('[${List.filled(100001, '[]').join(',')}]');
+      expectRefused(lists, 'too big');
+      expectRefused(_codeOf(lists), 'too big');
     });
 
     test('a code cut short', () {
@@ -247,8 +252,18 @@ void main() {
         'cannot be read',
       );
       expectRefused(file({'title': '  '}), 'cannot be read');
-      // Letters that show nothing.
-      expectRefused(file({'title': '\u3164\u2800'}), 'cannot be read');
+      // Letters that show nothing, and what a name keeps for emoji and
+      // scripts: joiners, direction marks, selectors, tags, a lone accent.
+      for (final unseen in [
+        '\u3164\u2800',
+        '\u200D\u200C',
+        '\u200E \u061C',
+        '\uFE0F',
+        '\u{E0041}\u{E0100}',
+        '\u0301',
+      ]) {
+        expectRefused(file({'title': unseen}), 'cannot be read');
+      }
     });
 
     test('a code that inflates far past any split', () {
@@ -485,6 +500,15 @@ void main() {
     expect(clipText('Bench $huge press', maxNameLength), 'Bench ');
     // Right at the end of what the longest real text can span.
     expect(clipText('a${'\u0301' * 31}' * 201, 200), hasLength(200 * 32));
+    // Eleven emoji joined into one character are drawn as eleven, and
+    // thirty-two Korean letters as thirty-two: 200 of either would be a name
+    // a hundred lines tall. No more of them than four for each character.
+    final chain = List.filled(11, '\u{1F4AA}').join('\u200D');
+    expect(chain.characters, hasLength(1));
+    expect(clipText(chain * 200, 200), chain * 72);
+    final letters = '\u1100' * 31 + '\u1161';
+    expect(letters.characters, hasLength(1));
+    expect(clipText(letters * 200, 200), letters * 25);
 
     SplitBundle read(String title, String instructions) => parseSharedSplits(
       SplitBundle(
@@ -552,11 +576,23 @@ void main() {
       expect(plan.repeats, {2: 0});
     });
 
-    test('matches exercises by name, ignoring case and spaces', () {
+    test('matches exercises by name, ignoring case, spaces, what does not '
+        'show and the alphabet of a letter drawn the same', () {
+      // A joiner, a direction mark, a tag, a Cyrillic "e" and a Greek "P"
+      // would each make a second "Bench press" that reads like the first.
+      expect(
+        normalizedName('  b\u0435\u200Dnch \u200E  \u03A1RESS\u{E0041}'),
+        'bench press',
+      );
+      // A name in such an alphabet still compares without case.
+      expect(
+        normalizedName('\u041A\u0440\u043E\u0441\u0441'),
+        normalizedName('\u043A\u0440\u043E\u0441\u0441'),
+      );
       final plan = planSplitImport(
         bundle,
         library: [
-          _exercise(40, '  bench   PRESS'),
+          _exercise(40, '  b\u0435\u200Dnch \u200E  \u03A1RESS\u{E0041}'),
           _exercise(41, 'Lat pulldown'),
         ],
         splitTitles: const [],

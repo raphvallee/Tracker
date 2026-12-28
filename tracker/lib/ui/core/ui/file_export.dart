@@ -83,6 +83,13 @@ String fileNameOf(String name, {String fallback = 'Split'}) {
       .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '')
       .trim()
       .replaceAll(RegExp(r'\s+'), ' ');
-  if (cleaned.isEmpty) return fallback;
-  return cleaned.length > 60 ? cleaned.substring(0, 60).trim() : cleaned;
+  // Whole characters only: half an emoji is a name no file can have on an
+  // iPhone, and the split could not be sent.
+  var end = 0;
+  for (final character in cleaned.characters) {
+    if (end + character.length > 60) break;
+    end += character.length;
+  }
+  final short = cleaned.substring(0, end).trim();
+  return short.isEmpty ? fallback : short;
 }
