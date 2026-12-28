@@ -773,6 +773,10 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         // The save bar, docked over the page.
         bottomCover: diff.isEmpty ? 0 : _saveBarRoom,
         topRoom: SupersetFrame.labelRoom,
+        cardRoom: (index) => EdgeInsets.only(
+          top: runs[index].isSuperset ? SupersetFrame.labelRoom : 0,
+          bottom: _cardGap,
+        ),
         onReorderItem: (oldIndex, newIndex) {
           final run = runs[oldIndex];
           _editDay(

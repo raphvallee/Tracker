@@ -516,6 +516,9 @@ class _GymChip extends StatelessWidget {
   }
 }
 
+/// The room around a row with an outline of its own.
+const _outlinedRoom = EdgeInsets.symmetric(vertical: 8);
+
 class _ExerciseList extends StatelessWidget {
   const _ExerciseList({required this.overview, required this.onAdd});
 
@@ -539,6 +542,17 @@ class _ExerciseList extends StatelessWidget {
           if (oldIndex >= reorderable) return;
           cubit.reorderExercise(oldIndex, newIndex.clamp(0, reorderable - 1));
         },
+        cardRoom: (index) {
+          final run = runs[index];
+          if (run.isSuperset) {
+            return _outlinedRoom +
+                const EdgeInsets.only(top: SupersetFrame.labelRoom);
+          }
+          if (overview.isMissing(entries[run.start])) {
+            return MissingExerciseRow.room;
+          }
+          return run.start == current ? _outlinedRoom : EdgeInsets.zero;
+        },
         // Once a free workout has nothing waiting, the dock adds the next
         // exercise; the row would repeat it.
         footer: overview.isPlan || overview.upNext != null
@@ -550,7 +564,7 @@ class _ExerciseList extends StatelessWidget {
               // One card, moved as one; its exercises still go one by one.
               Padding(
                 key: ValueKey('superset-${keys[run.start]}'),
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: _outlinedRoom,
                 child: HoldToReorder(
                   index: index,
                   child: SupersetFrame(
@@ -620,9 +634,9 @@ class _ExerciseList extends StatelessWidget {
     confirm: () => _confirmRemove(context, entry),
     onDelete: () =>
         context.read<WorkoutCubit>().removeExercise(entry.exercise.exerciseId),
-    // Straight on the page: the red never shows at rest, and the row's own
-    // background slides over it.
-    surface: context.theme.colors.background,
+    // The row paints its own, and the room around an outlined one stays clear
+    // while it is dragged over the others.
+    surface: Colors.transparent,
     child: child,
   );
 
@@ -905,7 +919,7 @@ class _EntryTile extends StatelessWidget {
     return AnimatedPadding(
       duration: changes,
       curve: Motion.enter,
-      padding: EdgeInsets.symmetric(vertical: isCurrent ? 8 : 0),
+      padding: isCurrent ? _outlinedRoom : EdgeInsets.zero,
       child: FTappable(
         onPress: onOpen,
         // The live outline fades in over the row's divider (a rounded

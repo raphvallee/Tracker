@@ -180,6 +180,9 @@ class MissingExerciseRow extends StatelessWidget {
   /// Null leaves the button out: the row only says so.
   final VoidCallback? onReplace;
 
+  /// The room around its outline.
+  static const room = EdgeInsets.symmetric(vertical: 6);
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
@@ -250,7 +253,7 @@ class _Dashed extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: MissingExerciseRow.room,
       child: CustomPaint(
         foregroundPainter: DashedOutline(
           color: colors.mutedForeground.withValues(alpha: 0.6),
