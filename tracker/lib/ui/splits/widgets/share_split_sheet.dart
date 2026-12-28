@@ -185,8 +185,8 @@ class _ShareSheet extends StatelessWidget {
           if (!fits) ...[
             Text(
               bundle.splits.length == 1
-                  ? 'Too big to share. Delete some days or shorten the '
-                        'instructions.'
+                  ? 'Too big to share. Delete some days or sets, or shorten '
+                        'the instructions.'
                   : 'Too big to share at once. Share one split at a time.',
               style: theme.typography.body.sm.copyWith(
                 color: theme.colors.error,

@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.format.DateFormat
@@ -13,14 +14,24 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Hands shared splits to Flutter: a `.tracksplit` file opened from Quick
- * Share, Files or a chat, or a `trackersplit:` link from a QR code. Each is
- * kept until Dart takes it ("take"), and Dart is told when one arrives
- * ("available"), so nothing is lost on a cold start.
+ * Share, Files or a chat, or a `trackersplit:` link from a QR code, passed on
+ * by [OpenSplitActivity]. Each is kept until Dart takes it ("take"), and Dart
+ * is told when one arrives ("available"), so nothing is lost on a cold start.
  */
 class MainActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Android opens an app it had closed with the intent that first opened
+        // it. That split was handled then.
+        val reopened = savedInstanceState != null ||
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!reopened) receive(intent)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tracker/incoming").also {
@@ -55,7 +66,6 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
-        receive(intent)
     }
 
     /**
@@ -87,8 +97,6 @@ class MainActivity : FlutterActivity() {
     private fun receive(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
-        // Handled once: a recreated activity sees the same intent again.
-        intent.action = Intent.ACTION_MAIN
         val resolver = applicationContext.contentResolver
         // One thread, so files arrive in the order they were opened.
         reader.execute {
@@ -103,22 +111,27 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun read(resolver: ContentResolver, uri: Uri): ByteArray? = try {
-        resolver.openInputStream(uri)?.use { input ->
-            val out = ByteArrayOutputStream()
-            val buffer = ByteArray(16 * 1024)
-            // Past the limit is enough for Dart to say it is too big.
-            while (out.size() <= MAX_BYTES) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                out.write(buffer, 0, count)
+    private fun read(resolver: ContentResolver, uri: Uri): ByteArray? {
+        val file = opener.submit<ByteArray?> {
+            resolver.openInputStream(uri)?.use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(16 * 1024)
+                // Past the limit is enough for Dart to say it is too big.
+                while (out.size() <= MAX_BYTES && !Thread.interrupted()) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    out.write(buffer, 0, count)
+                }
+                out.toByteArray().let { it.copyOf(minOf(it.size, MAX_BYTES + 1)) }
             }
-            out.toByteArray().let { it.copyOf(minOf(it.size, MAX_BYTES + 1)) }
         }
-    } catch (e: Exception) {
-        null
-    } catch (e: OutOfMemoryError) {
-        null
+        return try {
+            file.get(READ_SECONDS, TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            // Whatever went wrong there, running out of memory included.
+            file.cancel(true)
+            null
+        }
     }
 
     // Shared by every instance, so a file still being read when the activity
@@ -129,5 +142,10 @@ class MainActivity : FlutterActivity() {
         private val reader = Executors.newSingleThreadExecutor()
         private val main = Handler(Looper.getMainLooper())
         private const val MAX_BYTES = 12 * 1024 * 1024 // maxSharedFileBytes
+
+        // The app a file is in may never answer, which nothing can stop: that
+        // thread is left behind, so that the files opened after it still open.
+        private val opener = Executors.newCachedThreadPool()
+        private const val READ_SECONDS = 20L
     }
 }

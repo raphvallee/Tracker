@@ -17,32 +17,30 @@ class IncomingShares {
   static const _name = 'tracker/incoming';
 
   final MethodChannel _channel;
-  StreamController<Uint8List?>? _controller;
 
   /// Every shared file or link, the one that opened the app first; null for
-  /// one the system could not read.
-  Stream<Uint8List?> get files {
-    final controller = _controller ??= StreamController<Uint8List?>.broadcast(
-      onListen: () {
-        _channel.setMethodCallHandler((call) async {
-          if (call.method == 'available') await _take();
-        });
-        unawaited(_take());
-      },
-    );
-    return controller.stream;
+  /// one the system could not read. More are only taken once the listener is
+  /// done with these: the platform side limits what waits there.
+  Stream<Uint8List?> get files async* {
+    final arrived = StreamController<void>()..add(null);
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'available') arrived.add(null);
+    });
+    await for (final _ in arrived.stream) {
+      for (final bytes in await _take()) {
+        yield bytes;
+      }
+    }
   }
 
-  Future<void> _take() async {
+  Future<List<Uint8List?>> _take() async {
     try {
-      final taken = await _channel.invokeListMethod<Uint8List?>('take');
-      for (final bytes in taken ?? const <Uint8List?>[]) {
-        _controller?.add(bytes);
-      }
+      return await _channel.invokeListMethod<Uint8List?>('take') ?? const [];
     } on MissingPluginException {
       // Not on this platform.
     } catch (error, stackTrace) {
       AppLog.error('incoming-share', error, stackTrace);
     }
+    return const [];
   }
 }

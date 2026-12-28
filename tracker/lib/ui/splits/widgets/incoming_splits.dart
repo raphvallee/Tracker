@@ -24,7 +24,7 @@ class IncomingSplits extends StatefulWidget {
 }
 
 class _IncomingSplitsState extends State<IncomingSplits> {
-  StreamSubscription<Uint8List?>? _subscription;
+  StreamSubscription<void>? _subscription;
 
   @override
   void initState() {
@@ -32,17 +32,18 @@ class _IncomingSplitsState extends State<IncomingSplits> {
     // After the first frame: the tabs the Import page opens in exist then.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _subscription = (widget.shares ?? IncomingSplits._shared).files.listen((
-        bytes,
-      ) {
-        if (!mounted) return;
-        if (bytes != null) {
-          unawaited(openSharedSplitFile(context, bytes));
-          return;
-        }
-        showFailureToast(context, 'Could not open the file.');
-      });
+      _subscription = (widget.shares ?? IncomingSplits._shared).files
+          .asyncMap(_open)
+          .listen(null);
     });
+  }
+
+  /// One at a time: reading a hostile one takes a hundred megabytes, and 40 of
+  /// them at once took a gigabyte.
+  Future<void> _open(Uint8List? bytes) async {
+    if (!mounted) return;
+    if (bytes != null) return openSharedSplitFile(context, bytes);
+    showFailureToast(context, 'Could not open the file.');
   }
 
   @override

@@ -1,4 +1,14 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The app never goes online. The QR scanner's library, Google's ML Kit,
+         asks for these two to report its use to Google. -->
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
 
     <application
         android:name="${applicationName}"
@@ -7,12 +17,14 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules">
+        <!-- One copy of the app at most (singleTask): two save their running
+             workouts over each other. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:exported="true"
             android:hardwareAccelerated="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:windowSoftInputMode="adjustResize">
@@ -33,11 +45,19 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- A split shared from Tracker: a trackersplit: link (a QR code
-                 scanned with the camera) or a .tracksplit file opened from
-                 Quick Share, Files or a chat. Senders that drop the file's own
-                 type pass it as a generic file; MainActivity reads it and the
-                 app checks it is a split. -->
+        </activity>
+        <!-- A split shared from Tracker: a trackersplit: link (a QR code
+             scanned with the camera) or a .tracksplit file opened from Quick
+             Share, Files or a chat. Senders that drop the file's own type pass
+             it as a generic file; MainActivity reads it and the app checks it
+             is a split. -->
+        <activity
+            android:name=".OpenSplitActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:process=":open"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -53,6 +73,10 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+        <!-- What sends ML Kit's reports. Without it they are dropped. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

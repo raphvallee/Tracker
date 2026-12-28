@@ -102,6 +102,11 @@ SplitBundle _planning(List<SharedExercise> exercises) => SplitBundle(
   ],
 );
 
+/// The code of any [json], whatever is in it.
+String _codeOf(String json) =>
+    '$splitCodePrefix'
+    '${base64Url.encode(ZLibEncoder(raw: true).convert(utf8.encode(json)))}';
+
 void main() {
   group('SplitBundle.of', () {
     test('follows the saved order and names exercises once each', () {
@@ -181,10 +186,25 @@ void main() {
 
     test('millions of characters, without reading them', () {
       const n = 6000000;
-      expectRefused('{"a": ${'[' * n}${']' * n}}', 'too big');
+      expectRefused('{"a": [${'[],' * (n ~/ 2)}0]}', 'too big');
       // Long enough to overflow the stack of a RegExp.
       expectRefused('TRK2.${'a' * n * 2}', 'too big');
       expectRefused('TRK${'2' * n * 2}.a', "isn't a shared split");
+    });
+
+    // Reading a map takes time that grows with the square of its names when
+    // they are made to share a hash: 1 MB of them took half a minute.
+    test('more names or nesting than any split has, without reading them', () {
+      for (final extra in [
+        jsonEncode({for (var i = 0; i < 101; i++) '$i': 0}),
+        '${'[' * 32}${']' * 32}',
+      ]) {
+        final json =
+            '{"format":"tracker.splits","version":2,'
+            '"splits":[{"title":"A"}],"x":$extra}';
+        expectRefused(json, "isn't a shared split");
+        expectRefused(_codeOf(json), "isn't a shared split");
+      }
     });
 
     test('a code cut short', () {
@@ -227,16 +247,17 @@ void main() {
         'cannot be read',
       );
       expectRefused(file({'title': '  '}), 'cannot be read');
+      // Letters that show nothing.
+      expectRefused(file({'title': '\u3164\u2800'}), 'cannot be read');
     });
 
     test('a code that inflates far past any split', () {
-      final huge = utf8.encode(
-        '{"format":"tracker.splits","version":1,"x":"${'a' * 5000000}"}',
+      expectRefused(
+        _codeOf(
+          '{"format":"tracker.splits","version":1,"x":"${'a' * 5000000}"}',
+        ),
+        'too big',
       );
-      final code =
-          '$splitCodePrefix'
-          '${base64Url.encode(ZLibEncoder(raw: true).convert(huge))}';
-      expectRefused(code, 'too big');
     });
   });
 
@@ -272,31 +293,18 @@ void main() {
   });
 
   test('a plan too big for a code is too big as a file', () {
+    // Few enough of everything, but too many words.
     final bundle = SplitBundle(
       exercises: const [],
       splits: [
         SharedSplit(
           title: 'Big',
           days: [
-            SharedDay(
-              title: 'Day',
-              description: 'a' * maxDescriptionLength,
-              items: [
-                for (var i = 0; i < maxDayRows; i++)
-                  SharedItem.movement(
-                    MovementPattern.bicepsCurl,
-                    sets: [
-                      for (var k = 0; k < maxRowSets; k++)
-                        SharedSet(reps: 5, instructions: 'a' * 300),
-                    ],
-                  ),
-              ],
-            ),
-            for (var d = 0; d < 2; d++)
+            for (var d = 0; d < maxPlanDays; d++)
               SharedDay(
                 title: 'Day',
                 items: [
-                  for (var i = 0; i < maxDayRows; i++)
+                  for (var i = 0; i < maxSharedDaySets ~/ maxRowSets; i++)
                     SharedItem.movement(
                       MovementPattern.bicepsCurl,
                       sets: [
@@ -325,7 +333,7 @@ void main() {
     }
   });
 
-  test('more than the Splits page can show is refused, and not sent', () {
+  test('more than the pages can show is refused, and not sent', () {
     SplitBundle of({int splits = 1, int days = 1, int rows = 0}) => SplitBundle(
       exercises: const [],
       splits: [
@@ -355,8 +363,10 @@ void main() {
       (of(splits: maxSharedSplits, days: 7), true),
       (of(splits: maxSharedSplits + 1), false),
       (of(splits: 6, days: maxPlanDays), false),
-      (of(days: 4, rows: 50), true),
-      (of(days: 5, rows: 50), false),
+      // 200 sets a day, 20,000 in all, then more of each.
+      (of(splits: 2, days: 50, rows: 2), true),
+      (of(splits: 3, days: 34, rows: 2), false),
+      (of(rows: 3), false),
     ]) {
       expect(bundle.fitsShare, fits);
       for (final text in [bundle.toFileText(), bundle.toCode()]) {

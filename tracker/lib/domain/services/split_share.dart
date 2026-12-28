@@ -51,6 +51,13 @@ const maxSharedFileBytes = 6 * _maxPlanBytes;
 const _maxCodeLength = 2 * _maxPlanBytes;
 const _maxExercises = 1000;
 
+/// How deep a share nests, and how many names one of its objects has: far past
+/// what the format uses, and a newer one could. Names made to share one hash
+/// take time that grows with their square: a code of 1 MB with 145,000 of them
+/// took half a minute to read.
+const _maxNesting = 32;
+const _maxNames = 100;
+
 /// What reading a shared split went wrong on, worded for the person.
 class SplitShareException implements Exception {
   const SplitShareException(this.message);
@@ -461,18 +468,21 @@ class SplitBundle {
   bool get fitsQrCode => toLink().length <= maxQrLinkLength;
 
   /// Whether this is small enough to be read back, as a file or as a code.
-  bool get fitsShare => _fitsCounts && _fitsPlan(jsonEncode(toJson()));
+  bool get fitsShare =>
+      _fitsCounts && _sizeProblem(jsonEncode(toJson())) == null;
 
   bool get _fitsCounts {
-    final days = [for (final split in splits) ...split.days];
-    final sets = [
-      for (final day in days)
-        for (final item in day.items) item.sets.length,
+    // The sets of each day.
+    final days = [
+      for (final split in splits)
+        for (final day in split.days)
+          day.items.fold(0, (sum, item) => sum + item.sets.length),
     ];
     return splits.length <= maxSharedSplits &&
         exercises.length <= _maxExercises &&
         days.length <= maxSharedDays &&
-        sets.fold(0, (sum, count) => sum + count) <= maxSharedSets;
+        days.every((sets) => sets <= maxSharedDaySets) &&
+        days.fold(0, (sum, sets) => sum + sets) <= maxSharedSets;
   }
 
   /// A chat message carrying the code, with how to open it.
@@ -530,22 +540,41 @@ bool _isCode(int unit) => switch (unit) {
   _ => false,
 };
 
-/// Whether [json] is within [_maxPlanBytes] without its layout. Counted on the
-/// text, before it is read: 12 MB of brackets reads into half a gigabyte.
-bool _fitsPlan(String json) {
+/// Why [json] is no plan by its size alone: past [_maxPlanBytes] without its
+/// layout, or past [_maxNesting] or [_maxNames]. Null for one that may be one.
+/// Counted on the text, before it is read: 12 MB of brackets reads into half a
+/// gigabyte.
+SplitShareException? _sizeProblem(String json) {
   var bytes = 0;
   var quoted = false;
+  // The names read so far of each object around this place, the innermost last.
+  final names = [0];
   for (var i = 0; i < json.length; i++) {
     final unit = json.codeUnitAt(i);
     if (unit == 0x22) {
       quoted = !quoted;
-    } else if (quoted && unit == 0x5C) {
-      // The character it escapes may be a quote.
-      i++;
-      bytes++;
-    } else if (!quoted &&
-        (unit == 0x20 || unit == 0x0A || unit == 0x0D || unit == 0x09)) {
-      continue;
+    } else if (quoted) {
+      if (unit == 0x5C) {
+        // The character it escapes may be a quote.
+        i++;
+        bytes++;
+      }
+    } else {
+      switch (unit) {
+        // Layout.
+        case 0x20 || 0x0A || 0x0D || 0x09:
+          continue;
+        // An object or a list opens.
+        case 0x7B || 0x5B:
+          names.add(0);
+          if (names.length > _maxNesting) return _notASplit;
+        // One closes.
+        case 0x7D || 0x5D when names.length > 1:
+          names.removeLast();
+        // The colon after a name.
+        case 0x3A:
+          if (++names.last > _maxNames) return _notASplit;
+      }
     }
     // Half of a surrogate pair is half of its four bytes.
     bytes += unit < 0x80
@@ -553,9 +582,9 @@ bool _fitsPlan(String json) {
         : unit < 0x800 || unit & 0xF800 == 0xD800
         ? 2
         : 3;
-    if (bytes > _maxPlanBytes) return false;
+    if (bytes > _maxPlanBytes) return _tooBig;
   }
-  return true;
+  return null;
 }
 
 /// Reads a shared split file, or what the system handed over, from [bytes].
@@ -576,7 +605,8 @@ SplitBundle parseSharedSplits(String text) {
   final found = _lastCode(trimmed);
   if (trimmed.startsWith('{')) {
     // With a code in it, this may be a message about a split named "{...".
-    if (_fitsPlan(trimmed)) {
+    final problem = _sizeProblem(trimmed);
+    if (problem == null) {
       Object? json;
       try {
         json = jsonDecode(trimmed);
@@ -585,7 +615,7 @@ SplitBundle parseSharedSplits(String text) {
       }
       if (json != null) return SplitBundle.fromJson(json);
     } else if (found == null) {
-      throw _tooBig;
+      throw problem;
     }
   }
   if (found == null) throw _notASplit;
@@ -606,6 +636,7 @@ SplitBundle parseSharedSplits(String text) {
   } catch (_) {
     throw _cutShort;
   }
+  if (_sizeProblem(json) case final problem?) throw problem;
   final Object? decoded;
   try {
     decoded = jsonDecode(json);
@@ -970,8 +1001,12 @@ final _controls = RegExp(r'[\x00-\x1F\x7F-\x9F\u2028\u2029]');
 final _controlsInLines = RegExp(r'[\x00-\x08\x0B-\x1F\x7F-\x9F\u2028\u2029]');
 
 /// Characters that show nothing or turn the text after them around, so that a
-/// name could pass for another. The joiners stay: emoji and scripts need them.
-final _unseen = RegExp(r'[\u200B\u202A-\u202E\u2060\u2066-\u2069\uFEFF]');
+/// name could pass for another or be one nobody sees. The joiners and direction
+/// marks stay: emoji and scripts need them.
+final _unseen = RegExp(
+  r'[\u00AD\u034F\u115F\u1160\u17B4\u17B5\u200B\u202A-\u202E\u2060-\u206F'
+  r'\u2800\u3164\uFEFF\uFFA0]',
+);
 
 /// A name, on one line as its field in the editor keeps it: 200 line breaks
 /// would make it taller than the screen on every page. With [lines], a longer
