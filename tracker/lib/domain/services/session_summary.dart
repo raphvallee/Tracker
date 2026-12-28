@@ -66,6 +66,11 @@ Volume workingVolumeOf(Iterable<WorkoutSet> sets, {required Set<int> timed}) =>
           ),
     );
 
+/// How long a workout took; null when unknown. One that ends the moment it
+/// starts was imported without an end, and no time was measured.
+Duration? sessionLength(DateTime start, DateTime? end) =>
+    end == null || end == start ? null : end.difference(start);
+
 /// What a workout comes down to, wherever it is summed up: the Feed, the past
 /// workout and the sheet that finishes one.
 class SessionFacts {
@@ -77,13 +82,13 @@ class SessionFacts {
     required DateTime? end,
   }) : workingSets = workingSetCount(sets),
        volume = workingVolumeOf(sets, timed: timed),
-       length = end?.difference(start);
+       length = sessionLength(start, end);
 
   /// Warm-ups left out.
   final int workingSets;
   final Volume volume;
 
-  /// Null while the workout has no end.
+  /// See [sessionLength].
   final Duration? length;
 }
 

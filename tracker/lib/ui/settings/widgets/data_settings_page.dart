@@ -4,8 +4,10 @@ import 'dart:convert';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/data_transfer.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/backup.dart';
@@ -134,30 +136,23 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     final mode = await _askMode(backup);
     if (mode == null || !mounted) return;
     final settings = SettingsCubit.maybeOf(context);
+    // The running workout is not stored yet: neither mode can see it.
+    if (context.read<WorkoutCubit>().state.isInProgress) {
+      _toast(
+        'A workout is running',
+        'Finish or discard it first, then restore.',
+      );
+      return;
+    }
     switch (mode) {
       case _RestoreMode.add:
         final merge = await restoreByAdding(repo, backup);
-        unawaited(
-          refreshGymFactors(
-            repo,
-            effectiveReps: settings?.state.effectiveReps ?? false,
-          ).catchError(
-            (Object error, StackTrace stack) =>
-                AppLog.error('gym-factors', error, stack),
-          ),
-        );
+        _refreshFactors(repo);
         _toast(
           merge.isEmpty ? 'Nothing new to add' : 'Backup added',
           _mergeSummary(merge),
         );
       case _RestoreMode.replace:
-        if (context.read<WorkoutCubit>().state.isInProgress) {
-          _toast(
-            'A workout is running',
-            'Finish or discard it first, then restore.',
-          );
-          return;
-        }
         final confirmed = await showConfirmSheet(
           context,
           title: 'Replace everything?',
@@ -170,9 +165,15 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         );
         if (!confirmed || !mounted) return;
         final drafts = context.read<SplitDraftsCubit>();
+        final workout = context.read<WorkoutCubit>();
+        final here = Navigator.of(context);
         await restoreByReplacing(repo, backup);
+        // What was kept from before names records that are gone.
         drafts.discardAll();
+        workout.forgetRestorable();
+        if (here.mounted) HomePageSingleton().closeOtherPages(here);
         if (backup.settings case final saved?) settings?.restore(saved);
+        _refreshFactors(repo);
         _toast(
           'Backup restored',
           '${_count(backup.sessions.length, 'workout')}, '
@@ -181,6 +182,14 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         );
     }
   });
+
+  /// The factors a restored file carries may be older than its workouts.
+  void _refreshFactors(TrackerRepository repo) => unawaited(
+    refreshGymFactors(repo).catchError(
+      (Object error, StackTrace stack) =>
+          AppLog.error('gym-factors', error, stack),
+    ),
+  );
 
   Future<_RestoreMode?> _askMode(Backup backup) => showFSheet<_RestoreMode>(
     context: context,
@@ -311,15 +320,20 @@ String _mergeSummary(BackupMerge merge) {
     if (merge.splits.isNotEmpty) _count(merge.splits.length, 'split'),
     if (merge.exercises.isNotEmpty) _count(merge.exercises.length, 'exercise'),
     if (merge.gyms.isNotEmpty) _count(merge.gyms.length, 'gym'),
+    if (merge.updatedGyms.isNotEmpty)
+      'details to ${_count(merge.updatedGyms.length, 'gym')}',
   ];
+  final numbered = merge.numberedGyms;
+  final addedAs = numbered.isEmpty ? '' : ' Added as ${_and(numbered)}.';
   final skipped = merge.skippedSessions + merge.skippedSplits;
   final already = skipped == 0
       ? ''
       : '${added.isEmpty ? '' : ' '}${_count(skipped, 'item')} already here '
             'left as is.';
   if (added.isEmpty) return 'Everything in it is already here.';
-  final list = added.length == 1
-      ? added.single
-      : '${added.sublist(0, added.length - 1).join(', ')} and ${added.last}';
-  return 'Added $list.$already';
+  return 'Added ${_and(added)}.$addedAs$already';
 }
+
+String _and(List<String> items) => items.length == 1
+    ? items.single
+    : '${items.sublist(0, items.length - 1).join(', ')} and ${items.last}';

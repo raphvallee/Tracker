@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/superset.dart';
@@ -10,8 +11,10 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -75,6 +78,10 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
     with DataRefresh {
   /// Null until loaded.
   SwapPicks? _loaded;
+  bool _failed = false;
+
+  /// Numbers the reads: only the newest one is shown.
+  int _reads = 0;
   int? _selected;
   bool _didLoad = false;
 
@@ -105,19 +112,29 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
       _loaded = const SwapPicks();
       return;
     }
-    final loaded = await readSwapPicks(
-      repo,
-      exerciseId: widget.slotId,
-      pattern: row.pattern,
-      gymId: state.gymId,
-    );
-    if (!mounted) return;
+    final read = ++_reads;
+    final SwapPicks loaded;
+    try {
+      loaded = await readSwapPicks(
+        repo,
+        exerciseId: widget.slotId,
+        pattern: row.pattern,
+        gymId: state.gymId,
+      );
+    } catch (error, stackTrace) {
+      AppLog.error('swap-picks', error, stackTrace);
+      // A failed refresh keeps the picks already shown.
+      if (mounted && read == _reads) setState(() => _failed = true);
+      return;
+    }
+    if (!mounted || read != _reads) return;
     final taken = takenIn(state, widget.slotId);
     bool offered(int? id) => loaded.picks.any((e) => e.id == id);
     setState(() {
       // Read again, what was picked stays picked.
       final keeps = _loaded != null && offered(_selected);
       _loaded = loaded;
+      _failed = false;
       if (keeps) return;
       // A movement's exercise stays selected while the gym has it.
       _selected = offered(widget.slotId)
@@ -143,7 +160,12 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
   void _choose(Exercise exercise) {
     if (_leaving) return;
     _leaving = true;
-    if (!swapTo(context, widget.slotId, exercise)) {
+    if (!swapTo(
+      context,
+      widget.slotId,
+      exercise,
+      fromTimed: _loaded?.exercise?.timed ?? false,
+    )) {
       _leaving = false;
       return;
     }
@@ -156,7 +178,10 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
   Future<void> _browse() async {
     final exercise = await pushTo<Exercise>(
       context,
-      const ExercisePickerPage(),
+      ExercisePickerPage(
+        taken: takenIn(context.read<WorkoutCubit>().state, widget.slotId),
+        takenNote: takenInWorkout,
+      ),
     );
     if (exercise != null && mounted) _choose(exercise);
   }
@@ -165,13 +190,21 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
   Future<void> _itIsHere(int gymId) async {
     if (_leaving) return;
     _leaving = true;
-    await setExerciseAvailable(
+    final saved = await tryWrite(
       context,
-      gymId: gymId,
-      exerciseId: widget.slotId,
-      available: true,
+      'gym-availability',
+      () => setExerciseAvailable(
+        context,
+        gymId: gymId,
+        exerciseId: widget.slotId,
+        available: true,
+      ),
     );
     if (!mounted) return;
+    if (!saved) {
+      setState(() => _leaving = false);
+      return;
+    }
     replaceWith<void>(
       context,
       _pageAfterChoosing(context.read<WorkoutCubit>().state, widget.slotId),
@@ -240,6 +273,11 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
                                 gymName: state.gymName ?? 'this gym',
                                 onHere: () => _itIsHere(gymId),
                               ),
+                            if (_failed && loaded == null)
+                              LoadError(
+                                message: 'Could not load the exercises.',
+                                onRetry: _load,
+                              ),
                             if (picks != null && picks.isEmpty)
                               NoSwapPicks(movement: pattern?.inSentence),
                             ExerciseOptions(
@@ -252,7 +290,7 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
                                   ? _choose
                                   : (e) => setState(() => _selected = e.id),
                             ),
-                            if (picks != null)
+                            if (picks != null || _failed)
                               QuietAction(
                                 icon: FLucideIcons.search,
                                 label: 'Browse all exercises',

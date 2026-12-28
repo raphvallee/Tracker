@@ -41,6 +41,7 @@ PreviousPerformance carriedOver(
           rpe: set.rpe,
           note: set.note,
           noteNextTime: set.noteNextTime,
+          machineId: set.machineId,
         ),
     ],
   );

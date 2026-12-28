@@ -4,6 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
@@ -56,6 +58,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
 
   /// The exercises held for a time: their sets read as times.
   Set<int> _timed = const {};
+  Map<int, Exercise> _exercises = const {};
   bool _didLoad = false;
   bool _restoring = false;
 
@@ -115,6 +118,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
     final ids = _session.sets.map((set) => set.exerciseId);
     _names = repo.exercises.getTitlesSync(ids);
     _timed = repo.exercises.getTimedSync(ids);
+    _exercises = repo.exercises.getByIdsSync(ids);
   }
 
   Future<void> _resolveGymName() async {
@@ -128,8 +132,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
     setState(() => _gymName = gym?.name);
   }
 
-  String _nameOf(int exerciseId) =>
-      _names[exerciseId] ?? 'Exercise $exerciseId';
+  String _nameOf(int exerciseId) => _names[exerciseId] ?? unknownExerciseName;
 
   Future<void> _edit() async {
     final result = await pushTo<SessionEditResult>(
@@ -233,6 +236,10 @@ class _SessionDetailPageState extends State<SessionDetailPage>
                       height: _heightOf(group),
                       child: _ExerciseBlock(
                         name: _nameOf(group.exerciseId),
+                        machines: machinesUsedLabel(
+                          _exercises[group.exerciseId],
+                          group.sets.map((set) => set.machineId),
+                        ),
                         group: group,
                         record: records[group.exerciseId],
                         timed: _timed.contains(group.exerciseId),
@@ -401,6 +408,7 @@ class _Bar extends StatelessWidget {
 class _ExerciseBlock extends StatelessWidget {
   const _ExerciseBlock({
     required this.name,
+    required this.machines,
     required this.group,
     required this.record,
     required this.timed,
@@ -410,6 +418,9 @@ class _ExerciseBlock extends StatelessWidget {
   });
 
   final String name;
+
+  /// Which of its machines it was done on, when they have names.
+  final String? machines;
   final ExerciseSets group;
 
   /// The PR set in this workout, if one was.
@@ -425,8 +436,10 @@ class _ExerciseBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     // Found by the rule itself, so a set just edited keeps the mark only
     // while it still beats what it was held against.
-    final beaten = record?.beaten;
-    final place = beaten?.recordIn(group.sets);
+    final place = record?.bests.recordIn(group.sets);
+    final beaten = place == null
+        ? null
+        : record?.bests.on(group.sets[place].machineId);
     final top = topSetOf(group.sets, timed: timed);
     var working = 0;
     final rows = <Widget>[
@@ -507,27 +520,41 @@ class _ExerciseBlock extends StatelessWidget {
                   child: Row(
                     children: <Widget>[
                       Expanded(
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Flexible(
-                              child: Text(
-                                name,
+                            Row(
+                              children: <Widget>[
+                                Flexible(
+                                  child: Text(
+                                    name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.typography.body.sm.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                // Folded, the PR shows on the exercise: its
+                                // set need not be the best set below.
+                                if (isRecord && motion.open < 1) ...[
+                                  const SizedBox(width: 8),
+                                  Opacity(
+                                    opacity: 1 - motion.open,
+                                    child: const RecordMark(size: 18),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            if (machines case final machines?)
+                              Text(
+                                machines,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.typography.body.sm.copyWith(
-                                  fontWeight: FontWeight.w600,
+                                style: theme.typography.body.xs.copyWith(
+                                  color: muted,
                                 ),
                               ),
-                            ),
-                            // Folded, the PR shows on the exercise: its
-                            // set need not be the best set below.
-                            if (isRecord && motion.open < 1) ...[
-                              const SizedBox(width: 8),
-                              Opacity(
-                                opacity: 1 - motion.open,
-                                child: const RecordMark(size: 18),
-                              ),
-                            ],
                           ],
                         ),
                       ),

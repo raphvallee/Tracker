@@ -23,10 +23,21 @@ import 'package:tracker/ui/splits/widgets/share_split_sheet.dart';
 /// Opens [text], a shared split from anywhere (a file, a QR code, a pasted
 /// message), on the Import page in the Splits tab; says why when it is not
 /// a split. Read in an isolate: a short link can hold megabytes.
-Future<void> openSharedSplit(BuildContext context, String text) async {
+Future<void> openSharedSplit(BuildContext context, String text) =>
+    _openSplit(context, parseSharedSplits, text);
+
+/// [openSharedSplit] for a file's bytes.
+Future<void> openSharedSplitFile(BuildContext context, List<int> bytes) =>
+    _openSplit(context, parseSharedSplitFile, bytes);
+
+Future<void> _openSplit<T>(
+  BuildContext context,
+  SplitBundle Function(T) read,
+  T shared,
+) async {
   final SplitBundle bundle;
   try {
-    bundle = await compute(parseSharedSplits, text);
+    bundle = await compute(read, shared);
   } on SplitShareException catch (error) {
     if (!context.mounted) return;
     showFToast(
@@ -144,11 +155,12 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
   }
 
   Future<void> _import() async {
-    final plan = _plan;
     final repo = RepositoryScope.maybeOf(context);
-    if (plan == null || repo == null) return;
+    if (_plan == null || repo == null || _saving) return;
     setState(() => _saving = true);
     try {
+      // Planned again: the library may have changed since the preview.
+      final plan = await planImport(repo, widget.bundle);
       final ids = await importSplits(repo, plan);
       if (!mounted) return;
       final settings = SettingsCubit.maybeOf(context);
@@ -446,8 +458,7 @@ class _ItemPreview extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             Text(
-              item.movement?.label ??
-                  plan.bundle.exercises[item.exercise!].title,
+              item.movement?.label ?? plan.titleOf(item.exercise!),
               style: theme.typography.body.sm.copyWith(
                 fontWeight: FontWeight.w600,
                 height: 1.4,
@@ -542,9 +553,7 @@ class _Summary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final names = [
-      for (final index in plan.newExercises) plan.bundle.exercises[index].title,
-    ];
+    final names = [for (final index in plan.newExercises) plan.titleOf(index)];
     final current = makeCurrent;
     return FCard(
       child: FItemGroup(

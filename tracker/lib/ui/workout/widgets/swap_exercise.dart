@@ -14,6 +14,7 @@ import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'block_previous.dart';
 import 'exercise_at_gym.dart';
+import 'start_workout.dart';
 import 'swap_parts.dart';
 
 /// What can be done in an exercise's place.
@@ -92,12 +93,19 @@ Future<void> setExerciseAvailable(
 }
 
 /// Does [fromId]'s row of the running workout with [to]; says so when it is
-/// in the workout already. True when it was done.
-bool swapTo(BuildContext context, int fromId, Exercise to) {
+/// in the workout already. True when it was done. [fromTimed] says whether
+/// the row's planned sets are seconds.
+bool swapTo(
+  BuildContext context,
+  int fromId,
+  Exercise to, {
+  required bool fromTimed,
+}) {
   final swapped = context.read<WorkoutCubit>().swapExercise(
     fromId,
     exerciseId: to.id,
     name: to.title,
+    target: retargetFor(context, from: fromTimed, to: to.timed),
   );
   if (!swapped) {
     showFToast(
@@ -109,8 +117,11 @@ bool swapTo(BuildContext context, int fromId, Exercise to) {
   return swapped;
 }
 
-/// The exercises on other rows of [state] than [exerciseId]'s.
-Set<int> takenIn(WorkoutState state, int exerciseId) =>
+/// Said of an exercise that is on another row ([takenIn]).
+const takenInWorkout = 'Already in this workout';
+
+/// The exercises on the rows of [state], other than [exerciseId]'s.
+Set<int> takenIn(WorkoutState state, [int? exerciseId]) =>
     {for (final e in state.plan) e.exerciseId, ...state.setsByExercise.keys}
       ..remove(exerciseId);
 
@@ -242,7 +253,7 @@ class ExerciseOptions extends StatelessWidget {
             selected: oneTap ? null : exercise.id == selectedId,
             onPress: () => onPress(exercise),
             detail: taken.contains(exercise.id)
-                ? const Text('Already in this workout')
+                ? const Text(takenInWorkout)
                 : LastTimeAtGym(exerciseId: exercise.id, gymId: gymId),
           ),
         ),

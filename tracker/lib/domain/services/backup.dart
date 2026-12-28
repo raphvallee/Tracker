@@ -6,14 +6,25 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/id_mark.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
+import 'package:tracker/domain/models/rep_limits.dart';
+import 'package:tracker/domain/models/settings_version.dart';
+import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/session_changes.dart'
     show workingNumbers;
 import 'package:tracker/domain/services/split_rotation.dart' show splitDayOf;
 import 'package:tracker/domain/services/split_share.dart'
-    show exerciseEquipment, exerciseMuscles, freeName, normalizedName;
+    show
+        exerciseEquipment,
+        exerciseMuscles,
+        freeName,
+        matchExercise,
+        nameAndKind,
+        normalizedName;
 
 /// A full copy of the app's data: every exercise, gym, split and workout,
 /// plus the settings. Written as `backup.json` (described by
@@ -68,7 +79,11 @@ class Backup {
   String toJsonText() => const JsonEncoder.withIndent('  ').convert(toJson());
 
   /// Throws [BackupException] when [json] is not a backup this version can
-  /// read.
+  /// read. Everything is checked here, so a restore that gets a [Backup] has
+  /// nothing left to refuse.
+  ///
+  /// A value no editor takes is brought to the nearest one that does, so no
+  /// logged set is lost over it. Refused is what cannot be understood.
   static Backup fromJson(Object? json) {
     if (json is! Map || json['format'] != backupFormat) {
       throw const BackupException("This file isn't a Tracker backup.");
@@ -77,22 +92,43 @@ class Backup {
     if (version is! int) {
       throw const BackupException("This file isn't a Tracker backup.");
     }
-    if (version > backupFormatVersion) {
+    if (version > backupFormatVersion) throw _newer;
+    if (version < backupFormatVersion) {
       throw const BackupException(
-        'This backup was made by a newer version of Tracker. Update the app '
-        'to restore it.',
+        'This backup was made by an older version of Tracker and can no '
+        'longer be restored.',
       );
     }
     try {
       final settings = json['settings'];
-      return Backup(
+      if (settings is Map && settings.containsKey('v')) {
+        final v = _int(settings['v']);
+        // No app wrote one below 1: read, every setting would reset.
+        if (v < 1) throw const FormatException('settings version');
+        if (v > settingsVersion) throw _newer;
+      }
+      final exercises = [
+        for (final e in _section(json['exercises'])) _exerciseFrom(e),
+      ];
+      final gyms = [for (final g in _section(json['gyms'])) _gymFrom(g)];
+      // One home gym, the first, as the lookups by primary gym take it.
+      for (final gym in gyms.where((g) => g.isPrimary).skip(1)) {
+        gym.isPrimary = false;
+      }
+      final backup = Backup(
         exportedAt: _parseTime(json['exportedAt']),
-        exercises: [for (final e in _list(json['exercises'])) _exerciseFrom(e)],
-        gyms: [for (final g in _list(json['gyms'])) _gymFrom(g)],
-        splits: [for (final s in _list(json['splits'])) _splitFrom(s)],
-        sessions: [for (final s in _list(json['workouts'])) _sessionFrom(s)],
+        exercises: exercises,
+        gyms: gyms,
+        splits: [for (final s in _section(json['splits'])) _splitFrom(s)],
+        sessions: [for (final s in _section(json['workouts'])) _sessionFrom(s)],
         settings: settings is Map ? settings.cast<String, dynamic>() : null,
       );
+      // Two records under one id would be written over each other.
+      _checkIds(backup.exercises.map((e) => e.id));
+      _checkIds(backup.gyms.map((g) => g.id));
+      _checkIds(backup.splits.map((s) => s.id));
+      _checkIds(backup.sessions.map((s) => s.id));
+      return backup;
     } on BackupException {
       rethrow;
     } catch (_) {
@@ -126,6 +162,10 @@ String backupSetsCsv(Backup backup) {
     for (final e in backup.exercises)
       if (e.timed) e.id,
   };
+  final machines = {
+    for (final e in backup.exercises)
+      for (final machine in e.machines) (e.id, machine.id): machine.name,
+  };
   final gyms = {for (final g in backup.gyms) g.id: g.name};
   final splits = {for (final s in backup.splits) s.id: s};
   final rows = <List<Object?>>[
@@ -148,13 +188,14 @@ String backupSetsCsv(Backup backup) {
       'rest_before_seconds',
       'note',
       'note_next_time',
+      'machine',
     ],
   ];
   final sessions = [...backup.sessions]
     ..sort((a, b) => a.startTime.compareTo(b.startTime));
   for (final session in sessions) {
     final split = splits[session.splitId];
-    final day = splitDayOf(split, session.splitDayIndex)?.title;
+    final day = splitDayOf(split, session.splitDayId)?.title;
     final sets = [...session.sets]..sort((a, b) => a.order.compareTo(b.order));
     final numbers = workingNumbers([
       for (final set in sets) (set.exerciseId, set.isWarmup),
@@ -184,6 +225,7 @@ String backupSetsCsv(Backup backup) {
         set.restBeforeSeconds,
         set.note,
         set.noteNextTime,
+        machines[(set.exerciseId, set.machineId)],
       ]);
     }
   }
@@ -215,14 +257,20 @@ String _localTime(DateTime time) {
 class BackupMerge {
   const BackupMerge({
     required this.exercises,
+    this.changedExercises = const [],
     required this.gyms,
     required this.splits,
     required this.sessions,
     required this.skippedSessions,
     required this.skippedSplits,
+    this.updatedGyms = const [],
+    this.numberedGyms = const [],
   });
 
   final List<Exercise> exercises;
+
+  /// Exercises already here that got machines of the backup.
+  final List<Exercise> changedExercises;
   final List<Gym> gyms;
   final List<WorkoutSplit> splits;
   final List<WorkoutSession> sessions;
@@ -230,17 +278,34 @@ class BackupMerge {
   /// Workouts already here (same start, to the minute) left as they are.
   final int skippedSessions;
 
-  /// Splits already here (same name and plan) left as they are.
+  /// Splits already here (same whole plan) left as they are.
   final int skippedSplits;
 
+  /// Gyms already here, with what only the backup knew about them added.
+  final List<Gym> updatedGyms;
+
+  /// The names new gyms got because theirs was taken by another gym here.
+  final List<String> numberedGyms;
+
   bool get isEmpty =>
-      exercises.isEmpty && gyms.isEmpty && splits.isEmpty && sessions.isEmpty;
+      exercises.isEmpty &&
+      changedExercises.isEmpty &&
+      gyms.isEmpty &&
+      updatedGyms.isEmpty &&
+      splits.isEmpty &&
+      sessions.isEmpty;
 }
 
-/// Plans adding [incoming] to [current]: exercises match by name, gyms by
-/// name, splits by name and plan, workouts by start time. Settings stay as
-/// they are. New exercises, gyms and splits take their ids from [free], so
-/// the plan is written as it is.
+/// Plans adding [incoming] to [current]. Settings stay as they are. New
+/// exercises, gyms and splits take their ids from [free], so the plan is
+/// written as it is. No record has an identity across devices, so each is
+/// recognized by what it says, and kept apart when that is not clear:
+///
+/// - Exercises by name and kind (timed or counted).
+/// - Machines by name, at the same gym.
+/// - Gyms see [_matchGyms].
+/// - Splits by their whole plan, under this name or, once renamed, another.
+/// - Workouts by start time, to the minute.
 BackupMerge planBackupMerge(
   Backup incoming,
   Backup current, {
@@ -250,87 +315,209 @@ BackupMerge planBackupMerge(
 
   // Exercises.
   var exerciseId = free.exercise;
-  final exerciseByName = {
-    for (final e in current.exercises) normalizedName(e.title): e.id,
+  final exerciseByKind = <(String, bool), int>{};
+  for (final e in current.exercises) {
+    exerciseByKind.putIfAbsent(nameAndKind(e.title, e.timed), () => e.id);
+  }
+  final incomingNames = {
+    for (final e in incoming.exercises) normalizedName(e.title),
   };
   final exerciseMap = <int, int>{};
   final newExercises = <Exercise>[];
   for (final exercise in incoming.exercises) {
-    final name = normalizedName(exercise.title);
-    final found = exerciseByName[name];
-    if (found != null) {
+    final match = matchExercise(
+      exercise.title,
+      exercise.timed,
+      exerciseByKind,
+      incomingNames,
+    );
+    if (match.id case final found?) {
       exerciseMap[exercise.id] = found;
       continue;
     }
-    final copy = _copyExercise(exercise)..id = exerciseId++;
-    exerciseByName[name] = copy.id;
+    final copy = _copyExercise(exercise)
+      ..id = exerciseId++
+      ..title = match.title
+      // Matched with the gyms below.
+      ..machines = const [];
+    exerciseByKind[nameAndKind(match.title, copy.timed)] = copy.id;
     exerciseMap[exercise.id] = copy.id;
     newExercises.add(copy);
   }
 
-  // Gyms: a new one never takes over as the primary gym.
+  // Gyms: which they are here. What they hold is added after the machines.
+  final gymMatches = _matchGyms(incoming, current, exerciseMap);
+  final gymMap = {for (final e in gymMatches.entries) e.key: e.value.id};
   var gymId = free.gym;
-  var gymOrder = nextId(current.gyms.map((g) => g.order));
-  final gymByName = {
-    for (final g in current.gyms) normalizedName(g.name): g.id,
-  };
-  final gymMap = <int, int>{};
-  final newGyms = <Gym>[];
   for (final gym in incoming.gyms) {
-    final name = normalizedName(gym.name);
-    final found = gymByName[name];
-    if (found != null) {
-      gymMap[gym.id] = found;
-      continue;
-    }
-    final copy = Gym(
-      name: gym.name,
-      description: gym.description,
-      isPrimary: current.gyms.isEmpty && gym.isPrimary,
-      order: gymOrder++,
-      perExerciseMultipliers: [
-        for (final m in gym.perExerciseMultipliers)
-          if (exerciseMap[m.exerciseId] case final id?)
-            GymExerciseMultiplier(
-              exerciseId: id,
-              multiplier: m.multiplier,
-              samples: m.samples,
-              spread: m.spread,
-            ),
-      ],
-      machineSetups: [
-        for (final s in gym.machineSetups)
-          if (exerciseMap[s.exerciseId] case final id?)
-            GymMachineSetup(exerciseId: id, note: s.note),
-      ],
-      unavailableExercises: [
-        for (final id in gym.unavailableExercises) ?exerciseMap[id],
-      ],
-    )..id = gymId++;
-    gymByName[name] = copy.id;
-    gymMap[gym.id] = copy.id;
-    newGyms.add(copy);
+    gymMap[gym.id] ??= gymId++;
   }
+
+  // Machines: matched by name at the same gym, else added to the exercise
+  // here with an id of its own.
+  final merged = {
+    for (final e in newExercises) e.id: e,
+    for (final e in current.exercises) e.id: _copyExercise(e)..id = e.id,
+  };
+  final changed = <int>{};
+  final machineMap = <(int, int), int>{};
+  for (final exercise in incoming.exercises) {
+    final target = merged[exerciseMap[exercise.id]]!;
+    // The one that stands for sets without a machine comes first: here it
+    // takes over the ones at the same gym.
+    for (final machine in [
+      ...exercise.machines.where((m) => m.earlier),
+      ...exercise.machines.where((m) => !m.earlier),
+    ]) {
+      // One whose gym is gone stays at a gym that is not there.
+      final gym = machine.gymId == null ? null : gymMap[machine.gymId] ?? -1;
+      final found = target.machines
+          .where(
+            (m) =>
+                m.gymId == gym &&
+                normalizedName(m.name) == normalizedName(machine.name),
+          )
+          .firstOrNull;
+      if (found != null) {
+        machineMap[(exercise.id, machine.id)] = found.id;
+        continue;
+      }
+      changed.add(target.id);
+      if (machine.earlier &&
+          !target.machines.any((m) => m.earlier && m.gymId == gym)) {
+        final id = target.machines.fold(0, (id, m) => math.max(id, m.id)) + 1;
+        target.machines = [
+          ...target.machines,
+          ExerciseMachine(
+            id: id,
+            name: machine.name,
+            loading: machine.loading,
+            gymId: gym,
+            earlier: true,
+          ),
+        ];
+        machineMap[(exercise.id, machine.id)] = id;
+        continue;
+      }
+      final (:machines, :id) = withMachine(
+        target.machines,
+        name: machine.name,
+        loading: machine.loading,
+        gymId: gym,
+        earlierSets: current.sessions.any(
+          (session) =>
+              session.gymId == gym &&
+              session.sets.any(
+                (set) => set.exerciseId == target.id && set.machineId == null,
+              ),
+        ),
+      );
+      target.machines = machines;
+      machineMap[(exercise.id, machine.id)] = id;
+    }
+  }
+  final incomingById = {for (final e in incoming.exercises) e.id: e};
+  // A set from before its machines had names says which it was from now on:
+  // here that may be another one.
+  int? machineOf(int exerciseId, int? machineId, int? gymId) {
+    final exercise = incomingById[exerciseId];
+    if (exercise == null) return null;
+    final slot = machineSlotOf(exercise, machineId: machineId, gymId: gymId);
+    return machineMap[(exerciseId, slot.machineId)];
+  }
+
+  final gyms = _mergeGyms(
+    incoming,
+    current,
+    exerciseMap,
+    matches: gymMatches,
+    ids: gymMap,
+    setupMachineOf: (setup, gymId) => setupIdOf(
+      machineById(
+        merged[exerciseMap[setup.exerciseId]]!,
+        machineOf(setup.exerciseId, setup.machineId, gymId),
+      ),
+    ),
+  );
 
   // Splits.
   var splitId = free.split;
   var splitOrder = nextId(current.splits.map((s) => s.order));
   final givenNumbers = <(String, int), int>{};
-  final currentByTitle = <String, List<WorkoutSplit>>{};
-  for (final split in current.splits) {
-    (currentByTitle[normalizedName(split.title)] ??= []).add(split);
-  }
-  final takenTitles = currentByTitle.keys.toSet();
+  final takenTitles = {for (final s in current.splits) normalizedName(s.title)};
   final splitMap = <int, int>{};
+  // For a split already here: its day ids by the incoming ones.
+  final dayMaps = <int, Map<int, int>>{};
   final newSplits = <WorkoutSplit>[];
   var skippedSplits = 0;
-  for (final split in incoming.splits) {
-    final days = _remapDays(split.splitDays, exerciseMap);
-    final same = (currentByTitle[normalizedName(split.title)] ?? const [])
-        .where((s) => _sameDays(s.splitDays, days));
-    if (same.isNotEmpty) {
-      splitMap[split.id] = same.first.id;
-      skippedSplits++;
+  void useStored(WorkoutSplit split, WorkoutSplit stored) {
+    splitMap[split.id] = stored.id;
+    final days = _byOrder(stored.splitDays);
+    dayMaps[split.id] = {
+      for (final (i, day) in _byOrder(split.splitDays).indexed)
+        day.id: days[i].id,
+    };
+    skippedSplits++;
+  }
+
+  final planned = [
+    for (final split in incoming.splits)
+      (split: split, days: _remapDays(split.splitDays, exerciseMap)),
+  ];
+  bool samePlan(
+    WorkoutSplit here,
+    ({WorkoutSplit split, List<WorkoutSplitDay> days}) other,
+  ) =>
+      here.description.trim() == other.split.description.trim() &&
+      _sameDays(here.splitDays, other.days);
+  // Those under their own name first, so a renamed one cannot take theirs.
+  final claimed = <int>{};
+  for (final entry in planned) {
+    final name = normalizedName(entry.split.title);
+    for (final s in current.splits) {
+      if (normalizedName(s.title) == name && samePlan(s, entry)) {
+        useStored(entry.split, s);
+        claimed.add(s.id);
+        break;
+      }
+    }
+  }
+  for (final entry in planned) {
+    final split = entry.split;
+    if (splitMap.containsKey(split.id)) continue;
+    final name = normalizedName(split.title);
+    // Twice in this backup: it goes where the first one went.
+    final twin = planned
+        .where(
+          (other) =>
+              splitMap.containsKey(other.split.id) &&
+              normalizedName(other.split.title) == name &&
+              other.split.description.trim() == split.description.trim() &&
+              _sameDays(other.days, entry.days),
+        )
+        .firstOrNull;
+    if (twin != null) {
+      final id = splitMap[twin.split.id];
+      useStored(
+        split,
+        [...current.splits, ...newSplits].firstWhere((s) => s.id == id),
+      );
+      continue;
+    }
+    // Renamed: numbered by an earlier add, or by hand. Blank plans are all
+    // alike, so one of those says nothing.
+    final alike = [
+      for (final s in current.splits)
+        if (!claimed.contains(s.id) && samePlan(s, entry)) s,
+    ];
+    final renamed =
+        alike.where((s) => _isNumbered(s.title, split.title)).firstOrNull ??
+        (entry.days.any((d) => d.exercises.isNotEmpty)
+            ? alike.firstOrNull
+            : null);
+    if (renamed != null) {
+      useStored(split, renamed);
+      claimed.add(renamed.id);
       continue;
     }
     final title = freeName(split.title, takenTitles, given: givenNumbers);
@@ -338,8 +525,9 @@ BackupMerge planBackupMerge(
     final copy = WorkoutSplit(
       title: title,
       description: split.description,
-      splitDays: days,
+      splitDays: entry.days,
       order: splitOrder++,
+      lastDayId: split.lastDayId,
     )..id = splitId++;
     splitMap[split.id] = copy.id;
     newSplits.add(copy);
@@ -350,6 +538,9 @@ BackupMerge planBackupMerge(
   final starts = {for (final s in current.sessions) _minute(s.startTime)};
   final newSessions = <WorkoutSession>[];
   var skippedSessions = 0;
+  // An exercise the backup names but does not hold keeps its sets, under an
+  // id of its own that no exercise here has.
+  int unlisted(int id) => exerciseMap[id] ??= exerciseId++;
   for (final session in incoming.sessions) {
     if (!starts.add(_minute(session.startTime))) {
       skippedSessions++;
@@ -362,24 +553,31 @@ BackupMerge planBackupMerge(
         endTime: session.endTime,
         gymId: gymMap[session.gymId],
         splitId: splitMap[session.splitId],
-        splitDayIndex: splitMap.containsKey(session.splitId)
-            ? session.splitDayIndex
-            : null,
+        splitDayId: switch (dayMaps[session.splitId]) {
+          // A day deleted before the backup was made names none here.
+          final days? => days[session.splitDayId],
+          null =>
+            splitMap.containsKey(session.splitId) ? session.splitDayId : null,
+        },
         sets: [
           for (final set in session.sets)
-            if (exerciseMap[set.exerciseId] case final id?)
-              WorkoutSet(
-                exerciseId: id,
-                weight: set.weight,
-                reps: set.reps,
-                type: set.type,
-                order: set.order,
-                rpe: set.rpe,
-                loggedAt: set.loggedAt,
-                restBeforeSeconds: set.restBeforeSeconds,
-                note: set.note,
-                noteNextTime: set.noteNextTime,
+            WorkoutSet(
+              exerciseId: unlisted(set.exerciseId),
+              weight: set.weight,
+              reps: set.reps,
+              type: set.type,
+              order: set.order,
+              rpe: set.rpe,
+              loggedAt: set.loggedAt,
+              restBeforeSeconds: set.restBeforeSeconds,
+              note: set.note,
+              noteNextTime: set.noteNextTime,
+              machineId: machineOf(
+                set.exerciseId,
+                set.machineId,
+                session.gymId,
               ),
+            ),
         ],
       )..id = sessionId++,
     );
@@ -387,12 +585,242 @@ BackupMerge planBackupMerge(
 
   return BackupMerge(
     exercises: newExercises,
-    gyms: newGyms,
+    changedExercises: [
+      for (final e in current.exercises)
+        if (changed.contains(e.id)) merged[e.id]!,
+    ],
+    gyms: gyms.added,
+    updatedGyms: gyms.updated,
+    numberedGyms: gyms.numbered,
     splits: newSplits,
     sessions: newSessions,
     skippedSessions: skippedSessions,
     skippedSplits: skippedSplits,
   );
+}
+
+/// Which gym here each of [incoming]'s is, by its id there. One left out is
+/// new. Two never share one.
+///
+/// A gym is one here when the workouts already here say so, under any name.
+/// Without that, one of its name and description is it. Then the only gym of
+/// a name on each side is the same one, unless both are described and
+/// differently. Of several with a name, the descriptions must agree, and no
+/// workouts be at either, or one of the two hold nothing, or both the same
+/// setups and marks.
+Map<int, Gym> _matchGyms(
+  Backup incoming,
+  Backup current,
+  Map<int, int> exerciseMap,
+) {
+  final gymAt = {
+    for (final s in current.sessions) _minute(s.startTime): ?s.gymId,
+  };
+  final here = {for (final g in current.gyms) g.id: g};
+  final matches = <int, Gym>{};
+  final claimed = <int>{};
+
+  // How many of each incoming gym's workouts are at which gym here.
+  final shared = <int, Map<int, int>>{};
+  final workouts = <int, int>{};
+  for (final session in incoming.sessions) {
+    final from = session.gymId;
+    if (from == null) continue;
+    workouts[from] = (workouts[from] ?? 0) + 1;
+    final to = gymAt[_minute(session.startTime)];
+    if (!here.containsKey(to)) continue;
+    (shared[from] ??= {}).update(to!, (n) => n + 1, ifAbsent: () => 1);
+  }
+  int most(Gym gym) => shared[gym.id]?.values.fold<int>(0, math.max) ?? 0;
+  // Clipped as a stored name is, so a longer one in a file still matches.
+  String key(Gym gym) =>
+      normalizedName(clipText(gym.name, maxNameLength).trim());
+  bool named(Gym other, Gym gym) =>
+      key(other) == key(gym) || _isNumbered(other.name, gym.name);
+  for (final gym in [...incoming.gyms]..sort((a, b) => most(b) - most(a))) {
+    final counts = shared[gym.id];
+    if (counts == null) continue;
+    // Most shared first. The name counts among all of them: most may have
+    // been moved to another gym since.
+    final sharing = [
+      for (final entry in counts.entries)
+        if (!claimed.contains(entry.key)) entry,
+    ]..sort((a, b) => b.value - a.value);
+    var match = sharing
+        .map((e) => here[e.key]!)
+        .where((g) => named(g, gym))
+        .firstOrNull;
+    // Renamed here: only when its shared workouts all agree and are no
+    // minority, so one moved to another gym does not take the rest along.
+    if (match == null &&
+        counts.length == 1 &&
+        most(gym) * 2 >= workouts[gym.id]!) {
+      match = sharing.map((e) => here[e.key]!).firstOrNull;
+    }
+    if (match == null) continue;
+    matches[gym.id] = match;
+    claimed.add(match.id);
+  }
+
+  final trained = {for (final s in current.sessions) ?s.gymId};
+  Set<Object> marks(Gym gym, int? Function(int id) idHere) => {
+    for (final s in gym.machineSetups) ('setup', idHere(s.exerciseId), s.note),
+    for (final id in gym.unavailableExercises) ('missing', idHere(id)),
+  };
+  String about(Gym gym) => (gym.description ?? '').trim();
+  List<Gym> called(List<Gym> gyms, String name) => [
+    for (final g in gyms)
+      if (key(g) == name) g,
+  ];
+  // The gyms here [gym] can be by its name.
+  List<Gym> namesakes(Gym gym) {
+    final plain = called(current.gyms, key(gym));
+    return [
+      ...plain,
+      // "Fitness 24" is a numbered "Fitness" only beside a "Fitness".
+      if (plain.isNotEmpty)
+        ...current.gyms.where((g) => _isNumbered(g.name, gym.name)),
+    ];
+  }
+
+  // The same description says which one, whatever each holds by now.
+  for (final gym in incoming.gyms) {
+    if (matches.containsKey(gym.id) || about(gym).isEmpty) continue;
+    for (final other in namesakes(gym)) {
+      if (claimed.contains(other.id) || about(other) != about(gym)) continue;
+      matches[gym.id] = other;
+      claimed.add(other.id);
+      break;
+    }
+  }
+  for (final gym in incoming.gyms) {
+    if (matches.containsKey(gym.id)) continue;
+    final name = key(gym);
+    final ours = called(current.gyms, name);
+    if (ours.length != 1 || called(incoming.gyms, name).length != 1) continue;
+    final other = ours.single;
+    if (claimed.contains(other.id) ||
+        (about(gym).isNotEmpty &&
+            about(other).isNotEmpty &&
+            about(gym) != about(other))) {
+      continue;
+    }
+    matches[gym.id] = other;
+    claimed.add(other.id);
+  }
+
+  bool same(Gym gym, Gym other) {
+    if (about(gym) != about(other)) return false;
+    final theirs = marks(gym, (id) => exerciseMap[id]);
+    final ours = marks(other, (id) => id);
+    return (!workouts.containsKey(gym.id) && !trained.contains(other.id)) ||
+        (theirs.isEmpty && !workouts.containsKey(gym.id)) ||
+        (ours.isEmpty && !trained.contains(other.id)) ||
+        (theirs.isNotEmpty &&
+            theirs.length == ours.length &&
+            theirs.containsAll(ours));
+  }
+
+  for (final gym in incoming.gyms) {
+    if (matches.containsKey(gym.id)) continue;
+    for (final other in namesakes(gym)) {
+      if (claimed.contains(other.id) || !same(gym, other)) continue;
+      matches[gym.id] = other;
+      claimed.add(other.id);
+      break;
+    }
+  }
+  return matches;
+}
+
+/// [incoming]'s gyms added to [current]'s: new ones, and what a gym already
+/// here lacks. What it has stays.
+///
+/// No ratio is copied: the refresh that follows an add works every one out
+/// from the workouts, against the home gym here.
+({List<Gym> added, List<Gym> updated, List<String> numbered}) _mergeGyms(
+  Backup incoming,
+  Backup current,
+  Map<int, int> exerciseMap, {
+  required Map<int, Gym> matches,
+  required Map<int, int> ids,
+  required int? Function(GymMachineSetup setup, int gymId) setupMachineOf,
+}) {
+  final added = <Gym>[];
+  final updated = <Gym>[];
+  final numbered = <String>[];
+  final taken = {for (final g in current.gyms) normalizedName(g.name)};
+  var order = current.gyms.fold(0, (last, g) => math.max(last, g.order)) + 1;
+  for (final gym in incoming.gyms) {
+    final match = matches[gym.id];
+    final setups = [...?match?.machineSetups];
+    final unavailable = [...?match?.unavailableExercises];
+    var changed = false;
+    for (final setup in gym.machineSetups) {
+      final exercise = exerciseMap[setup.exerciseId];
+      if (exercise == null) continue;
+      final machine = setupMachineOf(setup, gym.id);
+      if (setups.any(
+        (s) => s.exerciseId == exercise && s.machineId == machine,
+      )) {
+        continue;
+      }
+      setups.add(
+        GymMachineSetup(
+          exerciseId: exercise,
+          note: setup.note,
+          machineId: machine,
+        ),
+      );
+      changed = true;
+    }
+    for (final missing in gym.unavailableExercises) {
+      final exercise = exerciseMap[missing];
+      if (exercise == null || unavailable.contains(exercise)) continue;
+      unavailable.add(exercise);
+      changed = true;
+    }
+    if (match != null &&
+        (match.description ?? '').trim().isEmpty &&
+        (gym.description ?? '').trim().isNotEmpty) {
+      changed = true;
+    }
+    if (match != null && !changed) continue;
+    final name = match?.name ?? freeName(gym.name, taken);
+    if (match == null && name != clipText(gym.name, maxNameLength).trim()) {
+      numbered.add(name);
+    }
+    taken.add(normalizedName(name));
+    final merged = Gym(
+      name: name,
+      description: match == null || (match.description ?? '').trim().isEmpty
+          ? gym.description
+          : match.description,
+      // A new one never takes over as the primary gym.
+      isPrimary: match?.isPrimary ?? (current.gyms.isEmpty && gym.isPrimary),
+      order: match?.order ?? order++,
+      perExerciseMultipliers: [...?match?.perExerciseMultipliers],
+      machineSetups: setups,
+      unavailableExercises: unavailable,
+    )..id = ids[gym.id]!;
+    (match == null ? added : updated).add(merged);
+  }
+  return (added: added, updated: updated, numbered: numbered);
+}
+
+/// Whether [title] is [name] numbered by [freeName], which clips a long name
+/// to make room for the number.
+bool _isNumbered(String title, String name) {
+  final other = normalizedName(title);
+  final space = other.lastIndexOf(' ');
+  if (space < 0 || int.tryParse(other.substring(space + 1)) == null) {
+    return false;
+  }
+  final base = clipText(
+    clipText(name, maxNameLength).trim(),
+    maxNameLength - (other.length - space),
+  );
+  return other.substring(0, space) == normalizedName(base);
 }
 
 int _minute(DateTime time) =>
@@ -404,6 +832,7 @@ List<WorkoutSplitDay> _remapDays(
 ) => [
   for (final day in days)
     WorkoutSplitDay(
+      id: day.id,
       title: day.title,
       description: day.description,
       order: day.order,
@@ -432,15 +861,16 @@ List<WorkoutSplitDay> _remapDays(
 
 bool _sameDays(List<WorkoutSplitDay> a, List<WorkoutSplitDay> b) {
   if (a.length != b.length) return false;
-  List<WorkoutSplitDay> sorted(List<WorkoutSplitDay> days) =>
-      [...days]..sort((x, y) => x.order.compareTo(y.order));
-  final left = sorted(a);
-  final right = sorted(b);
+  final left = _byOrder(a);
+  final right = _byOrder(b);
   for (var i = 0; i < left.length; i++) {
     if (!splitDayPlanEquals(left[i], right[i])) return false;
   }
   return true;
 }
+
+List<WorkoutSplitDay> _byOrder(List<WorkoutSplitDay> days) =>
+    [...days]..sort((x, y) => x.order.compareTo(y.order));
 
 Exercise _copyExercise(Exercise e) => Exercise(
   title: e.title,
@@ -450,6 +880,7 @@ Exercise _copyExercise(Exercise e) => Exercise(
   equipment: [...e.equipment],
   movementPatterns: [...e.movementPatterns],
   timed: e.timed,
+  machines: [...e.machines],
 );
 
 // -- JSON ---------------------------------------------------------------------
@@ -459,6 +890,20 @@ String _time(DateTime time) => time.toUtc().toIso8601String();
 DateTime _parseTime(Object? json) {
   if (json is! String) throw const FormatException('time');
   return DateTime.parse(json).toLocal();
+}
+
+const _newer = BackupException(
+  'This backup was made by a newer version of Tracker. Update the app to '
+  'restore it.',
+);
+
+/// One of the backup's collections, which every backup has.
+List<Object?> _section(Object? json) =>
+    json is List ? json : throw const FormatException('section');
+
+void _checkIds(Iterable<int> ids) {
+  final seen = <int>{};
+  if (!ids.every(seen.add)) throw const FormatException('duplicate id');
 }
 
 List<Object?> _list(Object? json) {
@@ -492,9 +937,6 @@ List<T> _enums<T extends Enum>(Object? json, List<T> values) => [
     ?values.where((v) => v.name == name).firstOrNull,
 ];
 
-T _enum<T extends Enum>(Object? json, List<T> values, T fallback) =>
-    values.where((v) => v.name == json).firstOrNull ?? fallback;
-
 Map<String, dynamic> _exerciseJson(Exercise e) => {
   'id': e.id,
   'title': e.title,
@@ -504,6 +946,17 @@ Map<String, dynamic> _exerciseJson(Exercise e) => {
   'equipment': [for (final q in e.equipment) q.name],
   'movements': [for (final m in e.movementPatterns) m.name],
   'timed': e.timed,
+  // How they compare is worked out again from the workouts.
+  'machines': [
+    for (final m in e.machines)
+      {
+        'id': m.id,
+        'name': m.name,
+        'loading': m.loading?.name,
+        'gymId': m.gymId,
+        'earlier': m.earlier,
+      },
+  ],
 };
 
 Exercise _exerciseFrom(Object? json) {
@@ -525,6 +978,16 @@ Exercise _exerciseFrom(Object? json) {
     equipment: exerciseEquipment(_enums(map['equipment'], Equipment.values)),
     movementPatterns: movements,
     timed: _bool(map['timed']),
+    machines: [
+      for (final m in _list(map['machines']).map(_map))
+        ExerciseMachine(
+          id: _int(m['id']),
+          name: _clipped(m['name'], maxNameLength),
+          loading: _enums([m['loading']], MachineLoading.values).firstOrNull,
+          gymId: _intOrNull(m['gymId']),
+          earlier: _bool(m['earlier']),
+        ),
+    ],
   )..id = _int(map['id']);
 }
 
@@ -545,7 +1008,7 @@ Map<String, dynamic> _gymJson(Gym g) => {
   ],
   'machineSetups': [
     for (final s in g.machineSetups)
-      {'exerciseId': s.exerciseId, 'note': s.note},
+      {'exerciseId': s.exerciseId, 'note': s.note, 'machineId': s.machineId},
   ],
   'unavailableExercises': [...g.unavailableExercises],
 };
@@ -559,18 +1022,21 @@ Gym _gymFrom(Object? json) {
     order: _intOrNull(map['order']) ?? -1,
     perExerciseMultipliers: [
       for (final m in _list(map['machineFactors']).map(_map))
-        GymExerciseMultiplier(
-          exerciseId: _int(m['exerciseId']),
-          multiplier: _doubleOrNull(m['multiplier']) ?? 1,
-          samples: _intOrNull(m['samples']) ?? 0,
-          spread: _doubleOrNull(m['spread']) ?? 0,
-        ),
+        // A factor outside the limit is left out, so nothing converts by it.
+        if (isPlausibleFactor(_doubleOrNull(m['multiplier']) ?? 1))
+          GymExerciseMultiplier(
+            exerciseId: _int(m['exerciseId']),
+            multiplier: _doubleOrNull(m['multiplier']) ?? 1,
+            samples: _intOrNull(m['samples']) ?? 0,
+            spread: _doubleOrNull(m['spread']) ?? 0,
+          ),
     ],
     machineSetups: [
       for (final s in _list(map['machineSetups']).map(_map))
         GymMachineSetup(
           exerciseId: _int(s['exerciseId']),
           note: _stringOrNull(s['note']) ?? '',
+          machineId: _intOrNull(s['machineId']),
         ),
     ],
     unavailableExercises: [
@@ -584,9 +1050,11 @@ Map<String, dynamic> _splitJson(WorkoutSplit s) => {
   'title': s.title,
   'description': s.description,
   'order': s.order,
+  'lastDayId': s.lastDayId,
   'days': [
     for (final day in s.splitDays)
       {
+        'id': day.id,
         'title': day.title,
         'description': day.description,
         'order': day.order,
@@ -626,13 +1094,17 @@ WorkoutSplit _splitFrom(Object? json) {
     title: _clipped(map['title'], maxNameLength),
     description: _clipped(map['description'] ?? '', maxDescriptionLength),
     order: _intOrNull(map['order']) ?? -1,
+    lastDayId: _intOrNull(map['lastDayId']) ?? 0,
     splitDays: [
       for (final day in _list(map['days']).take(maxPlanDays).map(_map))
         WorkoutSplitDay(
+          id: _intOrNull(day['id']) ?? 0,
           title: _clipped(day['title'], maxNameLength),
           description: _clipped(day['description'] ?? '', maxDescriptionLength),
           order: _intOrNull(day['order']) ?? -1,
-          exercises: [
+          // A movement this app does not know is left out, as in an
+          // exercise's own movements.
+          exercises: keptExerciseRows([
             for (final item in _list(
               day['exercises'],
             ).take(maxDayRows).map(_map))
@@ -642,7 +1114,9 @@ WorkoutSplit _splitFrom(Object? json) {
                     : null,
                 pattern: item['movement'] == null
                     ? null
-                    : MovementPattern.values.byName(_string(item['movement'])),
+                    : MovementPattern.values.asNameMap()[_string(
+                        item['movement'],
+                      )],
                 order: _intOrNull(item['order']) ?? 0,
                 restSeconds: _intOrNull(item['restSeconds']),
                 supersetWithNext: item['supersetWithNext'] == true,
@@ -653,7 +1127,7 @@ WorkoutSplit _splitFrom(Object? json) {
                     _plannedSetFrom(set),
                 ],
               ),
-          ],
+          ], keeps: (row) => row.pattern != null || row.exerciseId != null),
         ),
     ],
   )..id = _int(map['id']);
@@ -682,7 +1156,7 @@ Map<String, dynamic> _sessionJson(WorkoutSession s) => {
   'endTime': s.endTime == null ? null : _time(s.endTime!),
   'gymId': s.gymId,
   'splitId': s.splitId,
-  'splitDayIndex': s.splitDayIndex,
+  'splitDayId': s.splitDayId,
   'sets': [
     for (final set in s.sets)
       {
@@ -696,6 +1170,7 @@ Map<String, dynamic> _sessionJson(WorkoutSession s) => {
         'restBeforeSeconds': set.restBeforeSeconds,
         'note': set.note,
         'noteNextTime': set.noteNextTime,
+        'machineId': set.machineId,
       },
   ],
 };
@@ -703,31 +1178,47 @@ Map<String, dynamic> _sessionJson(WorkoutSession s) => {
 WorkoutSession _sessionFrom(Object? json) {
   final map = _map(json);
   final end = map['endTime'];
-  return WorkoutSession(
+  final start = _parseTime(map['startTime']);
+  final session = WorkoutSession(
     title: _string(map['title']),
-    startTime: _parseTime(map['startTime']),
+    startTime: start,
     endTime: end == null ? null : _parseTime(end),
     gymId: _intOrNull(map['gymId']),
     splitId: _intOrNull(map['splitId']),
-    splitDayIndex: _intOrNull(map['splitDayIndex']),
-    sets: [
-      for (final set in _list(map['sets']).map(_map))
-        WorkoutSet(
-          exerciseId: _int(set['exerciseId']),
-          order: _intOrNull(set['order']) ?? 0,
-          type: _enum(set['type'], SetType.values, SetType.working),
-          weight: _double(set['weightKg']),
-          reps: _double(set['reps']),
-          rpe: _doubleOrNull(set['rpe']),
-          loggedAt: set['loggedAt'] == null
-              ? null
-              : _parseTime(set['loggedAt']),
-          restBeforeSeconds: _intOrNull(set['restBeforeSeconds']),
-          note: _stringOrNull(set['note']),
-          noteNextTime: set['noteNextTime'] == true,
-        ),
-    ],
+    splitDayId: _intOrNull(map['splitDayId']),
+    sets: [for (final set in _list(map['sets']).map(_map)) _setFrom(set)],
   )..id = _int(map['id']);
+  // A stored workout is finished. A file without an end gets the last moment
+  // it shows, so that no screen leaves the workout out.
+  session.endTime ??= session.sets
+      .map((set) => set.loggedAt)
+      .whereType<DateTime>()
+      .fold<DateTime>(start, (last, at) => at.isAfter(last) ? at : last);
+  return session;
+}
+
+WorkoutSet _setFrom(Map<dynamic, dynamic> set) {
+  final exerciseId = _int(set['exerciseId']);
+  final rpe = _doubleOrNull(set['rpe']);
+  final rest = _intOrNull(set['restBeforeSeconds']);
+  return WorkoutSet(
+    exerciseId: exerciseId,
+    order: _intOrNull(set['order']) ?? 0,
+    // Guessed, it would change what counts in volume and records. One this
+    // app does not know is most likely a later app's.
+    type: SetType.values.asNameMap()[_string(set['type'])] ?? (throw _newer),
+    weight: _double(set['weightKg']).clamp(minimumWeight, maximumWeight),
+    // The longer of the two limits: an exercise that was timed before keeps
+    // its holds, in seconds, whatever it counts now.
+    reps: _double(set['reps']).clamp(minimumReps, maximumHoldSeconds),
+    // A rating off the scale says nothing: not rated.
+    rpe: rpe != null && rpe >= 0 && rpe <= 10 ? rpe : null,
+    loggedAt: set['loggedAt'] == null ? null : _parseTime(set['loggedAt']),
+    restBeforeSeconds: rest != null && rest >= 0 ? rest : null,
+    note: _stringOrNull(set['note']),
+    noteNextTime: set['noteNextTime'] == true,
+    machineId: _intOrNull(set['machineId']),
+  );
 }
 
 // -- Schema -------------------------------------------------------------------
@@ -828,6 +1319,38 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
               'Its sets are held for a time: each set\'s reps are the '
               'seconds held. Absent means false.',
         },
+        'machines': {
+          'type': 'array',
+          'description':
+              'The machines it is done on, when they are told apart. Absent '
+              'means none.',
+          'items': {
+            'type': 'object',
+            'required': ['id', 'name'],
+            'properties': {
+              'id': {
+                'type': 'integer',
+                'description': 'Unique within the exercise.',
+              },
+              'name': {'type': 'string'},
+              'loading': {
+                'enum': [
+                  for (final loading in MachineLoading.values) loading.name,
+                  null,
+                ],
+              },
+              'gymId': {
+                'type': ['integer', 'null'],
+              },
+              'earlier': {
+                'type': 'boolean',
+                'description':
+                    'Whether it also stands for the sets logged at its gym '
+                    'without a machine.',
+              },
+            },
+          },
+        },
       },
     },
     'Gym': {
@@ -869,6 +1392,9 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
             'properties': {
               'exerciseId': {'type': 'integer'},
               'note': {'type': 'string'},
+              'machineId': {
+                'type': ['integer', 'null'],
+              },
             },
           },
         },
@@ -886,14 +1412,17 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
       'required': ['order', 'minReps', 'warmup'],
       'properties': {
         'order': {'type': 'integer'},
-        'minReps': {'type': 'integer'},
+        'minReps': {'type': 'integer', 'minimum': 1, 'maximum': maxHoldTarget},
         'maxReps': {
           'type': ['integer', 'null'],
+          'minimum': 1,
+          'maximum': maxHoldTarget,
           'description': 'Set for a rep range: minReps to maxReps.',
         },
         'warmup': {'type': 'boolean'},
         'instructions': {
           'type': ['string', 'null'],
+          'maxLength': maxInstructionsLength,
           'description': 'How to do the set.',
         },
       },
@@ -906,12 +1435,22 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
         'title': {'type': 'string'},
         'description': {'type': 'string'},
         'order': {'type': 'integer'},
+        'lastDayId': {
+          'type': 'integer',
+          'description': 'The highest day id ever given in this split.',
+        },
         'days': {
           'type': 'array',
           'items': {
             'type': 'object',
             'required': ['title', 'description', 'order', 'exercises'],
             'properties': {
+              'id': {
+                'type': 'integer',
+                'description':
+                    'Unique in its split and kept through renames and '
+                    'reordering.',
+              },
               'title': {'type': 'string'},
               'description': {'type': 'string'},
               'order': {'type': 'integer'},
@@ -972,9 +1511,11 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
         'splitId': {
           'type': ['integer', 'null'],
         },
-        'splitDayIndex': {
+        'splitDayId': {
           'type': ['integer', 'null'],
-          'description': "The split day by its position in the split's days.",
+          'description':
+              'The id of the split day it logged. The split may no longer '
+              'have that day.',
         },
         'sets': {
           'type': 'array',
@@ -988,10 +1529,20 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
                 'type': 'string',
                 'enum': [for (final t in SetType.values) t.name],
               },
-              'weightKg': {'type': 'number'},
-              'reps': {'type': 'number'},
+              'weightKg': {
+                'type': 'number',
+                'minimum': minimumWeight,
+                'maximum': maximumWeight,
+              },
+              'reps': {
+                'type': 'number',
+                'minimum': minimumReps,
+                'maximum': maximumHoldSeconds,
+              },
               'rpe': {
                 'type': ['number', 'null'],
+                'minimum': 0,
+                'maximum': 10,
                 'description': 'Effort, 0 to 10. Reps in reserve = 10 - rpe.',
               },
               'loggedAt': {
@@ -1016,6 +1567,10 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
                 'description':
                     'Whether the note shows on this set the next time the '
                     'exercise is done.',
+              },
+              'machineId': {
+                'type': ['integer', 'null'],
+                'description': "Which of the exercise's machines it was.",
               },
             },
           },

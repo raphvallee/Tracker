@@ -4,9 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
-import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/gym_factors.dart';
-import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
@@ -14,16 +12,12 @@ import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
-import 'package:tracker/ui/core/ui/settings_scope.dart';
+import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
-
-/// Effective reps in [scale]'s words: what a rated set counts as.
-String effectiveRepsExample(EffortScale scale) => scale == EffortScale.rpe
-    ? '8 reps at RPE 7 count as 11'
-    : '8 reps with 3 in reserve count as 11';
+import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
 
 /// The gyms trained at, what each does to a machine's weight, and how
 /// machines are compared.
@@ -77,9 +71,10 @@ class _GymsPageState extends State<GymsPage> {
       title: 'New gym',
       initial: Gym(name: '', order: nextOrder, isPrimary: gyms.isEmpty),
       getExistingGyms: repo?.gyms.getAll,
+      save: repo?.gyms.put,
     );
-    if (created != null && repo != null) {
-      await repo.gyms.put(created.gym);
+    if (created != null && mounted) {
+      await askPastWorkoutsGym(context, created.gym);
     }
   }
 
@@ -92,6 +87,7 @@ class _GymsPageState extends State<GymsPage> {
       title: 'Edit gym',
       initial: gym,
       getExistingGyms: repo?.gyms.getAll,
+      save: repo?.gyms.put,
       missing: [
         for (final exercise in library)
           if (gym.unavailableExercises.contains(exercise.id)) exercise,
@@ -109,12 +105,12 @@ class _GymsPageState extends State<GymsPage> {
     );
     if (edit == null || repo == null) return;
     if (edit.action == GymAction.delete) return _deleteGym(gym);
-    await repo.gyms.put(edit.gym);
+    if (!mounted) return;
     switch (edit.action) {
       case GymAction.makeHome:
-        await _makeHome(edit.gym);
+        await tryWrite(context, 'gym-home', () => _makeHome(edit.gym));
       case GymAction.estimate:
-        await _estimate(edit.gym);
+        await tryWrite(context, 'gym-estimate', () => _estimate(edit.gym));
       case GymAction.delete || null:
         break;
     }
@@ -125,20 +121,18 @@ class _GymsPageState extends State<GymsPage> {
   Future<void> _makeHome(Gym gym) async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null || !mounted) return;
-    final effectiveReps = countsEffectiveReps(context);
     await repo.gyms.updateAll((gyms) => withHomeGym(gyms, gym.id));
-    await refreshGymFactors(repo, effectiveReps: effectiveReps);
+    await refreshGymFactors(repo);
   }
 
   Future<void> _estimate(Gym gym) async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
-    final effectiveReps = countsEffectiveReps(context);
     if (await repo.gyms.getPrimary() == null) {
       _snack('Make one of your gyms the home gym first.');
       return;
     }
-    await refreshGymFactors(repo, effectiveReps: effectiveReps);
+    await refreshGymFactors(repo);
     final fresh = await repo.gyms.getById(gym.id);
     final count = fresh?.perExerciseMultipliers.length ?? 0;
     _snack(
@@ -162,9 +156,13 @@ class _GymsPageState extends State<GymsPage> {
       cancelLabel: 'Keep gym',
       tone: ConfirmTone.destructive,
     );
-    if (confirmed) {
-      await repo.gyms.delete(gym.id);
-    }
+    if (!confirmed || !mounted) return;
+    await tryWrite(
+      context,
+      'gym-delete',
+      () => repo.gyms.delete(gym.id),
+      message: 'Could not delete the gym.',
+    );
   }
 
   void _snack(String message) {
@@ -174,25 +172,6 @@ class _GymsPageState extends State<GymsPage> {
       title: Text(message),
       duration: const Duration(seconds: 2),
     );
-  }
-
-  /// Turns effective reps on or off, then works the gyms' machine factors
-  /// out again the new way, in the background.
-  void _setEffectiveReps(bool value) {
-    context.read<SettingsCubit>().setEffectiveReps(value);
-    final repo = RepositoryScope.maybeOf(context);
-    if (repo != null) unawaited(_refreshFactors(repo, value));
-  }
-
-  Future<void> _refreshFactors(
-    TrackerRepository repo,
-    bool effectiveReps,
-  ) async {
-    try {
-      await refreshGymFactors(repo, effectiveReps: effectiveReps);
-    } catch (error, stackTrace) {
-      AppLog.error('settings-gym-factors', error, stackTrace);
-    }
   }
 
   @override
@@ -224,18 +203,18 @@ class _GymsPageState extends State<GymsPage> {
             ),
           ),
           SettingsSection(
-            title: 'Comparing machines',
+            title: 'Converted machines',
             footer:
-                'Used for how machines here compare with your home gym, and '
-                'for the sets after one rated very easy or taken to failure.',
+                'Estimated 1RMs and machine factors always count the reps '
+                'left in a rated set.',
             children: [
               SettingsSwitchItem(
                 title: 'Effective reps',
                 description:
-                    'Count the reps left in a rated set: '
-                    '${effectiveRepsExample(state.effortScale)}',
+                    'On a machine converted from another gym, adjust the next '
+                    'sets after one rated very easy or taken to failure',
                 value: state.effectiveReps,
-                onChanged: _setEffectiveReps,
+                onChanged: context.read<SettingsCubit>().setEffectiveReps,
               ),
             ],
           ),
@@ -274,7 +253,7 @@ class _GymCard extends StatelessWidget {
           prefix: Icon(
             gym.isPrimary ? FLucideIcons.house : FLucideIcons.mapPin,
           ),
-          title: Text(gym.name),
+          title: Text(gym.name, softWrap: true, overflow: TextOverflow.visible),
           subtitle: wrappingText(
             [
               gym.isPrimary

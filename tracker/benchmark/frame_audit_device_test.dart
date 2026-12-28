@@ -490,7 +490,7 @@ extension on Audit {
       title: plan.splitDays[index].title,
       splitTitle: plan.title,
       splitId: plan.id,
-      splitDayIndex: index,
+      splitDayId: plan.splitDays[index].id,
       gym: await gym(at),
       exercises: planOf(plan, index, {
         for (final MapEntry(:key, :value) in sample.exerciseIds.entries)

@@ -20,6 +20,7 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -33,7 +34,12 @@ import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 /// read a session or a week), the range, and the sessions behind it, each
 /// opening its past workout. Its menu edits or deletes the graph.
 class GraphPage extends StatefulWidget {
-  const GraphPage({super.key, required this.index, required this.data});
+  const GraphPage({
+    super.key,
+    required this.index,
+    required this.data,
+    this.stale = false,
+  });
 
   /// The graph's place in the saved graphs.
   final int index;
@@ -41,12 +47,17 @@ class GraphPage extends StatefulWidget {
   /// What the Feed read; read again when it changes.
   final AnalyticsData data;
 
+  /// Whether the Feed could not refresh [data].
+  final bool stale;
+
   @override
   State<GraphPage> createState() => _GraphPageState();
 }
 
 class _GraphPageState extends State<GraphPage> with DataRefresh {
   late AnalyticsData _data = widget.data;
+  late bool _failed = widget.stale;
+  int _reads = 0;
 
   /// The point read on the chart. Only the headline follows it: building the
   /// page and its sessions again for every point would drop frames.
@@ -58,16 +69,23 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
     super.dispose();
   }
 
+  /// Reads again; a read overtaken by a newer one is dropped, failed or not.
   Future<void> _reload() async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
+    final read = ++_reads;
     try {
       final data = await AnalyticsData.load(repo);
-      if (!mounted) return;
+      if (!mounted || read != _reads) return;
       _read.value = null;
-      setState(() => _data = data);
+      setState(() {
+        _data = data;
+        _failed = false;
+      });
     } catch (error, stackTrace) {
       AppLog.error('graph-page', error, stackTrace);
+      if (!mounted || read != _reads) return;
+      setState(() => _failed = true);
     }
   }
 
@@ -97,7 +115,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
   Future<void> _edit(GraphConfig config) async {
     final result = await GraphEditor.show(
       context,
-      initial: config,
+      initial: _data.fitting(config),
       exercises: _data.exercises,
     );
     if (!mounted || result == null) return;
@@ -112,7 +130,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
       title: 'Delete graph?',
       message:
           'Remove ${_data.exerciseName(config.exerciseId)} · '
-          '${graphMetricLabel(config.metric)} from the Feed? You can add it '
+          '${graphMetricLabel(_data.fitting(config).metric)} from the Feed? You can add it '
           'again with Add graph.',
       confirmLabel: 'Delete graph',
       cancelLabel: 'Keep graph',
@@ -175,6 +193,8 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
     final nothing =
         series.isEmpty &&
         !(series.metric == GraphMetric.record1rm && series.bestBefore != null);
+    // Nothing to keep: an empty graph would read as never logged.
+    final unread = _failed && nothing && series.bestBefore == null;
     return CustomScrollView(
       slivers: <Widget>[
         CustomAppBar(context, title: name, trailing: _menu(config)),
@@ -185,11 +205,20 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
+                  if (_failed) ...[
+                    LoadError(
+                      message: unread
+                          ? 'Could not load this graph.'
+                          : 'Could not refresh this graph.',
+                      onRetry: _reload,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   Row(
                     children: <Widget>[
                       Expanded(
                         child: Text(
-                          graphMetricLabel(config.metric),
+                          graphMetricLabel(series.metric),
                           style: theme.typography.body.sm.copyWith(
                             color: theme.colors.mutedForeground,
                           ),
@@ -205,15 +234,23 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                     ],
                   ),
                   const SizedBox(height: 2),
-                  ValueListenableBuilder(
-                    valueListenable: _read,
-                    builder: (context, read, _) => GraphHeadlineView(
-                      headline: graphHeadline(context, series, selected: read),
-                      step: (series.range, scope),
+                  if (!unread) ...[
+                    ValueListenableBuilder(
+                      valueListenable: _read,
+                      builder: (context, read, _) => GraphHeadlineView(
+                        headline: graphHeadline(
+                          context,
+                          series,
+                          selected: read,
+                        ),
+                        step: (series.range, scope),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (nothing)
+                    const SizedBox(height: 16),
+                  ],
+                  if (unread)
+                    const SizedBox(height: _chartHeight)
+                  else if (nothing)
                     ConstrainedBox(
                       constraints: const BoxConstraints(
                         minHeight: _chartHeight,

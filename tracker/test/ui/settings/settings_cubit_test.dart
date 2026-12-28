@@ -14,6 +14,30 @@ import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import '../../../testing/fakes/in_memory_storage.dart';
 
 void main() {
+  test('values the app never writes read as ones it does', () {
+    final state = SettingsState.fromJson({
+      'v': '13',
+      'unit': 'pounds',
+      'graphs': [
+        {'exerciseId': 7.9},
+        {'exerciseId': -3},
+      ],
+    });
+    expect(state.unit, WeightUnit.pounds);
+    expect(state.graphs, isEmpty);
+    final newer = SettingsState.fromJson({
+      'v': 13,
+      'defaultRestSeconds': 137,
+      'trainingBlocks': [
+        {'start': '2026-01-01T00:00:00Z', 'carryOverPercent': 150},
+        {'start': '2026-01-01T00:00:00Z', 'name': 'Again'},
+      ],
+    });
+    expect(newer.defaultRestSeconds, 135);
+    expect(newer.trainingBlocks.single.name, 'Again');
+    expect(newer.trainingBlocks.single.carryOverPercent, isNull);
+  });
+
   group('Setting conversions & state', () {
     test('converts pounds and kilograms at the UI boundary', () {
       expect(WeightUnit.kilograms.fromKilograms(100), 100);
@@ -24,8 +48,6 @@ void main() {
     test('malformed settings values use safe defaults', () {
       final state = SettingsState.fromJson({
         'unit': Object(),
-        'notificationsEnabled': 'bad',
-        'analyticsEnabled': null,
         'defaultReps': 'bad',
         'defaultRepRangeMin': Object(),
         'defaultRepRangeMax': 0,
@@ -109,17 +131,15 @@ void main() {
     test('legacy payloads without a version read as v1', () {
       final state = SettingsState.fromJson({
         'unit': 'pounds',
-        'notificationsEnabled': false,
+        'showHeavyWeightWarning': false,
       });
       expect(state.unit, WeightUnit.pounds);
-      expect(state.notificationsEnabled, isFalse);
+      expect(state.showHeavyWeightWarning, isFalse);
     });
 
     test('versioned payload round-trips with the v field', () {
       final state = SettingsState(
         unit: WeightUnit.pounds,
-        notificationsEnabled: false,
-        analyticsEnabled: false,
         prefillSets: false,
         numberEntry: NumberEntry.phoneKeyboard,
         effortScale: EffortScale.rir,
@@ -202,11 +222,11 @@ void main() {
       final state = SettingsState.fromJson({
         'v': 99,
         'unit': 'pounds',
-        'notificationsEnabled': false,
+        'showHeavyWeightWarning': false,
       });
       expect(state, SettingsState());
       expect(state.unit, WeightUnit.kilograms);
-      expect(state.notificationsEnabled, isTrue);
+      expect(state.showHeavyWeightWarning, isTrue);
     });
   });
 

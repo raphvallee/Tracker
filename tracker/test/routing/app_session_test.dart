@@ -13,6 +13,7 @@ import 'package:tracker/data/services/sample_data.dart';
 import 'package:tracker/data/services/test_mode.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -54,7 +55,11 @@ void main() {
     final storage = InMemoryStorage();
     await storage.write(
       'SettingsCubit',
-      SettingsState(unit: WeightUnit.pounds).toJson(),
+      SettingsState(
+        unit: WeightUnit.pounds,
+        trainingBlocks: [TrainingBlock(start: DateTime.now())],
+        blockPromptDismissedAt: DateTime.now(),
+      ).toJson(),
     );
     HydratedBloc.storage = storage;
     var opened = 0;
@@ -68,6 +73,7 @@ void main() {
     await tester.pumpWidget(
       AppSession(
         repository: real,
+        openRepository: () => throw StateError('already open'),
         storage: storage,
         documentsPath: docs.path,
         openSandbox: openSandbox,
@@ -96,6 +102,9 @@ void main() {
     // The real preferences carry over; the graphs are the sample's.
     expect(settings.unit, WeightUnit.pounds);
     expect(settings.graphs, hasLength(5));
+    // A real block would hide the sample history before it.
+    expect(settings.trainingBlocks, isEmpty);
+    expect(settings.blockPromptDismissedAt, isNull);
     expect(TestMode.isOn(docs.path), isTrue);
     // The real saved settings never see the sample graphs.
     expect((storage.read('SettingsCubit') as Map)['graphs'], isEmpty);
@@ -116,6 +125,7 @@ void main() {
     expect(RepositoryScope.maybeOf(probe()), same(real));
     expect(HydratedBloc.storage, same(storage));
     expect(probe().read<SettingsCubit>().state.graphs, isEmpty);
+    expect(probe().read<SettingsCubit>().state.trainingBlocks, hasLength(1));
     await tester.runAsync(() async {
       expect(await real.gyms.getAll(), hasLength(1));
     });

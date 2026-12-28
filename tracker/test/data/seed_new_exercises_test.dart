@@ -57,7 +57,7 @@ void main() {
       final removed = added.firstWhere((e) => e.title == 'Smith Shrug');
       await repo.exercises.delete(removed.id);
       await addNewSeedExercises(repo, storage);
-      expect(await repo.exercises.count(), added.length - 1);
+      expect(await repo.exercises.getAll(), hasLength(added.length - 1));
     },
   );
 }

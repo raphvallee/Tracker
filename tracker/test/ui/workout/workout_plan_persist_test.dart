@@ -40,7 +40,7 @@ void main() {
       title: 'Push',
       splitTitle: 'PPL',
       splitId: 12,
-      splitDayIndex: 0,
+      splitDayId: 1,
       exercises: const [
         PlanExercise(exerciseId: 1, name: 'Bench Press', order: 0),
         PlanExercise(exerciseId: 2, name: 'OHP', order: 1),
@@ -62,7 +62,7 @@ void main() {
     final session = (await repo.sessions.getAll()).single;
     expect(session.title, 'PPL · Push');
     expect(session.splitId, 12);
-    expect(session.splitDayIndex, 0);
+    expect(session.splitDayId, 1);
     expect(session.sets.single.exerciseId, 1);
     expect(session.sets.single.rpe, 8.5, reason: 'the rating is saved');
     final visits = await repo.sessions.getSplitVisits();

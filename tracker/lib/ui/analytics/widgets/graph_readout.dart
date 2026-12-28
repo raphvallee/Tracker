@@ -60,8 +60,8 @@ String graphMetricDescription(GraphMetric metric) => switch (metric) {
 
 /// How machine weights count, under numbers that other gyms feed.
 const homeWeightsNote =
-    'Machine and cable weights count as at your home gym, and are left out '
-    'where a machine is not measured.';
+    'Machine and cable weights count as on the one you use most at your home '
+    'gym, and are left out where a machine is not measured.';
 
 /// In place of a graph whose every set was left out.
 const allLeftOutNote = "These workouts can't be compared with your home gym.";

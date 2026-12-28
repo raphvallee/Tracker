@@ -242,7 +242,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     (day) => day.updateExercise(index, change),
   );
 
-  String _nameOf(int id) => _names[id] ?? 'Exercise $id';
+  String _nameOf(int id) => _names[id] ?? unknownExerciseName;
 
   /// Says why nothing more can be added.
   void _full(String what) => showFToast(context: context, title: Text(what));
@@ -262,7 +262,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     if (exercise == null || !mounted) return;
     // A timed exercise starts on half a minute held.
     final targets = exercise.timed
-        ? const [SetTarget(30)]
+        ? const [timedSetTarget]
         : [defaultSetTargetOf(context)];
     _editDay(
       'Exercise added',
@@ -901,7 +901,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                   'Set added',
                   exercise,
                   k,
-                  (item) => item.addSet(defaultSetTargetOf(this.context)),
+                  (item) => item.addSet(
+                    timed ? timedSetTarget : defaultSetTargetOf(this.context),
+                  ),
                 ),
           onRemove: () => _removeExercise(exercise, k),
           onRemoveSet: (set) => _editExercise(

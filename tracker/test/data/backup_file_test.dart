@@ -38,6 +38,19 @@ void main() {
     expect(read.exercises.single.title, 'Squat');
   });
 
+  test('a zip with a changed byte is refused', () {
+    final text = utf8.encode(_backup().toJsonText());
+    final zip = ZipEncoder().encodeBytes(
+      Archive()..addFile(
+        ArchiveFile.bytes(backupJsonName, text)
+          ..compression = CompressionType.none,
+      ),
+    );
+    final at = latin1.decode(zip).indexOf('Squat');
+    zip[at] = 'Z'.codeUnitAt(0);
+    expect(() => readBackupFile(zip), throwsA(isA<BackupException>()));
+  });
+
   test('a zip without backup.json is refused', () {
     final zip = ZipEncoder().encodeBytes(
       Archive()..addFile(ArchiveFile.string('notes.txt', 'hi')),

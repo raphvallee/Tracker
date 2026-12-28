@@ -516,6 +516,7 @@ _Measured _measure(
       set.weight,
       exerciseId: set.exerciseId,
       gymId: session.gymId,
+      machineId: set.machineId,
     );
     if (weight == null) {
       leftOut = true;

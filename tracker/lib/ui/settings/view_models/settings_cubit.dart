@@ -11,6 +11,7 @@ import 'package:tracker/domain/models/rep_mode.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/superset_layout.dart';
+import 'package:tracker/domain/models/settings_version.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
@@ -34,7 +35,8 @@ class SettingsState {
     // and how times and dates are written.
     // Unknown future
     // versions fall back to defaults instead of crashing.
-    switch (json['v'] as int? ?? 1) {
+    final v = json['v'];
+    switch (v is int ? v : 1) {
       case 1:
         return _fromV1(json);
       case 2:
@@ -68,8 +70,6 @@ class SettingsState {
 
   SettingsState({
     this.unit = WeightUnit.kilograms,
-    this.notificationsEnabled = true,
-    this.analyticsEnabled = true,
     this.prefillSets = true,
     this.numberEntry = NumberEntry.keypadSteppers,
     this.effortScale = EffortScale.rpe,
@@ -123,12 +123,6 @@ class SettingsState {
     final (rangeMin, rangeMax) = _repRange(json);
     return SettingsState(
       unit: WeightUnit.values.asNameMap()[json['unit']] ?? WeightUnit.kilograms,
-      notificationsEnabled: json['notificationsEnabled'] is bool
-          ? json['notificationsEnabled'] as bool
-          : true,
-      analyticsEnabled: json['analyticsEnabled'] is bool
-          ? json['analyticsEnabled'] as bool
-          : true,
       defaultRepMode:
           RepMode.values.asNameMap()[json['defaultRepMode']] ?? RepMode.range,
       defaultReps: _positiveInt(json['defaultReps']) ?? initialDefaultReps,
@@ -198,7 +192,7 @@ class SettingsState {
           RestClock.stopwatch,
       defaultRestSeconds:
           rest is int && rest >= minRestSeconds && rest <= maxRestSeconds
-          ? rest
+          ? clampRest(rest)
           : initialDefaultRestSeconds,
     );
   }
@@ -244,7 +238,12 @@ class SettingsState {
 
   static List<TrainingBlock> _trainingBlocks(Object? json) {
     if (json is! List) return const [];
-    return [for (final entry in json) ?TrainingBlock.tryFromJson(entry)];
+    // One block per start, the later entry, as [currentBlockOf] takes it.
+    final blocks = [
+      for (final entry in json) ?TrainingBlock.tryFromJson(entry),
+    ];
+    final byStart = {for (final block in blocks) block.start: block};
+    return [...byStart.values];
   }
 
   /// [blocks] by start, the order they are kept in.
@@ -261,8 +260,6 @@ class SettingsState {
   }
 
   final WeightUnit unit;
-  final bool notificationsEnabled;
-  final bool analyticsEnabled;
 
   /// Pending set rows show last session's values (or the plan's target reps)
   /// as grey placeholders that one tap logs.
@@ -298,9 +295,8 @@ class SettingsState {
   /// workout. Kept while there is no block, for the next one.
   final GraphScope graphScope;
 
-  /// Rated sets also count the reps they had left in reserve: machine
-  /// factors across gyms and the sets after a very easy or very hard one
-  /// read effort, not only weight and reps.
+  /// On a converted machine, the sets after one rated very easy or taken to
+  /// failure follow the reps it had left.
   final bool effectiveReps;
 
   /// What runs after a set is logged: a stopwatch, or a timer counting the
@@ -351,8 +347,6 @@ class SettingsState {
 
   SettingsState copyWith({
     WeightUnit? unit,
-    bool? notificationsEnabled,
-    bool? analyticsEnabled,
     bool? prefillSets,
     NumberEntry? numberEntry,
     EffortScale? effortScale,
@@ -381,8 +375,6 @@ class SettingsState {
   }) {
     return SettingsState(
       unit: unit ?? this.unit,
-      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
-      analyticsEnabled: analyticsEnabled ?? this.analyticsEnabled,
       prefillSets: prefillSets ?? this.prefillSets,
       numberEntry: numberEntry ?? this.numberEntry,
       effortScale: effortScale ?? this.effortScale,
@@ -420,8 +412,6 @@ class SettingsState {
   bool operator ==(Object other) =>
       other is SettingsState &&
       unit == other.unit &&
-      notificationsEnabled == other.notificationsEnabled &&
-      analyticsEnabled == other.analyticsEnabled &&
       prefillSets == other.prefillSets &&
       numberEntry == other.numberEntry &&
       effortScale == other.effortScale &&
@@ -451,8 +441,6 @@ class SettingsState {
   @override
   int get hashCode => Object.hash(
     unit,
-    notificationsEnabled,
-    analyticsEnabled,
     prefillSets,
     numberEntry,
     effortScale,
@@ -504,10 +492,8 @@ class SettingsState {
   }
 
   Map<String, dynamic> toJson() => {
-    'v': 13,
+    'v': settingsVersion,
     'unit': unit.name,
-    'notificationsEnabled': notificationsEnabled,
-    'analyticsEnabled': analyticsEnabled,
     'prefillSets': prefillSets,
     'numberEntry': numberEntry.name,
     'effortScale': effortScale.name,
@@ -558,12 +544,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   void setUnit(WeightUnit unit) => emit(state.copyWith(unit: unit));
-
-  void setNotificationsEnabled(bool value) =>
-      emit(state.copyWith(notificationsEnabled: value));
-
-  void setAnalyticsEnabled(bool value) =>
-      emit(state.copyWith(analyticsEnabled: value));
 
   void setPrefillSets(bool value) => emit(state.copyWith(prefillSets: value));
 
@@ -727,16 +707,18 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
-  /// Undo recording a new block: drops the latest one (the current block),
-  /// so the previous block, or everything, is back in view.
+  /// Undo recording a new block: drops the current one, so the previous
+  /// block, or everything, is back in view. One that starts later (restored,
+  /// or the clock moved) stays.
   void undoTrainingBlock() {
-    if (state.trainingBlocks.isEmpty) return;
+    final current = state.currentBlockAt(_now());
+    if (current == null) return;
     emit(
       state.copyWith(
-        trainingBlocks: state.trainingBlocks.sublist(
-          0,
-          state.trainingBlocks.length - 1,
-        ),
+        trainingBlocks: [
+          for (final block in state.trainingBlocks)
+            if (block != current) block,
+        ],
       ),
     );
   }

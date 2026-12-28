@@ -27,15 +27,19 @@ Starting a day copies it. Adding or deleting a set, swapping an exercise, taking
 
 ## What a row suggests
 
-A pending row shows last time's values in grey, or the plan's target. Last time means last time in the current training block, else the block's carry-over ([training blocks](./07_training-blocks.md)), converted when the machine was used at another gym ([gym factors](./06_gym-factors.md)). A machine that is not measured at both gyms suggests nothing: no number is better than a wrong one.
+A pending row shows last time's values in grey, or the plan's target. Last time means last time in the current training block, else the block's carry-over ([training blocks](./07_training-blocks.md)), converted when it was done on another machine ([gym factors](./06_gym-factors.md)). A machine that is not measured at both gyms suggests nothing: no number is better than a wrong one.
 
 Once a working set is logged at another weight than last time's, the rows after it continue from there. The rules are in [`set_prefill.dart`](../../tracker/lib/domain/services/set_prefill.dart).
+
+## Warm-ups
+
+Set counts and progress are working sets; where warm-ups are shown they are named beside them. An exercise is done once its planned working sets are logged, on every screen: unless it plans only warm-ups, a warm-up still open does not keep it open, though its row can still be logged.
 
 ## Supersets
 
 A superset is not an object. It is a run of rows next to each other, each linked to the next by `supersetWithNext`. Every edit of a plan, in a split or in a workout, goes through the `SupersetRows` helpers in [`superset.dart`](../../tracker/lib/domain/models/superset.dart), which keep the other supersets whole. Moving or removing rows by hand breaks them.
 
-- Sets are done warm-ups first, then round after round. Rest starts only when a round is done, and lasts as long as the superset's **first** exercise plans.
+- Sets are done warm-ups first, then round after round. Rest starts only when a round is done, the warm-ups' round too, and lasts as long as the superset's **first** exercise plans.
 - All its exercises share one page, as a list or as tabs. Both layouts are the same rows, so a change to one must be checked in the other.
 
 ## Timed exercises
@@ -43,6 +47,8 @@ A superset is not an object. It is a run of rows next to each other, each linked
 A plank's sets are held, not counted: `reps` holds the seconds. Everything that adds up or compares weight times reps across exercises must leave them out (`withoutTimedSets`).
 
 The clock of a hold is part of the saved workout, so leaving the page or restarting the app never stops it. Stopping a hold does not log it. The person sees the time first, then logs it or does it again.
+
+A number means seconds or reps only by its exercise's flag, so an exercise with logged sets cannot switch. One without can, and its planned sets (splits, drafts, the running plan) then take the default target of the new kind instead of being reread. A swap across kinds does the same in the workout, and keeps the sets of the other kind, which come back with it while their number is unchanged.
 
 ## Rest
 
@@ -56,7 +62,7 @@ The rules are in [`personal_best.dart`](../../tracker/lib/domain/services/person
 - Training blocks do not matter: a PR is over the whole history.
 - One set of a workout holds the PR. A heavier one logged later takes it over.
 - A PR stays one after a later workout beats it.
-- A machine at another gym counts converted, or not at all when it is not measured.
+- A set on another machine counts converted, or not at all when it is not measured. A set has to beat the best of its own machine.
 
 ## Finishing
 
@@ -64,4 +70,5 @@ The rules are in [`personal_best.dart`](../../tracker/lib/domain/services/person
 - With anything logged a sheet always asks. Discarding is not on it, only in the overview's menu, and it asks nothing there: the workout can be brought back (below), so the tap is the decision.
 - What is logged or corrected while the save runs is saved with it: the workout only goes once the saved copy matches.
 - If saving fails, the workout stays the running one and says so. The gym factors are worked out again after the save, and a failure there never undoes it.
-- A saved or discarded workout can be brought back from History. Restoring takes the saved session out of History first, so saving it again cannot make a second one.
+- A saved or discarded workout can be brought back from History. Restoring runs the workout before its copy leaves History, so it is never in neither, and saving writes over that copy, so it is never there twice.
+- A finished workout that is restored keeps its end time, unless a set is logged after the restore: then it ends when it is saved. Otherwise bringing Monday's workout back on Thursday, to fix it, would store a three-day length. A set Undo puts back was logged before, so it does not count. The clocks and the finish sheet show the length that will be saved.

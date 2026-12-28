@@ -11,6 +11,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/history/widgets/history_page.dart';
 
@@ -32,6 +33,7 @@ void main() {
           ExerciseSchema,
           GymSchema,
           WorkoutSessionSchema,
+          WorkoutSplitSchema,
         ], name: 'history_page_first_frame');
         repo = TrackerRepository(isar);
         Future<int> exercise(String title) => repo.exercises.put(

@@ -9,6 +9,8 @@ import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/try_write.dart';
+import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
 import 'package:tracker/utils/form_validators.dart';
 
 class NoGym {
@@ -129,11 +131,12 @@ Future<Gym?> promptAddGym(BuildContext context, List<Gym> gyms) async {
     title: 'New gym',
     initial: Gym(name: '', order: nextOrder, isPrimary: gyms.isEmpty),
     getExistingGyms: repo?.gyms.getAll,
+    save: repo?.gyms.put,
     nameOnly: true,
   );
   final created = edit?.gym;
-  if (created != null && repo != null) {
-    await repo.gyms.put(created);
+  if (created != null && context.mounted) {
+    await askPastWorkoutsGym(context, created);
   }
   return created;
 }
@@ -172,6 +175,7 @@ class EditGymSheet extends StatefulWidget {
     required this.title,
     required this.initial,
     this.getExistingGyms,
+    this.save,
     this.nameOnly = false,
     this.actions = const {},
     this.keepReason,
@@ -181,6 +185,9 @@ class EditGymSheet extends StatefulWidget {
   final String title;
   final Gym initial;
   final Future<List<Gym>> Function()? getExistingGyms;
+
+  /// Writes the gym before the sheet closes: a failed write keeps it open.
+  final Future<void> Function(Gym gym)? save;
 
   /// Asks for the name alone, leaving the description as [initial] has it.
   final bool nameOnly;
@@ -207,6 +214,9 @@ class _EditGymSheetState extends State<EditGymSheet> {
 
   String? _nameError;
 
+  /// Set while the gym is written: a second tap must not add it twice.
+  bool _saving = false;
+
   @override
   void initState() {
     super.initState();
@@ -224,6 +234,7 @@ class _EditGymSheetState extends State<EditGymSheet> {
   }
 
   Future<void> _save([GymAction? action]) async {
+    if (_saving) return;
     final nameText = _name.text.trim();
     final nameError = _gymNameError(nameText);
     if (nameError != null) {
@@ -244,19 +255,28 @@ class _EditGymSheetState extends State<EditGymSheet> {
       ],
     )..id = widget.initial.id;
 
-    final existing = await widget.getExistingGyms?.call() ?? const <Gym>[];
-    if (existing.any(
-      (gym) => gym.id != widget.initial.id && sameGymName(gym, candidate),
-    )) {
-      if (mounted) {
-        showFToast(
-          context: context,
-          title: const Text('A gym with this name already exists'),
-        );
-      }
+    _saving = true;
+    var taken = false;
+    final saved = await tryWrite(context, 'gym-save', () async {
+      final existing = await widget.getExistingGyms?.call() ?? const <Gym>[];
+      taken = existing.any(
+        (gym) => gym.id != widget.initial.id && sameGymName(gym, candidate),
+      );
+      if (!taken) await widget.save?.call(candidate);
+    });
+    // Before the route check: a sheet only covered must not stay dead.
+    _saving = false;
+    // Swiped away during the write: a pop would close the page beneath.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    if (!saved) return;
+    if (taken) {
+      showFToast(
+        context: context,
+        title: const Text('A gym with this name already exists'),
+      );
       return;
     }
-    if (mounted) Navigator.of(context).pop(GymEdit(candidate, action));
+    Navigator.of(context).pop(GymEdit(candidate, action));
   }
 
   @override
@@ -373,6 +393,7 @@ Future<GymEdit?> editGymSheet(
   required String title,
   required Gym initial,
   Future<List<Gym>> Function()? getExistingGyms,
+  Future<void> Function(Gym gym)? save,
   bool nameOnly = false,
   Set<GymAction> actions = const {},
   String? keepReason,
@@ -384,6 +405,7 @@ Future<GymEdit?> editGymSheet(
       title: title,
       initial: initial,
       getExistingGyms: getExistingGyms,
+      save: save,
       nameOnly: nameOnly,
       actions: actions,
       keepReason: keepReason,
