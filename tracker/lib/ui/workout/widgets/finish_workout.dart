@@ -66,8 +66,8 @@ Future<void> finishWorkout(
   switch (choice) {
     case _Save():
       await cubit.endWorkout();
-      // Still running: it could not be saved.
-      cubit.state.isInProgress ? Haptics.error() : Haptics.success();
+      // Still running: it could not be saved, which [WorkoutPage] says.
+      if (!cubit.state.isInProgress) Haptics.success();
     case _GoTo(:final exerciseId):
       openExercise(exerciseId);
     case null:

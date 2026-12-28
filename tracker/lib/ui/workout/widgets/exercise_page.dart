@@ -52,6 +52,7 @@ import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -2414,9 +2415,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         ),
       );
       if (!saved || !mounted) return;
-      showFToast(
-        context: context,
-        title: Text('${planned.name} is back at ${gym.name}'),
+      showToast(
+        context,
+        '${planned.name} is back at ${gym.name}',
         duration: const Duration(seconds: 3),
       );
     }

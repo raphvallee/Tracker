@@ -20,6 +20,8 @@ void main() {
     defineReflectiveTests(DestructiveNotRedTest);
     defineReflectiveTests(RawRetryTest);
     defineReflectiveTests(RawDateDialogTest);
+    defineReflectiveTests(RawToastTest);
+    defineReflectiveTests(RawHapticTest);
     defineReflectiveTests(HandmadeDateTest);
     defineReflectiveTests(HandmadeLengthTest);
     defineReflectiveTests(HandmadeVolumeTest);
@@ -46,10 +48,16 @@ enum FButtonVariant { primary, destructive }
 class FButton {
   const FButton({Object? child, FButtonVariant? variant});
 }
+void showFToast() {}
 ''');
     newPackage('material_ui').addFile('lib/material_ui.dart', '''
 void showDatePicker() {}
 void showDateRangePicker() {}
+''');
+    newPackage('flutter').addFile('lib/services.dart', '''
+class HapticFeedback {
+  static void vibrate() {}
+}
 ''');
     super.setUp();
     // The stub dart:core has neither class's numbers.
@@ -95,6 +103,7 @@ extension type const Volume(double kilograms) {}
 
   static const _imports = '''
 // ignore_for_file: unused_import
+import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:test/ui/core/ui/relative_dates.dart';
@@ -216,6 +225,33 @@ class RawDateDialogTest extends UiRuleTest {
     'void pick() => showDateRangePicker();',
     marked: ['showDateRangePicker'],
   );
+}
+
+@reflectiveTest
+class RawToastTest extends UiRuleTest {
+  @override
+  UiRule createRule() => RawToast();
+
+  static const _toast = 'void say() => showFToast();';
+
+  Future<void> test_page() => check(_toast, marked: ['showFToast']);
+
+  Future<void> test_home() => check(_toast, file: 'ui/core/ui/toasts.dart');
+}
+
+@reflectiveTest
+class RawHapticTest extends UiRuleTest {
+  @override
+  UiRule createRule() => RawHaptic();
+
+  static const _haptic = 'void buzz() => HapticFeedback.vibrate();';
+
+  Future<void> test_page() => check(_haptic, marked: ['HapticFeedback']);
+
+  Future<void> test_routing() =>
+      check(_haptic, marked: ['HapticFeedback'], file: 'routing/tab_glow.dart');
+
+  Future<void> test_home() => check(_haptic, file: 'ui/core/ui/haptics.dart');
 }
 
 @reflectiveTest

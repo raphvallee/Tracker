@@ -21,6 +21,8 @@ class TrackerLints extends Plugin {
       DestructiveNotRed(),
       RawRetry(),
       RawDateDialog(),
+      RawToast(),
+      RawHaptic(),
       HandmadeDate(),
       HandmadeLength(),
       HandmadeVolume(),

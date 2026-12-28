@@ -100,3 +100,73 @@ class _DateDialogVisitor extends SimpleAstVisitor<void> {
     }
   }
 }
+
+/// A toast is either news or a failure, and a failure is also felt: only the
+/// shared ones know which.
+class RawToast extends UiRule {
+  RawToast()
+    : super(
+        const LintCode(
+          'raw_toast',
+          'Toasts go through showToast or showFailureToast.',
+          correctionMessage:
+              'Use showFailureToast for what did not go through, showToast for '
+              'the rest (ui/core/ui/toasts.dart).',
+        ),
+        homes: const ['core/ui/toasts.dart'],
+      );
+
+  @override
+  void register(RuleVisitorRegistry registry) =>
+      registry.addSimpleIdentifier(this, _ToastVisitor(this));
+}
+
+class _ToastVisitor extends SimpleAstVisitor<void> {
+  _ToastVisitor(this.rule);
+
+  final UiRule rule;
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (node.name == 'showFToast' && isFrom(node.element, 'forui')) {
+      rule.reportAtNode(node);
+    }
+  }
+}
+
+/// What the hand feels is named by what happened, so the same thing feels the
+/// same everywhere. Looks at all of `lib/`: the tab bar lives in `routing/`.
+class RawHaptic extends UiRule {
+  RawHaptic()
+    : super(
+        const LintCode(
+          'raw_haptic',
+          'Haptics go through Haptics, not HapticFeedback.',
+          correctionMessage:
+              'Use the Haptics method named after what happened '
+              '(ui/core/ui/haptics.dart).',
+        ),
+        folder: 'lib/',
+        homes: const ['ui/core/ui/haptics.dart'],
+      );
+
+  @override
+  void register(RuleVisitorRegistry registry) =>
+      registry.addSimpleIdentifier(this, _HapticVisitor(this));
+}
+
+class _HapticVisitor extends SimpleAstVisitor<void> {
+  _HapticVisitor(this.rule);
+
+  final UiRule rule;
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    // Naming it in an import plays nothing.
+    if (node.name == 'HapticFeedback' &&
+        node.parent is! Combinator &&
+        isFrom(node.element, 'flutter')) {
+      rule.reportAtNode(node);
+    }
+  }
+}

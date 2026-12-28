@@ -23,6 +23,7 @@ import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
@@ -391,11 +392,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
       AppLog.error('exercise-editor', error, stackTrace);
       if (!mounted) return;
       setState(() => _saving = false);
-      showFToast(
-        context: context,
-        title: const Text('Could not save the changes.'),
-        duration: const Duration(seconds: 4),
-      );
+      showFailureToast(context, 'Could not save the changes.');
     }
   }
 

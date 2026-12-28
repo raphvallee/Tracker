@@ -61,6 +61,7 @@ import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -389,11 +390,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   /// The workout left History elsewhere: saving would bring it back.
   void _leaveGone() {
-    showFToast(
-      context: context,
-      title: const Text('This workout is no longer in History.'),
-      duration: const Duration(seconds: 4),
-    );
+    showToast(context, 'This workout is no longer in History.');
     Navigator.of(context).pop(const SessionDeleted());
   }
 
@@ -1645,12 +1642,9 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final repo = RepositoryScope.maybeOf(context);
     if (repo != null) {
       if (_deletedSinceAdded(repo).firstOrNull case final id?) {
-        showFToast(
-          context: context,
-          title: Text(
-            '${_nameOf(id)} was deleted. Delete its sets to save the workout.',
-          ),
-          duration: const Duration(seconds: 4),
+        showFailureToast(
+          context,
+          '${_nameOf(id)} was deleted. Delete its sets to save the workout.',
         );
         return;
       }
@@ -1673,12 +1667,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       if (switched != null) {
         if (!mounted) return;
         setState(() => _busy = false);
-        showFToast(
-          context: context,
-          title: Text(
-            '$switched changed between timed and counted. Delete its sets '
-            'and add it again to save.',
-          ),
+        showFailureToast(
+          context,
+          '$switched changed between timed and counted. Delete its sets '
+          'and add it again to save.',
           duration: const Duration(seconds: 6),
         );
         return;
@@ -1690,11 +1682,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       AppLog.error('history-edit', error, stackTrace);
       if (!mounted) return;
       setState(() => _busy = false);
-      showFToast(
-        context: context,
-        title: const Text('Could not save the changes.'),
-        duration: const Duration(seconds: 4),
-      );
+      showFailureToast(context, 'Could not save the changes.');
       return;
     }
     if (repo != null) {
@@ -1742,11 +1730,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       AppLog.error('history-delete', error, stackTrace);
       if (!mounted) return;
       setState(() => _busy = false);
-      showFToast(
-        context: context,
-        title: const Text('Could not delete the workout.'),
-        duration: const Duration(seconds: 4),
-      );
+      showFailureToast(context, 'Could not delete the workout.');
       return;
     }
     if (repo != null) {

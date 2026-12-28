@@ -9,6 +9,7 @@ import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
 import 'package:tracker/utils/form_validators.dart';
@@ -270,9 +271,10 @@ class _EditGymSheetState extends State<EditGymSheet> {
     if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
     if (!saved) return;
     if (taken) {
-      showFToast(
-        context: context,
-        title: const Text('A gym with this name already exists'),
+      showFailureToast(
+        context,
+        'A gym with this name already exists',
+        duration: const Duration(seconds: 5),
       );
       return;
     }

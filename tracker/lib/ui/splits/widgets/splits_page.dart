@@ -33,6 +33,7 @@ import 'package:tracker/ui/core/ui/peek.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/sliding_column.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
@@ -1393,9 +1394,10 @@ class _DayPeekCard extends StatelessWidget {
 /// Whether no day can be added to [draft], saying so.
 bool _splitIsFull(BuildContext context, SplitDraft draft) {
   if (!draft.isFull) return false;
-  showFToast(
-    context: context,
-    title: const Text('A split holds at most $maxPlanDays days.'),
+  showFailureToast(
+    context,
+    'A split holds at most $maxPlanDays days.',
+    duration: const Duration(seconds: 5),
   );
   return true;
 }

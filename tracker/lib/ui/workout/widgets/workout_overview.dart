@@ -26,6 +26,7 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/superset_frame.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/when_seen.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -281,9 +282,9 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
       name: exercise.title,
     );
     if (!added) {
-      showFToast(
-        context: context,
-        title: Text('${exercise.title} is already in this workout'),
+      showFailureToast(
+        context,
+        '${exercise.title} is already in this workout',
         duration: const Duration(seconds: 3),
       );
       return;
@@ -462,10 +463,9 @@ class _Header extends StatelessWidget {
     // with sets logged History offers the workout back for a while.
     final discarded = await context.read<WorkoutCubit>().discardWorkout();
     if (discarded || !context.mounted) return;
-    showFToast(
-      context: context,
-      title: const Text('The workout is being saved, so it was not discarded.'),
-      duration: const Duration(seconds: 4),
+    showFailureToast(
+      context,
+      'The workout is being saved, so it was not discarded.',
     );
   }
 }

@@ -17,6 +17,7 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/widgets/share_split_sheet.dart';
 
@@ -42,10 +43,10 @@ Future<void> _openSplit<T>(
     final known = error is SplitShareException;
     if (!known) AppLog.error('open-split', error, stackTrace);
     if (!context.mounted) return;
-    showFToast(
-      context: context,
-      title: const Text('Could not open the split.'),
-      description: known ? Text(error.message) : null,
+    showFailureToast(
+      context,
+      'Could not open the split.',
+      description: known ? error.message : null,
       duration: const Duration(seconds: 5),
     );
     return;
@@ -172,13 +173,11 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
           previous: settings.state.currentSplitId,
         );
       }
-      showFToast(
-        context: context,
-        title: Text(
-          ids.length == 1
-              ? 'Added ${plan.titles.single} to your splits'
-              : 'Added ${ids.length} splits',
-        ),
+      showToast(
+        context,
+        ids.length == 1
+            ? 'Added ${plan.titles.single} to your splits'
+            : 'Added ${ids.length} splits',
         duration: const Duration(seconds: 3),
       );
       // Only this page: it may have been left while it saved, or another share
@@ -193,11 +192,7 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
       AppLog.error('import-split', error, stackTrace);
       if (!mounted) return;
       setState(() => _saving = false);
-      showFToast(
-        context: context,
-        title: const Text('Could not import the split.'),
-        duration: const Duration(seconds: 4),
-      );
+      showFailureToast(context, 'Could not import the split.');
     }
   }
 

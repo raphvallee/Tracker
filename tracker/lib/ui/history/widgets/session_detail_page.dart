@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
@@ -169,14 +170,11 @@ class _SessionDetailPageState extends State<SessionDetailPage>
     if (!mounted) return;
     _restoring = false;
     if (result != RestoreResult.restored) {
-      showFToast(
-        context: context,
-        title: Text(
-          result == RestoreResult.workoutRunning
-              ? 'A workout is already running, so this one stays in History.'
-              : 'Could not restore the workout.',
-        ),
-        duration: const Duration(seconds: 4),
+      showFailureToast(
+        context,
+        result == RestoreResult.workoutRunning
+            ? 'A workout is already running, so this one stays in History.'
+            : 'Could not restore the workout.',
       );
       return;
     }

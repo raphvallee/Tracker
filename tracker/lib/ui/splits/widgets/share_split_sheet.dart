@@ -16,6 +16,7 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 
 import 'split_qr_code.dart';
 
@@ -114,15 +115,12 @@ class _ShareSheet extends StatelessWidget {
     } catch (error, stackTrace) {
       AppLog.error('share-split', error, stackTrace);
       if (host.mounted) {
-        showFToast(
-          context: host,
-          title: const Text('Could not share the split.'),
-          description: Text(
-            fitsQrCode
-                ? 'Try Show QR code or Copy as text.'
-                : 'Try Copy as text.',
-          ),
-          duration: const Duration(seconds: 4),
+        showFailureToast(
+          host,
+          'Could not share the split.',
+          description: fitsQrCode
+              ? 'Try Show QR code or Copy as text.'
+              : 'Try Copy as text.',
         );
       }
     }
@@ -138,14 +136,12 @@ class _ShareSheet extends StatelessWidget {
     await Clipboard.setData(ClipboardData(text: bundle.toMessage()));
     if (context.mounted) Navigator.of(context).pop();
     if (host.mounted) {
-      showFToast(
-        context: host,
-        title: const Text('Copied'),
-        description: const Text(
-          'Paste it in a chat. Your friend copies the whole message and '
-          'pastes it in Tracker.',
-        ),
-        duration: const Duration(seconds: 4),
+      showToast(
+        host,
+        'Copied',
+        description:
+            'Paste it in a chat. Your friend copies the whole message and '
+            'pastes it in Tracker.',
       );
     }
   }
@@ -370,9 +366,9 @@ class _SplitQrPageState extends State<SplitQrPage> {
                         ClipboardData(text: bundle.toMessage()),
                       );
                       if (!context.mounted) return;
-                      showFToast(
-                        context: context,
-                        title: const Text('Copied'),
+                      showToast(
+                        context,
+                        'Copied',
                         duration: const Duration(seconds: 3),
                       );
                     },
