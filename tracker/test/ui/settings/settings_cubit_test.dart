@@ -14,6 +14,30 @@ import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import '../../../testing/fakes/in_memory_storage.dart';
 
 void main() {
+  test('values the app never writes read as ones it does', () {
+    final state = SettingsState.fromJson({
+      'v': '13',
+      'unit': 'pounds',
+      'graphs': [
+        {'exerciseId': 7.9},
+        {'exerciseId': -3},
+      ],
+    });
+    expect(state.unit, WeightUnit.pounds);
+    expect(state.graphs, isEmpty);
+    final newer = SettingsState.fromJson({
+      'v': 13,
+      'defaultRestSeconds': 137,
+      'trainingBlocks': [
+        {'start': '2026-01-01T00:00:00Z', 'carryOverPercent': 150},
+        {'start': '2026-01-01T00:00:00Z', 'name': 'Again'},
+      ],
+    });
+    expect(newer.defaultRestSeconds, 135);
+    expect(newer.trainingBlocks.single.name, 'Again');
+    expect(newer.trainingBlocks.single.carryOverPercent, isNull);
+  });
+
   group('Setting conversions & state', () {
     test('converts pounds and kilograms at the UI boundary', () {
       expect(WeightUnit.kilograms.fromKilograms(100), 100);

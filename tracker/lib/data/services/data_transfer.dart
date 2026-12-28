@@ -67,7 +67,8 @@ Backup readBackupFile(List<int> bytes) {
   }
   final Archive archive;
   try {
-    archive = ZipDecoder().decodeBytes(bytes);
+    // Verified, so a damaged file is refused and not read as other numbers.
+    archive = ZipDecoder().decodeBytes(bytes, verify: true);
   } catch (_) {
     throw const BackupException("This zip can't be opened.");
   }
@@ -82,7 +83,15 @@ Backup readBackupFile(List<int> bytes) {
     );
   }
   if (file.size > _maxBackupBytes) throw _tooBig;
-  return Backup.parse(_text(file.content));
+  final Uint8List content;
+  try {
+    content = file.content;
+  } catch (_) {
+    throw const BackupException(
+      "This backup can't be read: part of it is damaged.",
+    );
+  }
+  return Backup.parse(_text(content));
 }
 
 const _tooBig = BackupException('This backup is too big to restore.');

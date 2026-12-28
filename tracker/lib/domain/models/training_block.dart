@@ -5,6 +5,10 @@
 class TrainingBlock {
   const TrainingBlock({required this.start, this.name, this.carryOverPercent});
 
+  /// The range a [carryOverPercent] is typed in.
+  static const minCarryOverPercent = 10;
+  static const maxCarryOverPercent = 100;
+
   /// When the block starts. Sessions from this moment on are in the block.
   final DateTime start;
 
@@ -31,7 +35,8 @@ class TrainingBlock {
 
   /// Reads a block from saved JSON, tolerantly: null when [json] is not a
   /// map, or its start is missing or not a date. A name that is not text
-  /// and a carry-over that is not a number read as absent, not as damage.
+  /// and a carry-over that is not a number in range read as absent, not as
+  /// damage.
   static TrainingBlock? tryFromJson(Object? json) {
     if (json is! Map) return null;
     final rawStart = json['start'];
@@ -43,7 +48,12 @@ class TrainingBlock {
     return TrainingBlock(
       start: start,
       name: rawName is String ? _cleanName(rawName) : null,
-      carryOverPercent: rawCarryOver is num ? rawCarryOver.toInt() : null,
+      carryOverPercent:
+          rawCarryOver is num &&
+              rawCarryOver >= minCarryOverPercent &&
+              rawCarryOver <= maxCarryOverPercent
+          ? rawCarryOver.toInt()
+          : null,
     );
   }
 
