@@ -22,6 +22,7 @@ import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/routing/app_session.dart';
 import 'package:tracker/routing/home_page.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
+import 'package:tracker/ui/core/ui/bounce_scroll.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/held_look.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
@@ -257,6 +258,7 @@ class MyApp extends StatelessWidget {
     return SettingsScope(
       child: PersonalRecordsScope(
         child: MaterialApp(
+          scrollBehavior: const AppScrollBehavior(),
           // Only the languages the app is translated into. Before adding one that
           // reads right to left, handle TabGlow, which measures from the left.
           supportedLocales: const [Locale('en')],
