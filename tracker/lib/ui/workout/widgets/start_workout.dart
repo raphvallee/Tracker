@@ -129,8 +129,8 @@ Future<bool> _settleBlock(BuildContext context) async {
     context,
     title: '${plural('week', weeks)} since your last workout',
     message:
-        'Start a new training block? Progress and suggested weights start '
-        'over from today. Past workouts stay in History.',
+        'Start a new training block? Graphs, PRs and suggested weights '
+        'start over from today. Past workouts stay in History.',
     confirmLabel: 'Start new block',
     cancelLabel: 'Keep my current progress',
   );
@@ -171,7 +171,7 @@ Future<void> startSplitDay(
 
 /// Starts a workout with no plan, at the home gym or the one picked for this
 /// workout.
-Future<void> startEmptyWorkout(BuildContext context) async {
+Future<void> startFreeWorkout(BuildContext context) async {
   final cubit = context.read<WorkoutCubit>();
   if (!await _settleBlock(context) || !context.mounted) return;
   final gyms = await RepositoryScope.maybeOf(context)?.gyms.getAll() ?? [];

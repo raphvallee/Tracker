@@ -128,7 +128,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('All 5 sets done'), findsOneWidget);
       expect(find.text('Not started'), findsNothing);
-      await tester.tap(find.text('Save workout'));
+      await tester.tap(find.text('Finish workout').last);
       await tester.pumpAndSettle();
       expect(cubit.state.isInProgress, isFalse);
     });
@@ -222,7 +222,7 @@ void main() {
 
         await tester.tap(find.text('Finish'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Save workout'));
+        await tester.tap(find.text('Finish workout').last);
         await tester.pumpAndSettle();
         expect(cubit.state.isInProgress, isFalse);
         expect(cubit.state.savedSnapshot!.planTitle, 'Push Day');

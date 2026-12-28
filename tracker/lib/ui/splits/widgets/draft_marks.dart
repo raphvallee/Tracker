@@ -94,11 +94,16 @@ class RemovedRow extends StatelessWidget {
   const RemovedRow({
     super.key,
     required this.label,
+    required this.what,
     required this.onRestore,
     this.boxed = false,
   });
 
   final String label;
+
+  /// What happened to it: "deleted", or "removed" for what stays in the
+  /// library.
+  final String what;
   final VoidCallback onRestore;
 
   /// Its own outlined box, instead of a divided row inside a list.
@@ -130,7 +135,7 @@ class RemovedRow extends StatelessWidget {
                       decoration: TextDecoration.lineThrough,
                     ),
                   ),
-                  const TextSpan(text: '  removed'),
+                  TextSpan(text: '  $what'),
                 ],
               ),
               style: theme.typography.body.xs.copyWith(color: muted),

@@ -129,8 +129,8 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
       context,
       title: 'Delete graph?',
       message:
-          'Remove ${_data.exerciseName(config.exerciseId)} · '
-          '${graphMetricLabel(_data.fitting(config).metric)} from the Feed? You can add it '
+          '${_data.exerciseName(config.exerciseId)} · '
+          '${graphMetricLabel(_data.fitting(config).metric)} leaves the Feed. You can add it '
           'again with Add graph.',
       confirmLabel: 'Delete graph',
       cancelLabel: 'Keep graph',
@@ -309,7 +309,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                       children: <Widget>[
                         Expanded(
                           child: Text(
-                            'Sessions',
+                            'Workouts',
                             style: theme.typography.body.md.copyWith(
                               fontWeight: FontWeight.w600,
                             ),

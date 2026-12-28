@@ -133,7 +133,7 @@ class Backup {
       rethrow;
     } catch (_) {
       throw const BackupException(
-        "This backup can't be read: part of it is damaged.",
+        'This backup cannot be read: part of it is damaged.',
       );
     }
   }

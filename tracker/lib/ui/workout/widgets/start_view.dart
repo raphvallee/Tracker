@@ -46,7 +46,7 @@ import 'swap_parts.dart';
 import 'workout_dock.dart';
 
 /// The Workout tab before a workout: the split's name, whose sheet trains
-/// from another split or from an empty workout, then the split's days in a
+/// from another split or from a free workout, then the split's days in a
 /// row, the one that is up next opened with its plan (a tap on another day
 /// opens that one in its place). Start is docked at the bottom, over the gym
 /// the workout starts at, and starts the day that is open.
@@ -415,7 +415,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
   }
 
   /// The one next step: start the day that is open, or with no day to
-  /// start, an empty workout. The gym it starts at sits right above.
+  /// start, a free workout. The gym it starts at sits right above.
   Widget _dock(BuildContext context, UpNext? shown, int? dayIndex) {
     return BlocSelector<WorkoutCubit, WorkoutState, int?>(
       selector: (state) => state.nextGymId,
@@ -429,9 +429,9 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
               ? AccentButton(
                   large: true,
                   prefix: FLucideIcons.play,
-                  label: 'Start empty workout',
+                  label: 'Start free workout',
                   labelKey: 'start-empty',
-                  onPress: () => startEmptyWorkout(context),
+                  onPress: () => startFreeWorkout(context),
                 )
               : AccentButton(
                   large: true,
@@ -482,8 +482,8 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     final visit = lastVisitOf(split, day.id, _visits);
     final length = visit?.duration;
     final facts = visit == null
-        ? 'Not done yet'
-        : 'Last done ${agoLabel(visit.startTime)}'
+        ? 'Not trained yet'
+        : 'Last trained ${agoLabel(visit.startTime)}'
               '${length == null ? '' : ', in ${lengthLabel(length)}'}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -699,8 +699,8 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     );
   }
 
-  /// The split sheet: which split's days this tab shows, and last of all an
-  /// empty workout. Picking a split moves the tab, not the current split.
+  /// The split sheet: which split's days this tab shows, and last of all a
+  /// free workout. Picking a split moves the tab, not the current split.
   Future<void> _pickSplit(
     BuildContext context,
     List<WorkoutSplit> saved, {
@@ -757,11 +757,11 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
                     ),
                   FItem(
                     key: const ValueKey('train-from-empty'),
-                    title: const Text('Empty workout'),
-                    subtitle: const Text('Pick exercises as you go'),
+                    title: const Text(freeWorkoutName),
+                    subtitle: const Text('Choose exercises as you go'),
                     onPress: () async {
                       Navigator.of(sheetContext).pop();
-                      await startEmptyWorkout(context);
+                      await startFreeWorkout(context);
                     },
                   ),
                 ],
@@ -836,7 +836,7 @@ String _compactSets(PlanExercise exercise, {required bool timed}) {
 }
 
 /// The split the days below belong to. A tap opens the sheet to train from
-/// another split, or from an empty workout.
+/// another split, or from a free workout.
 class _SplitName extends StatelessWidget {
   const _SplitName({required this.title, required this.onPress});
 
@@ -1025,7 +1025,7 @@ class _DayChip extends StatelessWidget {
     final when = isDue
         ? 'Up next'
         : last == null
-        ? 'Not done yet'
+        ? 'Not trained yet'
         : _capitalized(agoLabel(last));
     return FTappable(
       semanticsLabel: '$title, ${when.toLowerCase()}',
@@ -1227,7 +1227,7 @@ class _FirstRun extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: 14),
           child: Text(
-            'Or just train: start an empty workout and add exercises as '
+            'Or just train: start a free workout and add exercises as '
             'you go.',
             textAlign: TextAlign.center,
             style: theme.typography.body.xs.copyWith(color: muted),

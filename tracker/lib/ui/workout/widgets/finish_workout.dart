@@ -133,7 +133,7 @@ class _FinishSheet extends StatelessWidget {
                 flex: 3,
                 child: AccentButton(
                   large: true,
-                  label: 'Save workout',
+                  label: 'Finish workout',
                   onPress: () => close(const _Save()),
                 ),
               ),

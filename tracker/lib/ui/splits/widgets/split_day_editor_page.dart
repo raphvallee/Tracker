@@ -350,7 +350,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     if (result == null || !mounted) return;
     if (result.delete) {
       _editExercise(
-        'Set removed',
+        'Set deleted',
         item,
         exercise,
         (item) => item.removeSet(set),
@@ -464,7 +464,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     _closing = true;
     _edit(
       (draft) => draft.removeDay(widget.dayIndex),
-      note: SplitEditNote('Day removed', day.title),
+      note: SplitEditNote('Day deleted', day.title),
     );
     Navigator.of(context).maybePop();
   }
@@ -651,6 +651,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: RemovedRow(
+                  what: 'removed',
                   boxed: true,
                   label: baseDay.exercises[origin].nameWith(_nameOf),
                   onRestore: () {
@@ -903,7 +904,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                 ),
           onRemove: () => _removeExercise(exercise, k),
           onRemoveSet: (set) => _editExercise(
-            'Set removed',
+            'Set deleted',
             exercise,
             k,
             (item) => item.removeSet(set),
@@ -917,6 +918,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         );
         final card = SwipeToDelete(
           canDelete: true,
+          action: 'Remove',
           onDelete: () => _removeExercise(exercise, k),
           surface: surface,
           // Over the grip of a card, a drag reorders instead.

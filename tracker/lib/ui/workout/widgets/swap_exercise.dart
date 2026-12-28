@@ -203,8 +203,8 @@ class LastTimeAtGym extends StatelessWidget {
     }
     if (previous == null || top == null) {
       return currentBlockIn(context) == null
-          ? 'Not done yet'
-          : 'Not done in this block yet';
+          ? 'Not trained yet'
+          : 'Not trained in this block yet';
     }
     final about = atGym.converted ? '≈ ' : '';
     final set =
@@ -275,10 +275,10 @@ class NoSwapPicks extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         movement == null
-            ? 'No other exercise shares its movement here. Pick any '
+            ? 'No other exercise shares its movement here. Choose any '
                   'exercise, or edit one in the Exercises tab to add the '
                   'movement.'
-            : 'No exercise in your library is marked as $movement. Pick any '
+            : 'No exercise in your library is marked as $movement. Choose any '
                   'exercise, or edit one in the Exercises tab to add the '
                   'movement.',
         style: theme.typography.body.sm.copyWith(

@@ -53,7 +53,7 @@ void main() {
 
     await waitForText(
       tester,
-      'Plank changed between timed and counted. Remove its sets and add it '
+      'Plank changed between timed and counted. Delete its sets and add it '
       'again to save.',
     );
     final saved = await waitForSession(tester, seeded.repo, seeded.session.id);

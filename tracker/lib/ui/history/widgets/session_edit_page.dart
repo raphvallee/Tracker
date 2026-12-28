@@ -403,8 +403,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       title: 'Workout no longer in History',
       message:
           'It was deleted or restored somewhere else after you opened it, so '
-          'these edits cannot be saved.',
-      confirmLabel: 'Discard my edits',
+          'these changes cannot be saved.',
+      confirmLabel: 'Discard changes',
       cancelLabel: 'Keep reading',
       tone: ConfirmTone.destructive,
     );
@@ -428,9 +428,9 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       context,
       title: 'Workout changed elsewhere',
       message:
-          'It was saved somewhere else after you opened it, so these edits '
+          'It was saved somewhere else after you opened it, so these changes '
           'cannot be saved over it.',
-      confirmLabel: 'Discard my edits',
+      confirmLabel: 'Discard changes',
       cancelLabel: 'Keep reading',
       tone: ConfirmTone.destructive,
     );
@@ -711,7 +711,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (index < 0) return;
     final choice = await showEffortSheet(
       context,
-      title: label == 'W' ? 'Warm-up effort' : 'Set $label effort',
+      title: label == 'W' ? 'Warm-up rating' : 'Set $label rating',
       scale: effortScaleOf(context),
       rpe: _draft.sets[index].rpe,
       live: false,
@@ -760,7 +760,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       FocusManager.instance.primaryFocus?.unfocus();
       _openId = null;
     }
-    _remember('Set removed, ${_nameOf(_draft.sets[index].exerciseId)}');
+    _remember('Set deleted, ${_nameOf(_draft.sets[index].exerciseId)}');
     setState(() {
       _draft = _draft.removeSet(index);
       _rowIds.removeAt(index);
@@ -1554,7 +1554,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                   draft.machineId,
                 ),
           after: was == null
-              ? 'Removed'
+              ? 'Deleted'
               : label(
                   was.weight,
                   was.reps,
@@ -1625,7 +1625,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         showFToast(
           context: context,
           title: Text(
-            '${_nameOf(id)} was deleted. Remove its sets to save the workout.',
+            '${_nameOf(id)} was deleted. Delete its sets to save the workout.',
           ),
           duration: const Duration(seconds: 4),
         );
@@ -1642,7 +1642,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         showFToast(
           context: context,
           title: Text(
-            '$switched changed between timed and counted. Remove its sets '
+            '$switched changed between timed and counted. Delete its sets '
             'and add it again to save.',
           ),
           duration: const Duration(seconds: 6),
@@ -1678,7 +1678,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       title: 'Delete ${session.title}?',
       message:
           '${timeRangeLabel(session.startTime, session.endTime, dateFormatOf(context))}. This '
-          "can't be undone.",
+          'cannot be undone.',
       confirmLabel: 'Delete workout',
       cancelLabel: 'Keep workout',
       tone: ConfirmTone.destructive,

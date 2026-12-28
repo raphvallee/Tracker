@@ -65,7 +65,7 @@ class _ScanSplitPageState extends State<ScanSplitPage> {
                       ? 'Tracker needs the camera to scan a split. Allow it '
                             'in Settings, or ask your friend to copy it as '
                             'text.'
-                      : "The camera can't start. Ask your friend to send "
+                      : 'The camera cannot start. Ask your friend to send '
                             'the split or copy it as text.',
                   textAlign: TextAlign.center,
                   style: theme.typography.body.sm.copyWith(color: white),

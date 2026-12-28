@@ -502,7 +502,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
           ? '${exercise.title} is in use'
           : 'Delete ${exercise.title}?',
       message: !referenced
-          ? "It leaves your exercises. This can't be undone."
+          ? 'It leaves your library. This cannot be undone.'
           : [
               if (places.isNotEmpty)
                 'It is in $where. Remove it from there first to delete it.',
@@ -658,7 +658,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
                           selected: _primary,
                           validator: (selected) =>
                               selected == null || selected.isEmpty
-                              ? 'Pick at least one target muscle'
+                              ? 'Choose at least one primary muscle'
                               : null,
                           onChange: (sel) {
                             setState(() {

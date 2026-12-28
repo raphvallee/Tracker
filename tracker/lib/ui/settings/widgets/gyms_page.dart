@@ -68,7 +68,7 @@ class _GymsPageState extends State<GymsPage> {
         : gyms.map((g) => g.order).reduce((a, b) => a > b ? a : b) + 1;
     final created = await editGymSheet(
       context,
-      title: 'New gym',
+      title: 'Add gym',
       initial: Gym(name: '', order: nextOrder, isPrimary: gyms.isEmpty),
       getExistingGyms: repo?.gyms.getAll,
       save: repo?.gyms.put,
@@ -151,7 +151,7 @@ class _GymsPageState extends State<GymsPage> {
       title: 'Delete ${gym.name}?',
       message:
           'Past workouts keep their logged weights and reps. Its machine '
-          'and cable workouts leave graphs and suggestions.',
+          'and cable workouts leave graphs and suggested weights.',
       confirmLabel: 'Delete gym',
       cancelLabel: 'Keep gym',
       tone: ConfirmTone.destructive,
@@ -303,7 +303,7 @@ class _AddGym extends StatelessWidget {
               const Icon(FLucideIcons.plus, size: 18),
               const SizedBox(width: 8),
               Text(
-                'Add a gym',
+                'Add gym',
                 style: theme.typography.body.sm.copyWith(
                   fontWeight: FontWeight.w500,
                 ),

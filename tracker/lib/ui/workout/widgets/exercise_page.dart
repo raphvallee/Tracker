@@ -2113,7 +2113,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final badge = _badges(lane, sets, _ghosts(lane, sets))[index];
     final choice = await showEffortSheet(
       context,
-      title: badge == 'W' ? 'Warm-up effort' : 'Set $badge effort',
+      title: badge == 'W' ? 'Warm-up rating' : 'Set $badge rating',
       scale: widget.effort,
       rpe: _rpeAt(lane, index, sets),
     );
@@ -2766,7 +2766,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         if (_inOrder) ...[
           MenuAction(
             icon: FLucideIcons.plus,
-            label: 'Add a round',
+            label: 'Add round',
             onPress: () => _lanes.forEach(_addRow),
           ),
           if (gym != null &&
@@ -2820,7 +2820,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         text: _inOrder
             ? '${lane.name} is not at ${gym.name}'
             : 'Not at ${gym.name}',
-        action: 'Replace',
+        action: 'Swap',
         onPress: () => _swap(lane),
       );
     } else if (planned != null) {

@@ -857,7 +857,7 @@ Future<void> captureScreensAt(
     'Day range sheet',
     () => showDayRangeSheet(
       pageContext,
-      title: 'Pick dates',
+      title: 'Choose dates',
       initial: (from: DateTime(2026, 3, 9), to: DateTime(2026, 3, 13)),
       first: DateTime(2025, 11, 9),
       today: DateTime(2026, 3, 18),
@@ -868,7 +868,7 @@ Future<void> captureScreensAt(
     'Effort sheet',
     () => showEffortSheet(
       pageContext,
-      title: 'Set 2 effort',
+      title: 'Set 2 rating',
       scale: EffortScale.rpe,
       rpe: 8,
     ),
@@ -1077,7 +1077,7 @@ Future<void> captureScreensAt(
   await visit(
     'Choose exercise page (swap)',
     ChooseExercisePage(slotId: fixtures.benchId),
-    dataReady: () => tester.any(find.textContaining('Replaces')),
+    dataReady: () => tester.any(find.textContaining('Instead of')),
   );
   await tester.runAsync(cubit.discardWorkout);
   await visit(

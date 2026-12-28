@@ -219,7 +219,7 @@ class MissingExerciseRow extends StatelessWidget {
           if (onReplace case final replace?)
             Padding(
               padding: const EdgeInsets.only(left: 8),
-              child: _RowButton(label: 'Replace', onPress: replace),
+              child: _RowButton(label: 'Swap', onPress: replace),
             ),
         ],
       ),

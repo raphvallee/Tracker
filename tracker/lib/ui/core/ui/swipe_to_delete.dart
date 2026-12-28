@@ -32,6 +32,7 @@ class SwipeToDelete extends StatefulWidget {
     this.ignoreFromStart = 0,
     this.padding = EdgeInsets.zero,
     this.confirm,
+    this.action = 'Delete',
   });
 
   final bool canDelete;
@@ -43,6 +44,10 @@ class SwipeToDelete extends StatefulWidget {
   /// while it stands all the way out: a false slides it back to rest, like a
   /// row that was never swiped, so nothing goes on a stray swipe.
   final Future<bool> Function()? confirm;
+
+  /// What the swipe does: "Delete", or "Remove" for what stays in the
+  /// library.
+  final String action;
 
   final Widget child;
 
@@ -379,7 +384,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
           },
           child: Semantics(
             customSemanticsActions: widget.canDelete
-                ? {const CustomSemanticsAction(label: 'Delete'): _delete}
+                ? {CustomSemanticsAction(label: widget.action): _delete}
                 : null,
             child: Listener(
               onPointerDown: _onPointerDown,
@@ -414,8 +419,8 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
                                   revealed: revealed,
                                   shake: _shake,
                                   label: _armed
-                                      ? 'Release to delete'
-                                      : 'Delete',
+                                      ? 'Release to ${widget.action.toLowerCase()}'
+                                      : widget.action,
                                   onPress: _delete,
                                 ),
                               ),
@@ -552,7 +557,7 @@ class DeleteAction extends StatelessWidget {
     } else {
       action = Semantics(
         button: true,
-        label: 'Delete',
+        label: label ?? 'Delete',
         excludeSemantics: true,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,

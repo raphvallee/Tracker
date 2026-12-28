@@ -51,11 +51,11 @@ String graphMetricShortLabel(GraphMetric metric) => switch (metric) {
 };
 
 String graphMetricDescription(GraphMetric metric) => switch (metric) {
-  GraphMetric.best1rm => 'Your best set each session, worked out to one rep',
+  GraphMetric.best1rm => 'Your best set each workout, worked out to one rep',
   GraphMetric.record1rm => 'Your best 1RM ever. It only climbs on a new PR',
-  GraphMetric.peakWeight => 'The most weight on the bar each session, any reps',
+  GraphMetric.peakWeight => 'The most weight on the bar each workout, any reps',
   GraphMetric.volume => 'Weight × reps by week or month, in home gym weight',
-  GraphMetric.longestHold => 'Your longest working set each session',
+  GraphMetric.longestHold => 'Your longest working set each workout',
 };
 
 /// How machine weights count, under numbers that other gyms feed.
@@ -64,7 +64,7 @@ const homeWeightsNote =
     'gym, and are left out where a machine is not measured.';
 
 /// In place of a graph whose every set was left out.
-const allLeftOutNote = "These workouts can't be compared with your home gym.";
+const allLeftOutNote = 'These workouts cannot be compared with your home gym.';
 
 /// In place of a graph with sets but no number to plot; null when nothing was
 /// refused. A set with no estimate counts first: not every workout is then
@@ -88,14 +88,14 @@ String? noEstimateNote(GraphSeries series) {
         : null;
   }
   return series.noEstimateWorkout
-      ? "Sets with no weight, assisted sets and very high-rep sets can't give "
+      ? 'Sets with no weight, assisted sets and very high-rep sets cannot give '
             'a 1RM and are left out.'
       : null;
 }
 
 /// Under a graph that left some sets out.
 const someLeftOutNote =
-    "Some machine sets can't be compared with your home gym and are left out.";
+    'Some machine sets cannot be compared with your home gym and are left out.';
 
 /// "in 3 months", or "since Oct 2025" for all time.
 String graphRangeWords(GraphSeries series) => switch (series.range) {
@@ -180,7 +180,7 @@ class GraphHeadline {
     required this.note,
     this.record,
     this.hold = false,
-    this.empty = 'No sessions',
+    this.empty = 'No workouts',
   });
 
   /// What stands where the value would when there is none.
@@ -285,7 +285,7 @@ GraphHeadline _graphHeadline(
     if (series.leftOut) {
       return const GraphHeadline(empty: 'Not compared', note: 'with home gym');
     }
-    // Read after "No sessions".
+    // Read after "No workouts".
     return GraphHeadline(
       note: words == 'this block'
           ? 'in this block yet'
@@ -369,7 +369,7 @@ class GraphHeadlineView extends StatelessWidget {
     final value = headline.value;
     final change = headline.change;
     final unit = headline.hold ? '' : ' ${weightUnitOf(context).symbol}';
-    // Without a value the note ends the sentence "No sessions" starts. Only
+    // Without a value the note ends the sentence "No workouts" starts. Only
     // a tile is too narrow to hold it on one line.
     final joined = value == null && size != GraphHeadlineSize.tile;
     return Column(
@@ -413,7 +413,7 @@ class GraphHeadlineView extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   // The line keeps the value's height even when it says
-                  // "No sessions" in smaller type.
+                  // "No workouts" in smaller type.
                   strutStyle: StrutStyle(
                     fontSize: valueSize,
                     height: 1.15,

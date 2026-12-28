@@ -137,7 +137,7 @@ SplitDiff diffSplit(
     changes.add(
       SplitChange(
         kind: SplitChangeKind.removed,
-        title: 'Removed ${base.days[i].title}',
+        title: 'Deleted ${base.days[i].title}',
         detail: 'It had ${_exercises(base.days[i].exercises.length)}',
       ),
     );
@@ -303,7 +303,7 @@ void _diffDay(
         SplitChange(
           kind: SplitChangeKind.removed,
           group: group,
-          title: '$name, removed ${setNameAt(saved, s)}',
+          title: '$name, deleted ${setNameAt(saved, s)}',
           detail: 'It was ${_instructed(saved[s], timed: timed)}',
         ),
       );
@@ -325,7 +325,7 @@ void _diffDay(
         change = SplitChange(
           kind: SplitChangeKind.removed,
           group: group,
-          title: '$name, removed ${setNameAt(saved, s)}',
+          title: '$name, deleted ${setNameAt(saved, s)}',
           detail: 'It was ${_instructed(saved[s], timed: timed)}',
         );
       } else if (!saved[s].sameReps(sets[s])) {

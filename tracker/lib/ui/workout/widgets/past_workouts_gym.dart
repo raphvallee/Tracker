@@ -37,7 +37,7 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
       message:
           '${plural('past workout', count)} ${count == 1 ? 'has' : 'have'} no '
           'gym. Without one, machine and cable sets stay out of graphs and '
-          'suggestions.',
+          'suggested weights.',
       confirmLabel: 'Yes',
       cancelLabel: 'No',
     );

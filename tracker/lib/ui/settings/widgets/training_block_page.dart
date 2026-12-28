@@ -51,8 +51,8 @@ class _TrainingBlockPageState extends State<TrainingBlockPage> with NewDay {
       context,
       title: 'Undo new block?',
       message:
-          'You go back to your previous block. Your graphs and suggestions '
-          'include those workouts again.',
+          'You go back to your previous block. Your graphs and suggested '
+          'weights include those workouts again.',
       confirmLabel: 'Undo new block',
       cancelLabel: 'Keep new block',
     );
@@ -145,7 +145,7 @@ class _TrainingBlockPageState extends State<TrainingBlockPage> with NewDay {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Text(
-                "Graphs, records and suggested weights count from a block's "
+                "Graphs, PRs and suggested weights count from a block's "
                 'start. Nothing is deleted.',
                 style: context.theme.typography.body.xs.copyWith(
                   color: context.theme.colors.mutedForeground,
@@ -155,7 +155,7 @@ class _TrainingBlockPageState extends State<TrainingBlockPage> with NewDay {
               const SizedBox(height: 10),
               FButton(
                 onPress: () => unawaited(showNewBlockSheet(context)),
-                child: const Text('Start a new block'),
+                child: const Text('Start new block'),
               ),
             ],
           ),

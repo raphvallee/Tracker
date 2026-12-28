@@ -57,7 +57,7 @@ class ExerciseMachines extends StatelessWidget {
                         names[id] ?? 'A deleted gym',
                       if (bestOneRmOn(exercise, sessions, machine)
                           case final best?)
-                        'best 1RM ${formatWeight(context, best)}',
+                        'best est. 1RM ${formatWeight(context, best)}',
                     ].join(', '),
                     machineFactorLabel(
                       exercise,
@@ -78,7 +78,7 @@ class ExerciseMachines extends StatelessWidget {
               ),
             FItem(
               prefix: const Icon(FLucideIcons.plus),
-              title: const Text('Add a machine'),
+              title: const Text('Add machine'),
               subtitle: exercise.machines.isEmpty
                   ? wrappingText(
                       'When you use more than one, each keeps its own weights',

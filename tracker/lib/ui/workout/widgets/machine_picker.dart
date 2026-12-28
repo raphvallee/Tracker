@@ -103,7 +103,7 @@ Future<int?> showMachinePicker(
                 ),
               FItem(
                 prefix: const Icon(FLucideIcons.plus),
-                title: const Text('Add a machine'),
+                title: const Text('Add machine'),
                 onPress: () async {
                   final id = await showAddMachineSheet(
                     sheetContext,

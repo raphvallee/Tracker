@@ -57,10 +57,10 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     try {
       await work();
     } on BackupException catch (error) {
-      _toast("Couldn't restore", error.message);
+      _toast('Could not restore.', error.message);
     } catch (error, stackTrace) {
       AppLog.error('data-$what', error, stackTrace);
-      _toast("Couldn't $what.");
+      _toast('Could not $what.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

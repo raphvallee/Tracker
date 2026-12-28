@@ -158,8 +158,8 @@ void main() {
       expectRefused('{"format": "something else"}', "isn't a shared split");
       expectRefused('{not json', "isn't a shared split");
       // Read, but not writable again to measure it.
-      expectRefused('{"a": 1e999}', "can't be read");
-      expectRefused('{"a": ${'[' * 200000}${']' * 200000}}', "can't be read");
+      expectRefused('{"a": 1e999}', 'cannot be read');
+      expectRefused('{"a": ${'[' * 200000}${']' * 200000}}', 'cannot be read');
     });
 
     test('a code cut short', () {
@@ -199,9 +199,9 @@ void main() {
             },
           ],
         }),
-        "can't be read",
+        'cannot be read',
       );
-      expectRefused(file({'title': '  '}), "can't be read");
+      expectRefused(file({'title': '  '}), 'cannot be read');
     });
 
     test('a code that inflates far past any split', () {

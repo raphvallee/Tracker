@@ -97,7 +97,7 @@ class _NewBlockSheetState extends State<_NewBlockSheet> {
           '$_assistedStays',
     _StartingWeights.custom =>
       _customPercent == null
-          ? 'Pick a percentage between 10 and 100.'
+          ? 'Choose a percentage between 10 and 100.'
           : 'Suggested weights are $_customPercent% of what you last lifted '
                 'before this block. $_assistedStays',
   };
@@ -173,11 +173,11 @@ class _NewBlockSheetState extends State<_NewBlockSheet> {
   @override
   Widget build(BuildContext context) {
     return EditSheet(
-      title: 'Start a new block',
+      title: 'Start new block',
       description:
-          'Graphs, records and suggested weights start over. '
+          'Graphs, PRs and suggested weights start over. '
           'Nothing is deleted.',
-      actionLabel: 'Start block',
+      actionLabel: 'Start new block',
       onAction: _save,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -249,7 +249,9 @@ class _NewBlockSheetState extends State<_NewBlockSheet> {
                         ),
                       ),
                       error: _percentageError
-                          ? const Text('Pick a percentage between 10 and 100.')
+                          ? const Text(
+                              'Choose a percentage between 10 and 100.',
+                            )
                           : null,
                       onSubmit: (_) => _save(),
                     ),
