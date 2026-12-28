@@ -15,6 +15,7 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
@@ -175,7 +176,7 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
         if (_sessions.isEmpty && _blockStart != null) ...[
           Text(
             'No workouts in this block yet. This block started '
-            '${shortDateLabel(_blockStart!)}.',
+            '${shortDateLabel(_blockStart!, dateFormatOf(context))}.',
             style: theme.typography.body.sm.copyWith(
               color: theme.colors.mutedForeground,
             ),

@@ -23,6 +23,7 @@ import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
@@ -458,7 +459,7 @@ class _ActivityCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   // Each on its own: cut short, one line keeps the next.
                   Text(
-                    '${shortDateLabel(session.startTime)}'
+                    '${shortDateLabel(session.startTime, dateFormatOf(context))}'
                     '${gymName == null ? '' : ' · $gymName'}',
                   ),
                   const SizedBox(height: 2),

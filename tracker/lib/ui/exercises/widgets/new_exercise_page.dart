@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
@@ -23,6 +22,7 @@ import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/form_validators.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 class NewExercisePage extends StatefulWidget {
   const NewExercisePage({super.key, this.exercise});
@@ -287,9 +287,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
                     FTextFormField(
                       control: FTextFieldControl.managed(controller: _title),
                       label: const Text('Name'),
-                      inputFormatters: [
-                        LengthLimitingTextInputFormatter(maxNameLength),
-                      ],
+                      inputFormatters: [TextLimitFormatter(maxNameLength)],
                       validator: (v) => _duplicateError ?? requiredText(v),
                     ),
                     const SizedBox(height: 16),
@@ -299,7 +297,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
                       ),
                       label: const Text('Description (optional)'),
                       inputFormatters: [
-                        LengthLimitingTextInputFormatter(maxDescriptionLength),
+                        TextLimitFormatter(maxDescriptionLength),
                       ],
                       minLines: 1,
                       maxLines: null,

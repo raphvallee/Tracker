@@ -294,8 +294,6 @@ BackupMerge planBackupMerge(
             GymExerciseMultiplier(
               exerciseId: id,
               multiplier: m.multiplier,
-              manual: m.manual,
-              estimate: m.estimate,
               samples: m.samples,
               spread: m.spread,
             ),
@@ -317,23 +315,25 @@ BackupMerge planBackupMerge(
   // Splits.
   var splitId = free.split;
   var splitOrder = nextId(current.splits.map((s) => s.order));
-  final takenTitles = {for (final s in current.splits) normalizedName(s.title)};
+  final givenNumbers = <(String, int), int>{};
+  final currentByTitle = <String, List<WorkoutSplit>>{};
+  for (final split in current.splits) {
+    (currentByTitle[normalizedName(split.title)] ??= []).add(split);
+  }
+  final takenTitles = currentByTitle.keys.toSet();
   final splitMap = <int, int>{};
   final newSplits = <WorkoutSplit>[];
   var skippedSplits = 0;
   for (final split in incoming.splits) {
     final days = _remapDays(split.splitDays, exerciseMap);
-    final same = current.splits.where(
-      (s) =>
-          normalizedName(s.title) == normalizedName(split.title) &&
-          _sameDays(s.splitDays, days),
-    );
+    final same = (currentByTitle[normalizedName(split.title)] ?? const [])
+        .where((s) => _sameDays(s.splitDays, days));
     if (same.isNotEmpty) {
       splitMap[split.id] = same.first.id;
       skippedSplits++;
       continue;
     }
-    final title = freeName(split.title, takenTitles);
+    final title = freeName(split.title, takenTitles, given: givenNumbers);
     takenTitles.add(normalizedName(title));
     final copy = WorkoutSplit(
       title: title,
@@ -539,8 +539,6 @@ Map<String, dynamic> _gymJson(Gym g) => {
       {
         'exerciseId': m.exerciseId,
         'multiplier': m.multiplier,
-        'manual': m.manual,
-        'estimate': m.estimate,
         'samples': m.samples,
         'spread': m.spread,
       },
@@ -564,8 +562,6 @@ Gym _gymFrom(Object? json) {
         GymExerciseMultiplier(
           exerciseId: _int(m['exerciseId']),
           multiplier: _doubleOrNull(m['multiplier']) ?? 1,
-          manual: _bool(m['manual']),
-          estimate: _doubleOrNull(m['estimate']),
           samples: _intOrNull(m['samples']) ?? 0,
           spread: _doubleOrNull(m['spread']) ?? 0,
         ),
@@ -856,14 +852,10 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
           'type': 'array',
           'items': {
             'type': 'object',
-            'required': ['exerciseId', 'multiplier', 'manual'],
+            'required': ['exerciseId', 'multiplier'],
             'properties': {
               'exerciseId': {'type': 'integer'},
               'multiplier': {'type': 'number'},
-              'manual': {'type': 'boolean'},
-              'estimate': {
-                'type': ['number', 'null'],
-              },
               'samples': {'type': 'integer'},
               'spread': {'type': 'number'},
             },

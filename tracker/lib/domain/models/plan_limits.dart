@@ -27,6 +27,26 @@ const maxNameLength = 200;
 const maxDescriptionLength = 2000;
 const maxInstructionsLength = 300;
 
-/// The first [max] characters of [text], never half of one.
-String clipText(String text, int max) =>
-    text.length <= max ? text : text.characters.take(max).toString();
+/// The most UTF-16 units one character can have. The longest emoji has 19,
+/// and Unicode's stream-safe format allows a letter 30 marks. Without this
+/// cap a "character" can be a letter with 650,000 accents, which fits in one
+/// QR code and takes minutes to lay out: that time grows with the square of
+/// the marks on one letter.
+const _maxCharacterUnits = 32;
+
+/// The first [max] characters of [text], never half of one. Ends before a
+/// character that is larger than any real one, so [text] can come out empty.
+String clipText(String text, int max) {
+  // All that [max] characters can span, and one more code point to see
+  // whether the last of them ends there.
+  final reach = max * _maxCharacterUnits + 2;
+  final window = text.length <= reach ? text : text.substring(0, reach);
+  final range = window.characters.iterator;
+  var end = 0;
+  for (var count = 0; count < max && range.moveNext(); count++) {
+    final next = window.length - range.stringAfterLength;
+    if (next - end > _maxCharacterUnits) break;
+    end = next;
+  }
+  return end == text.length ? text : text.substring(0, end);
+}

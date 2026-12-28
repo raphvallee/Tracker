@@ -25,7 +25,6 @@ import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/workout_dates.dart';
-import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/main.dart';
 import 'package:tracker/ui/analytics/view_models/analytics_data.dart';
 import 'package:tracker/ui/analytics/widgets/graph_editor.dart';
@@ -61,7 +60,6 @@ import 'package:tracker/ui/splits/widgets/split_day_editor_page.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/workout/widgets/choose_exercise_page.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
-import 'package:tracker/ui/workout/widgets/gym_factor_sheet.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 import 'package:tracker/ui/workout/widgets/machine_setup.dart';
 import 'package:tracker/ui/workout/widgets/start_view.dart';
@@ -487,6 +485,18 @@ Future<void> captureScreensAt(
       await popSettled();
     }
   });
+  await guarded('Start time sheet', () async {
+    await pushSettled(SessionEditPage(session: fixtures.session));
+    await tester.tap(find.text('Started').last);
+    await settle();
+    try {
+      await recorder.capture('Start time sheet');
+    } finally {
+      navigator.pop();
+      await settle();
+      await popSettled();
+    }
+  });
   await visit(
     'Exercise page',
     ExercisePage(exerciseId: fixtures.benchId),
@@ -697,23 +707,6 @@ Future<void> captureScreensAt(
       fixtures.allGyms,
       currentId: fixtures.allGyms.first.id,
       oneWorkoutOnly: true,
-    ),
-    root: true,
-  );
-  await openAndClose(
-    'Gym factor sheet',
-    () => showGymFactorSheet(
-      pageContext,
-      exerciseId: fixtures.benchId,
-      exerciseName: 'Leg Press',
-      conversion: GymConversion(
-        from: fixtures.allGyms.first,
-        to: fixtures.allGyms.last,
-        fromFactor: GymFactor.home,
-        toFactor: gymFactorOf(fixtures.allGyms.last, fixtures.benchId),
-      ),
-      fromKilograms: 180,
-      homeName: fixtures.allGyms.first.name,
     ),
     root: true,
   );

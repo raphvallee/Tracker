@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
@@ -21,12 +22,13 @@ import 'package:tracker/ui/splits/widgets/share_split_sheet.dart';
 
 /// Opens [text], a shared split from anywhere (a file, a QR code, a pasted
 /// message), on the Import page in the Splits tab; says why when it is not
-/// a split.
-void openSharedSplit(BuildContext context, String text) {
+/// a split. Read in an isolate: a short link can hold megabytes.
+Future<void> openSharedSplit(BuildContext context, String text) async {
   final SplitBundle bundle;
   try {
-    bundle = parseSharedSplits(text);
+    bundle = await compute(parseSharedSplits, text);
   } on SplitShareException catch (error) {
+    if (!context.mounted) return;
     showFToast(
       context: context,
       title: const Text("Couldn't open the split"),
@@ -35,6 +37,7 @@ void openSharedSplit(BuildContext context, String text) {
     );
     return;
   }
+  if (!context.mounted) return;
   final page = ImportSplitPage(bundle: bundle);
   final home = HomePageSingleton();
   if (home.indexSetState != null && home.navigatorOf != null) {
@@ -61,6 +64,51 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
   bool _makeCurrent = false;
   bool _saving = false;
   bool _didLoad = false;
+
+  // Every split's name, days and exercises in one list, so that only what is
+  // in view is built: a short code can hold hundreds of splits and thousands
+  // of rows.
+  late final List<_Entry> _entries = [
+    for (final (i, split) in widget.bundle.splits.indexed) ...[
+      (split: i, day: null, row: -1),
+      for (final day in split.days) ...[
+        (split: i, day: day, row: -1),
+        for (var row = 0; row < day.items.length; row++)
+          (split: i, day: day, row: row),
+      ],
+    ],
+  ];
+
+  Widget _entry(BuildContext context, SplitImportPlan plan, int i) {
+    final (split: index, :day, :row) = _entries[i];
+    if (day == null) {
+      return Padding(
+        padding: EdgeInsets.only(top: i == 0 ? 0 : 24, bottom: 10),
+        child: _SplitHeading(
+          split: widget.bundle.splits[index],
+          title: plan.titles[index],
+          plan: plan,
+        ),
+      );
+    }
+    final first = _entries[i - 1].day == null;
+    return _CardPiece(
+      first: first,
+      last: i == _entries.length - 1 || _entries[i + 1].day == null,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          12,
+          // Under a day, the divider sits right below its padding.
+          row >= 0 ? 14 : (first ? 10 : 0),
+          12,
+          row == day.items.length - 1 ? 10 : 0,
+        ),
+        child: row < 0
+            ? _DayHeading(day: day, divided: !first)
+            : _ItemPreview(item: day.items[row], plan: plan),
+      ),
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -140,50 +188,42 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
     return Column(
       children: <Widget>[
         Expanded(
-          child: CustomScrollView(
-            slivers: <Widget>[
-              CustomAppBar(
-                context,
-                title: several ? 'Import splits' : 'Import split',
-              ),
-              if (plan != null)
-                // As wide as [MaxWidth] lets the rest of the page be.
-                SliverLayoutBuilder(
-                  builder: (context, constraints) {
-                    final side = math.max(
-                      16.0,
-                      (constraints.crossAxisExtent - MaxWidth.defaultMaxWidth) /
-                          2,
-                    );
-                    return SliverPadding(
-                      padding: EdgeInsets.fromLTRB(side, 4, side, 24),
-                      sliver: SliverMainAxisGroup(
-                        slivers: <Widget>[
-                          for (final (i, split) in bundle.splits.indexed)
-                            ..._splitSlivers(
-                              context,
-                              split: split,
-                              title: plan.titles[i],
-                              plan: plan,
-                              first: i == 0,
-                            ),
-                          SliverPadding(
-                            padding: const EdgeInsets.only(top: 16),
-                            sliver: SliverToBoxAdapter(
-                              child: _Summary(
-                                plan: plan,
-                                makeCurrent: several ? null : _makeCurrent,
-                                onMakeCurrent: (value) =>
-                                    setState(() => _makeCurrent = value),
-                              ),
-                            ),
-                          ),
-                        ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // As wide as [MaxWidth] lets the rest of the page be.
+              final side = math.max(
+                16.0,
+                (constraints.maxWidth - MaxWidth.defaultMaxWidth) / 2,
+              );
+              return CustomScrollView(
+                slivers: <Widget>[
+                  CustomAppBar(
+                    context,
+                    title: several ? 'Import splits' : 'Import split',
+                  ),
+                  if (plan != null) ...[
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(side, 4, side, 16),
+                      sliver: SliverList.builder(
+                        itemCount: _entries.length,
+                        itemBuilder: (context, i) => _entry(context, plan, i),
                       ),
-                    );
-                  },
-                ),
-            ],
+                    ),
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(side, 0, side, 24),
+                      sliver: SliverToBoxAdapter(
+                        child: _Summary(
+                          plan: plan,
+                          makeCurrent: several ? null : _makeCurrent,
+                          onMakeCurrent: (value) =>
+                              setState(() => _makeCurrent = value),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
         ),
         SafeArea(
@@ -220,54 +260,78 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
   }
 }
 
-/// A split's name over a card of its days. Each day's name and each of its
-/// exercises is built only once it scrolls into view: a short code can hold
-/// thousands.
-List<Widget> _splitSlivers(
-  BuildContext context, {
-  required SharedSplit split,
-  required String title,
-  required SplitImportPlan plan,
-  required bool first,
-}) {
-  // A day's name (no row), then its rows.
-  final entries = [
-    for (final day in split.days) ...[
-      (day: day, row: -1),
-      for (var row = 0; row < day.items.length; row++) (day: day, row: row),
-    ],
-  ];
-  return [
-    SliverPadding(
-      padding: EdgeInsets.only(top: first ? 0 : 24, bottom: 10),
-      sliver: SliverToBoxAdapter(
-        child: _SplitHeading(split: split, title: title, plan: plan),
-      ),
+/// A line of the page: a split's name (no day), a day's name (no row), or a
+/// row of that day.
+typedef _Entry = ({int split, SharedDay? day, int row});
+
+/// The part of a card behind one line of it, so that a card of thousands of
+/// lines can be a stretch of a lazy list. Only the [first] and [last] show
+/// its rounded ends.
+class _CardPiece extends StatelessWidget {
+  const _CardPiece({
+    required this.first,
+    required this.last,
+    required this.child,
+  });
+
+  final bool first;
+  final bool last;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _CardPiecePainter(
+      context.theme.cardStyle.decoration,
+      first: first,
+      last: last,
     ),
-    if (entries.isNotEmpty)
-      DecoratedSliver(
-        decoration: context.theme.cardStyle.decoration,
-        sliver: SliverList.builder(
-          itemCount: entries.length,
-          itemBuilder: (context, i) {
-            final (:day, :row) = entries[i];
-            final last = row == day.items.length - 1;
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                12,
-                // Under a day, the divider sits right below its padding.
-                row >= 0 ? 14 : (i > 0 ? 0 : 10),
-                12,
-                last ? 10 : 0,
-              ),
-              child: row < 0
-                  ? _DayHeading(day: day, divided: i > 0)
-                  : _ItemPreview(item: day.items[row], plan: plan),
-            );
-          },
-        ),
+    child: child,
+  );
+}
+
+class _CardPiecePainter extends CustomPainter {
+  const _CardPiecePainter(
+    this.decoration, {
+    required this.first,
+    required this.last,
+  });
+
+  final Decoration decoration;
+  final bool first;
+  final bool last;
+
+  /// How far the card goes on past a cut end: more than its corners.
+  static const _beyond = 64.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = decoration.createBoxPainter(() {});
+    canvas.save();
+    // One pixel under the next piece, or a line shows between the two where
+    // they meet inside a pixel.
+    canvas.clipRect(
+      Rect.fromLTRB(
+        -_beyond,
+        first ? -_beyond : 0,
+        size.width + _beyond,
+        size.height + (last ? _beyond : 1),
       ),
-  ];
+    );
+    final top = first ? 0.0 : -_beyond;
+    box.paint(
+      canvas,
+      Offset(0, top),
+      ImageConfiguration(
+        size: Size(size.width, size.height + (last ? 0 : _beyond) - top),
+      ),
+    );
+    canvas.restore();
+    box.dispose();
+  }
+
+  @override
+  bool shouldRepaint(_CardPiecePainter old) =>
+      old.decoration != decoration || old.first != first || old.last != last;
 }
 
 class _SplitHeading extends StatelessWidget {

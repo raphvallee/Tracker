@@ -7,6 +7,7 @@ import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/day_sheet.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -181,7 +182,9 @@ class _NewBlockSheetState extends State<_NewBlockSheet> {
             children: <FItemMixin>[
               FItem(
                 title: const Text('Starts'),
-                details: Text(shortDateLabel(_start, now: _now)),
+                details: Text(
+                  shortDateLabel(_start, dateFormatOf(context), now: _now),
+                ),
                 suffix: const Icon(FLucideIcons.chevronRight),
                 onPress: _pickDate,
               ),
