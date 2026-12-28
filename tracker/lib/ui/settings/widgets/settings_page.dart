@@ -43,15 +43,25 @@ const _themeSegments = <Segment<AppTheme>>[
 
 const _timeSegments = <Segment<TimeFormat>>[
   Segment(TimeFormat.system, 'System', semantics: 'Follow the device'),
-  Segment(TimeFormat.twelveHour, '6:04 PM', semantics: '12-hour'),
-  Segment(TimeFormat.twentyFourHour, '18:04', semantics: '24-hour'),
+  Segment(TimeFormat.twentyFourHour, '24h', semantics: '24-hour'),
+  Segment(TimeFormat.twelveHour, '12h', semantics: '12-hour'),
 ];
 
-const _dateSegments = <Segment<DateOrder>>[
-  Segment(DateOrder.system, 'System', semantics: 'Follow the device'),
-  Segment(DateOrder.dayFirst, '9 Nov', semantics: 'Day first'),
-  Segment(DateOrder.monthFirst, 'Nov 9', semantics: 'Month first'),
-];
+String _dateOrderLabel(DateOrder order) => switch (order) {
+  DateOrder.system => 'System',
+  DateOrder.dayFirst => 'Day first',
+  DateOrder.monthFirst => 'Month first',
+};
+
+/// Today as [order] writes it.
+String _dateOrderExample(BuildContext context, DateOrder order) =>
+    shortDateLabel(
+      DateTime.now(),
+      DateTimeFormat(
+        hour24: dateFormatOf(context).hour24,
+        monthFirst: monthFirstOf(context, order),
+      ),
+    );
 
 /// The settings home. What moves as you train is on top: the training block
 /// and the gym. Then what a workout uses, what plans one, and the app's data
@@ -228,12 +238,13 @@ class _SettingsPageState extends State<SettingsPage> with NewDay {
             ),
             SettingsPart(
               select: (state) => state.dateOrder,
-              builder: (_, order) => SettingsSegmentItem<DateOrder>(
+              builder: (_, order) => SettingsMenuItem<DateOrder>(
                 title: 'Date',
-                segments: _dateSegments,
+                options: DateOrder.values,
+                label: _dateOrderLabel,
+                example: _dateOrderExample,
                 value: order,
                 onChanged: cubit.setDateOrder,
-                width: 200,
               ),
             ),
           ],
