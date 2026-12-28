@@ -58,7 +58,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
   /// Shorter than [HoldToReorder.delay], the hold that lifts the exercise.
   static const _hold = Duration(milliseconds: 300);
 
-  /// How far above or below the grid the finger leaves the set where it was.
+  /// How far above or below the grid the held set stays where it was.
   static const _leave = 48.0;
 
   /// What the page may dock over its bottom edge (the save bar).
@@ -246,7 +246,11 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
       if ((details.globalPosition - start).distance < kTouchSlop) return;
       _liftedAt = null;
     }
-    final at = _box.globalToLocal(details.globalPosition);
+    // The middle of the tile, wherever on it the finger is.
+    final at =
+        _box.globalToLocal(details.globalPosition) -
+        _grip +
+        Offset(_tileWidth / 2, SetGrid.tileHeight / 2);
     final bin = _placeOf(_ids.length);
     final overBin = Rect.fromLTRB(
       bin.dx - SetGrid._gap / 2,

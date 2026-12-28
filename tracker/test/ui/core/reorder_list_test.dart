@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
 
 void main() {
-  testWidgets('a row is moved past a taller one', (tester) async {
+  testWidgets('a row past the middle of a taller one takes its place', (
+    tester,
+  ) async {
     final moves = <(int, int)>[];
     const heights = [60.0, 200.0, 60.0];
     await tester.pumpWidget(
@@ -38,7 +40,7 @@ void main() {
     await gesture.moveBy(const Offset(0, kTouchSlop + 1));
     await tester.pump(const Duration(milliseconds: 20));
     for (var i = 0; i < 10; i++) {
-      await gesture.moveBy(const Offset(0, 15));
+      await gesture.moveBy(const Offset(0, 10));
       await tester.pump(const Duration(milliseconds: 16));
     }
     await tester.pump(const Duration(milliseconds: 300));

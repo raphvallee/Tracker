@@ -198,6 +198,9 @@ speed follows how deep the finger is in the edge zone, eases in and out, and
 slows down ahead of the list's end. A row lifted there scrolls nothing until
 the finger moves toward the edge.
 
+It goes to the place its own middle is nearest to, not the finger, which may
+hold it by an edge. A set held off its grid (`set_grid.dart`) does the same.
+
 When a superset is made, grown or taken apart in a split day, every exercise
 slides from where it was on the screen, whichever card it ends up in
 (`slide_scope.dart`, 320 ms).
