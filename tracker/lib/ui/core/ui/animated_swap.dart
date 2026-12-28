@@ -9,18 +9,23 @@ import 'package:tracker/ui/core/ui/motion.dart';
 /// The leaving child takes no taps and reads to no one. With reduced motion
 /// the new child is there at once.
 class AnimatedSwap extends StatelessWidget {
-  const AnimatedSwap({super.key, required this.child});
+  const AnimatedSwap({super.key, this.fills = false, required this.child});
+
+  /// Whether [child] takes all the room it is given, such as a scroll view:
+  /// there is then no size to follow.
+  final bool fills;
 
   /// Give it a key that names what it shows: a new key swaps.
   final Widget child;
 
   /// In the same widget either way, so [child] keeps its place in the tree
   /// when it starts to leave instead of being built again.
-  static Widget _placed(Widget child, {required bool leaving}) => Positioned(
+  Widget _placed(Widget child, {required bool leaving}) => Positioned(
     key: child.key,
-    top: leaving ? 0 : null,
-    left: leaving ? 0 : null,
-    right: leaving ? 0 : null,
+    top: leaving || fills ? 0 : null,
+    left: leaving || fills ? 0 : null,
+    right: leaving || fills ? 0 : null,
+    bottom: fills ? 0 : null,
     child: child,
   );
 
@@ -35,6 +40,7 @@ class AnimatedSwap extends StatelessWidget {
       // over it while it fades.
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.topCenter,
+        fit: fills ? StackFit.expand : StackFit.loose,
         children: <Widget>[
           for (final child in previous) _placed(child, leaving: true),
           if (current != null) _placed(current, leaving: false),
@@ -54,7 +60,7 @@ class AnimatedSwap extends StatelessWidget {
     );
     // An AnimatedSize given no time finishes inside its own layout, which
     // throws in debug builds; without it the room just follows the child.
-    if (duration == Duration.zero) return switcher;
+    if (fills || duration == Duration.zero) return switcher;
     return AnimatedSize(
       duration: duration,
       curve: Motion.enter,

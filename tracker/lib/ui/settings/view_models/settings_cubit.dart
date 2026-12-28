@@ -14,6 +14,7 @@ import 'package:tracker/domain/models/superset_layout.dart';
 import 'package:tracker/domain/models/settings_version.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
+import 'package:tracker/domain/services/backup.dart' show BackupMerge;
 import 'package:tracker/domain/services/rest_timer.dart';
 
 class SettingsState {
@@ -738,6 +739,35 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   /// the app's own saved settings, so an older or damaged copy falls back
   /// to defaults field by field.
   void restore(Map<String, dynamic> json) => emit(SettingsState.fromJson(json));
+
+  /// [restore] for a backup that was added ([merge]): what the settings name
+  /// goes by another id here, and what did not come along is left out.
+  void restoreAdded(Map<String, dynamic> json, BackupMerge merge) {
+    final saved = SettingsState.fromJson(json);
+    final BackupMerge(:splitIds, :exerciseIds, :variantIds) = merge;
+    emit(
+      saved.copyWith(
+        currentSplitId: splitIds[saved.currentSplitId] ?? state.currentSplitId,
+        splitsUsedAt: {
+          ...state.splitsUsedAt,
+          for (final MapEntry(key: id, value: at) in saved.splitsUsedAt.entries)
+            ?splitIds[id]: at,
+        },
+        graphs: [
+          for (final graph in saved.graphs)
+            if (exerciseIds[graph.exerciseId] case final id?)
+              GraphConfig(
+                exerciseId: id,
+                metric: graph.metric,
+                variantId: switch (graph.variantId) {
+                  final variant? => variantIds[(graph.exerciseId, variant)],
+                  null => null,
+                },
+              ),
+        ],
+      ),
+    );
+  }
 
   @override
   SettingsState? fromJson(Map<String, dynamic> json) =>

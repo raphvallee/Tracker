@@ -7,6 +7,8 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/backup.dart';
+import 'package:tracker/domain/services/import_choices.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/split_share.dart';
 
@@ -281,14 +283,9 @@ void main() {
     split.splitDays.last.exercises.first.restSeconds = 240;
     final bundle = SplitBundle.of([split], _library);
     for (final text in [bundle.toFileText(), bundle.toCode()]) {
-      final plan = planSplitImport(
-        parseSharedSplits(text),
-        library: const [],
-        splitTitles: const [],
-      );
-      final days = plan.daysOf(plan.bundle.splits.single, {0: 1, 1: 2, 2: 3});
+      final days = parseSharedSplits(text).splits.single.days;
       expect(
-        [for (final row in days.first.exercises) row.restSeconds],
+        [for (final row in days.first.rows(idOf: (i) => i)) row.restSeconds],
         [null, 240],
       );
     }
@@ -557,23 +554,42 @@ void main() {
     }
   });
 
-  group('planSplitImport', () {
+  group('a share, added', () {
     final bundle = SplitBundle.of([_split()], _library);
 
-    test('adds a name shared twice once, but once per kind', () {
+    BackupMerge add(
+      SplitBundle bundle, {
+      List<Exercise> library = const [],
+      List<WorkoutSplit> splits = const [],
+      ImportChoices choices = const ImportChoices(),
+    }) => planBackupMerge(
+      Backup.ofShare(bundle),
+      Backup(
+        exportedAt: DateTime(2026),
+        exercises: library,
+        gyms: const [],
+        splits: splits,
+        sessions: const [],
+      ),
+      free: (exercise: 77, gym: 1, split: 50),
+      choices: choices,
+    );
+    List<(int, String)> added(BackupMerge merge) => [
+      for (final e in merge.exercises) (e.id, e.title),
+    ];
+
+    test('has a name shared twice once, but once per kind', () {
       SharedExercise press(String title, {bool timed = false}) =>
           SharedExercise(title: title, timed: timed);
-      final plan = planSplitImport(
+      final merge = add(
         _planning([
           press('My Press'),
           press('My  Press', timed: true),
           press('my press'),
         ]),
-        library: const [],
-        splitTitles: const [],
       );
-      expect(plan.newExercises, [0, 1]);
-      expect(plan.repeats, {2: 0});
+      expect(added(merge), [(77, 'My Press'), (78, 'My  Press 2')]);
+      expect(merge.exerciseIds, {1: 77, 2: 78, 3: 77});
     });
 
     test('matches exercises by name, ignoring case, spaces, what does not '
@@ -589,25 +605,15 @@ void main() {
         normalizedName('\u041A\u0440\u043E\u0441\u0441'),
         normalizedName('\u043A\u0440\u043E\u0441\u0441'),
       );
-      final plan = planSplitImport(
+      final merge = add(
         bundle,
         library: [
           _exercise(40, '  b\u0435\u200Dnch \u200E  \u03A1RESS\u{E0041}'),
           _exercise(41, 'Lat pulldown'),
         ],
-        splitTitles: const [],
       );
-      final bench = bundle.exercises.indexWhere(
-        (e) => e.title == 'Bench press',
-      );
-      final ohp = bundle.exercises.indexWhere(
-        (e) => e.title == 'Overhead press',
-      );
-      expect(plan.existing[bench], 40);
-      expect(plan.newExercises, [ohp]);
-      expect(plan.isNew(ohp), isTrue);
-
-      final days = plan.daysOf(bundle.splits.single, {ohp: 77});
+      expect(added(merge), [(77, 'Overhead press')]);
+      final days = merge.splits.single.splitDays;
       expect(days.first.exercises.map((e) => e.exerciseId), [40, 77]);
       expect(days.first.exercises.first.sets.first.isWarmup, isTrue);
       expect(
@@ -626,34 +632,40 @@ void main() {
             e.id: _exercise(e.id, e.title, timed: e.title == 'Bench press'),
         },
       );
-      final bench = timed.exercises.indexWhere((e) => e.title == 'Bench press');
-      SplitImportPlan into(List<Exercise> library) =>
-          planSplitImport(timed, library: library, splitTitles: const []);
-
-      final first = into([_exercise(40, 'Bench press')]);
-      expect(first.isNew(bench), isTrue);
-      expect(first.titleOf(bench), 'Bench press 2');
-
+      final others = [
+        _exercise(41, 'Lat pulldown'),
+        _exercise(42, 'Overhead press'),
+      ];
+      expect(
+        added(add(timed, library: [_exercise(40, 'Bench press'), ...others])),
+        [(77, 'Bench press 2')],
+      );
       // Imported again, it finds the one it added.
-      final again = into([
-        _exercise(40, 'Bench press'),
-        _exercise(41, 'Bench press 2', timed: true),
-      ]);
-      expect(again.existing[bench], 41);
+      expect(
+        added(
+          add(
+            timed,
+            library: [
+              _exercise(40, 'Bench press'),
+              _exercise(43, 'Bench press 2', timed: true),
+              ...others,
+            ],
+          ),
+        ),
+        isEmpty,
+      );
     });
 
     test('never numbers onto a name the file has, and clips a long one', () {
       final long = 'a' * maxNameLength;
-      final plan = planSplitImport(
+      final merge = add(
         _planning(const [
           SharedExercise(title: 'Hold', timed: true),
           SharedExercise(title: 'Hold 2', timed: true),
         ]),
         library: [_exercise(1, 'Hold')],
-        splitTitles: const [],
       );
-      expect(plan.newExercises, [0, 1]);
-      expect([plan.titleOf(0), plan.titleOf(1)], ['Hold 3', 'Hold 2']);
+      expect(added(merge), [(77, 'Hold 3'), (78, 'Hold 2')]);
 
       final numbered = matchExercise(long, true, {
         nameAndKind(long, false): 1,
@@ -663,33 +675,91 @@ void main() {
     });
 
     test('matches the kind it needs among library names used twice', () {
-      final plan = planSplitImport(
+      final merge = add(
         _planning(const [SharedExercise(title: 'Hold', timed: true)]),
         library: [_exercise(1, 'Hold'), _exercise(2, 'hold', timed: true)],
-        splitTitles: const [],
       );
-      expect(plan.existing, {0: 2});
+      expect(merge.exerciseIds, {1: 2});
     });
 
     test('leaves out an exercise no day plans', () {
-      final plan = planSplitImport(
+      final merge = add(
         const SplitBundle(
           exercises: [SharedExercise(title: 'Junk')],
           splits: [SharedSplit(title: 'A')],
         ),
-        library: const [],
-        splitTitles: const [],
       );
-      expect(plan.newExercises, isEmpty);
+      expect(merge.exercises, isEmpty);
     });
 
     test('numbers a split whose name is taken', () {
-      final plan = planSplitImport(
+      final merge = add(
         SplitBundle.of([_split(), _split()], _library),
-        library: const [],
-        splitTitles: const ['push pull legs', 'Push Pull Legs 2'],
+        splits: [
+          WorkoutSplit(title: 'push pull legs')..id = 1,
+          WorkoutSplit(title: 'Push Pull Legs 2')..id = 2,
+        ],
       );
-      expect(plan.titles, ['Push Pull Legs 3', 'Push Pull Legs 4']);
+      expect(merge.splits.map((s) => s.title), [
+        'Push Pull Legs 3',
+        'Push Pull Legs 4',
+      ]);
+    });
+
+    test('asks about a split that is here, and adds nothing it has not to', () {
+      final here = add(bundle);
+      // Under another name, and still the same plan.
+      final mine = here.splits.single..title = 'My PPL';
+      BackupMerge again(ImportPick? pick) => add(
+        bundle,
+        library: here.exercises,
+        splits: [mine],
+        choices: pick == null
+            ? const ImportChoices()
+            : const ImportChoices().withPick([
+                (kind: ImportKind.split, id: 1),
+              ], pick),
+      );
+
+      final asked = again(null);
+      expect(asked.questions.single.pick, ImportPick.mine);
+      expect(asked.questions.single.options, [
+        ImportPick.keepBoth,
+        ImportPick.mine,
+      ]);
+      expect(asked.isEmpty, isTrue);
+      expect(again(ImportPick.keepBoth).splits.map((s) => s.title), [
+        'Push Pull Legs',
+      ]);
+    });
+
+    test('brings only the exercises of what is taken from it', () {
+      final mine = WorkoutSplit(
+        title: 'Push Pull Legs',
+        splitDays: [WorkoutSplitDay(id: 1, title: 'Legs', order: 0)],
+        lastDayId: 1,
+      )..id = 9;
+      BackupMerge pick(ImportPick pick) => add(
+        bundle,
+        library: [_exercise(40, 'BB Bench Press')],
+        splits: [mine],
+        choices: const ImportChoices().withPick([
+          (kind: ImportKind.split, id: 1),
+        ], pick),
+      );
+
+      final kept = pick(ImportPick.mine);
+      expect(kept.isEmpty, isTrue);
+      // Not even a question about an exercise it would have needed.
+      expect(kept.questions, hasLength(1));
+
+      final merged = pick(ImportPick.merge);
+      expect(merged.questions.map((q) => q.kind), [
+        ImportKind.exercise,
+        ImportKind.split,
+      ]);
+      expect(added(merged).map((e) => e.$2), contains('Bench press'));
+      expect(merged.changedSplits.single.id, 9);
     });
   });
 }

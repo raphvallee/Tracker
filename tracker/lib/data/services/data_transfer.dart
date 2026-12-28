@@ -1,12 +1,10 @@
 import 'dart:convert';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
-import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/backup.dart';
-import 'package:tracker/domain/services/split_share.dart';
+import 'package:tracker/domain/services/import_choices.dart';
 
 /// The files inside an exported backup.
 const backupJsonName = 'backup.json';
@@ -115,16 +113,36 @@ Future<void> restoreByReplacing(TrackerRepository repo, Backup backup) =>
       clearFirst: true,
     );
 
-/// Adds what [backup] has that [repo] does not (see [planBackupMerge]), in
-/// one transaction, and says what was added.
+/// What [backup] is compared with before it is added. A shared split brings
+/// only plans, so nobody's workouts are read for one.
+Future<Backup> readForAdding(TrackerRepository repo, Backup backup) async {
+  if (!backup.shared) return readBackup(repo);
+  final (exercises, splits) = await (
+    repo.exercises.getAll(),
+    repo.splits.getAll(),
+  ).wait;
+  return Backup(
+    exportedAt: DateTime.now(),
+    exercises: exercises,
+    gyms: const [],
+    splits: splits,
+    sessions: const [],
+  );
+}
+
+/// Adds what [backup] has that [repo] does not, and merges what [choices]
+/// say (see [planBackupMerge]), in one transaction. Returns what was written.
 Future<BackupMerge> restoreByAdding(
   TrackerRepository repo,
-  Backup backup,
-) async {
+  Backup backup, {
+  ImportChoices choices = const ImportChoices(),
+}) async {
+  // Planned on what is stored now, not on what was shown.
   final merge = planBackupMerge(
     backup,
-    await readBackup(repo),
+    await readForAdding(repo, backup),
     free: await repo.freeIds(),
+    choices: choices,
   );
   if (!merge.isEmpty) {
     await repo.putEverything(
@@ -133,59 +151,10 @@ Future<BackupMerge> restoreByAdding(
       gyms: merge.gyms,
       updatedGyms: merge.updatedGyms,
       splits: merge.splits,
+      changedSplits: merge.changedSplits,
       sessions: merge.sessions,
+      changedSessions: merge.changedSessions,
     );
   }
   return merge;
-}
-
-/// The library and split names a shared split is planned against.
-Future<SplitImportPlan> planImport(
-  TrackerRepository repo,
-  SplitBundle bundle,
-) async {
-  final (library, splits) = await (
-    repo.exercises.getAll(),
-    repo.splits.getAll(),
-  ).wait;
-  return planSplitImport(
-    bundle,
-    library: library,
-    splitTitles: splits.map((s) => s.title),
-  );
-}
-
-/// Saves [plan]'s splits after the existing ones, adding the exercises the
-/// library is missing, all in one transaction. Returns the new splits' ids
-/// in the bundle's order.
-Future<List<int>> importSplits(
-  TrackerRepository repo,
-  SplitImportPlan plan,
-) async {
-  final (library, splits) = await (
-    repo.exercises.getAll(),
-    repo.splits.getAll(),
-  ).wait;
-  var (exercise: exerciseId, gym: _, split: splitId) = await repo.freeIds();
-  final created = <int, int>{};
-  final exercises = [
-    for (final index in plan.newExercises)
-      plan.bundle.exercises[index].toExercise()
-        ..title = plan.titleOf(index)
-        ..id = created[index] = exerciseId++,
-  ];
-  var order = splits.isEmpty
-      ? 0
-      : splits.map((s) => s.order).reduce(math.max) + 1;
-  final saved = [
-    for (final (i, split) in plan.bundle.splits.indexed)
-      WorkoutSplit(
-        title: plan.titles[i],
-        description: split.description,
-        splitDays: plan.daysOf(split, created),
-        order: order++,
-      )..id = splitId++,
-  ];
-  await repo.putEverything(exercises: exercises, splits: saved);
-  return [for (final split in saved) split.id];
 }

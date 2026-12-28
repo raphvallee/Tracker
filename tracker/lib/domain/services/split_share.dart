@@ -279,6 +279,32 @@ class SharedDay {
   final String description;
   final List<SharedItem> items;
 
+  /// Its rows as a split stores them, with [idOf] a shared exercise by its
+  /// place.
+  List<ExerciseItem> rows({required int Function(int exercise) idOf}) => [
+    for (final (i, item) in items.indexed)
+      ExerciseItem(
+        exerciseId: switch (item.exercise) {
+          final place? => idOf(place),
+          null => null,
+        },
+        pattern: item.movement,
+        order: i,
+        supersetWithNext: item.supersetWithNext && i < items.length - 1,
+        restSeconds: item.restSeconds,
+        sets: [
+          for (final (k, set) in item.sets.indexed)
+            PlannedSet(
+              order: k,
+              minReps: set.reps,
+              maxReps: set.maxReps,
+              isWarmup: set.warmup,
+              instructions: set.instructions.isEmpty ? null : set.instructions,
+            ),
+        ],
+      ),
+  ];
+
   Map<String, dynamic> toJson() => {
     'title': title,
     if (description.isNotEmpty) 'description': description,
@@ -741,145 +767,6 @@ class _CappedSink implements Sink<List<int>> {
 }
 
 // -- Import ------------------------------------------------------------------
-
-/// How a shared split lands in this library: the name it is saved under,
-/// which exercises already exist (matched by name) and which are new.
-class SplitImportPlan {
-  const SplitImportPlan({
-    required this.bundle,
-    required this.titles,
-    required this.existing,
-    required this.newExercises,
-    this.newTitles = const {},
-    this.repeats = const {},
-  });
-
-  final SplitBundle bundle;
-
-  /// The name each split is saved under: its own, or numbered when this
-  /// library already has a split by that name.
-  final List<String> titles;
-
-  /// Shared exercise (by place) -> the id of the same exercise here.
-  final Map<int, int> existing;
-
-  /// The places of the planned exercises this library does not have yet.
-  final List<int> newExercises;
-
-  /// The name each new exercise is added under, by place: its own, or
-  /// numbered when this library has one of that name of the other kind.
-  final Map<int, String> newTitles;
-
-  /// A new shared exercise (by place) that is an earlier one again -> the
-  /// place of that one, which is the only one added.
-  final Map<int, int> repeats;
-
-  String titleOf(int exercise) =>
-      newTitles[exercise] ?? bundle.exercises[exercise].title;
-
-  bool isNew(int exercise) => !existing.containsKey(exercise);
-
-  /// [split]'s days for saving, with ids from [existing] and, for the new
-  /// exercises, [created] (shared place -> new id).
-  List<WorkoutSplitDay> daysOf(SharedSplit split, Map<int, int> created) => [
-    for (final (i, day) in split.days.indexed)
-      WorkoutSplitDay(
-        title: day.title,
-        description: day.description,
-        order: i,
-        exercises: keptExerciseRows([
-          for (final (j, item) in day.items.indexed)
-            ExerciseItem(
-              // Both null for an exercise this library cannot place: the
-              // row is dropped by keptExerciseRows below.
-              exerciseId:
-                  existing[item.exercise] ??
-                  created[repeats[item.exercise] ?? item.exercise],
-              pattern: item.movement,
-              order: j,
-              supersetWithNext:
-                  item.supersetWithNext && j < day.items.length - 1,
-              restSeconds: item.restSeconds,
-              sets: [
-                for (final (k, set) in item.sets.indexed)
-                  PlannedSet(
-                    order: k,
-                    minReps: set.reps,
-                    maxReps: set.maxReps,
-                    isWarmup: set.warmup,
-                    instructions: set.instructions.isEmpty
-                        ? null
-                        : set.instructions,
-                  ),
-              ],
-            ),
-        ], keeps: (row) => row.exerciseId != null || row.pattern != null),
-      ),
-  ];
-}
-
-/// Plans importing [bundle] into a library holding [library] and splits
-/// named [splitTitles].
-SplitImportPlan planSplitImport(
-  SplitBundle bundle, {
-  required List<Exercise> library,
-  required Iterable<String> splitTitles,
-}) {
-  final byKind = <(String, bool), int>{};
-  for (final e in library) {
-    byKind.putIfAbsent(nameAndKind(e.title, e.timed), () => e.id);
-  }
-  final incoming = {for (final e in bundle.exercises) normalizedName(e.title)};
-  // A share only lists the exercises it plans. Any other would fill the
-  // library with what no page of the import shows.
-  final planned = {
-    for (final split in bundle.splits)
-      for (final day in split.days)
-        for (final item in day.items) ?item.exercise,
-  };
-  final numbers = <(String, int, bool), int>{};
-  final existing = <int, int>{};
-  final newExercises = <int>[];
-  final newTitles = <int, String>{};
-  final repeats = <int, int>{};
-  for (final (i, exercise) in bundle.exercises.indexed) {
-    if (!planned.contains(i)) continue;
-    final match = matchExercise(
-      exercise.title,
-      exercise.timed,
-      byKind,
-      incoming,
-      given: numbers,
-    );
-    // An id below zero stands for one this import adds, by its place.
-    if (match.id case final id? when id >= 0) {
-      existing[i] = id;
-    } else if (match.id case final added?) {
-      repeats[i] = -1 - added;
-      newTitles[i] = match.title;
-    } else {
-      newExercises.add(i);
-      newTitles[i] = match.title;
-      byKind[nameAndKind(match.title, exercise.timed)] = -1 - i;
-    }
-  }
-  final taken = {for (final title in splitTitles) normalizedName(title)};
-  final given = <(String, int), int>{};
-  final titles = <String>[];
-  for (final split in bundle.splits) {
-    final title = freeName(split.title, taken, given: given);
-    taken.add(normalizedName(title));
-    titles.add(title);
-  }
-  return SplitImportPlan(
-    bundle: bundle,
-    titles: titles,
-    existing: existing,
-    newExercises: newExercises,
-    newTitles: newTitles,
-    repeats: repeats,
-  );
-}
 
 /// A name and whether it is held or counted: what makes two exercises of
 /// two libraries the same one.

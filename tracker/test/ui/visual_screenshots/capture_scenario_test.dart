@@ -13,13 +13,17 @@
 // Fake-async like the sweep: drive with session.settle()/settleForData() and
 // session.hold(), never pumpAndSettle (spinners animate forever here).
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart' show XFile;
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/repositories/workout_session_repository.dart';
 import 'package:tracker/data/repositories/workout_split_repository.dart';
+import 'package:tracker/data/services/data_transfer.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/split_draft.dart';
@@ -34,15 +38,18 @@ import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
+import 'package:tracker/ui/settings/widgets/data_settings_page.dart';
 import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
 import 'package:tracker/ui/settings/widgets/settings_page.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
+import 'package:tracker/ui/splits/widgets/import_split_page.dart';
 import 'package:tracker/ui/splits/widgets/split_day_editor_page.dart';
 import 'package:tracker/ui/splits/widgets/splits_page.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
 import 'package:tracker/ui/workout/widgets/workout_page.dart';
 
 import '../../../testing/capture_harness.dart';
+import '../../../testing/test_fixtures.dart';
 import '../../../testing/test_helpers.dart';
 
 bool hasText(CaptureSession s, String text) => s.tester.any(find.text(text));
@@ -290,9 +297,89 @@ Future<void> _newBlockAt80(CaptureSession s) async {
   await s.settle();
 }
 
+/// Hands over a file instead of opening the system's picker.
+class _OneFile extends FilePickerPlatform {
+  _OneFile(this.bytes);
+
+  final Uint8List bytes;
+
+  @override
+  Future<PlatformFile?> pickFile({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async => _PickedFile(bytes);
+}
+
+final class _PickedFile extends PlatformFile {
+  _PickedFile(this.bytes);
+
+  final Uint8List bytes;
+
+  @override
+  XFile get xFile => XFile.fromData(bytes);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Taps [text] and leaves time to read what comes.
+Future<void> _choose(CaptureSession s, String text) async {
+  await s.tap(find.text(text).last);
+  await s.hold(const Duration(milliseconds: 1600));
+}
+
 /// Scenario name -> drive the app. visit()/shot() labels become still file
 /// names; in video mode a shot just marks the interesting frame.
 final Map<String, CaptureScenario> scenarios = {
+  // A backup that went on on another phone, added to what is here.
+  'import-backup': (s) async {
+    final repo = RepositoryScope.of(s.navigator.context);
+    await s.tester.runAsync(() async {
+      await s.cubit.discardWorkout();
+      FilePickerPlatform.instance = _OneFile(
+        backupArchive(await importBackupFixture(repo)),
+      );
+    });
+    await s.openPage(const DataSettingsPage());
+    await _choose(s, 'Restore from backup');
+    await _choose(s, 'Add to what is here');
+    await s.settleForData(() => hasText(s, 'What do you want to import?'));
+    await _choose(s, 'Next');
+    await _choose(s, 'Yes, merge them');
+    await _choose(s, 'Merge');
+    await s.shot('Import backup page (merging a split)');
+    await _choose(s, 'Next');
+    await _choose(s, 'Keep mine');
+    await _choose(s, "Use backup's");
+    await _choose(s, 'Import');
+    await s.settleForData(() => !hasText(s, 'Import backup'));
+    await s.hold(const Duration(seconds: 2));
+  },
+
+  // A friend's version of a split that is here.
+  'import-split': (s) async {
+    await s.openPage(
+      const ImportSplitPage(bundle: sharedChangesFixture),
+      dataReady: () => hasText(s, 'Is this the same exercise?'),
+    );
+    await _choose(s, 'Yes, merge them');
+    await s.shot('Import split page (already here)');
+    await _choose(s, 'Merge');
+    await _choose(s, 'Next');
+    await _choose(s, 'Import split');
+    await s.settleForData(() => !hasText(s, 'Ready to import'));
+    await s.hold(const Duration(seconds: 2));
+  },
+
   // The feed as it first opens (workout in progress on the sweep fixtures).
   'feed': (s) => s.shot('Feed tab'),
 

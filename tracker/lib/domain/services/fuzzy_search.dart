@@ -25,10 +25,12 @@ const _searchAliases = <String, List<String>>{
   'ohp': ['overhead', 'press'],
 };
 
-/// The words of a typed search, with shorthand expanded; a word with no
-/// shorthand stands as typed.
+/// What gym shorthand [word] stands for; a word that is none stands as it is.
+List<String> wordsMeantBy(String word) => _searchAliases[word] ?? [word];
+
+/// The words of a typed search, with shorthand expanded.
 List<String> aliasedSearchWords(String text) => [
-  for (final word in searchWords(text)) ...(_searchAliases[word] ?? [word]),
+  for (final word in searchWords(text)) ...wordsMeantBy(word),
 ];
 
 /// How many typos a typed word of [length] letters may hold: none up to
