@@ -36,8 +36,9 @@ const splitLinkScheme = 'trackersplit';
 const maxQrLinkLength = 2953;
 
 /// Limits that keep a malformed or hostile payload from flooding the app.
-/// [_maxPlanBytes] is the one that decides which plans can be shared: the
-/// JSON without layout, the same whichever way it travels.
+/// [_maxPlanBytes] is the JSON without layout, the same whichever way it
+/// travels. With the counts of [SplitBundle._fitsCounts] it decides which plans
+/// can be shared.
 const _maxPlanBytes = 2 * 1024 * 1024;
 
 /// The most bytes of a file or message that is read at all: room for the
@@ -130,7 +131,7 @@ class SharedExercise {
       title: _text(map['title'], required: true),
       description: map['description'] == null
           ? null
-          : _text(map['description'], max: maxDescriptionLength),
+          : _text(map['description'], lines: true, max: maxDescriptionLength),
       primaryMuscles: muscles.primary,
       secondaryMuscles: muscles.secondary,
       equipment: exerciseEquipment(equipment),
@@ -176,7 +177,11 @@ class SharedSet {
       reps: reps,
       maxReps: maxReps == reps ? null : maxReps,
       warmup: warmup == true,
-      instructions: _text(map['instructions'], max: maxInstructionsLength),
+      instructions: _text(
+        map['instructions'],
+        lines: true,
+        max: maxInstructionsLength,
+      ),
     );
   }
 }
@@ -272,7 +277,11 @@ class SharedDay {
     final map = _map(json);
     return SharedDay(
       title: _text(map['title'], required: true),
-      description: _text(map['description'], max: maxDescriptionLength),
+      description: _text(
+        map['description'],
+        lines: true,
+        max: maxDescriptionLength,
+      ),
       items: [
         for (final item in _list(map['exercises'], maxDayRows))
           SharedItem.fromJson(item, exerciseCount),
@@ -315,7 +324,11 @@ class SharedSplit {
     final map = _map(json);
     return SharedSplit(
       title: _text(map['title'], required: true),
-      description: _text(map['description'], max: maxDescriptionLength),
+      description: _text(
+        map['description'],
+        lines: true,
+        max: maxDescriptionLength,
+      ),
       days: [
         for (final day in _list(map['days'], maxPlanDays))
           SharedDay.fromJson(day, exerciseCount),
@@ -417,7 +430,9 @@ class SplitBundle {
           SharedSplit.fromJson(s, exercises.length),
       ];
       if (splits.isEmpty) throw _malformed;
-      return SplitBundle(splits: splits, exercises: exercises);
+      final bundle = SplitBundle(splits: splits, exercises: exercises);
+      if (!bundle._fitsCounts) throw _tooBig;
+      return bundle;
     } on SplitShareException {
       rethrow;
     } catch (_) {
@@ -446,7 +461,19 @@ class SplitBundle {
   bool get fitsQrCode => toLink().length <= maxQrLinkLength;
 
   /// Whether this is small enough to be read back, as a file or as a code.
-  bool get fitsShare => _fitsPlan(toJson());
+  bool get fitsShare => _fitsCounts && _fitsPlan(jsonEncode(toJson()));
+
+  bool get _fitsCounts {
+    final days = [for (final split in splits) ...split.days];
+    final sets = [
+      for (final day in days)
+        for (final item in day.items) item.sets.length,
+    ];
+    return splits.length <= maxSharedSplits &&
+        exercises.length <= _maxExercises &&
+        days.length <= maxSharedDays &&
+        sets.fold(0, (sum, count) => sum + count) <= maxSharedSets;
+  }
 
   /// A chat message carrying the code, with how to open it.
   String toMessage() {
@@ -471,12 +498,65 @@ List<SharedSet> _sharedSets(ExerciseItem item) => [
 
 String _days(int count) => count == 1 ? '1-day' : '$count-day';
 
-/// Where a code starts: enough to know there is one, however long.
-final _codeStart = RegExp(r'TRK\d+\.[A-Za-z0-9_-]');
-final _codePattern = RegExp(r'TRK(\d+)\.([A-Za-z0-9_-]+)');
+/// Where a code starts. Nothing in it repeats without a bound: matching
+/// millions of characters that way overflows the stack of the RegExp engine.
+final _codeStart = RegExp(r'TRK(\d{1,9})\.(?=[A-Za-z0-9_-])');
 
-bool _fitsPlan(Object? json) =>
-    utf8.encode(jsonEncode(json)).length <= _maxPlanBytes;
+/// The last code in [text] and the version it names, or null without one: a
+/// message names its split first, in the person's words.
+({int version, String code})? _lastCode(String text) {
+  RegExpMatch? last;
+  var end = 0;
+  for (final match in _codeStart.allMatches(text)) {
+    // Letters of the code before it that happen to read like a start.
+    if (match.start < end) continue;
+    last = match;
+    end = match.end;
+    while (end < text.length && _isCode(text.codeUnitAt(end))) {
+      end++;
+    }
+  }
+  if (last == null) return null;
+  return (
+    version: int.parse(last.group(1)!),
+    code: text.substring(last.end, end),
+  );
+}
+
+/// What base64url is written with.
+bool _isCode(int unit) => switch (unit) {
+  >= 0x30 && <= 0x39 || >= 0x41 && <= 0x5A || >= 0x61 && <= 0x7A => true,
+  0x2D || 0x5F => true,
+  _ => false,
+};
+
+/// Whether [json] is within [_maxPlanBytes] without its layout. Counted on the
+/// text, before it is read: 12 MB of brackets reads into half a gigabyte.
+bool _fitsPlan(String json) {
+  var bytes = 0;
+  var quoted = false;
+  for (var i = 0; i < json.length; i++) {
+    final unit = json.codeUnitAt(i);
+    if (unit == 0x22) {
+      quoted = !quoted;
+    } else if (quoted && unit == 0x5C) {
+      // The character it escapes may be a quote.
+      i++;
+      bytes++;
+    } else if (!quoted &&
+        (unit == 0x20 || unit == 0x0A || unit == 0x0D || unit == 0x09)) {
+      continue;
+    }
+    // Half of a surrogate pair is half of its four bytes.
+    bytes += unit < 0x80
+        ? 1
+        : unit < 0x800 || unit & 0xF800 == 0xD800
+        ? 2
+        : 3;
+    if (bytes > _maxPlanBytes) return false;
+  }
+  return true;
+}
 
 /// Reads a shared split file, or what the system handed over, from [bytes].
 ///
@@ -493,33 +573,24 @@ SplitBundle parseSharedSplitFile(List<int> bytes) {
 SplitBundle parseSharedSplits(String text) {
   final trimmed = text.trim();
   if (trimmed.length > maxSharedFileBytes) throw _tooBig;
-  // The last code: a message names its split first, in the person's words.
-  final match = _codePattern.allMatches(trimmed).lastOrNull;
+  final found = _lastCode(trimmed);
   if (trimmed.startsWith('{')) {
-    Object? json;
-    try {
-      json = jsonDecode(trimmed);
-    } catch (_) {
-      // A message about a split named "{...", unless there is no code.
-      if (match == null) throw _notASplit;
-    }
-    if (json != null) {
-      final bool fits;
+    // With a code in it, this may be a message about a split named "{...".
+    if (_fitsPlan(trimmed)) {
+      Object? json;
       try {
-        fits = _fitsPlan(json);
+        json = jsonDecode(trimmed);
       } catch (_) {
-        // Nested too deep, or a number like 1e999: it cannot be written out.
-        throw _malformed;
+        if (found == null) throw _notASplit;
       }
-      if (!fits) throw _tooBig;
-      return SplitBundle.fromJson(json);
+      if (json != null) return SplitBundle.fromJson(json);
+    } else if (found == null) {
+      throw _tooBig;
     }
   }
-  if (match == null) throw _notASplit;
-  final version = int.tryParse(match.group(1)!);
-  if (version == null) throw _notASplit;
+  if (found == null) throw _notASplit;
+  final (:version, :code) = found;
   if (version > splitFormatVersion) throw _newer;
-  final code = match.group(2)!;
   if (code.length > _maxCodeLength) throw _tooBig;
   final Uint8List deflated;
   try {
@@ -601,7 +672,7 @@ class SplitImportPlan {
   /// Shared exercise (by place) -> the id of the same exercise here.
   final Map<int, int> existing;
 
-  /// The places of the shared exercises this library does not have yet.
+  /// The places of the planned exercises this library does not have yet.
   final List<int> newExercises;
 
   /// The name each new exercise is added under, by place: its own, or
@@ -668,16 +739,26 @@ SplitImportPlan planSplitImport(
     byKind.putIfAbsent(nameAndKind(e.title, e.timed), () => e.id);
   }
   final incoming = {for (final e in bundle.exercises) normalizedName(e.title)};
+  // A share only lists the exercises it plans. Any other would fill the
+  // library with what no page of the import shows.
+  final planned = {
+    for (final split in bundle.splits)
+      for (final day in split.days)
+        for (final item in day.items) ?item.exercise,
+  };
+  final numbers = <(String, int, bool), int>{};
   final existing = <int, int>{};
   final newExercises = <int>[];
   final newTitles = <int, String>{};
   final repeats = <int, int>{};
   for (final (i, exercise) in bundle.exercises.indexed) {
+    if (!planned.contains(i)) continue;
     final match = matchExercise(
       exercise.title,
       exercise.timed,
       byKind,
       incoming,
+      given: numbers,
     );
     // An id below zero stands for one this import adds, by its place.
     if (match.id case final id? when id >= 0) {
@@ -719,26 +800,41 @@ SplitImportPlan planSplitImport(
 /// first of those names that is free: a set's number means seconds or reps by
 /// its exercise, so the other kind never stands in. A numbered name the file
 /// gives one of its own exercises ([incoming], normalized) is left to it.
+///
+/// Matching many, pass the same [given] each time with a [byKind] that only
+/// grows by the names returned: a number passed over stays so, and 500
+/// exercises of one name would each count up from 2, for seconds on a phone.
 ({int? id, String title}) matchExercise(
   String title,
   bool timed,
   Map<(String, bool), int> byKind,
-  Set<String> incoming,
-) {
-  var candidate = title;
+  Set<String> incoming, {
+  Map<(String, int, bool), int>? given,
+}) {
+  ({int? id, String title})? take(String name, String candidate) {
+    final id = byKind[(name, timed)];
+    if (id == null && byKind.containsKey((name, !timed))) return null;
+    return (id: id, title: candidate);
+  }
+
+  if (take(normalizedName(title), title) case final match?) return match;
+  // The same for every number with as many digits.
+  var length = 0;
+  var base = '';
+  var key = ('', 0, timed);
   for (var n = 2; ; n++) {
-    final name = normalizedName(candidate);
-    if (n == 2 || !incoming.contains(name)) {
-      if (byKind[(name, timed)] case final id?) {
-        return (id: id, title: candidate);
-      }
-      if (!byKind.containsKey((name, !timed))) {
-        return (id: null, title: candidate);
-      }
+    if (' $n'.length != length) {
+      length = ' $n'.length;
+      base = clipText(title, maxNameLength - length).trim();
+      key = (normalizedName(base), length, timed);
+      n = math.max(n, given?[key] ?? n);
     }
-    final number = ' $n';
-    final base = clipText(title, maxNameLength - number.length).trim();
-    candidate = '$base$number';
+    final name = '${key.$1} $n'.trimLeft();
+    if (incoming.contains(name)) continue;
+    if (take(name, '$base $n') case final match?) {
+      given?[key] = n;
+      return match;
+    }
   }
 }
 
@@ -862,14 +958,37 @@ Map<dynamic, dynamic> _map(Object? json) =>
 
 List<Object?> _list(Object? json, int max) {
   if (json == null) return const [];
-  if (json is! List || json.length > max) throw _malformed;
+  if (json is! List) throw _malformed;
+  if (json.length > max) throw _tooBig;
   return json;
 }
 
-String _text(Object? json, {bool required = false, int max = maxNameLength}) {
+/// Line breaks of any kind, and the other control characters.
+final _controls = RegExp(r'[\x00-\x1F\x7F-\x9F\u2028\u2029]');
+
+/// [_controls] but the line break and the tab, which a longer text may have.
+final _controlsInLines = RegExp(r'[\x00-\x08\x0B-\x1F\x7F-\x9F\u2028\u2029]');
+
+/// Characters that show nothing or turn the text after them around, so that a
+/// name could pass for another. The joiners stay: emoji and scripts need them.
+final _unseen = RegExp(r'[\u200B\u202A-\u202E\u2060\u2066-\u2069\uFEFF]');
+
+/// A name, on one line as its field in the editor keeps it: 200 line breaks
+/// would make it taller than the screen on every page. With [lines], a longer
+/// text that may have several.
+String _text(
+  Object? json, {
+  bool required = false,
+  bool lines = false,
+  int max = maxNameLength,
+}) {
   if (json == null && !required) return '';
   if (json is! String) throw _malformed;
-  final text = clipText(json.trim(), max).trim();
+  final seen = wellFormed(json)
+      .replaceAll('\r\n', '\n')
+      .replaceAll(lines ? _controlsInLines : _controls, ' ')
+      .replaceAll(_unseen, '');
+  final text = clipText(seen.trim(), max).trim();
   if (required && text.isEmpty) throw _malformed;
   return text;
 }
@@ -887,9 +1006,10 @@ T? _enum<T extends Enum>(Object? json, List<T> values) {
   return null;
 }
 
-/// Known names only: a muscle a newer app added is skipped, not an error.
+/// Known names only, each once: a muscle a newer app added is skipped, not an
+/// error.
 List<T> _enums<T extends Enum>(Object? json, List<T> values) {
   if (json == null) return const [];
   if (json is! List || json.length > 50) throw _malformed;
-  return [for (final name in json) ?_enum(name, values)];
+  return {for (final name in json) ?_enum(name, values)}.toList();
 }

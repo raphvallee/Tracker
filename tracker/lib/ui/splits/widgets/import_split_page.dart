@@ -38,12 +38,14 @@ Future<void> _openSplit<T>(
   final SplitBundle bundle;
   try {
     bundle = await compute(read, shared);
-  } on SplitShareException catch (error) {
+  } catch (error, stackTrace) {
+    final known = error is SplitShareException;
+    if (!known) AppLog.error('open-split', error, stackTrace);
     if (!context.mounted) return;
     showFToast(
       context: context,
       title: const Text('Could not open the split.'),
-      description: Text(error.message),
+      description: known ? Text(error.message) : null,
       duration: const Duration(seconds: 5),
     );
     return;
@@ -179,7 +181,14 @@ class _ImportSplitPageState extends State<ImportSplitPage> with DataRefresh {
         ),
         duration: const Duration(seconds: 3),
       );
-      Navigator.of(context).pop();
+      // Only this page: it may have been left while it saved, or another share
+      // may have opened over it.
+      final route = ModalRoute.of(context);
+      if (route != null && route.isCurrent) {
+        Navigator.of(context).pop();
+      } else if (route != null && route.isActive) {
+        Navigator.of(context).removeRoute(route);
+      }
     } catch (error, stackTrace) {
       AppLog.error('import-split', error, stackTrace);
       if (!mounted) return;

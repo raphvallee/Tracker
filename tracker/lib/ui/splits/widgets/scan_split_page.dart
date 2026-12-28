@@ -32,7 +32,9 @@ class _ScanSplitPageState extends State<ScanSplitPage> {
   }
 
   void _onDetect(BarcodeCapture capture) {
-    if (_done) return;
+    // The camera still sees codes while the page slides away: a pop then would
+    // take the page under it, and leave the app with none.
+    if (_done || !(ModalRoute.isCurrentOf(context) ?? false)) return;
     for (final barcode in capture.barcodes) {
       final text = barcode.rawValue;
       if (text == null) continue;

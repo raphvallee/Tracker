@@ -205,11 +205,11 @@ String backupSetsCsv(Backup backup) {
         session.id,
         _localTime(session.startTime),
         session.endTime == null ? null : _localTime(session.endTime!),
-        session.title,
+        _sheetName(session.title),
         gyms[session.gymId],
-        split?.title,
-        day,
-        exercises[set.exerciseId] ?? 'Exercise ${set.exerciseId}',
+        _sheetName(split?.title),
+        _sheetName(day),
+        _sheetName(exercises[set.exerciseId] ?? 'Exercise ${set.exerciseId}'),
         numbers[i] ?? 'W',
         set.type.name,
         _number(set.weight),
@@ -232,6 +232,12 @@ String backupSetsCsv(Backup backup) {
   return '${rows.map((row) => row.map(_csvField).join(',')).join('\r\n')}'
       '\r\n';
 }
+
+/// [name] for a cell. A spreadsheet runs one that starts like a formula, and
+/// these names can come from a stranger's shared split: a leading apostrophe
+/// has it read as text.
+String? _sheetName(String? name) =>
+    name != null && name.startsWith(RegExp('[=+@＝＋－＠-]')) ? "'$name" : name;
 
 String _csvField(Object? value) {
   if (value == null) return '';
@@ -324,12 +330,14 @@ BackupMerge planBackupMerge(
   };
   final exerciseMap = <int, int>{};
   final newExercises = <Exercise>[];
+  final numbers = <(String, int, bool), int>{};
   for (final exercise in incoming.exercises) {
     final match = matchExercise(
       exercise.title,
       exercise.timed,
       exerciseByKind,
       incomingNames,
+      given: numbers,
     );
     if (match.id case final found?) {
       exerciseMap[exercise.id] = found;
@@ -926,7 +934,7 @@ double _double(Object? json) =>
 double? _doubleOrNull(Object? json) => json == null ? null : _double(json);
 
 String _string(Object? json) =>
-    json is String ? json : throw const FormatException('string');
+    json is String ? wellFormed(json) : throw const FormatException('string');
 
 String? _stringOrNull(Object? json) => json == null ? null : _string(json);
 

@@ -55,10 +55,18 @@ Future<bool> saveFile({
 }
 
 /// Lets the person pick one file and reads it; null when they backed out.
-Future<Uint8List?> pickFileBytes() async {
+/// Reading stops soon after [maxBytes]: the picker offers every file, and a
+/// video would take all the memory.
+Future<Uint8List?> pickFileBytes({int? maxBytes}) async {
   final file = await FilePicker.pickFile();
   if (file == null) return null;
-  return file.xFile.readAsBytes();
+  if (maxBytes == null) return file.xFile.readAsBytes();
+  final bytes = BytesBuilder(copy: false);
+  await for (final chunk in file.readAsByteStream()) {
+    bytes.add(chunk);
+    if (bytes.length > maxBytes) break;
+  }
+  return bytes.takeBytes();
 }
 
 /// Where the share sheet points from on an iPad: the widget that opened it.

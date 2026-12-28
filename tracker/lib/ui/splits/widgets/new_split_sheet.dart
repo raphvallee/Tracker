@@ -207,7 +207,7 @@ Future<void> _receive(BuildContext context, _FromFriend how) async {
       }
     case _FromFriend.file:
       try {
-        final bytes = await pickFileBytes();
+        final bytes = await pickFileBytes(maxBytes: maxSharedFileBytes);
         if (bytes != null && context.mounted) {
           openSharedSplitFile(context, bytes);
         }
@@ -237,7 +237,21 @@ class _PasteSheet extends StatefulWidget {
 }
 
 class _PasteSheetState extends State<_PasteSheet> {
+  /// The longest text the field shows. A code is one word, and the time to lay
+  /// a word out grows with the square of its length: a minute for a million
+  /// characters.
+  static const _maxShown = 20000;
+
   final _text = TextEditingController();
+  late final _formatters = [
+    TextLimitFormatter(),
+    TextInputFormatter.withFunction((old, now) {
+      if (now.text.length <= _maxShown) return now;
+      // Opened, or refused, without being shown.
+      _open(now.text);
+      return old;
+    }),
+  ];
   String? _error;
 
   @override
@@ -246,8 +260,8 @@ class _PasteSheetState extends State<_PasteSheet> {
     super.dispose();
   }
 
-  void _open() {
-    if (!looksLikeSharedSplit(_text.text)) {
+  void _open(String text) {
+    if (!looksLikeSharedSplit(text)) {
       setState(
         () => _error =
             'No split in this text. Paste the whole message your friend '
@@ -255,7 +269,7 @@ class _PasteSheetState extends State<_PasteSheet> {
       );
       return;
     }
-    Navigator.of(context).pop(_text.text);
+    Navigator.of(context).pop(text);
   }
 
   @override
@@ -266,7 +280,7 @@ class _PasteSheetState extends State<_PasteSheet> {
           'Your friend taps Share on a split, then Copy as text, and sends '
           'you the message. Paste all of it here.',
       actionLabel: 'Open',
-      onAction: _open,
+      onAction: () => _open(_text.text),
       child: FTextField(
         control: FTextFieldControl.managed(
           controller: _text,
@@ -277,7 +291,7 @@ class _PasteSheetState extends State<_PasteSheet> {
         autofocus: true,
         minLines: 3,
         maxLines: 6,
-        inputFormatters: [TextLimitFormatter()],
+        inputFormatters: _formatters,
         error: _error == null ? null : Text(_error!),
       ),
     );
