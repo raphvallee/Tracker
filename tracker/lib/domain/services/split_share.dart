@@ -58,6 +58,11 @@ const _maxExercises = 1000;
 const _maxNesting = 32;
 const _maxNames = 100;
 
+/// More lists and objects than a share has. The largest plan has 67,803: one
+/// for each set, two for each row, day and split, five for each exercise. A
+/// million empty ones fit in [_maxPlanBytes] and took a second to read.
+const _maxContainers = 100000;
+
 /// What reading a shared split went wrong on, worded for the person.
 class SplitShareException implements Exception {
   const SplitShareException(this.message);
@@ -460,8 +465,31 @@ class SplitBundle {
     return '$splitCodePrefix${base64Url.encode(bytes).replaceAll('=', '')}';
   }
 
-  /// What a QR code holds: a link a phone's camera opens the app with.
-  String toLink() => '$splitLinkScheme:${toCode()}';
+  /// What a QR code holds: a link a phone's camera opens the app with. [code]
+  /// is [toCode] when it is already made: making it compresses everything.
+  String toLink([String? code]) => '$splitLinkScheme:${code ?? toCode()}';
+
+  /// Whether making the code takes longer than a frame has, at about 64 KB of
+  /// JSON. Counted: finding out by making it is what takes long.
+  bool get isLarge {
+    var size = 0;
+    for (final exercise in exercises) {
+      size += 100 + exercise.title.length + (exercise.description ?? '').length;
+    }
+    for (final split in splits) {
+      size += 50 + split.title.length + split.description.length;
+      for (final day in split.days) {
+        size += 50 + day.title.length + day.description.length;
+        for (final item in day.items) {
+          size += 50;
+          for (final set in item.sets) {
+            size += 30 + set.instructions.length;
+          }
+        }
+      }
+    }
+    return size > 64000;
+  }
 
   /// Whether [toLink] fits in one QR code. Compresses the whole bundle, so
   /// ask once rather than on every build.
@@ -485,14 +513,15 @@ class SplitBundle {
         days.fold(0, (sum, sets) => sum + sets) <= maxSharedSets;
   }
 
-  /// A chat message carrying the code, with how to open it.
-  String toMessage() {
+  /// A chat message carrying the code, with how to open it. [code] is
+  /// [toCode] when it is already made.
+  String toMessage([String? code]) {
     final what = splits.length == 1
         ? '${splits.single.title}, a ${_days(splits.single.days.length)} '
               'split'
         : '${splits.length} splits';
     return '$what from Tracker. To add it: copy this whole message, then in '
-        'Tracker go to Splits, +, Paste shared text.\n\n${toCode()}';
+        'Tracker go to Splits, +, Paste shared text.\n\n${code ?? toCode()}';
   }
 }
 
@@ -508,29 +537,57 @@ List<SharedSet> _sharedSets(ExerciseItem item) => [
 
 String _days(int count) => count == 1 ? '1-day' : '$count-day';
 
-/// Where a code starts. Nothing in it repeats without a bound: matching
-/// millions of characters that way overflows the stack of the RegExp engine.
-final _codeStart = RegExp(r'TRK(\d{1,9})\.(?=[A-Za-z0-9_-])');
+/// The first code at or after [from] in [text]: the version it names and
+/// where its letters start, after `TRK`, a version of one to nine digits and
+/// a dot. Null without one.
+///
+/// Read by hand: a [RegExp] makes an object of every start, and a file of
+/// 12 MB of them took three seconds to be refused.
+({int version, int start})? _nextCode(String text, int from) {
+  for (
+    var at = text.indexOf('TRK', from);
+    at >= 0;
+    at = text.indexOf('TRK', at + 1)
+  ) {
+    var end = at + 3;
+    var version = 0;
+    // One digit more than a version has, to see that it ends.
+    while (end < text.length && end < at + 13) {
+      final digit = text.codeUnitAt(end) - 0x30;
+      if (digit < 0 || digit > 9) break;
+      version = version * 10 + digit;
+      end++;
+    }
+    final digits = end - at - 3;
+    if (digits < 1 || digits > 9 || end + 1 >= text.length) continue;
+    if (text.codeUnitAt(end) != 0x2E || !_isCode(text.codeUnitAt(end + 1))) {
+      continue;
+    }
+    return (version: version, start: end + 1);
+  }
+  return null;
+}
 
 /// The last code in [text] and the version it names, or null without one: a
 /// message names its split first, in the person's words.
 ({int version, String code})? _lastCode(String text) {
-  RegExpMatch? last;
+  var version = 0;
+  var start = -1;
   var end = 0;
-  for (final match in _codeStart.allMatches(text)) {
-    // Letters of the code before it that happen to read like a start.
-    if (match.start < end) continue;
-    last = match;
-    end = match.end;
+  // From the end of each code: the letters of one can read like a start.
+  for (
+    var next = _nextCode(text, 0);
+    next != null;
+    next = _nextCode(text, end)
+  ) {
+    version = next.version;
+    start = end = next.start;
     while (end < text.length && _isCode(text.codeUnitAt(end))) {
       end++;
     }
   }
-  if (last == null) return null;
-  return (
-    version: int.parse(last.group(1)!),
-    code: text.substring(last.end, end),
-  );
+  if (start < 0) return null;
+  return (version: version, code: text.substring(start, end));
 }
 
 /// What base64url is written with.
@@ -541,11 +598,13 @@ bool _isCode(int unit) => switch (unit) {
 };
 
 /// Why [json] is no plan by its size alone: past [_maxPlanBytes] without its
-/// layout, or past [_maxNesting] or [_maxNames]. Null for one that may be one.
+/// layout, or past [_maxNesting], [_maxNames] or [_maxContainers]. Null for
+/// one that may be one.
 /// Counted on the text, before it is read: 12 MB of brackets reads into half a
 /// gigabyte.
 SplitShareException? _sizeProblem(String json) {
   var bytes = 0;
+  var containers = 0;
   var quoted = false;
   // The names read so far of each object around this place, the innermost last.
   final names = [0];
@@ -568,6 +627,7 @@ SplitShareException? _sizeProblem(String json) {
         case 0x7B || 0x5B:
           names.add(0);
           if (names.length > _maxNesting) return _notASplit;
+          if (++containers > _maxContainers) return _tooBig;
         // One closes.
         case 0x7D || 0x5D when names.length > 1:
           names.removeLast();
@@ -648,7 +708,7 @@ SplitBundle parseSharedSplits(String text) {
 
 /// Whether [text] seems to hold a shared split, without reading it.
 bool looksLikeSharedSplit(String text) =>
-    _codeStart.hasMatch(text) ||
+    _nextCode(text, 0) != null ||
     (text.trimLeft().startsWith('{') && text.contains(splitFormat));
 
 /// Inflates raw deflate data, giving up past [_maxPlanBytes] so a tiny
@@ -894,7 +954,10 @@ SplitImportPlan planSplitImport(
 List<Equipment> exerciseEquipment(List<Equipment> equipment) =>
     equipment.isEmpty ? [Equipment.bodyweight] : equipment;
 
-/// A name compared without case or extra spaces.
+/// A name compared without case, extra spaces or what does not show, and with
+/// a Greek or Cyrillic letter that is drawn like a Latin one taken for it: a
+/// stranger's "Bench Press" with a joiner or a Cyrillic "В" in it is the
+/// one in the library, not a second exercise that reads the same.
 ///
 /// Read by hand: a phone interprets a [RegExp], which on 500 long names took
 /// most of the time an import is planned in.
@@ -902,19 +965,59 @@ String normalizedName(String name) {
   final text = name.trim().toLowerCase();
   final out = StringBuffer();
   var start = 0;
+  // A space is owed before the next word.
+  var space = false;
+  var whole = true;
+  void put(String part) {
+    if (part.isEmpty) return;
+    if (space && out.isNotEmpty) out.write(' ');
+    space = false;
+    out.write(part);
+  }
+
   for (var i = 0; i < text.length; i++) {
-    if (!_isSpace(text.codeUnitAt(i))) continue;
-    // The first of a run ends a word, the others an empty one.
-    if (i > start) {
-      out
-        ..write(text.substring(start, i))
-        ..write(' ');
-    }
+    final unit = text.codeUnitAt(i);
+    // Asked first: U+FEFF is a space to some, and it has no width.
+    final ignored = _ignoredAt(text, i);
+    final gap = ignored == 0 && _isSpace(unit);
+    final twin = ignored == 0 && !gap ? _latinTwin(unit) : 0;
+    if (ignored == 0 && !gap && twin == 0) continue;
+    put(text.substring(start, i));
+    space = space || gap;
+    whole = false;
+    if (twin != 0) put(String.fromCharCode(twin));
+    if (ignored == 2) i++;
     start = i + 1;
   }
-  if (start == 0) return text;
-  out.write(text.substring(start));
+  if (whole) return text;
+  put(text.substring(start));
   return out.toString();
+}
+
+/// The small Greek and Cyrillic letters that are drawn like a Latin one,
+/// themselves or as capitals, and in [_twinLatin] the Latin one of each. One
+/// letter stands for both cases, so that names still compare without case:
+/// the Cyrillic capital "В" is a "B", so "в" is a "b".
+///
+/// Letters that are only close, and those of other alphabets, still make a
+/// name of their own: no list has them all.
+final _twinLetters =
+    // Greek: alpha beta epsilon zeta eta iota kappa mu nu omicron rho tau
+    // upsilon chi, and the lunate sigma and yot.
+    ('\u03B1\u03B2\u03B5\u03B6\u03B7\u03B9\u03BA\u03BC\u03BD\u03BF\u03C1\u03C4'
+            '\u03C5\u03C7\u03F2\u03F3'
+            // Cyrillic: a ve ie ka em en o er es te u ha, dze, i, je, straight
+            // u, shha, palochka, komi de, qa and we.
+            '\u0430\u0432\u0435\u043A\u043C\u043D\u043E\u0440\u0441\u0442\u0443\u0445'
+            '\u0455\u0456\u0458\u04AF\u04BB\u04CF\u0501\u051B\u051D')
+        .codeUnits;
+const _twinLatin = 'abezhikmnoptyxcjabekmhopctyxsijyhldqw';
+
+/// The Latin letter [unit] is taken for, or 0: see [_twinLetters].
+int _latinTwin(int unit) {
+  if (unit < 0x3B1 || unit > 0x51D) return 0;
+  final at = _twinLetters.indexOf(unit);
+  return at < 0 ? 0 : _twinLatin.codeUnitAt(at);
 }
 
 /// What `\s` matches in a [RegExp].
@@ -925,6 +1028,34 @@ bool _isSpace(int unit) => switch (unit) {
   0x2028 || 0x2029 || 0x202F || 0x205F || 0x3000 || 0xFEFF => true,
   _ => false,
 };
+
+/// How many units the character at [i] of [text] has when it shows nothing, or
+/// 0: what Unicode says to ignore where it cannot be drawn
+/// (`Default_Ignorable_Code_Point`). Joiners, direction marks, variation
+/// selectors and tags are all of them.
+int _ignoredAt(String text, int i) {
+  final unit = text.codeUnitAt(i);
+  if (unit < 0xAD) return 0;
+  final ignored = switch (unit) {
+    0xAD || 0x34F || 0x61C || 0x115F || 0x1160 || 0x17B4 || 0x17B5 => true,
+    >= 0x180B && <= 0x180F || >= 0x200B && <= 0x200F => true,
+    >= 0x202A && <= 0x202E || >= 0x2060 && <= 0x206F => true,
+    0x3164 || 0xFEFF || 0xFFA0 => true,
+    >= 0xFE00 && <= 0xFE0F || >= 0xFFF0 && <= 0xFFF8 => true,
+    _ => false,
+  };
+  if (ignored) return 1;
+  // The ones past U+FFFF, as their two halves.
+  if (unit < 0xD82F || unit > 0xDB43 || i + 1 == text.length) return 0;
+  final low = text.codeUnitAt(i + 1);
+  final pair = switch (unit) {
+    0xD82F => low >= 0xDCA0 && low <= 0xDCA3,
+    0xD834 => low >= 0xDD73 && low <= 0xDD7A,
+    >= 0xDB40 => low >= 0xDC00 && low <= 0xDFFF,
+    _ => false,
+  };
+  return pair ? 2 : 0;
+}
 
 /// [name], or [name] numbered from 2 when [taken] (normalized) has it. Never
 /// longer than [maxNameLength].
@@ -1008,9 +1139,17 @@ final _unseen = RegExp(
   r'\u2800\u3164\uFEFF\uFFA0]',
 );
 
+/// What shows something: not a space, an accent without its letter or one of
+/// the joiners and marks [_unseen] leaves in. A character this version does
+/// not know counts: a newer phone may draw it.
+final _shown = RegExp(
+  r'[^\p{M}\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]',
+  unicode: true,
+);
+
 /// A name, on one line as its field in the editor keeps it: 200 line breaks
 /// would make it taller than the screen on every page. With [lines], a longer
-/// text that may have several.
+/// text that may have several. One that shows nothing is no text.
 String _text(
   Object? json, {
   bool required = false,
@@ -1023,7 +1162,8 @@ String _text(
       .replaceAll('\r\n', '\n')
       .replaceAll(lines ? _controlsInLines : _controls, ' ')
       .replaceAll(_unseen, '');
-  final text = clipText(seen.trim(), max).trim();
+  final clipped = clipText(seen.trim(), max).trim();
+  final text = _shown.hasMatch(clipped) ? clipped : '';
   if (required && text.isEmpty) throw _malformed;
   return text;
 }

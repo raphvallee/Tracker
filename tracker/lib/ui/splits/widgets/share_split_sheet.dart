@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,6 +40,11 @@ String bundleSummary(SplitBundle bundle) {
 
 String _count(int n, String noun) => '$n ${n == 1 ? noun : '${noun}s'}';
 
+/// [bundle]'s code, or null when it is too big to be shared. Only what can be
+/// shared is compressed: fifty splits at every limit took 18 s.
+String? _codeOf(SplitBundle bundle) =>
+    bundle.fitsShare ? bundle.toCode() : null;
+
 /// Shares [splits] with a friend: as a file through the system share sheet
 /// (AirDrop, Quick Share, any chat), as a QR code to scan side by side, or
 /// as text to paste in a chat. Only the plan travels.
@@ -53,15 +59,24 @@ Future<void> showShareSplitSheet(
       exercise.id: exercise,
   };
   final bundle = SplitBundle.of(splits, library);
-  final link = bundle.toLink();
-  final fitsQrCode = link.length <= maxQrLinkLength;
+  // Made once, for the three ways of sharing. A plan near the size limit
+  // takes a fifth of a second to compress: that one is made off the UI
+  // thread, and the sheet opens when it is.
+  final code = bundle.isLarge
+      ? await compute(_codeOf, bundle)
+      : _codeOf(bundle);
+  if (!context.mounted) return;
+  // A link no QR code holds is not made: it can be megabytes long.
+  final link = code != null && code.length < maxQrLinkLength
+      ? bundle.toLink(code)
+      : null;
+  final fitsQrCode = link != null && link.length <= maxQrLinkLength;
   // Ready by the time the code is asked for. A faster tap, or a failure
   // here, leaves it to the page.
-  QrGrid? code;
+  QrGrid? grid;
   if (fitsQrCode) {
-    QrGrid.make(link).then((made) => code = made).ignore();
+    QrGrid.make(link).then((made) => grid = made).ignore();
   }
-  final fits = bundle.fitsShare;
   await showFSheet<void>(
     context: context,
     side: .btt,
@@ -69,9 +84,9 @@ Future<void> showShareSplitSheet(
     mainAxisMaxRatio: 0.9,
     builder: (sheetContext) => _ShareSheet(
       bundle: bundle,
-      fitsQrCode: fits && fitsQrCode,
-      fits: fits,
-      code: () => code,
+      code: code,
+      fitsQrCode: fitsQrCode,
+      grid: () => grid,
       host: context,
     ),
   );
@@ -80,22 +95,24 @@ Future<void> showShareSplitSheet(
 class _ShareSheet extends StatelessWidget {
   const _ShareSheet({
     required this.bundle,
-    required this.fitsQrCode,
-    required this.fits,
     required this.code,
+    required this.fitsQrCode,
+    required this.grid,
     required this.host,
   });
 
   final SplitBundle bundle;
 
+  /// [bundle]'s code, or null when it is too big to be shared at all.
+  final String? code;
+
   /// Whether [bundle] fits in a QR code; the row says why not otherwise.
   final bool fitsQrCode;
 
-  /// Whether [bundle] is small enough to be shared at all.
-  final bool fits;
-
   /// [bundle]'s QR code, once it is worked out.
-  final QrGrid? Function() code;
+  final QrGrid? Function() grid;
+
+  bool get fits => code != null;
 
   /// Where the QR page is pushed and toasts are shown, once the sheet is
   /// gone.
@@ -129,11 +146,13 @@ class _ShareSheet extends StatelessWidget {
   void _showQr(BuildContext context) {
     Navigator.of(context).pop();
     if (!host.mounted) return;
-    unawaited(pushTo(host, SplitQrPage(bundle: bundle, code: code())));
+    unawaited(
+      pushTo(host, SplitQrPage(bundle: bundle, code: code, grid: grid())),
+    );
   }
 
   Future<void> _copy(BuildContext context) async {
-    await Clipboard.setData(ClipboardData(text: bundle.toMessage()));
+    await Clipboard.setData(ClipboardData(text: bundle.toMessage(code)));
     if (context.mounted) Navigator.of(context).pop();
     if (host.mounted) {
       showToast(
@@ -260,23 +279,26 @@ class _ShareSheet extends StatelessWidget {
 /// A shared split as a QR code, for a friend standing next to you: their
 /// Tracker scans it, or their camera opens Tracker with it.
 class SplitQrPage extends StatefulWidget {
-  const SplitQrPage({super.key, required this.bundle, this.code});
+  const SplitQrPage({super.key, required this.bundle, this.code, this.grid});
 
   final SplitBundle bundle;
 
-  /// The code of [bundle]'s link when it is already worked out.
-  final QrGrid? code;
+  /// [bundle]'s code and the QR code of its link, when they are already made.
+  final String? code;
+  final QrGrid? grid;
 
   @override
   State<SplitQrPage> createState() => _SplitQrPageState();
 }
 
 class _SplitQrPageState extends State<SplitQrPage> {
-  /// Null when the link is too long for a QR code.
-  late final QrGrid? _code = widget.code ?? _makeCode();
+  late final String _code = widget.code ?? widget.bundle.toCode();
 
-  QrGrid? _makeCode() {
-    final link = widget.bundle.toLink();
+  /// Null when the link is too long for a QR code.
+  late final QrGrid? _grid = widget.grid ?? _makeGrid();
+
+  QrGrid? _makeGrid() {
+    final link = widget.bundle.toLink(_code);
     return link.length <= maxQrLinkLength ? QrGrid.of(link) : null;
   }
 
@@ -285,7 +307,7 @@ class _SplitQrPageState extends State<SplitQrPage> {
     final theme = context.theme;
     final muted = theme.colors.mutedForeground;
     final bundle = widget.bundle;
-    final code = _code;
+    final grid = _grid;
     return CustomScrollView(
       slivers: <Widget>[
         CustomAppBar(context, title: 'Scan to import'),
@@ -306,12 +328,12 @@ class _SplitQrPageState extends State<SplitQrPage> {
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: theme.colors.border),
                       ),
-                      child: code != null
+                      child: grid != null
                           ? Semantics(
                               label: 'QR code of ${bundle.label}',
                               child: CustomPaint(
                                 size: const Size.square(260),
-                                painter: QrGridPainter(code),
+                                painter: QrGridPainter(grid),
                               ),
                             )
                           : SizedBox.square(
@@ -363,7 +385,7 @@ class _SplitQrPageState extends State<SplitQrPage> {
                     prefix: const Icon(FLucideIcons.copy),
                     onPress: () async {
                       await Clipboard.setData(
-                        ClipboardData(text: bundle.toMessage()),
+                        ClipboardData(text: bundle.toMessage(_code)),
                       );
                       if (!context.mounted) return;
                       showToast(

@@ -9,9 +9,9 @@ import android.os.Bundle
  * What other apps open a split with. It shows nothing and only passes the
  * split on, so that nothing but its address reaches [MainActivity]:
  *
- * - Started by another app itself, MainActivity could run a second time, for
- *   an app that waits for a result. Two engines each save their own running
- *   workout over the other's.
+ * - Started by another app itself, MainActivity is made a second time for an
+ *   app that waits for a result. Two engines each save their own running
+ *   workout over the other's, so it has to undo that copy. Here there is none.
  * - Flutter takes orders from the extras of an intent, and a web page can put
  *   some in its link: one closed the app at once.
  * - Android closes the process it cannot hand a link to, and one of half a
