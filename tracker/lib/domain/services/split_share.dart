@@ -841,7 +841,7 @@ const _notASplit = SplitShareException(
 );
 
 const _malformed = SplitShareException(
-  "This split can't be read. Ask your friend to share it again.",
+  'This split cannot be read. Ask your friend to share it again.',
 );
 
 const _newer = SplitShareException(

@@ -7,7 +7,7 @@ class NoExercises extends StatelessWidget {
   /// The library itself is empty.
   const NoExercises.yet({super.key, required this.onNew})
     : icon = FLucideIcons.personStanding,
-      title = 'No exercises in the library yet',
+      title = 'No exercises in your library yet',
       message =
           'Add the exercises you train. Each one keeps its own history '
           'and best sets.',

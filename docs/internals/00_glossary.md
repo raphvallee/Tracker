@@ -34,11 +34,11 @@ The words the code and the UI share. How things behave is in the other pages; th
 
 | Term | Meaning |
 | --- | --- |
-| Session | A finished workout as stored (`WorkoutSession`). The running one is a `WorkoutState`, not a session. |
+| Session | A finished workout as stored (`WorkoutSession`). The running one is a `WorkoutState`, not a session. The UI says workout for both. |
 | Plan (of a workout) | The running workout's own copy of the day. Changing it never changes the split. |
 | Open row | A movement row of the running workout with no exercise chosen yet. |
 | Swap | Doing another exercise in a row's place, for this workout only. |
-| Free workout | A workout started without a plan ("Empty workout" in the UI). |
+| Free workout | A workout started without a plan. |
 | Ghost | The grey values in a row that is not logged yet, from last time or from the target. |
 | Hold | A set of a timed exercise while its clock runs, or while it waits to be logged. |
 | Rest clock | What runs after a set: a stopwatch counting up, or a timer counting down. |

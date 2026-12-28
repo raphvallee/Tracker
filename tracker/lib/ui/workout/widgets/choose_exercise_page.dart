@@ -358,7 +358,7 @@ class _Movement extends StatelessWidget {
     pattern: pattern,
     title: pattern?.label ?? row.name,
     details: [
-      if (row.pattern == null && pattern != null) 'Replaces ${row.name}',
+      if (row.pattern == null && pattern != null) 'Instead of ${row.name}',
       if (row.sets.isNotEmpty)
         setsSummary([
           for (final set in row.sets) SetTarget.fromPlanned(set),

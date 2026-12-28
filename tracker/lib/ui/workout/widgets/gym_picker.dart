@@ -90,7 +90,7 @@ Future<Object?> showGymPicker(
                   ),
                 FItem(
                   prefix: const Icon(FLucideIcons.plus),
-                  title: const Text('Add a gym'),
+                  title: const Text('Add gym'),
                   onPress: () async {
                     final added = await promptAddGym(sheetContext, gyms);
                     if (added != null && sheetContext.mounted) {
@@ -128,7 +128,7 @@ Future<Gym?> promptAddGym(BuildContext context, List<Gym> gyms) async {
   }
   final edit = await editGymSheet(
     context,
-    title: 'New gym',
+    title: 'Add gym',
     initial: Gym(name: '', order: nextOrder, isPrimary: gyms.isEmpty),
     getExistingGyms: repo?.gyms.getAll,
     save: repo?.gyms.put,

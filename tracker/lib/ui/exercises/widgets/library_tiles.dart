@@ -470,7 +470,7 @@ class LibraryTilesState extends State<LibraryTiles>
     if (movements.isEmpty) {
       return _nothingYet(
         context,
-        'No exercise has a movement yet. Edit one to pick the movements it '
+        'No exercise has a movement yet. Edit one to choose the movements it '
         'fits.',
       );
     }

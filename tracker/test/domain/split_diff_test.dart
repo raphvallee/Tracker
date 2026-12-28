@@ -145,7 +145,7 @@ void main() {
       (
         SplitChangeKind.removed,
         'Push',
-        'Bench Press, removed warm-up',
+        'Bench Press, deleted warm-up',
         null,
         null,
         'It was 10 warm-up reps',
@@ -207,7 +207,7 @@ void main() {
       (
         SplitChangeKind.removed,
         null,
-        'Removed Legs',
+        'Deleted Legs',
         null,
         null,
         'It had 0 exercises',

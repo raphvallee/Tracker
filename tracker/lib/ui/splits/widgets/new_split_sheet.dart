@@ -216,7 +216,7 @@ Future<void> _receive(BuildContext context, _FromFriend how) async {
         if (context.mounted) {
           showFToast(
             context: context,
-            title: const Text("Couldn't open the file."),
+            title: const Text('Could not open the file.'),
             duration: const Duration(seconds: 4),
           );
         }

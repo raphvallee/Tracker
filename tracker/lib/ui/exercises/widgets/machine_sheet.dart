@@ -198,13 +198,13 @@ class _MachineSheetState extends State<MachineSheet> {
     final confirmed = await askInSheet(
       context,
       title: removable
-          ? 'Remove ${machine.name}?'
+          ? 'Delete ${machine.name}?'
           : '${machine.name} is in use',
       message: removable
           ? 'It leaves ${widget.exercise.title}. No set was logged on it.'
           : 'You logged sets on it, so it stays: they would no longer say '
                 'which machine they were done on.',
-      confirmLabel: removable ? 'Remove machine' : null,
+      confirmLabel: removable ? 'Delete machine' : null,
       cancelLabel: removable ? 'Keep machine' : 'Close',
       tone: ConfirmTone.destructive,
     );
@@ -244,7 +244,7 @@ class _MachineSheetState extends State<MachineSheet> {
     final machine = widget.machine;
     final gymName = _gymName;
     return EditSheet(
-      title: machine == null ? 'Add a machine' : 'Edit machine',
+      title: machine == null ? 'Add machine' : 'Edit machine',
       description: gymName == null || widget.picksGym
           ? widget.exercise.title
           : '${widget.exercise.title} at $gymName',
@@ -299,7 +299,7 @@ class _MachineSheetState extends State<MachineSheet> {
             ] else ...[
               const SizedBox(height: 16),
               DestructiveButton(
-                label: 'Remove machine',
+                label: 'Delete machine',
                 onPress: () => _remove(machine),
               ),
             ],

@@ -116,7 +116,7 @@ class _ShareSheet extends StatelessWidget {
       if (host.mounted) {
         showFToast(
           context: host,
-          title: const Text("Couldn't share the split."),
+          title: const Text('Could not share the split.'),
           description: Text(
             fitsQrCode
                 ? 'Try Show QR code or Copy as text.'
@@ -189,7 +189,7 @@ class _ShareSheet extends StatelessWidget {
           if (!fits) ...[
             Text(
               bundle.splits.length == 1
-                  ? 'Too big to share. Remove some days or shorten the '
+                  ? 'Too big to share. Delete some days or shorten the '
                         'instructions.'
                   : 'Too big to share at once. Share one split at a time.',
               style: theme.typography.body.sm.copyWith(
@@ -242,7 +242,7 @@ class _ShareSheet extends StatelessWidget {
                 title: const Text('Copy as text'),
                 subtitle: fits
                     ? wrappingText(
-                        'Paste it in any chat, they paste it in the app',
+                        'Paste it in any chat, they paste it in Tracker',
                       )
                     : null,
                 onPress: () => _copy(context),

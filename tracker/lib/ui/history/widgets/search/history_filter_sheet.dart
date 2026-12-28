@@ -158,7 +158,7 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
     final from = _filter.from;
     final range = await showDayRangeSheet(
       context,
-      title: 'Pick dates',
+      title: 'Choose dates',
       initial: from == null ? null : (from: from, to: _filter.to ?? from),
       first: DateTime(first.year, first.month, first.day),
       today: today,
@@ -469,7 +469,7 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                                   dates,
                                 ),
                               )!
-                            : 'Pick dates',
+                            : 'Choose dates',
                         selected: _filter.dates == HistoryDates.custom,
                         onPress: _pickDates,
                       ),
@@ -489,7 +489,7 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                   () => _Section(
                     key: _keys[FilterPart.exercises],
                     title: 'Exercises',
-                    note: 'Shows workouts that include every exercise picked.',
+                    note: 'Shows workouts that include every exercise chosen.',
                     child: _Wrap(
                       children: <Widget>[
                         for (final id in exercises)

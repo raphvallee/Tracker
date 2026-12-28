@@ -288,7 +288,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                             )
                           else ...[
                             _Stat(
-                              label: 'Best 1RM',
+                              label: 'Best est. 1RM',
                               value: switch (summary.best1rm) {
                                 final best? => formatWeight(context, best),
                                 null => '-',
@@ -304,7 +304,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                           ],
                           const SizedBox(width: 8),
                           _Stat(
-                            label: 'Sessions',
+                            label: 'Workouts',
                             value: '${summary.sessionCount}',
                           ),
                         ],
@@ -329,7 +329,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                     Text(
                       exercise.timed
                           ? 'Longest hold over time'
-                          : 'Best working-set 1RM over time',
+                          : 'Estimated 1RM over time',
                       style: theme.typography.body.sm,
                     ),
                     const SizedBox(height: 8),
@@ -542,6 +542,7 @@ class _Stat extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 label,
+                textAlign: TextAlign.center,
                 style: theme.typography.body.xs.copyWith(
                   color: theme.colors.mutedForeground,
                 ),

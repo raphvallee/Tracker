@@ -222,7 +222,7 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
     if (upNext != null && overview.isMissing(upNext)) {
       return AccentButton(
         large: true,
-        label: 'Replace ${upNext.exercise.name}',
+        label: 'Swap ${upNext.exercise.name}',
         labelKey: ('replace', upNext.exercise.exerciseId),
         onPress: () => _replace(context, upNext),
       );
@@ -620,7 +620,7 @@ class _ExerciseList extends StatelessWidget {
   }
 
   /// Removed the way a set is: the first swipe opens the row on a red
-  /// Delete, the second slides it out, and it resists past each of them. The
+  /// Remove, the second slides it out, and it resists past each of them. The
   /// difference is that an exercise asks first, because its logged sets go
   /// with it.
   Widget _swipeable(
@@ -631,6 +631,7 @@ class _ExerciseList extends StatelessWidget {
   }) => SwipeToDelete(
     key: key,
     canDelete: true,
+    action: 'Remove',
     confirm: () => _confirmRemove(context, entry),
     onDelete: () =>
         context.read<WorkoutCubit>().removeExercise(entry.exercise.exerciseId),

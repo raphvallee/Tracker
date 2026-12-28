@@ -711,7 +711,7 @@ class _SplitSectionState extends State<_SplitSection> {
           context,
           title: 'Delete ${split.title}?',
           message:
-              'This removes the split and its days. Workouts you logged '
+              'This deletes the split and its days. Workouts you logged '
               'stay in History.',
           confirmLabel: 'Delete split',
           cancelLabel: 'Keep split',
@@ -800,7 +800,7 @@ class _DayList extends StatelessWidget {
                     split,
                     (current) => current.removeDay(i),
                     fallback: fallback,
-                    note: SplitEditNote('Day removed', day.title),
+                    note: SplitEditNote('Day deleted', day.title),
                   ),
                 ),
             ],
@@ -810,6 +810,7 @@ class _DayList extends StatelessWidget {
               key: ValueKey('removed-day-$origin'),
               appear: arriving,
               child: RemovedRow(
+                what: 'deleted',
                 label: base.days[origin].title,
                 onRestore: () {
                   if (_splitIsFull(context, draft)) return;
@@ -1311,7 +1312,7 @@ class _DayPeekCard extends StatelessWidget {
             Text(
               '${plural('exercise', exercises.length)}, '
               '${setCountsLabel(day.workingSetCount, day.warmupCount)} · '
-              '${last == null ? 'not done yet' : 'last done ${agoLabel(last)}'}',
+              '${last == null ? 'not trained yet' : 'last trained ${agoLabel(last)}'}',
               style: muted,
             ),
             if (day.description.isNotEmpty) ...[

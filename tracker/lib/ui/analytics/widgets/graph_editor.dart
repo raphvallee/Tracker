@@ -95,7 +95,7 @@ class _GraphSheetState extends State<_GraphSheet> {
               FItem(
                 title: const Text('Exercise'),
                 details: Text(
-                  _exercise?.title ?? 'Pick one',
+                  _exercise?.title ?? 'Choose one',
                   style: _exercise == null
                       ? TextStyle(color: theme.colors.mutedForeground)
                       : null,
@@ -109,7 +109,7 @@ class _GraphSheetState extends State<_GraphSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
               child: Text(
-                'Pick the exercise to graph',
+                'Choose the exercise to graph',
                 style: theme.typography.body.xs.copyWith(
                   color: theme.colors.error,
                 ),
