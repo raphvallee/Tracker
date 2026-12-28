@@ -301,7 +301,9 @@ class _TabBar extends StatelessWidget {
                 BlocBuilder<WorkoutCubit, WorkoutState>(
                   buildWhen: (previous, current) =>
                       previous.isInProgress != current.isInProgress ||
-                      previous.startTime != current.startTime,
+                      previous.startTime != current.startTime ||
+                      previous.endTime != current.endTime ||
+                      previous.keepsEndTime != current.keepsEndTime,
                   builder: (context, state) {
                     // While a workout runs the tab shows its live time, from
                     // every tab; like any tab it is colored only when selected.
@@ -318,7 +320,11 @@ class _TabBar extends StatelessWidget {
                       label: _TabLabel(
                         start == null
                             ? const Text('Workout')
-                            : ElapsedClock(start: start),
+                            : ElapsedClock(
+                                start: start,
+                                keepsEnd: state.keepsEndTime,
+                                end: state.endTime,
+                              ),
                       ),
                       semanticsLabel: start == null
                           ? 'Workout'

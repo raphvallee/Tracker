@@ -195,7 +195,7 @@ class _FinishSheet extends StatelessWidget {
     sets: state.sets.map((set) => set.toWorkoutSet()),
     timed: timed,
     start: state.startTime ?? now,
-    end: now,
+    end: state.endTimeAt(now),
   );
   final logged = setCountsLabel(
     facts.workingSets,

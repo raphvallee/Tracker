@@ -124,6 +124,12 @@ void main() {
       reason: 'the added set was one of the two still open',
     );
     await cubit.endWorkout();
-    expect((await repo.sessions.getAll()).single.title, 'Heavy push');
+    final saved = (await repo.sessions.getAll()).single;
+    expect(saved.title, 'Heavy push');
+    expect(
+      saved.endTime,
+      sessions.single.endTime,
+      reason: 'nothing was logged since it was restored',
+    );
   });
 }

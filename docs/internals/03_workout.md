@@ -70,4 +70,5 @@ The rules are in [`personal_best.dart`](../../tracker/lib/domain/services/person
 - With anything logged a sheet always asks. Discarding is not on it, only in the overview's menu, and it asks nothing there: the workout can be brought back (below), so the tap is the decision.
 - What is logged or corrected while the save runs is saved with it: the workout only goes once the saved copy matches.
 - If saving fails, the workout stays the running one and says so. The gym factors are worked out again after the save, and a failure there never undoes it.
-- A saved or discarded workout can be brought back from History. Restoring takes the saved session out of History first, so saving it again cannot make a second one.
+- A saved or discarded workout can be brought back from History. Restoring runs the workout before its copy leaves History, so it is never in neither, and saving writes over that copy, so it is never there twice.
+- A finished workout that is restored keeps its end time, unless a set is logged after the restore: then it ends when it is saved. Otherwise bringing Monday's workout back on Thursday, to fix it, would store a three-day length. A set Undo puts back was logged before, so it does not count. The clocks and the finish sheet show the length that will be saved.
