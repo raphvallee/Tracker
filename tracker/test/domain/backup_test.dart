@@ -298,10 +298,14 @@ void main() {
     // A timed exercise's sets hold seconds, in their own column.
     expect(lines[4], contains(',Pec deck,1,working,82.5,,8,8,'));
 
-    // A name from a shared split is never a formula to a spreadsheet.
+    // A name from a shared split is never a formula to a spreadsheet, in a
+    // country where a semicolon starts a cell too.
     final hostile = _backup();
-    hostile.exercises.first.title = '=HYPERLINK(A1)';
-    expect(backupSetsCsv(hostile), contains(",'=HYPERLINK(A1),"));
+    hostile.exercises.first.title = '=HYPERLINK(A1); =A1;-1;up-down';
+    expect(
+      backupSetsCsv(hostile),
+      contains(",'=HYPERLINK(A1); '=A1;'-1;up-down,"),
+    );
   });
 
   test('half a character is replaced: Isar could never read it again', () {

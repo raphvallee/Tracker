@@ -13,6 +13,11 @@ const maxSharedSplits = 50;
 const maxSharedDays = 350;
 const maxSharedSets = 20000;
 
+/// The most sets of one shared day. A superset's page builds a row for each of
+/// its sets: with 6,000 of them, which fit in one QR code, it froze the app for
+/// half a minute.
+const maxSharedDaySets = 200;
+
 /// The most days in a split, rows in a day and planned sets in a row.
 const maxPlanDays = 60;
 const maxDayRows = 60;

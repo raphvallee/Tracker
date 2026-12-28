@@ -250,9 +250,12 @@ String backupSetsCsv(Backup backup) {
 
 /// [name] for a cell. A spreadsheet runs one that starts like a formula, and
 /// these names can come from a stranger's shared split: a leading apostrophe
-/// has it read as text.
-String? _sheetName(String? name) =>
-    name != null && name.startsWith(RegExp('[=+@＝＋－＠-]')) ? "'$name" : name;
+/// has it read as text. So does one after a semicolon, which starts a cell
+/// where the comma is the decimal point.
+String? _sheetName(String? name) => name?.replaceAllMapped(
+  RegExp(r'(^|;\s*)([=+@＝＋－＠-])'),
+  (start) => "${start[1]}'${start[2]}",
+);
 
 String _csvField(Object? value) {
   if (value == null) return '';
