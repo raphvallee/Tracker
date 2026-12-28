@@ -5,6 +5,7 @@ import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
@@ -21,6 +22,7 @@ Future<void> showReviewChangesSheet(
   required WorkoutSplit split,
   required Map<int, String> names,
   required Set<int> timed,
+  required Map<(int, int), String> variants,
 }) {
   return showFSheet<void>(
     context: context,
@@ -29,7 +31,12 @@ Future<void> showReviewChangesSheet(
     mainAxisMaxRatio: 0.9,
     builder: (sheetContext) => BlocProvider.value(
       value: context.read<SplitDraftsCubit>(),
-      child: _ReviewChanges(split: split, names: names, timed: timed),
+      child: _ReviewChanges(
+        split: split,
+        names: names,
+        timed: timed,
+        variants: variants,
+      ),
     ),
   );
 }
@@ -48,6 +55,7 @@ class _ReviewChanges extends StatefulWidget {
     required this.split,
     required this.names,
     required this.timed,
+    required this.variants,
   });
 
   final WorkoutSplit split;
@@ -55,6 +63,9 @@ class _ReviewChanges extends StatefulWidget {
 
   /// The exercises held for a time.
   final Set<int> timed;
+
+  /// What the exercises' variants are called ([variantNamesOf]).
+  final Map<(int, int), String> variants;
 
   @override
   State<_ReviewChanges> createState() => _ReviewChangesState();
@@ -123,6 +134,7 @@ class _ReviewChangesState extends State<_ReviewChanges> {
           entry.draft,
           nameOf: _nameOf,
           timed: widget.timed,
+          variants: widget.variants,
         );
         final problem = draftProblem(entry.draft);
         final groups = <String?, List<SplitChange>>{};

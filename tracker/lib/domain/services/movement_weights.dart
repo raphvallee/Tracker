@@ -41,7 +41,14 @@ class MovementWeights {
     final machines = <MovementMachine>[
       for (final exercise in byId.values) ...[
         for (final machine in exercise.machines)
-          (exerciseId: exercise.id, slot: (machineId: machine.id, gymId: null)),
+          if ((
+                exerciseId: exercise.id,
+                slot: (machineId: machine.id, gymId: null),
+              )
+                  // One that only stands for a variant shows once it was used.
+                  case final own
+              when machine.name.isNotEmpty || measured.uses.containsKey(own))
+            own,
         for (final machine in measured.uses.keys)
           if (machine.exerciseId == exercise.id &&
               machine.slot.machineId == null)
@@ -82,6 +89,22 @@ class MovementWeights {
 
   Exercise exerciseOf(MovementMachine machine) =>
       _exercises[machine.exerciseId]!;
+
+  /// The machines to convert to from [from], those of its exercise first:
+  /// they are the sure ones. Not the ones of another variant of it, which
+  /// never compare.
+  List<MovementMachine> targetsOf(MovementMachine from) {
+    final exercise = exerciseOf(from);
+    bool isOther(MovementMachine to) =>
+        exercise.variants.isNotEmpty &&
+        variantOf(exercise, from.slot)?.id != variantOf(exercise, to.slot)?.id;
+    return [
+      for (final to in machines)
+        if (to != from && to.exerciseId == from.exerciseId && !isOther(to)) to,
+      for (final to in machines)
+        if (to.exerciseId != from.exerciseId) to,
+    ];
+  }
 
   /// [kilograms] on [from] as kilograms on [to]; null while either is not
   /// measured. Two machines of one exercise go by its own factors, as they

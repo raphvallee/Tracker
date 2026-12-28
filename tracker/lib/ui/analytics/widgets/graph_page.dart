@@ -117,7 +117,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
       context,
       initial: _data.fitting(config),
       exercises: _data.exercises,
-      assisted: _data.assisted,
+      isAssisted: _data.isAssisted,
     );
     if (!mounted || result == null) return;
     _read.value = null;
@@ -126,12 +126,13 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
 
   Future<void> _delete(GraphConfig config) async {
     final settings = SettingsCubit.maybeOf(context);
+    final shown = _data.fitting(config);
     final confirmed = await showConfirmSheet(
       context,
       title: 'Delete graph?',
       message:
-          '${_data.exerciseName(config.exerciseId)} · '
-          '${graphMetricLabel(_data.fitting(config).metric, assisted: _data.assisted.contains(config.exerciseId))} leaves the Feed. You can add it '
+          '${_data.nameOf(config)} · '
+          '${graphMetricLabel(shown.metric, assisted: _data.isAssisted(shown.exerciseId, shown.variantId))} leaves the Feed. You can add it '
           'again with Add graph.',
       confirmLabel: 'Delete graph',
       cancelLabel: 'Keep graph',
@@ -189,7 +190,8 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
     final scope = series.comparison?.scope;
     final started = scope == GraphScope.block ? block?.start : null;
     final theme = context.theme;
-    final name = _data.exerciseName(config.exerciseId);
+    final name = _data.nameOf(config);
+    final variant = _data.variantName(config);
     final sessions = series.sessions.reversed.toList();
     final nothing =
         series.isEmpty &&
@@ -198,7 +200,11 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
     final unread = _failed && nothing && series.bestBefore == null;
     return CustomScrollView(
       slivers: <Widget>[
-        CustomAppBar(context, title: name, trailing: _menu(config)),
+        CustomAppBar(
+          context,
+          title: _data.exerciseName(config.exerciseId),
+          trailing: _menu(config),
+        ),
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
@@ -218,10 +224,13 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                     children: <Widget>[
                       Expanded(
                         child: Text(
-                          graphMetricLabel(
-                            series.metric,
-                            assisted: series.assisted,
-                          ),
+                          [
+                            graphMetricLabel(
+                              series.metric,
+                              assisted: series.assisted,
+                            ),
+                            ?variant,
+                          ].join(' on '),
                           style: theme.typography.body.sm.copyWith(
                             color: theme.colors.mutedForeground,
                           ),

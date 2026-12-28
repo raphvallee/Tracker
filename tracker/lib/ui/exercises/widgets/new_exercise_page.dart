@@ -296,7 +296,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
     setState(() => _saving = true);
     Exercise? duplicate;
     var locked = false;
-    List<ExerciseMachine>? machines;
+    Exercise? stored;
     final checked = await tryWrite(context, 'exercise-editor', () async {
       if (renamed) {
         duplicate = await repo?.exercises.getByTitle(
@@ -309,7 +309,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
       locked = flipped && await _checkLogged();
       // Its machines may have changed since this page was opened.
       if (widget.exercise case final saved? when !locked) {
-        machines = (await repo?.exercises.getById(saved.id))?.machines;
+        stored = await repo?.exercises.getById(saved.id);
       }
     });
     if (!mounted) return;
@@ -352,7 +352,8 @@ class _NewExercisePageState extends State<NewExercisePage> {
           : _equipment.toList()
       ..movementPatterns = _movements
       ..timed = _timed
-      ..machines = machines ?? widget.exercise?.machines ?? const [];
+      ..machines = (stored ?? widget.exercise)?.machines ?? const []
+      ..variants = (stored ?? widget.exercise)?.variants ?? const [];
     // Error-surfacing contract for writes (mirrors session_detail_page): a
     // failed save keeps the form open with the Save button restored, and the
     // failure is toasted once. Without this the _saving flag would never

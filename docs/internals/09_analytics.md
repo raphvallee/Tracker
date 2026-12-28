@@ -15,6 +15,7 @@ Every graph follows one exercise. A best weight or 1RM over all exercises would 
 - **All graphs share one range and one scope**, so two of them can be compared at a glance.
 - **Empty weeks and months are shown** as empty columns, but an average only counts the ones trained in.
 - **Machine and cable weights count as on the baseline machine at the home gym** ([gym factors](./06_gym-factors.md)). A set that cannot be brought there is left out, while its workout still counts as done. Everything else counts as logged.
+- **A graph follows one variant** of an exercise that has several, and names it. Without a choice it is the one done most.
 - **A workout's "lifted" total is as logged**, in the Feed, History and the finish sheet: it says what was moved that day. A volume graph compares days, so it counts home kilograms and can differ.
 - With a training block a graph carries two readings, the block's and every workout's. The setting says which one leads.
 

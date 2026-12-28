@@ -25,12 +25,16 @@ class AcrossGyms extends StatelessWidget {
     required this.exercise,
     required this.sessions,
     required this.gyms,
+    this.variantId,
     this.now,
   });
 
   final Exercise exercise;
   final List<WorkoutSession> sessions;
   final List<Gym> gyms;
+
+  /// The variant it is about, of an exercise that comes in some.
+  final int? variantId;
 
   final DateTime? now;
 
@@ -50,16 +54,19 @@ class AcrossGyms extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!showsFor(exercise, gyms)) return const SizedBox.shrink();
     final theme = context.theme;
-    final home = baselineSlotOf(exercise, gyms);
+    final home = baselineSlotOf(exercise, gyms, variantId: variantId);
     final place = machinePlaceOf(exercise, gyms, home);
     if (place == null) return const SizedBox.shrink();
-    final points = gymTrendOf(sessions, exercise, gyms);
+    final points = gymTrendOf(sessions, exercise, gyms, variantId: variantId);
     final shown = _lastYear(points, now ?? DateTime.now());
     final away = shown.where((point) => !point.onBaseline);
-    // A gym's machine that has a name is in the list of machines.
+    // A gym's machine that has a name is in the list of machines, and one of
+    // a variant in that of where it is done.
     final unnamed = [
-      for (final gym in gyms)
-        if (exercise.machines.every((machine) => machine.gymId != gym.id)) gym,
+      if (exercise.variants.isEmpty)
+        for (final gym in gyms)
+          if (exercise.machines.every((machine) => machine.gymId != gym.id))
+            gym,
     ];
     final chart = shown.length > 1 && away.isNotEmpty;
     if (!chart && unnamed.isEmpty) return const SizedBox.shrink();
@@ -70,7 +77,9 @@ class AcrossGyms extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(
-          exercise.machines.isEmpty ? 'Across gyms' : 'Across machines',
+          exercise.machines.isEmpty || exercise.variants.isNotEmpty
+              ? 'Across gyms'
+              : 'Across machines',
           style: theme.typography.body.md.copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),

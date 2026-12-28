@@ -43,6 +43,8 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
     );
     if (!yes) return;
     final changed = await repo.sessions.addGymWhereNone(gym.id);
+    // What stood for a variant without a gym stands there too.
+    final placed = await repo.exercises.placeVariantsAt(gym.id);
     unawaited(_refreshFactors(repo));
     if (!root.mounted) return;
     _offer = showFToast(
@@ -56,6 +58,7 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
           entry.dismiss();
           try {
             await repo.sessions.removeGym(gym.id, changed);
+            await repo.exercises.placeVariantsAt(gym.id, undo: placed);
           } catch (error, stackTrace) {
             AppLog.error('first-gym-undo', error, stackTrace);
             if (root.mounted) _say(root, 'Could not undo.');

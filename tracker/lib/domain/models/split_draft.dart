@@ -183,6 +183,7 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
     this.sets = const [],
     this.restSeconds,
     this.supersetWithNext = false,
+    this.variantId,
   }) : pattern = null;
 
   const ExerciseDraft.movement(
@@ -192,7 +193,8 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
        origin = null,
        reordered = false,
        restSeconds = null,
-       supersetWithNext = false;
+       supersetWithNext = false,
+       variantId = null;
 
   const ExerciseDraft._({
     required this.exerciseId,
@@ -202,6 +204,7 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
     this.sets = const [],
     this.restSeconds,
     this.supersetWithNext = false,
+    this.variantId,
   });
 
   factory ExerciseDraft.fromItem(
@@ -218,6 +221,7 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
     // As Save and the review read it, so a draft edited back equals its base.
     restSeconds: ownRest(item.restSeconds),
     supersetWithNext: item.supersetWithNext,
+    variantId: item.variantId,
   );
 
   factory ExerciseDraft.fromJson(Map<String, dynamic> json) => ExerciseDraft._(
@@ -233,6 +237,7 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
         : const [],
     restSeconds: json['restSeconds'] is int ? json['restSeconds'] as int : null,
     supersetWithNext: json['supersetWithNext'] == true,
+    variantId: json['variantId'] is int ? json['variantId'] as int : null,
   );
 
   /// The fixed exercise; null for a movement.
@@ -263,6 +268,9 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
   @override
   final bool supersetWithNext;
 
+  /// The exercise's variant to do it on; null for any.
+  final int? variantId;
+
   ExerciseDraft copyWith({List<SetTarget>? sets, bool? reordered}) =>
       ExerciseDraft._(
         exerciseId: exerciseId,
@@ -272,6 +280,7 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
         sets: sets ?? this.sets,
         restSeconds: restSeconds,
         supersetWithNext: supersetWithNext,
+        variantId: variantId,
       );
 
   @override
@@ -285,6 +294,7 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
           sets: sets,
           restSeconds: restSeconds,
           supersetWithNext: withNext,
+          variantId: variantId,
         );
 
   /// The exercise resting [seconds] after each set; null follows the
@@ -300,8 +310,21 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
       sets: sets,
       restSeconds: own(seconds),
       supersetWithNext: supersetWithNext,
+      variantId: variantId,
     );
   }
+
+  /// The exercise done on its variant [variantId]; null for any.
+  ExerciseDraft onVariant(int? variantId) => ExerciseDraft._(
+    exerciseId: exerciseId,
+    pattern: pattern,
+    origin: origin,
+    reordered: reordered,
+    sets: sets,
+    restSeconds: restSeconds,
+    supersetWithNext: supersetWithNext,
+    variantId: variantId,
+  );
 
   ExerciseDraft withSet(int index, SetTarget target) {
     if (index < 0 || index >= sets.length) return this;
@@ -356,6 +379,7 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
     'sets': [for (final set in sets) set.toJson()],
     'restSeconds': restSeconds,
     if (supersetWithNext) 'supersetWithNext': true,
+    'variantId': ?variantId,
   };
 
   @override
@@ -366,6 +390,7 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
       origin == other.origin &&
       restSeconds == other.restSeconds &&
       supersetWithNext == other.supersetWithNext &&
+      variantId == other.variantId &&
       _listEquals(sets, other.sets);
 
   @override
@@ -375,6 +400,7 @@ class ExerciseDraft implements SupersetRow<ExerciseDraft> {
     origin,
     restSeconds,
     supersetWithNext,
+    variantId,
     Object.hashAll(sets),
   );
 }
@@ -753,6 +779,7 @@ class SplitDraft {
               for (final (j, exercise) in day.exercises.indexed)
                 ExerciseItem(
                   exerciseId: exercise.exerciseId,
+                  variantId: exercise.variantId,
                   pattern: exercise.pattern,
                   order: j,
                   restSeconds: exercise.restSeconds,

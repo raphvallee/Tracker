@@ -52,7 +52,9 @@ String exerciseSubtitle(Exercise exercise) {
       muscleLabel(muscle).toLowerCase(),
   ]);
   return [
-    if (exercise.machines.length > 1)
+    if (exercise.variants.length > 1)
+      '${exercise.variants.length} variants'
+    else if (exercise.variants.isEmpty && exercise.machines.length > 1)
       '${exercise.machines.length} machines'
     else if (exercise.equipment.isNotEmpty)
       exercise.equipment.map((e) => e.displayName).join(', '),

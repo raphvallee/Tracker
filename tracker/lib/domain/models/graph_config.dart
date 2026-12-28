@@ -41,10 +41,14 @@ class GraphConfig {
   const GraphConfig({
     required this.exerciseId,
     this.metric = GraphMetric.best1rm,
+    this.variantId,
   });
 
   final int exerciseId;
   final GraphMetric metric;
+
+  /// The variant of the exercise it is about; null for the one done most.
+  final int? variantId;
 
   /// This graph, on the measure an exercise that is [timed], [assisted] or
   /// neither starts on when it cannot show the saved one (its kind changed
@@ -54,24 +58,27 @@ class GraphConfig {
       ? this
       : copyWith(metric: timed ? GraphMetric.longestHold : GraphMetric.best1rm);
 
-  GraphConfig copyWith({int? exerciseId, GraphMetric? metric}) => GraphConfig(
-    exerciseId: exerciseId ?? this.exerciseId,
+  GraphConfig copyWith({GraphMetric? metric}) => GraphConfig(
+    exerciseId: exerciseId,
     metric: metric ?? this.metric,
+    variantId: variantId,
   );
 
   Map<String, dynamic> toJson() => {
     'exerciseId': exerciseId,
     'metric': metric.name,
+    'variantId': ?variantId,
   };
 
   @override
   bool operator ==(Object other) =>
       other is GraphConfig &&
       exerciseId == other.exerciseId &&
-      metric == other.metric;
+      metric == other.metric &&
+      variantId == other.variantId;
 
   @override
-  int get hashCode => Object.hash(exerciseId, metric);
+  int get hashCode => Object.hash(exerciseId, metric, variantId);
 
   // ignore: sort_constructors_first
   factory GraphConfig.fromJson(Map<String, dynamic> json) {
@@ -85,6 +92,10 @@ class GraphConfig {
       exerciseId: exerciseId,
       metric:
           GraphMetric.values.asNameMap()[json['metric']] ?? GraphMetric.best1rm,
+      variantId: switch (json['variantId']) {
+        final int id => id,
+        _ => null,
+      },
     );
   }
 }

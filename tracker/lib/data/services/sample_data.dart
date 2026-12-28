@@ -67,6 +67,12 @@ const _supersetWithNext = {'Lat Pulldown'};
 /// The exercise the home gym has two machines for.
 const _twoMachines = 'Lat Pulldown';
 
+/// The press that ends the push day, done on two variants that share no
+/// weights: the 1RM of each, and the one the split asks for.
+const _press = 'Machine Chest Press';
+const _pressSets = 3;
+const _pressLifts = [_Lift(62, 84), _Lift(78, 106)];
+
 const _ppl = <(String, List<_Planned>)>[
   (
     'Push',
@@ -165,6 +171,26 @@ Future<SampleData> seedSampleData(
     gymId: home.id,
   );
 
+  final pressId = ids[_press]!;
+  final pressStackId = await repo.exercises.addMachine(
+    pressId,
+    name: 'Life Fitness',
+    loading: MachineLoading.stack,
+    gymId: home.id,
+  );
+  final convergingId = await repo.exercises.addVariant(
+    pressId,
+    name: 'Variant 2',
+  );
+  final pressPlatesId = await repo.exercises.addMachine(
+    pressId,
+    name: 'Hammer Strength',
+    loading: MachineLoading.plates,
+    gymId: home.id,
+    variantId: convergingId,
+  );
+  final pressAwayId = await repo.exercises.placeVariant(pressId, 1, away.id);
+
   WorkoutSplit split(
     String title,
     String about,
@@ -205,6 +231,19 @@ Future<SampleData> seedSampleData(
     ],
   );
   final ppl = split('Push Pull Legs', 'Five days a week', 0, _ppl);
+  final push = ppl.splitDays.first;
+  push.exercises = [
+    ...push.exercises,
+    ExerciseItem(
+      exerciseId: pressId,
+      order: push.exercises.length,
+      variantId: convergingId,
+      sets: [
+        for (var k = 0; k < _pressSets; k++)
+          PlannedSet(order: k, minReps: 8, maxReps: 10),
+      ],
+    ),
+  ];
   final upperLower = split('Upper Lower', 'Four days a week', 1, _upperLower);
   await repo.splits.put(ppl);
   await repo.splits.put(upperLower);
@@ -308,6 +347,37 @@ Future<SampleData> seedSampleData(
     // The away gym has no leg press. Dropped after the fact, so the random
     // numbers of everything else stay as they are; it ends its day.
     if (atAway) sets.removeWhere((set) => set.exerciseId == ids['Leg Press']);
+    if (title == _ppl.first.$1) {
+      // Its own random numbers too. The hotel has the first variant.
+      final own = math.Random(daysAgo);
+      final second = !atAway && daysAgo < 100 && daysAgo % 3 != 0;
+      final l = _pressLifts[second ? 1 : 0];
+      final oneRm = l.from + (l.to - l.from) * (1 - daysAgo / switchedAt);
+      final reps = 8 + own.nextInt(3);
+      final weight = round(
+        oneRm /
+            (1 + reps / 30) *
+            (0.95 + own.nextDouble() * 0.04) *
+            (atAway ? 1 / _awayFactorOf(_press) : 1),
+        l.step,
+      );
+      for (var s = 0; s < _pressSets; s++) {
+        sets.add(
+          WorkoutSet(
+            exerciseId: pressId,
+            machineId: atAway
+                ? pressAwayId
+                : second
+                ? pressPlatesId
+                : pressStackId,
+            weight: weight,
+            reps: (reps - s ~/ 2).toDouble(),
+            order: sets.length,
+            rpe: 7 + s * 0.5,
+          ),
+        );
+      }
+    }
     final length = Duration(minutes: 50 + random.nextInt(35));
     _spreadOver(sets, start, length);
     return WorkoutSession(

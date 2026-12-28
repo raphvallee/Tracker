@@ -162,10 +162,22 @@ String backupSetsCsv(Backup backup) {
     for (final e in backup.exercises)
       if (e.timed) e.id,
   };
-  final machines = {
-    for (final e in backup.exercises)
-      for (final machine in e.machines) (e.id, machine.id): machine.name,
-  };
+  final byId = {for (final e in backup.exercises) e.id: e};
+  // A machine without a name of its own only stands for its variant.
+  (String? machine, String? variant) doneOn(WorkoutSet set, int? gymId) {
+    final exercise = byId[set.exerciseId];
+    if (exercise == null) return (null, null);
+    final slot = machineSlotOf(
+      exercise,
+      machineId: set.machineId,
+      gymId: gymId,
+    );
+    return (
+      machineById(exercise, set.machineId)?.name,
+      variantOf(exercise, slot)?.name,
+    );
+  }
+
   final gyms = {for (final g in backup.gyms) g.id: g.name};
   final splits = {for (final s in backup.splits) s.id: s};
   final rows = <List<Object?>>[
@@ -189,6 +201,7 @@ String backupSetsCsv(Backup backup) {
       'note',
       'note_next_time',
       'machine',
+      'variant',
     ],
   ];
   final sessions = [...backup.sessions]
@@ -201,6 +214,7 @@ String backupSetsCsv(Backup backup) {
       for (final set in sets) (set.exerciseId, set.isWarmup),
     ]);
     for (final (i, set) in sets.indexed) {
+      final (machine, variant) = doneOn(set, session.gymId);
       rows.add([
         session.id,
         _localTime(session.startTime),
@@ -225,7 +239,8 @@ String backupSetsCsv(Backup backup) {
         set.restBeforeSeconds,
         set.note,
         set.noteNextTime,
-        machines[(set.exerciseId, set.machineId)],
+        machine,
+        variant,
       ]);
     }
   }
@@ -347,7 +362,8 @@ BackupMerge planBackupMerge(
       ..id = exerciseId++
       ..title = match.title
       // Matched with the gyms below.
-      ..machines = const [];
+      ..machines = const []
+      ..variants = const [];
     exerciseByKind[nameAndKind(match.title, copy.timed)] = copy.id;
     exerciseMap[exercise.id] = copy.id;
     newExercises.add(copy);
@@ -369,8 +385,39 @@ BackupMerge planBackupMerge(
   };
   final changed = <int>{};
   final machineMap = <(int, int), int>{};
+  final variantMap = <(int, int), int>{};
   for (final exercise in incoming.exercises) {
     final target = merged[exerciseMap[exercise.id]]!;
+    // A variant is the same one by its name. What is here without any is the
+    // first one, as when one is added by hand.
+    if (exercise.variants.isNotEmpty && target.variants.isEmpty) {
+      final unnamedAt = {
+        for (final session in current.sessions)
+          if (session.sets.any(
+            (set) => set.exerciseId == target.id && set.machineId == null,
+          ))
+            session.gymId,
+      };
+      if (target.machines.isNotEmpty || unnamedAt.isNotEmpty) {
+        startVariants(
+          target,
+          unnamedAt: [
+            for (final gymId in unnamedAt)
+              if (gymId != null || current.gyms.isEmpty) gymId,
+          ],
+        );
+      }
+      changed.add(target.id);
+    }
+    for (final variant in exercise.variants) {
+      final name = normalizedName(variant.name);
+      final found = target.variants
+          .where((other) => normalizedName(other.name) == name)
+          .firstOrNull;
+      if (found == null) changed.add(target.id);
+      variantMap[(exercise.id, variant.id)] =
+          found?.id ?? appendVariant(target, variant.name);
+    }
     // The one that stands for sets without a machine comes first: here it
     // takes over the ones at the same gym.
     for (final machine in [
@@ -379,11 +426,13 @@ BackupMerge planBackupMerge(
     ]) {
       // One whose gym is gone stays at a gym that is not there.
       final gym = machine.gymId == null ? null : gymMap[machine.gymId] ?? -1;
+      final variantId = variantMap[(exercise.id, machine.variantId)];
       final found = target.machines
           .where(
             (m) =>
                 m.gymId == gym &&
-                normalizedName(m.name) == normalizedName(machine.name),
+                normalizedName(m.name) == normalizedName(machine.name) &&
+                (m.name.isNotEmpty || m.variantId == variantId),
           )
           .firstOrNull;
       if (found != null) {
@@ -401,6 +450,7 @@ BackupMerge planBackupMerge(
             name: machine.name,
             loading: machine.loading,
             gymId: gym,
+            variantId: variantId,
             earlier: true,
           ),
         ];
@@ -412,13 +462,17 @@ BackupMerge planBackupMerge(
         name: machine.name,
         loading: machine.loading,
         gymId: gym,
-        earlierSets: current.sessions.any(
-          (session) =>
-              session.gymId == gym &&
-              session.sets.any(
-                (set) => set.exerciseId == target.id && set.machineId == null,
-              ),
-        ),
+        variantId: variantId,
+        earlierSets:
+            target.variants.isEmpty &&
+            current.sessions.any(
+              (session) =>
+                  session.gymId == gym &&
+                  session.sets.any(
+                    (set) =>
+                        set.exerciseId == target.id && set.machineId == null,
+                  ),
+            ),
       );
       target.machines = machines;
       machineMap[(exercise.id, machine.id)] = id;
@@ -470,7 +524,10 @@ BackupMerge planBackupMerge(
 
   final planned = [
     for (final split in incoming.splits)
-      (split: split, days: _remapDays(split.splitDays, exerciseMap)),
+      (
+        split: split,
+        days: _remapDays(split.splitDays, exerciseMap, variantMap),
+      ),
   ];
   bool samePlan(
     WorkoutSplit here,
@@ -837,6 +894,7 @@ int _minute(DateTime time) =>
 List<WorkoutSplitDay> _remapDays(
   List<WorkoutSplitDay> days,
   Map<int, int> exerciseMap,
+  Map<(int, int), int> variantMap,
 ) => [
   for (final day in days)
     WorkoutSplitDay(
@@ -849,6 +907,7 @@ List<WorkoutSplitDay> _remapDays(
           ExerciseItem(
             // Null for an exercise that is in no library: dropped below.
             exerciseId: exerciseMap[item.exerciseId],
+            variantId: variantMap[(item.exerciseId, item.variantId)],
             pattern: item.pattern,
             restSeconds: item.restSeconds,
             supersetWithNext: item.supersetWithNext,
@@ -888,7 +947,25 @@ Exercise _copyExercise(Exercise e) => Exercise(
   equipment: [...e.equipment],
   movementPatterns: [...e.movementPatterns],
   timed: e.timed,
-  machines: [...e.machines],
+  machines: [
+    for (final machine in e.machines)
+      ExerciseMachine(
+        id: machine.id,
+        name: machine.name,
+        loading: machine.loading,
+        gymId: machine.gymId,
+        variantId: machine.variantId,
+        earlier: machine.earlier,
+        isBaseline: machine.isBaseline,
+        factor: machine.factor,
+        samples: machine.samples,
+        spread: machine.spread,
+      ),
+  ],
+  variants: [
+    for (final variant in e.variants)
+      ExerciseVariant(id: variant.id, name: variant.name),
+  ],
 );
 
 // -- JSON ---------------------------------------------------------------------
@@ -962,8 +1039,12 @@ Map<String, dynamic> _exerciseJson(Exercise e) => {
         'name': m.name,
         'loading': m.loading?.name,
         'gymId': m.gymId,
+        'variantId': m.variantId,
         'earlier': m.earlier,
       },
+  ],
+  'variants': [
+    for (final v in e.variants) {'id': v.id, 'name': v.name},
   ],
 };
 
@@ -993,7 +1074,15 @@ Exercise _exerciseFrom(Object? json) {
           name: _clipped(m['name'], maxNameLength),
           loading: _enums([m['loading']], MachineLoading.values).firstOrNull,
           gymId: _intOrNull(m['gymId']),
+          variantId: _intOrNull(m['variantId']),
           earlier: _bool(m['earlier']),
+        ),
+    ],
+    variants: [
+      for (final v in _list(map['variants']).map(_map))
+        ExerciseVariant(
+          id: _int(v['id']),
+          name: _clipped(v['name'], maxNameLength),
         ),
     ],
   )..id = _int(map['id']);
@@ -1070,6 +1159,7 @@ Map<String, dynamic> _splitJson(WorkoutSplit s) => {
           for (final item in day.exercises)
             {
               'exerciseId': item.exerciseId,
+              'variantId': item.variantId,
               'movement': item.pattern?.name,
               'order': item.order,
               'restSeconds': item.restSeconds,
@@ -1119,6 +1209,9 @@ WorkoutSplit _splitFrom(Object? json) {
               ExerciseItem(
                 exerciseId: item['movement'] == null
                     ? _int(item['exerciseId'])
+                    : null,
+                variantId: item['movement'] == null
+                    ? _intOrNull(item['variantId'])
                     : null,
                 pattern: item['movement'] == null
                     ? null
@@ -1350,12 +1443,33 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
               'gymId': {
                 'type': ['integer', 'null'],
               },
+              'variantId': {
+                'type': ['integer', 'null'],
+                'description': 'The id of the variant it is.',
+              },
               'earlier': {
                 'type': 'boolean',
                 'description':
                     'Whether it also stands for the sets logged at its gym '
                     'without a machine.',
               },
+            },
+          },
+        },
+        'variants': {
+          'type': 'array',
+          'description':
+              'The ways it moves that are told apart by feel: weights never '
+              'compare between two of them. Absent means none.',
+          'items': {
+            'type': 'object',
+            'required': ['id', 'name'],
+            'properties': {
+              'id': {
+                'type': 'integer',
+                'description': 'Unique within the exercise.',
+              },
+              'name': {'type': 'string'},
             },
           },
         },
@@ -1472,6 +1586,12 @@ final String backupJsonSchema = const JsonEncoder.withIndent('  ').convert({
                   'required': ['exerciseId', 'movement', 'order', 'sets'],
                   'properties': {
                     'exerciseId': {
+                      'type': ['integer', 'null'],
+                    },
+                    'variantId': {
+                      'description':
+                          'The variant of the exercise to do it on. Null or '
+                          'absent for any.',
                       'type': ['integer', 'null'],
                     },
                     'movement': {

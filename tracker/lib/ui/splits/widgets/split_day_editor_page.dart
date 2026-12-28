@@ -11,6 +11,8 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
@@ -33,6 +35,8 @@ import 'package:tracker/ui/core/ui/rest_sheet.dart';
 import 'package:tracker/ui/core/ui/slide_scope.dart';
 import 'package:tracker/ui/core/ui/superset_frame.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
+import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
+import 'package:tracker/ui/exercises/widgets/variant_sheet.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/widgets/rest_time.dart';
@@ -75,6 +79,10 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
 
   /// Exercises held for a time: their set targets are seconds.
   Set<int> _timed = const {};
+
+  /// The exercises that come in variants, by id, and what those are called.
+  Map<int, Exercise> _varied = const {};
+  Map<(int, int), String> _variants = const {};
   final _title = TextEditingController();
   final _description = TextEditingController();
   bool _titleFocused = false;
@@ -142,6 +150,12 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
       for (final exercise in exercises)
         if (exercise.timed) exercise.id,
     };
+    _varied = {
+      for (final exercise in exercises)
+        if (exercise.variants.isNotEmpty && convertsAcrossGyms(exercise))
+          exercise.id: exercise,
+    };
+    _variants = variantNamesOf(_varied.values);
   }
 
   @override
@@ -256,6 +270,42 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     item.nameWith(_nameOf),
     (day) => day.updateExercise(index, change),
   );
+
+  /// Asks which variant [item], at [index] in the day, is done on.
+  Future<void> _pickVariant(int index, ExerciseDraft item) async {
+    final exercise = _varied[item.exerciseId];
+    if (exercise == null) return;
+    final options = [
+      const VariantOption(
+        variantId: null,
+        title: anyVariantName,
+        detail: 'Opens on the one you last used at that gym',
+      ),
+      ...await variantsWithLastTime(context, exercise),
+    ];
+    if (!mounted) return;
+    final picked = await showVariantSheet(
+      context,
+      exercise: exercise,
+      options: options,
+      selected: options.firstWhere(
+        (option) =>
+            option.variantId == variantById(exercise, item.variantId)?.id,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    // A new one is not in what was last read.
+    if (RepositoryScope.maybeOf(context) case final repo?) {
+      _readExercises(repo);
+    }
+    if (picked.variantId == item.variantId) return;
+    _editExercise(
+      'Variant changed',
+      item,
+      index,
+      (item) => item.onVariant(picked.variantId),
+    );
+  }
 
   String _nameOf(int id) => _names[id] ?? unknownExerciseName;
 
@@ -528,7 +578,13 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           return const SizedBox.shrink();
         }
         final base = drafts.baseOf(saved, fallback: fallback);
-        final diff = diffSplit(base, draft, nameOf: _nameOf, timed: _timed);
+        final diff = diffSplit(
+          base,
+          draft,
+          nameOf: _nameOf,
+          timed: _timed,
+          variants: _variants,
+        );
         final day = draft.days[widget.dayIndex];
         final page = Stack(
           children: <Widget>[
@@ -855,6 +911,8 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         diff.isChangedSet(widget.dayIndex, k, set),
     ];
     final superset = _supersetMove(day, k, runs);
+    final varied = _varied.containsKey(exercise.exerciseId);
+    final variant = _variants[(exercise.exerciseId, exercise.variantId)];
     final surface = context.theme.colors.background;
     // Callbacks only hold what is listed here, and read the rest when they
     // are called.
@@ -871,6 +929,8 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         defaultRest,
         index,
         superset,
+        varied,
+        variant,
         surface,
         ...changedSets,
       ],
@@ -891,6 +951,12 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
           superset: superset == null
               ? null
               : _supersetAction(k, name, superset),
+          variant: !varied
+              ? null
+              : _VariantBadge(
+                  variant: variant,
+                  onPress: () => _pickVariant(k, exercise),
+                ),
           onSet: (set) => _editSet(k, set),
           onAddSet: () => exercise.isFull
               ? _full('An exercise holds at most $maxRowSets sets.')
@@ -1128,6 +1194,7 @@ class _ExercisePlan extends StatelessWidget {
     required this.setsLater,
     required this.onRest,
     required this.superset,
+    required this.variant,
     required this.onSet,
     required this.onAddSet,
     required this.onRemove,
@@ -1159,6 +1226,9 @@ class _ExercisePlan extends StatelessWidget {
 
   /// Makes a superset of it, or takes it out of one.
   final MenuAction? superset;
+
+  /// Which variant it is done on; null for one that has none.
+  final _VariantBadge? variant;
   final void Function(int set) onSet;
   final VoidCallback onAddSet;
   final VoidCallback onRemove;
@@ -1169,7 +1239,6 @@ class _ExercisePlan extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.theme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -1179,25 +1248,14 @@ class _ExercisePlan extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: MovementFigure(pattern, size: 40),
-              )
-            else
-              SizedBox(
-                width: 20,
-                child: Text(
-                  '${index + 1}',
-                  style: theme.typography.body.xs.copyWith(
-                    color: theme.colors.mutedForeground,
-                  ),
-                ),
               ),
             Expanded(
               child: _NameAndRest(
+                number: exercise.pattern == null ? index + 1 : null,
                 name: name,
-                tag: isNew
-                    ? 'New'
-                    : isEdited
-                    ? 'Edited'
-                    : null,
+                variant: variant,
+                isNew: isNew,
+                isEdited: isEdited,
                 rest: switch ((defaultRest, onRest)) {
                   (final int fallback, final VoidCallback onPress) =>
                     _RestBadge(
@@ -1249,19 +1307,112 @@ class _ExercisePlan extends StatelessWidget {
   }
 }
 
-/// An exercise's name and tag, then its rest beside the menu: the timer
-/// and the time while both fit beside the name on one line, the timer alone
-/// once the name needs the room.
+/// The variant an exercise is done on, right of its name: grey while any will
+/// do, in ink once one is asked for. The tag beside it says a change is not
+/// saved. A tap changes it.
+class _VariantBadge extends StatelessWidget {
+  const _VariantBadge({
+    required this.variant,
+    required this.onPress,
+    this.under = false,
+  });
+
+  /// Null for any.
+  final String? variant;
+  final VoidCallback onPress;
+
+  /// Under the name, whose start its icon lines up with.
+  final bool under;
+
+  _VariantBadge underName() =>
+      _VariantBadge(variant: variant, onPress: onPress, under: true);
+
+  String get _label => variant ?? 'Any';
+
+  static TextStyle _style(BuildContext context) =>
+      context.theme.typography.body.xs.copyWith(fontWeight: FontWeight.w600);
+
+  double fullWidth(
+    BuildContext context,
+    double Function(String text, TextStyle style) widthOf,
+  ) =>
+      _RestBadge._padding +
+      _RestBadge._iconSize +
+      _RestBadge._iconGap +
+      widthOf(_label, _style(context));
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    return FTappable(
+      semanticsLabel: '${variant ?? anyVariantName}, change the variant',
+      onPress: onPress,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: _RestBadge._target,
+          minHeight: _RestBadge._target,
+        ),
+        child: Padding(
+          padding: EdgeInsets.only(left: under ? 0 : _RestBadge._padding),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                machineIcon,
+                size: _RestBadge._iconSize,
+                color: colors.mutedForeground,
+              ),
+              const SizedBox(width: _RestBadge._iconGap),
+              Flexible(
+                child: Text(
+                  _label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _style(context).copyWith(
+                    color: variant == null
+                        ? colors.mutedForeground
+                        : colors.foreground,
+                    fontWeight: variant == null
+                        ? FontWeight.w500
+                        : FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An exercise's number, name, variant and tag, then its rest beside the menu.
+/// The number stays on the first line, whatever goes under the name. What
+/// does not fit on one line gives way in turn: the rest's time, the tag, and
+/// the variant, which goes under a long name.
 class _NameAndRest extends StatelessWidget {
-  const _NameAndRest({required this.name, required this.tag, this.rest});
+  const _NameAndRest({
+    required this.number,
+    required this.name,
+    required this.variant,
+    required this.isNew,
+    required this.isEdited,
+    this.rest,
+  });
 
+  /// Null for a movement, which has its figure there.
+  final int? number;
   final String name;
+  final _VariantBadge? variant;
 
-  /// "New" or "Edited".
-  final String? tag;
+  /// Only said to a screen reader, like [isEdited]: the card's outline shows
+  /// it.
+  final bool isNew;
+  final bool isEdited;
   final _RestBadge? rest;
 
   static const _gap = 6.0;
+  static const _numberWidth = 20.0;
 
   @override
   Widget build(BuildContext context) {
@@ -1269,17 +1420,55 @@ class _NameAndRest extends StatelessWidget {
     final nameStyle = theme.typography.body.sm.copyWith(
       fontWeight: FontWeight.w600,
     );
-    final tag = this.tag;
-    final title = Wrap(
+    final variant = this.variant;
+    final rest = this.rest;
+    // Centered on the first line, which is as high as the name, or as a
+    // variant beside it.
+    Widget numbered(Widget child, {double height = 0}) {
+      if (number == null) return child;
+      final painter = TextPainter(
+        text: TextSpan(text: name, style: nameStyle),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      );
+      final line = painter.preferredLineHeight;
+      painter.dispose();
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Container(
+            width: _numberWidth,
+            height: math.max(line, height),
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              '$number',
+              style: theme.typography.body.xs.copyWith(
+                color: theme.colors.mutedForeground,
+              ),
+            ),
+          ),
+          Expanded(child: child),
+        ],
+      );
+    }
+
+    Widget line([_VariantBadge? variant]) => Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: _gap,
       children: <Widget>[
-        Text(name, style: nameStyle),
-        if (tag != null) DraftTag(tag),
+        Text(
+          name,
+          style: nameStyle,
+          semanticsLabel: isNew
+              ? '$name, new'
+              : isEdited
+              ? '$name, edited'
+              : null,
+        ),
+        ?variant,
       ],
     );
-    final rest = this.rest;
-    if (rest == null) return title;
+    if (rest == null && variant == null) return numbered(line());
     return LayoutBuilder(
       builder: (context, constraints) {
         double widthOf(String text, TextStyle style) {
@@ -1294,19 +1483,37 @@ class _NameAndRest extends StatelessWidget {
           return width;
         }
 
-        var needed =
+        final width =
+            constraints.maxWidth - (number == null ? 0 : _numberWidth);
+        final beside =
             widthOf(name, nameStyle) +
-            _RestBadge.fullWidth(context, rest.seconds, widthOf);
-        if (tag != null) {
-          needed +=
-              _gap +
-              DraftTag.horizontalPadding * 2 +
-              widthOf(tag, DraftTag.textStyle(context));
+            (variant == null ? 0 : _gap + variant.fullWidth(context, widthOf));
+        final room = width - (rest == null ? 0 : _RestBadge._target);
+        final Widget title;
+        if (variant == null || beside <= room) {
+          title = numbered(
+            line(variant),
+            height: variant == null ? 0 : _RestBadge._target,
+          );
+        } else {
+          title = Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: numbered(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[line(), variant.underName()],
+              ),
+            ),
+          );
         }
+        if (rest == null) return title;
         return Row(
           children: <Widget>[
             Expanded(child: title),
-            rest.withTime(needed <= constraints.maxWidth),
+            rest.withTime(
+              beside + _RestBadge.fullWidth(context, rest.seconds, widthOf) <=
+                  width,
+            ),
           ],
         );
       },

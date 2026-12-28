@@ -10,6 +10,7 @@ import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/session_summary.dart';
@@ -238,7 +239,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
                         name: _nameOf(group.exerciseId),
                         machines: machinesUsedLabel(
                           _exercises[group.exerciseId],
-                          group.sets.map((set) => set.machineId),
+                          _machinesOf(group),
                         ),
                         group: group,
                         record: records[group.exerciseId],
@@ -262,6 +263,22 @@ class _SessionDetailPageState extends State<SessionDetailPage>
   }
 
   /// About how tall [group] is with its sets shown, and never more.
+  /// The machines [group]'s sets were done on. A set without one names its
+  /// variant by the gym, where somebody said which that is.
+  List<int?> _machinesOf(ExerciseSets group) {
+    final exercise = _exercises[group.exerciseId];
+    return [
+      for (final set in group.sets)
+        exercise == null || exercise.variants.isEmpty
+            ? set.machineId
+            : machineSlotOf(
+                exercise,
+                machineId: set.machineId,
+                gymId: _session.gymId,
+              ).machineId,
+    ];
+  }
+
   static double _heightOf(ExerciseSets group) => 44 + 30.0 * group.sets.length;
 
   /// The frame each of [groups] is built in as the page opens: the first

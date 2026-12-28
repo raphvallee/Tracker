@@ -41,6 +41,7 @@ import 'hold_clock.dart';
 import 'gym_picker.dart';
 import 'personal_best.dart';
 import 'plan_bar.dart';
+import 'start_workout.dart';
 import 'swap_exercise.dart';
 import 'swap_parts.dart';
 import 'workout_dock.dart';
@@ -232,7 +233,7 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
           settingsOf(context, DisplaySetting.prefillSets)?.prefillSets ?? true;
       // The set the page opens on rides on the side: "Set 3".
       return _WithPrevious(
-        exerciseId: upNext.exercise.exerciseId,
+        exercise: upNext.exercise,
         builder: (context, atGym) => AccentButton(
           large: true,
           label: upNext.exercise.isOpen
@@ -452,7 +453,8 @@ class _Header extends StatelessWidget {
       currentId: cubit.state.gymId,
       oneWorkoutOnly: true,
     );
-    if (picked is Gym) cubit.setGym(picked);
+    if (picked is! Gym || !context.mounted) return;
+    await moveWorkoutTo(context, picked);
   }
 
   Future<void> _discard(BuildContext context) async {
@@ -798,7 +800,7 @@ class _EntryTile extends StatelessWidget {
       // What it asks for, and what it did last time: enough to go and load
       // the bar before its turn.
       subtitle = _WithPrevious(
-        exerciseId: entry.exercise.exerciseId,
+        exercise: entry.exercise,
         builder: (context, atGym) {
           final timed = atGym?.exercise?.timed ?? false;
           final top = entry.sets.isEmpty
@@ -1040,18 +1042,20 @@ String? _nextSetName(WorkoutEntry entry, PreviousPerformance? previous) {
   return 'Set ${entry.workingLogged + 1}';
 }
 
-/// Builds with what [exerciseId] did last time as it reads at the
-/// workout's gym ([WithExerciseAtGym]): null until it loads.
+/// Builds with what [exercise] did last time as it reads at the workout's
+/// gym ([WithExerciseAtGym]): null until it loads.
 class _WithPrevious extends StatelessWidget {
-  const _WithPrevious({required this.exerciseId, required this.builder});
+  const _WithPrevious({required this.exercise, required this.builder});
 
-  final int exerciseId;
+  final PlanExercise exercise;
   final Widget Function(BuildContext context, ExerciseAtGym? atGym) builder;
 
   @override
   Widget build(BuildContext context) => WithExerciseAtGym(
-    exerciseId: exerciseId,
+    exerciseId: exercise.exerciseId,
     gymId: context.select((WorkoutCubit cubit) => cubit.state.gymId),
+    machineId: exercise.machineId,
+    plannedVariant: exercise.plannedVariant,
     builder: builder,
   );
 }
@@ -1069,7 +1073,7 @@ class _NextSet extends StatelessWidget {
     final prefill =
         settingsOf(context, DisplaySetting.prefillSets)?.prefillSets ?? true;
     return _WithPrevious(
-      exerciseId: entry.exercise.exerciseId,
+      exercise: entry.exercise,
       builder: (context, atGym) {
         final loaded = atGym?.beside(entry.exercise);
         final index = entry.sets.length;

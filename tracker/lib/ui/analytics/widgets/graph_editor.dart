@@ -2,11 +2,14 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/graph_config.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
+import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/exercises/widgets/variant_sheet.dart';
 
 /// The sheet that adds or edits a graph: which exercise, and what to
 /// measure. The graph names itself from both, and the range lives on the
@@ -16,11 +19,14 @@ abstract final class GraphEditor {
     BuildContext context, {
     GraphConfig? initial,
     required List<Exercise> exercises,
-    Set<int> assisted = const {},
+    bool Function(int exerciseId, int? variantId)? isAssisted,
   }) => showEditSheet<GraphConfig>(
     context,
-    builder: (_) =>
-        _GraphSheet(initial: initial, exercises: exercises, assisted: assisted),
+    builder: (_) => _GraphSheet(
+      initial: initial,
+      exercises: exercises,
+      isAssisted: isAssisted,
+    ),
   );
 }
 
@@ -28,14 +34,14 @@ class _GraphSheet extends StatefulWidget {
   const _GraphSheet({
     this.initial,
     required this.exercises,
-    required this.assisted,
+    required this.isAssisted,
   });
 
   final GraphConfig? initial;
   final List<Exercise> exercises;
 
-  /// The exercises only ever done with help.
-  final Set<int> assisted;
+  /// Whether an exercise, or its variant, was only ever done with help.
+  final bool Function(int exerciseId, int? variantId)? isAssisted;
 
   @override
   State<_GraphSheet> createState() => _GraphSheetState();
@@ -44,8 +50,18 @@ class _GraphSheet extends StatefulWidget {
 class _GraphSheetState extends State<_GraphSheet> {
   late Exercise? _exercise = _exerciseOf(widget.initial?.exerciseId);
   late GraphMetric _metric = widget.initial?.metric ?? GraphMetric.best1rm;
+  late int? _variantId = _variantIn(_exercise, widget.initial?.variantId);
   bool _missingExercise = false;
   bool _picking = false;
+
+  /// [id], or the first of [exercise]'s variants; null when there is nothing
+  /// to choose.
+  static int? _variantIn(Exercise? exercise, int? id) =>
+      exercise == null ||
+          exercise.variants.length < 2 ||
+          !convertsAcrossGyms(exercise)
+      ? null
+      : (variantById(exercise, id) ?? exercise.variants.first).id;
 
   Exercise? _exerciseOf(int? id) {
     for (final exercise in widget.exercises) {
@@ -64,20 +80,45 @@ class _GraphSheetState extends State<_GraphSheet> {
       );
       if (!mounted || picked == null) return;
       setState(() {
+        if (picked.id != _exercise?.id) _variantId = _variantIn(picked, null);
         _exercise = picked;
         _missingExercise = false;
-        // A timed exercise has its own measure, and only that one.
-        _metric = GraphConfig(exerciseId: picked.id, metric: _metric)
-            .fitting(
-              timed: picked.timed,
-              assisted: widget.assisted.contains(picked.id),
-            )
-            .metric;
+        _fitMetric(picked);
       });
     } finally {
       _picking = false;
     }
   }
+
+  Future<void> _pickVariant(Exercise exercise) async {
+    final options = await variantsWithLastTime(context, exercise);
+    if (!mounted) return;
+    final picked = await showVariantSheet(
+      context,
+      exercise: exercise,
+      options: options,
+      selected: options
+          .where((option) => option.variantId == _variantId)
+          .firstOrNull,
+      adds: false,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _variantId = picked.variantId;
+      _fitMetric(exercise);
+    });
+  }
+
+  bool _isAssisted(Exercise? exercise) =>
+      exercise != null &&
+      (widget.isAssisted?.call(exercise.id, _variantId) ?? false);
+
+  /// A timed exercise has its own measure, and only that one; an assisted one
+  /// has no volume.
+  void _fitMetric(Exercise exercise) => _metric = GraphConfig(
+    exerciseId: exercise.id,
+    metric: _metric,
+  ).fitting(timed: exercise.timed, assisted: _isAssisted(exercise)).metric;
 
   void _save() {
     final exercise = _exercise;
@@ -85,15 +126,20 @@ class _GraphSheetState extends State<_GraphSheet> {
       setState(() => _missingExercise = true);
       return;
     }
-    Navigator.of(context)
-        .pop(GraphConfig(exerciseId: exercise.id, metric: _metric));
+    Navigator.of(context).pop(
+      GraphConfig(
+        exerciseId: exercise.id,
+        metric: _metric,
+        variantId: _variantId,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final adding = widget.initial == null;
-    final assisted = widget.assisted.contains(_exercise?.id);
+    final assisted = _isAssisted(_exercise);
     return EditSheet(
       title: adding ? 'Add graph' : 'Edit graph',
       actionLabel: adding ? 'Add graph' : 'Save',
@@ -114,6 +160,16 @@ class _GraphSheetState extends State<_GraphSheet> {
                 suffix: const Icon(FLucideIcons.chevronRight),
                 onPress: _pickExercise,
               ),
+              if (_exercise case final exercise? when _variantId != null)
+                FItem(
+                  title: const Text('Variant'),
+                  details: Text(
+                    variantById(exercise, _variantId)?.name ?? '',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  suffix: const Icon(FLucideIcons.chevronRight),
+                  onPress: () => _pickVariant(exercise),
+                ),
             ],
           ),
           if (_missingExercise)
