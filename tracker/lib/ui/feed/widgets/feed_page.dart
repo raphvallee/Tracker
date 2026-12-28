@@ -171,9 +171,8 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
               }),
               if (failed)
                 LoadError(
-                  message: data == null
-                      ? 'Could not load analytics.'
-                      : 'Could not refresh analytics.',
+                  what: 'analytics',
+                  stale: data != null,
                   onRetry: _loadAnalyticsData,
                 ),
               if (failed && data != null) const SizedBox(height: 12),
@@ -326,9 +325,8 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
           child: _column(
             EdgeInsets.fromLTRB(16, 0, 16, state.sessions.isEmpty ? 0 : 12),
             LoadError(
-              message: state.sessions.isEmpty
-                  ? 'Could not load recent activity.'
-                  : 'Could not refresh recent activity.',
+              what: 'recent activity',
+              stale: state.sessions.isNotEmpty,
               onRetry: () => _cubit?.retry(),
             ),
           ),

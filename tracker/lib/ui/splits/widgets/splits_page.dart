@@ -115,7 +115,7 @@ class _SplitsPageState extends State<SplitsPage>
       _visits = const [];
       return;
     }
-    _watchSplits(repo);
+    unawaited(_watchSplits(repo));
     _subscriptions
       ..add(
         repo.exercises.watchAll().listen(
@@ -142,25 +142,35 @@ class _SplitsPageState extends State<SplitsPage>
     _loadVisits();
   }
 
-  void _watchSplits(TrackerRepository repo) {
+  /// Done once the first read has worked or failed.
+  Future<void> _watchSplits(TrackerRepository repo) {
+    final first = Completer<void>();
+    void answered() {
+      if (!first.isCompleted) first.complete();
+    }
+
     unawaited(_splitsSubscription?.cancel());
     _splitsSubscription = repo.splits.watchAll().listen(
-      (splits) => setWhenSeen(() {
-        _splits = [...splits]..sort((a, b) => a.order.compareTo(b.order));
-        _splitsFailed = false;
-      }),
+      (splits) {
+        setWhenSeen(() {
+          _splits = [...splits]..sort((a, b) => a.order.compareTo(b.order));
+          _splitsFailed = false;
+        });
+        answered();
+      },
       onError: (Object error, StackTrace stackTrace) {
         AppLog.error('splits', error, stackTrace);
         if (mounted) setWhenSeen(() => _splitsFailed = true);
+        answered();
       },
     );
+    return first.future;
   }
 
-  void _retry() {
+  Future<void> _retry() async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
-    _watchSplits(repo);
-    unawaited(_loadVisits());
+    await (_watchSplits(repo), _loadVisits()).wait;
   }
 
   Future<void> _loadVisits() async {
@@ -288,10 +298,7 @@ class _SplitsPageState extends State<SplitsPage>
               child:
                   (_splitsFailed && splits == null) ||
                       (_visitsFailed && visits == null)
-                  ? LoadError(
-                      message: 'Could not load your splits.',
-                      onRetry: _retry,
-                    )
+                  ? LoadError(what: 'your splits', onRetry: _retry)
                   : splits == null || visits == null
                   ? const SizedBox.shrink()
                   : splits.isEmpty
