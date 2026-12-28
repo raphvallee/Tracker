@@ -262,7 +262,7 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                         ),
                       if (data.hasFreeWorkouts)
                         _Choice(
-                          label: 'No split',
+                          label: 'Free workout',
                           selected: _filter.splitIds.contains(null),
                           onPress: () => _toggleSplit(null),
                         ),

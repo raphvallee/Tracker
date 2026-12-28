@@ -93,7 +93,7 @@ List<String> dayNamesOf(HistoryFilter filter, HistorySearchData data) => [
 /// The filter read back as one sentence, starting with how many workouts
 /// it shows and, with a search typed, what it was read as: "9 workouts
 /// matching Squat, from Push Pull Legs, on Tuesdays and Fridays, lasting 1 h
-/// or more."
+/// or more." With only free workouts shown it starts "9 free workouts".
 List<SummaryPiece> filterSummary(
   HistoryFilter filter,
   HistorySearchData data,
@@ -101,8 +101,20 @@ List<SummaryPiece> filterSummary(
   required int count,
   String? matching,
 }) {
+  final splitNames = [
+    for (final split in data.splits)
+      if (filter.splitIds.contains(split.id)) split.name,
+  ];
+  final free = filter.splitIds.contains(null);
   final pieces = <SummaryPiece>[
-    (text: count == 1 ? '1 workout' : '$count workouts', part: null),
+    if (free && splitNames.isEmpty) ...[
+      (text: '$count ', part: null),
+      (
+        text: count == 1 ? 'free workout' : 'free workouts',
+        part: FilterPart.split,
+      ),
+    ] else
+      (text: count == 1 ? '1 workout' : '$count workouts', part: null),
     if (matching != null && matching.isNotEmpty)
       (text: ' matching $matching', part: null),
   ];
@@ -114,23 +126,12 @@ List<SummaryPiece> filterSummary(
       ..add((text: words, part: part));
   }
 
-  if (filter.splitIds.isNotEmpty) {
-    final names = [
-      for (final split in data.splits)
-        if (filter.splitIds.contains(split.id)) split.name,
-    ];
-    final free = filter.splitIds.contains(null);
-    if (names.isEmpty && free) {
-      pieces
-        ..add((text: pieces.length == lead ? ' ' : ', ', part: null))
-        ..add((text: 'without a split', part: FilterPart.split));
-    } else {
-      add(
-        'from',
-        joinWords([...names, if (free) 'no split'], 'or'),
-        FilterPart.split,
-      );
-    }
+  if (splitNames.isNotEmpty) {
+    add(
+      'from',
+      joinWords([...splitNames, if (free) 'free workouts'], 'or'),
+      FilterPart.split,
+    );
   }
   if (filter.days.isNotEmpty) {
     final names = dayNamesOf(filter, data);

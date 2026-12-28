@@ -134,7 +134,7 @@ class HistorySearchData {
   /// Splits trained from, in the Splits tab's order.
   final List<SplitOption> splits;
 
-  /// Whether some workout was started without a split.
+  /// Whether some workout was a free one, started without a split.
   final bool hasFreeWorkouts;
 
   /// Whether some workout was at no gym on the list ("Other gym").
