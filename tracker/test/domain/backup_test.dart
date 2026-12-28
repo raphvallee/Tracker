@@ -1092,15 +1092,13 @@ void main() {
       );
       expect(again.questions.single.pick, ImportPick.mine);
       expect(again.isEmpty, isTrue);
-      // Left out, the second one does not come in its place.
-      expect(
-        plan(
-          const ImportChoices().withLeftOut([push], leftOut: true),
-          incoming,
-          phone(const []),
-        ).splits,
-        isEmpty,
-      );
+      // Left out, the second one does not come in its place. Both are known
+      // all the same when the split is here, a machine chosen since.
+      final leftOut = const ImportChoices().withLeftOut([push], leftOut: true);
+      expect(plan(leftOut, incoming, phone(const [])).splits, isEmpty);
+      final here = split([2]);
+      here.splitDays.single.exercises.single.variantId = 7;
+      expect(plan(leftOut, incoming, phone([here])).splitIds, {1: 1, 4: 1});
     });
 
     test('left out, an exercise is not merged by a split without it', () {
@@ -1134,6 +1132,34 @@ void main() {
       expect(merge.changedSplits, hasLength(1));
       expect(merge.changedExercises, isEmpty);
       expect(merge.needed, {(kind: ImportKind.exercise, id: 2)});
+      // Nor does a line of the split show the name typed for it.
+      final split = merge.questions.whereType<SplitQuestion>().single;
+      expect(split.comparison.lines.map((line) => line.label), [
+        'Push, Fly',
+        'Push, Dumbbell Press',
+      ]);
+    });
+
+    test('left out, an exercise takes nothing from the one it is not', () {
+      Backup library(List<Exercise> exercises) => Backup(
+        exportedAt: DateTime.utc(2026, 11, 20),
+        exercises: exercises,
+        gyms: const [],
+        splits: const [],
+        sessions: const [],
+      );
+      final merge = plan(
+        const ImportChoices().withPick([press], ImportPick.merge).withLeftOut([
+          press,
+        ], leftOut: true),
+        library([
+          _exercise(1, 'Plank-2', timed: true),
+          _exercise(2, 'Plank', timed: true)
+            ..machines = [ExerciseMachine(id: 1, name: 'Mat')],
+        ]),
+        library([_exercise(1, 'Plank'), _exercise(2, 'Plank 2', timed: true)]),
+      );
+      expect(merge.changedExercises.single.machines.single.name, 'Mat');
     });
 
     test('kept apart, its sets are not missing in the workout here', () {
@@ -1153,6 +1179,72 @@ void main() {
       );
       expect(again.questions, isEmpty);
       expect(again.isEmpty, isTrue);
+    });
+
+    test('a set is not offered twice under another exercise', () {
+      Backup phone(
+        Map<int, String> names,
+        List<(int exercise, double weight)> sets,
+      ) => Backup(
+        exportedAt: DateTime.utc(2026, 11, 20),
+        exercises: [
+          for (final MapEntry(key: id, value: name) in names.entries)
+            _exercise(id, name),
+        ],
+        gyms: const [],
+        splits: const [],
+        sessions: [
+          WorkoutSession(
+            title: 'Pull',
+            startTime: then,
+            endTime: then,
+            sets: [
+              for (final (i, (id, weight)) in sets.indexed)
+                WorkoutSet(exerciseId: id, weight: weight, reps: 8, order: i),
+            ],
+          )..id = 1,
+        ],
+      );
+      // Kept apart under a typed name, which the backup does not know.
+      final file = phone({1: 'DB Row'}, [(1, 60)]);
+      final here = phone({1: 'Dumbbell Row', 2: 'Fly'}, [(2, 10)]);
+      final answers = const ImportChoices()
+          .withPick([press], ImportPick.keepBoth)
+          .withName(press, 'Heavy pull')
+          .withPick([workout], ImportPick.theirs);
+      final first = planBackupMerge(
+        file,
+        here,
+        free: (exercise: 3, gym: 1, split: 1),
+        choices: answers,
+      );
+      expect(first.changedSessions.single.sets.map((s) => s.exerciseId), [
+        2,
+        3,
+      ]);
+      expect(
+        planBackupMerge(
+          file,
+          Backup(
+            exportedAt: DateTime.utc(2026, 11, 21),
+            exercises: [...here.exercises, ...first.exercises],
+            gyms: const [],
+            splits: const [],
+            sessions: first.changedSessions,
+          ),
+          free: (exercise: 4, gym: 1, split: 1),
+          choices: answers,
+        ).changedSessions,
+        isEmpty,
+      );
+      // Under an exercise that is gone here, while the others are offered.
+      final gone = plan(
+        const ImportChoices(),
+        phone({1: 'Row', 2: 'Bench'}, [(1, 60), (2, 80)]),
+        phone({5: 'Bench'}, [(9, 60)]),
+      );
+      final lines = gone.questions.whereType<WorkoutQuestion>().single.lines;
+      expect(lines.map((line) => line.exercise), ['Bench']);
     });
 
     test('merged where only the order differs, a split stays', () {

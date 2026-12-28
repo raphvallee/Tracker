@@ -474,7 +474,13 @@ BackupMerge planBackupMerge(
   // Those here that one of the backup has by name are not asked about.
   final claimedExercises = {
     for (final e in incoming.exercises)
-      ?exerciseByKind[nameAndKind(e.title, e.timed)],
+      ?matchExercise(
+        e.title,
+        e.timed,
+        exerciseByKind,
+        incomingNames,
+        given: numbers,
+      ).id,
   };
   final incomingById = {for (final e in incoming.exercises) e.id: e};
   late final similar = SimilarNames(current.exercises);
@@ -847,10 +853,12 @@ BackupMerge planBackupMerge(
             )
             .firstOrNull;
     final leftOut = choices.leftOut.contains(item);
-    if (leftOut) leftOutSplits.add(split.id);
     if (mine == null) {
       fresh.add(item);
-      if (leftOut) continue;
+      if (leftOut) {
+        leftOutSplits.add(split.id);
+        continue;
+      }
     } else {
       claimed.add(mine.id);
       final comparison = compareSplits(
@@ -872,7 +880,10 @@ BackupMerge planBackupMerge(
         continue;
       }
       alike.add(item);
-      if (leftOut) continue;
+      if (leftOut) {
+        leftOutSplits.add(split.id);
+        continue;
+      }
       final options = SplitQuestion.optionsOf(comparison);
       final picked = choices.picks[item];
       final pick = options.contains(picked)
@@ -983,24 +994,23 @@ BackupMerge planBackupMerge(
   ];
   final changedSessions = <WorkoutSession>[];
   final workoutQuestions = <WorkoutQuestion>[];
-  final exercisesHere = {for (final e in current.exercises) e.id};
   for (final (:mine, :theirs) in sharedSessions) {
     final item = (kind: ImportKind.workout, id: theirs.id);
     final loggedHere = {for (final set in mine.sets) set.exerciseId};
     late final loggedThere = {
       for (final set in theirs.sets) known[set.exerciseId],
     };
-    // Whether its sets may be the ones logged here under a name that is alike,
-    // or under an exercise that is gone: taken as missing, they would be here
-    // twice.
+    // Whether its sets may be the ones logged here under an exercise the file
+    // does not know: kept apart, renamed or gone since. One set that is the
+    // same is enough to say so: taken as missing, they would be here twice.
     bool mayBeHere(int id) =>
         !loggedHere.contains(known[id]) &&
-        loggedHere.any(
-          (other) =>
-              !loggedThere.contains(other) &&
-              (!exercisesHere.contains(other) ||
-                  incomingById[id] != null &&
-                      similar.areAlike(other, incomingById[id]!)),
+        mine.sets.any(
+          (here) =>
+              !loggedThere.contains(here.exerciseId) &&
+              theirs.sets.any(
+                (set) => set.exerciseId == id && sameNumbers(here, set),
+              ),
         );
     final apart = <int, bool>{};
     final comparison = compareSets(
@@ -1066,7 +1076,16 @@ BackupMerge planBackupMerge(
     if (!shared && !choices.leftOut.contains(item)) continue;
     final asked = askedExercises.remove(exercise.id);
     if (asked != null && asked.mine.id == id) {
-      // Merged with one that does not come: the one here stays as it is.
+      // Merged with one that does not come: the one here stays as it is, and
+      // no line of a split may show the name that was typed for it.
+      if (renamed.containsKey(id)) {
+        return planBackupMerge(
+          incoming,
+          current,
+          free: free,
+          choices: choices.withName(item, ''),
+        );
+      }
       merged[id] = _copyExercise(asked.mine)..id = id;
       changed.remove(id);
       exerciseMap.remove(exercise.id);

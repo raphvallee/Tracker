@@ -7,26 +7,16 @@ import 'package:tracker/domain/services/split_share.dart';
 /// never to merge without asking.
 class SimilarNames {
   SimilarNames(List<Exercise> exercises)
-    : _here = {for (final e in exercises) e.id: (e, _LooseName(e))};
+    : _here = [for (final e in exercises) (e, _LooseName(e))];
 
-  final Map<int, (Exercise, _LooseName)> _here;
-
-  /// Whether [exercise] may be the one with the id [here].
-  bool areAlike(int here, Exercise exercise) {
-    final (mine, name) = _here[here]!;
-    final other = _LooseName(exercise);
-    return mine.timed == exercise.timed &&
-        (other._sameWords(name) ||
-            other._sameButEquipment(name) ||
-            other._oneTypoFrom(name));
-  }
+  final List<(Exercise, _LooseName)> _here;
 
   /// The best match for [exercise], none of [taken] and never one of the
   /// other kind; null when no name is close.
   Exercise? of(Exercise exercise, {required Set<int> taken}) {
     final name = _LooseName(exercise);
     Exercise? find(bool Function(_LooseName other) alike) {
-      for (final (other, otherName) in _here.values) {
+      for (final (other, otherName) in _here) {
         if (other.timed == exercise.timed &&
             !taken.contains(other.id) &&
             alike(otherName)) {
