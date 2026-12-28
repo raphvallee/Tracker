@@ -266,9 +266,8 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                   const SizedBox(height: 8),
                   if (_failed) ...[
                     LoadError(
-                      message: unread
-                          ? 'Could not load your performance.'
-                          : 'Could not refresh your performance.',
+                      what: 'your performance',
+                      stale: !unread,
                       onRetry: _load,
                     ),
                     const SizedBox(height: 16),

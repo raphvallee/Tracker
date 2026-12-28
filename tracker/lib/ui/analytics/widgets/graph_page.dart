@@ -207,9 +207,8 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                 children: <Widget>[
                   if (_failed) ...[
                     LoadError(
-                      message: unread
-                          ? 'Could not load this graph.'
-                          : 'Could not refresh this graph.',
+                      what: 'this graph',
+                      stale: !unread,
                       onRetry: _reload,
                     ),
                     const SizedBox(height: 12),

@@ -1,14 +1,17 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
+import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/movement_weights.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
@@ -42,6 +45,10 @@ class _MovementWeightsPageState extends State<MovementWeightsPage>
   double? _shown;
   WeightUnit? _unit;
   bool _started = false;
+  bool _failed = false;
+
+  /// Numbers the reads: only the newest one is shown.
+  int _reads = 0;
 
   @override
   void didChangeDependencies() {
@@ -68,12 +75,22 @@ class _MovementWeightsPageState extends State<MovementWeightsPage>
   Future<void> refreshData() async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
-    final (exercises, gyms, sessions) = await (
-      repo.exercises.getAll(),
-      repo.gyms.getAll(),
-      repo.sessions.getAll(),
-    ).wait;
-    if (!mounted) return;
+    final read = ++_reads;
+    final List<Exercise> exercises;
+    final List<Gym> gyms;
+    final List<WorkoutSession> sessions;
+    try {
+      (exercises, gyms, sessions) = await (
+        repo.exercises.getAll(),
+        repo.gyms.getAll(),
+        repo.sessions.getAll(),
+      ).wait;
+    } catch (error, stackTrace) {
+      AppLog.error('movement-weights', error, stackTrace);
+      if (mounted && read == _reads) setState(() => _failed = true);
+      return;
+    }
+    if (!mounted || read != _reads) return;
     final weights = MovementWeights.of(
       widget.movement,
       exercises: exercises,
@@ -81,6 +98,7 @@ class _MovementWeightsPageState extends State<MovementWeightsPage>
       sessions: sessions,
     );
     setState(() {
+      _failed = false;
       _weights = weights;
       _gyms = gyms;
       if (!weights.machines.contains(_from)) {
@@ -148,12 +166,22 @@ class _MovementWeightsPageState extends State<MovementWeightsPage>
           sliver: SliverToBoxAdapter(
             child: MaxWidth(
               child: weights == null
-                  ? const SizedBox.shrink()
+                  ? _failed
+                        ? LoadError(what: 'your machines', onRetry: refreshData)
+                        : const SizedBox.shrink()
                   : from == null
                   ? _empty(context)
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
+                        if (_failed) ...[
+                          LoadError(
+                            what: 'your machines',
+                            stale: true,
+                            onRetry: refreshData,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         _source(context, weights, from),
                         const SizedBox(height: 20),
                         if (weights.machines.length < 2)

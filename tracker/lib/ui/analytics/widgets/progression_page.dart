@@ -152,16 +152,13 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
   }
 
   Widget _content(BuildContext context) {
-    if (_loading && _sessions.isEmpty) {
+    if (_loading && _loadError == null && _sessions.isEmpty) {
       return const Center(
         child: Padding(padding: EdgeInsets.all(32), child: FCircularProgress()),
       );
     }
     if (_loadError != null && _sessions.isEmpty) {
-      return LoadError(
-        message: 'Could not load progression data.',
-        onRetry: _load,
-      );
+      return LoadError(what: 'progression data', onRetry: _load);
     }
 
     final theme = context.theme;
@@ -176,10 +173,7 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         if (_loadError != null) ...[
-          LoadError(
-            message: 'Could not refresh progression data.',
-            onRetry: _load,
-          ),
+          LoadError(what: 'progression data', stale: true, onRetry: _load),
           const SizedBox(height: 16),
         ],
         if (_sessions.isEmpty && _blockStart != null) ...[

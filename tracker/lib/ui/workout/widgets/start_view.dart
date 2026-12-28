@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/split_draft.dart';
@@ -20,6 +21,7 @@ import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
@@ -58,6 +60,8 @@ class StartView extends StatefulWidget {
 class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
   final List<StreamSubscription<Object?>> _subscriptions = [];
   List<WorkoutSplit>? _splits;
+  StreamSubscription<List<WorkoutSplit>>? _splitsSubscription;
+  bool _splitsFailed = false;
   List<SplitDayVisit> _visits = const [];
   List<Gym> _gyms = const [];
   Map<int, String> _names = const {};
@@ -106,16 +110,8 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
       _splits = const [];
       return;
     }
+    unawaited(_watchSplits());
     _subscriptions
-      ..add(
-        repo.splits.watchAll().listen(
-          (splits) => setWhenSeen(
-            () =>
-                _splits = [...splits]
-                  ..sort((a, b) => a.order.compareTo(b.order)),
-          ),
-        ),
-      )
       ..add(
         repo.gyms.watchAll().listen((gyms) => setWhenSeen(() => _gyms = gyms)),
       )
@@ -145,6 +141,33 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
         }),
       );
     _loadVisits();
+  }
+
+  /// Done once the first read has worked or failed.
+  Future<void> _watchSplits() async {
+    final repo = RepositoryScope.maybeOf(context);
+    if (repo == null) return;
+    final first = Completer<void>();
+    void answered() {
+      if (!first.isCompleted) first.complete();
+    }
+
+    unawaited(_splitsSubscription?.cancel());
+    _splitsSubscription = repo.splits.watchAll().listen(
+      (splits) {
+        setWhenSeen(() {
+          _splits = [...splits]..sort((a, b) => a.order.compareTo(b.order));
+          _splitsFailed = false;
+        });
+        answered();
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        AppLog.error('start-splits', error, stackTrace);
+        setWhenSeen(() => _splitsFailed = true);
+        answered();
+      },
+    );
+    await first.future;
   }
 
   Future<void> _loadVisits() async {
@@ -200,6 +223,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
 
   @override
   void dispose() {
+    unawaited(_splitsSubscription?.cancel());
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
@@ -253,7 +277,20 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     }
     final splits = _splits;
     if (splits == null) {
-      return CustomScrollView(slivers: <Widget>[_header(context)]);
+      return CustomScrollView(
+        slivers: <Widget>[
+          _header(context),
+          if (_splitsFailed)
+            SliverToBoxAdapter(
+              child: MaxWidth(
+                child: _inset(
+                  LoadError(what: 'your splits', onRetry: _watchSplits),
+                  top: 4,
+                ),
+              ),
+            ),
+        ],
+      );
     }
     return _withCurrentSplit((currentSplitId) {
       final current = splits.isEmpty

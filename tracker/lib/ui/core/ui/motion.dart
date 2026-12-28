@@ -36,6 +36,10 @@ abstract final class Motion {
   /// ([state]) and runs on after it, the one motion made to be watched.
   static const record = Duration(milliseconds: 480);
 
+  /// How long a try to read is shown before it is said to have failed: a
+  /// failed read is over within a frame.
+  static const attempt = Duration(milliseconds: 900);
+
   /// What arrives eases into place.
   static const Curve enter = Curves.easeOutCubic;
 

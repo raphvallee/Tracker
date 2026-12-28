@@ -15,7 +15,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/data/repositories/workout_session_repository.dart';
+import 'package:tracker/data/repositories/workout_split_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -68,11 +73,84 @@ Future<void> _startMachineWorkout(CaptureSession s) async {
   );
 }
 
+/// What a [_BrokenRepository] cannot read now.
+bool _splitsBroken = true;
+bool _sessionsBroken = false;
+
+/// The sweep's database with reads that fail, for the load-error scenarios.
+class _BrokenRepository extends TrackerRepository {
+  _BrokenRepository(super.isar)
+    : _splits = _BrokenSplits(isar),
+      _sessions = _BrokenSessions(isar);
+
+  final WorkoutSplitRepository _splits;
+  final WorkoutSessionRepository _sessions;
+
+  @override
+  WorkoutSplitRepository get splits => _splits;
+
+  @override
+  WorkoutSessionRepository get sessions => _sessions;
+}
+
+class _BrokenSplits extends WorkoutSplitRepository {
+  _BrokenSplits(super.isar);
+
+  @override
+  Stream<List<WorkoutSplit>> watchAll() =>
+      _splitsBroken ? Stream.error(StateError('unreadable')) : super.watchAll();
+}
+
+class _BrokenSessions extends WorkoutSessionRepository {
+  _BrokenSessions(super.isar);
+
+  @override
+  WorkoutSessionRepository since(DateTime? start) => this;
+
+  @override
+  Future<List<WorkoutSession>> getAll() async =>
+      _sessionsBroken ? throw StateError('unreadable') : await super.getAll();
+}
+
 /// Scenario name -> drive the app. visit()/shot() labels become still file
 /// names; in video mode a shot just marks the interesting frame.
 final Map<String, CaptureScenario> scenarios = {
   // The feed as it first opens (workout in progress on the sweep fixtures).
   'feed': (s) => s.shot('Feed tab'),
+
+  // Nothing could be read. In video, two retries that fail and one that works.
+  'load-error': (s) async {
+    await s.hold(const Duration(milliseconds: 600));
+    s.switchTab(3);
+    await s.hold(const Duration(milliseconds: 1500));
+    await s.shot('Splits tab (failed)');
+    if (!s.isVideo) return;
+    for (var i = 0; i < 2; i++) {
+      await s.tap(find.text('Retry'));
+      await s.hold(const Duration(seconds: 2));
+    }
+    _splitsBroken = false;
+    await s.tap(find.text('Retry'));
+    await s.hold(const Duration(milliseconds: 1500));
+  },
+
+  // What was read before stays under the error.
+  'load-error-stale': (s) async {
+    s.switchTab(4);
+    await s.hold(const Duration(milliseconds: 1200));
+    _sessionsBroken = true;
+    await s.tester.runAsync(
+      () =>
+          RepositoryScope.of(s.navigator.context).exercises
+              .put(s.fixtures.bench),
+    );
+    await s.settleForData(() => hasText(s, 'Retry'));
+    await s.hold(const Duration(milliseconds: 1200));
+    await s.shot('Exercises tab (refresh failed)');
+    if (!s.isVideo) return;
+    await s.tap(find.text('Retry'));
+    await s.hold(const Duration(seconds: 2));
+  },
 
   'settings': (s) => s.visit(
     'Settings page',
@@ -340,6 +418,13 @@ Future<void> main() async {
         'Known: ${scenarios.keys.join(', ')}',
       );
     }
-    await runCaptureScenario(tester, captureConfigFromDefines(), scenario);
+    await runCaptureScenario(
+      tester,
+      captureConfigFromDefines(),
+      scenario,
+      openRepository: scenarioName.startsWith('load-error')
+          ? _BrokenRepository.new
+          : TrackerRepository.new,
+    );
   }, timeout: screenshotTimeout);
 }

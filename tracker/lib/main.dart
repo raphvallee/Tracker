@@ -312,7 +312,7 @@ class MyApp extends StatelessWidget {
 class StartupError extends StatelessWidget {
   const StartupError({super.key, required this.onRetry});
 
-  final VoidCallback onRetry;
+  final Future<void> Function() onRetry;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -335,10 +335,11 @@ class StartupError extends StatelessWidget {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 480),
                     child: LoadError(
-                      message:
-                          'Tracker could not open your data. Nothing was '
-                          'deleted. Try again, or restart your device. '
-                          'Uninstalling the app would erase your workouts.',
+                      what: 'your data',
+                      note:
+                          'Nothing was deleted. If this keeps happening, '
+                          'restart your device. Uninstalling the app would '
+                          'erase your workouts.',
                       onRetry: onRetry,
                     ),
                   ),

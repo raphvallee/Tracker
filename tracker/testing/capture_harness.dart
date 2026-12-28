@@ -311,8 +311,9 @@ class CaptureSession {
 Future<void> runCaptureScenario(
   WidgetTester tester,
   CaptureConfig config,
-  CaptureScenario scenario,
-) async {
+  CaptureScenario scenario, {
+  TrackerRepository Function(Isar isar) openRepository = TrackerRepository.new,
+}) async {
   await tester.runAsync(loadTestFonts);
   debugDefaultTargetPlatformOverride = TargetPlatform.windows;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -342,7 +343,7 @@ Future<void> runCaptureScenario(
       WorkoutSplitSchema,
       WorkoutSessionSchema,
     ], name: 'isar_capture_${config.sizeLabel}');
-    repo = TrackerRepository(isar);
+    repo = openRepository(isar);
     await seedExercisesIfNeeded(repo);
     fixtures = await seedSweepFixtures(repo);
   });
