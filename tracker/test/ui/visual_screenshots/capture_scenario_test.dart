@@ -158,6 +158,19 @@ final Map<String, CaptureScenario> scenarios = {
     dataReady: () => hasText(s, 'Iron Temple'),
   ),
 
+  // The date menu open, at the end of the page.
+  'settings-date': (s) async {
+    await s.openPage(
+      const SettingsPage(),
+      dataReady: () => hasText(s, 'Iron Temple'),
+    );
+    await s.tester.drag(find.text('During a workout'), const Offset(0, -2000));
+    await s.hold(const Duration(milliseconds: 900));
+    await s.tap(find.text('Date'));
+    await s.hold(const Duration(milliseconds: 1200));
+    await s.shot('Settings page (date menu)');
+  },
+
   // Interaction still: open an exercise, tap its weight field so the keypad
   // lifts the row above it. This is the state the old Tier 2 window capture
   // existed for; it needs no window.
