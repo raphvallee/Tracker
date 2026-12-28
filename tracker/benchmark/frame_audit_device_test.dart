@@ -363,7 +363,7 @@ Future<void> _history(Audit a) async {
     await a.tap(
       'History search: open, keyboard up',
       a.tip('Search'),
-      shows: a.tip('Close search'),
+      shows: find.text('Cancel'),
       settle: 1100,
     );
     for (final typed in ['b', 'be', 'ben', 'bench']) {
@@ -396,7 +396,7 @@ Future<void> _history(Audit a) async {
     } else {
       throw StateError('no filter button');
     }
-    await a.tap('History search: close', a.tip('Close search'), settle: 900);
+    await a.tap('History search: close', find.text('Cancel'), settle: 900);
   });
   a.settings.startTrainingBlock(
     start: DateTime.now().subtract(const Duration(days: 12)),
