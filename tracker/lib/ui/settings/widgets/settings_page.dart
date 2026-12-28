@@ -47,21 +47,27 @@ const _timeSegments = <Segment<TimeFormat>>[
   Segment(TimeFormat.twelveHour, '12h', semantics: '12-hour'),
 ];
 
-String _dateOrderLabel(DateOrder order) => switch (order) {
-  DateOrder.system => 'System',
-  DateOrder.dayFirst => 'Day first',
-  DateOrder.monthFirst => 'Month first',
-};
-
-/// Today as [order] writes it.
-String _dateOrderExample(BuildContext context, DateOrder order) =>
-    shortDateLabel(
-      DateTime.now(),
-      DateTimeFormat(
-        hour24: dateFormatOf(context).hour24,
-        monthFirst: monthFirstOf(context, order),
-      ),
-    );
+/// The two orders as today's date, written each way: no name says it better.
+List<Segment<DateOrder>> _dateSegments() {
+  final today = DateTime.now();
+  String written({required bool monthFirst}) => dayMonthLabel(
+    today,
+    DateTimeFormat(hour24: false, monthFirst: monthFirst),
+  );
+  return [
+    const Segment(DateOrder.system, 'System', semantics: 'Follow the device'),
+    Segment(
+      DateOrder.dayFirst,
+      written(monthFirst: false),
+      semantics: 'Day first',
+    ),
+    Segment(
+      DateOrder.monthFirst,
+      written(monthFirst: true),
+      semantics: 'Month first',
+    ),
+  ];
+}
 
 /// The settings home. What moves as you train is on top: the training block
 /// and the gym. Then what a workout uses, what plans one, and the app's data
@@ -75,7 +81,8 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> with NewDay {
-  /// The block tile counts weeks up to today.
+  /// The block tile counts weeks up to today, and the date choices are
+  /// today's date.
   @override
   void onNewDay() => setState(() {});
 
@@ -238,13 +245,12 @@ class _SettingsPageState extends State<SettingsPage> with NewDay {
             ),
             SettingsPart(
               select: (state) => state.dateOrder,
-              builder: (_, order) => SettingsMenuItem<DateOrder>(
+              builder: (_, order) => SettingsSegmentItem<DateOrder>(
                 title: 'Date',
-                options: DateOrder.values,
-                label: _dateOrderLabel,
-                example: _dateOrderExample,
+                segments: _dateSegments(),
                 value: order,
                 onChanged: cubit.setDateOrder,
+                width: 200,
               ),
             ),
           ],
