@@ -17,8 +17,9 @@ enum GraphMetric {
   longestHold;
 
   /// Whether an exercise held for a time ([timed]) or done for reps can
-  /// show it.
-  bool fits({required bool timed}) => timed == (this == longestHold);
+  /// show it. One only ever done with help ([assisted]) has no volume.
+  bool fits({required bool timed, bool assisted = false}) =>
+      timed == (this == longestHold) && !(assisted && this == volume);
 }
 
 /// How far back the graphs look. One range is shared by every graph.
@@ -45,9 +46,11 @@ class GraphConfig {
   final int exerciseId;
   final GraphMetric metric;
 
-  /// This graph, on the measure an exercise that is [timed] or not starts on
-  /// when it cannot show the saved one (its kind changed since).
-  GraphConfig fitting({required bool timed}) => metric.fits(timed: timed)
+  /// This graph, on the measure an exercise that is [timed], [assisted] or
+  /// neither starts on when it cannot show the saved one (its kind changed
+  /// since).
+  GraphConfig fitting({required bool timed, bool assisted = false}) =>
+      metric.fits(timed: timed, assisted: assisted)
       ? this
       : copyWith(metric: timed ? GraphMetric.longestHold : GraphMetric.best1rm);
 

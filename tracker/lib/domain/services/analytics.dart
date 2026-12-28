@@ -68,14 +68,35 @@ const double maxOneRmReps = 15;
 
 /// [weight] lifted [reps] times, rated [rpe], as an estimated 1RM
 /// ([wathen1rm]), or null when the set says too little: above [maxOneRmReps]
-/// effective reps, or without a weight above zero. An assisted (negative)
-/// weight is not the load lifted without the body weight. A rated set counts
-/// the reps it had left ([effectiveRepsOf]), so going easier reads as no
-/// heavier.
+/// effective reps, or without a weight. A rated set counts the reps it had
+/// left ([effectiveRepsOf]), so going easier reads as no heavier.
+///
+/// An assisted (negative) weight is help, and one rep takes less of it than
+/// many: the help shrinks by the same curve a weight grows by, so -30 for 10
+/// reps reads about -22. It stays below zero, as whether someone needs no help
+/// at all depends on the body weight, which the app does not know. Why that is
+/// a careful guess is in `docs/internals/08_one-rep-max.md`.
 double? oneRmOf({required double weight, required double reps, double? rpe}) {
   final effective = effectiveRepsOf(reps, rpe);
-  if (weight <= 0 || effective > maxOneRmReps) return null;
-  return wathen1rm(weight: weight, reps: effective);
+  if (weight == 0 || effective > maxOneRmReps) return null;
+  return weight < 0
+      ? weight / wathen1rm(weight: 1, reps: effective)
+      : wathen1rm(weight: weight, reps: effective);
+}
+
+/// The exercises only ever done with help: a working set with an assisted
+/// (negative) weight, and none with a weight above zero. They have no volume,
+/// so they are shown without it.
+Set<int> assistedExercisesIn(Iterable<WorkoutSession> sessions) {
+  final assisted = <int>{};
+  final weighted = <int>{};
+  for (final session in sessions) {
+    for (final set in session.sets) {
+      if (set.isWarmup || set.weight == 0) continue;
+      (set.weight < 0 ? assisted : weighted).add(set.exerciseId);
+    }
+  }
+  return assisted.difference(weighted);
 }
 
 /// Kilograms a set lifted, or null for an assisted (negative) [weight]: what
@@ -141,7 +162,7 @@ class AnalyticsService {
     var sessionCount = 0;
 
     for (final session in sessions) {
-      var sessionBest = 0.0;
+      var sessionBest = double.negativeInfinity;
       var sessionVolume = 0.0;
       var selectedVolume = 0.0;
       var hasSelectedSets = false;

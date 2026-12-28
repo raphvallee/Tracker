@@ -108,6 +108,7 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
     final result = await GraphEditor.show(
       context,
       exercises: _analytics?.exercises ?? const [],
+      assisted: _analytics?.assisted ?? const {},
     );
     if (!mounted || result == null) return;
     settings.addGraph(result);

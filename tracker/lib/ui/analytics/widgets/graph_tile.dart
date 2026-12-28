@@ -135,7 +135,10 @@ class _GraphTileState extends State<GraphTile> {
                       ),
                     ),
                     Text(
-                      graphMetricShortLabel(series.metric),
+                      graphMetricShortLabel(
+                        series.metric,
+                        assisted: series.assisted,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.typography.body.xs.copyWith(

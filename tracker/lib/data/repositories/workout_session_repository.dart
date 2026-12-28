@@ -272,6 +272,13 @@ class WorkoutSessionRepository {
   List<WorkoutSession?> getByIdsSync(List<int> ids) =>
       _isar.workoutSessions.getAllSync(ids);
 
+  /// Whether any set was ever done with help (a negative weight). Never
+  /// scoped: a new block carries over weights from before it.
+  bool hasAssistedSync() => _isar.workoutSessions
+      .filter()
+      .setsElement((set) => set.weightLessThan(0))
+      .isNotEmptySync();
+
   /// The notes last written about sets, newest first, each once. Never
   /// scoped: they are only offered to be written again.
   List<String> getRecentNotesSync() {

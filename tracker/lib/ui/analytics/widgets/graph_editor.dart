@@ -16,17 +16,26 @@ abstract final class GraphEditor {
     BuildContext context, {
     GraphConfig? initial,
     required List<Exercise> exercises,
+    Set<int> assisted = const {},
   }) => showEditSheet<GraphConfig>(
     context,
-    builder: (_) => _GraphSheet(initial: initial, exercises: exercises),
+    builder: (_) =>
+        _GraphSheet(initial: initial, exercises: exercises, assisted: assisted),
   );
 }
 
 class _GraphSheet extends StatefulWidget {
-  const _GraphSheet({this.initial, required this.exercises});
+  const _GraphSheet({
+    this.initial,
+    required this.exercises,
+    required this.assisted,
+  });
 
   final GraphConfig? initial;
   final List<Exercise> exercises;
+
+  /// The exercises only ever done with help.
+  final Set<int> assisted;
 
   @override
   State<_GraphSheet> createState() => _GraphSheetState();
@@ -58,11 +67,12 @@ class _GraphSheetState extends State<_GraphSheet> {
         _exercise = picked;
         _missingExercise = false;
         // A timed exercise has its own measure, and only that one.
-        if (!_metric.fits(timed: picked.timed)) {
-          _metric = picked.timed
-              ? GraphMetric.longestHold
-              : GraphMetric.best1rm;
-        }
+        _metric = GraphConfig(exerciseId: picked.id, metric: _metric)
+            .fitting(
+              timed: picked.timed,
+              assisted: widget.assisted.contains(picked.id),
+            )
+            .metric;
       });
     } finally {
       _picking = false;
@@ -83,6 +93,7 @@ class _GraphSheetState extends State<_GraphSheet> {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final adding = widget.initial == null;
+    final assisted = widget.assisted.contains(_exercise?.id);
     return EditSheet(
       title: adding ? 'Add graph' : 'Edit graph',
       actionLabel: adding ? 'Add graph' : 'Save',
@@ -127,18 +138,21 @@ class _GraphSheetState extends State<_GraphSheet> {
             divider: .full,
             children: <FItemMixin>[
               for (final metric in graphMetrics)
-                if (metric.fits(timed: _exercise?.timed ?? false))
+                if (metric.fits(
+                  timed: _exercise?.timed ?? false,
+                  assisted: assisted,
+                ))
                   FItem(
                     selected: metric == _metric,
                     semanticsInMutuallyExclusiveGroup: true,
                     title: Text(
-                      graphMetricLabel(metric),
+                      graphMetricLabel(metric, assisted: assisted),
                       style: metric == _metric
                           ? const TextStyle(fontWeight: FontWeight.w600)
                           : null,
                     ),
                     subtitle: Text(
-                      graphMetricDescription(metric),
+                      graphMetricDescription(metric, assisted: assisted),
                       softWrap: true,
                       overflow: TextOverflow.visible,
                       style: const TextStyle(height: 1.35),

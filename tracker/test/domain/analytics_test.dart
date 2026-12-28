@@ -127,10 +127,10 @@ void main() {
       expect((graph(1).leftOut, graph(1).converted), (false, false));
     });
 
-    test('an assisted set is no estimate, not a set left out', () {
+    test('a set of too many reps is no estimate, not a set left out', () {
       final graph = graphSeries(
         sessions: [
-          _session(DateTime(2026), 1, [_set(7, -20, 5, SetType.working)]),
+          _session(DateTime(2026), 1, [_set(7, 100, 20, SetType.working)]),
         ],
         exerciseId: 7,
         metric: GraphMetric.best1rm,
@@ -162,7 +162,7 @@ void main() {
       expect(graph.noEstimateWorkout, isTrue);
       // What came before a block says nothing about it.
       final block = of([
-        _set(7, -20, 5, SetType.working),
+        _set(7, 100, 20, SetType.working),
       ], notBefore: DateTime(2026, 3));
       expect((block.noEstimate, block.noEstimateWorkout), (false, false));
     });
@@ -233,7 +233,38 @@ void main() {
     });
   });
 
-  test('an assisted set has no 1RM or volume, only its logged weight', () {
+  test('one rep takes less help than many, and never none', () {
+    double help(double weight, double reps, [double? rpe]) =>
+        oneRmOf(weight: weight, reps: reps, rpe: rpe)!;
+    expect(help(-30, 10), closeTo(-22.3, 0.05));
+    expect(help(-30, 1, 10), -30);
+    expect(help(-30, 8, 8), help(-30, 10));
+    // More reps with the same help, or less help for the same reps.
+    expect(help(-30, 12), greaterThan(help(-30, 10)));
+    expect(help(-25, 10), greaterThan(help(-30, 10)));
+    expect(help(-2.5, 15), isNegative);
+    expect(oneRmOf(weight: -30, reps: 16), isNull);
+    expect(oneRmOf(weight: 0, reps: 10), isNull);
+  });
+
+  test('only an exercise never done with a weight counts as assisted', () {
+    expect(
+      assistedExercisesIn([
+        _session(DateTime(2026, 1, 1), 1, [
+          _set(7, -20, 10, SetType.working),
+          _set(8, -20, 10, SetType.working),
+          _set(9, -20, 10, SetType.warmup),
+        ]),
+        _session(DateTime(2026, 1, 2), 1, [
+          _set(7, 0, 10, SetType.working),
+          _set(8, 5, 5, SetType.working),
+        ]),
+      ]),
+      {7},
+    );
+  });
+
+  test('an assisted set has a 1RM below zero and no volume', () {
     final snapshot = AnalyticsService().compute(
       sessions: [
         _session(DateTime(2026, 1, 1), 1, [_set(7, -20, 10, SetType.working)]),
@@ -241,8 +272,8 @@ void main() {
       weights: HomeWeights.asLogged(),
       exerciseId: 7,
     );
-    expect(snapshot.best1rm, isEmpty);
-    expect(snapshot.summary.best1rm, isNull);
+    expect(snapshot.best1rm.single.value, closeTo(-14.85, 0.01));
+    expect(snapshot.summary.best1rm, closeTo(-14.85, 0.01));
     expect(snapshot.summary.peakVolume.kilograms, 0);
     expect(snapshot.peakWeight.single.value, -20);
   });

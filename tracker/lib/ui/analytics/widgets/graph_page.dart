@@ -117,6 +117,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
       context,
       initial: _data.fitting(config),
       exercises: _data.exercises,
+      assisted: _data.assisted,
     );
     if (!mounted || result == null) return;
     _read.value = null;
@@ -130,7 +131,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
       title: 'Delete graph?',
       message:
           '${_data.exerciseName(config.exerciseId)} · '
-          '${graphMetricLabel(_data.fitting(config).metric)} leaves the Feed. You can add it '
+          '${graphMetricLabel(_data.fitting(config).metric, assisted: _data.assisted.contains(config.exerciseId))} leaves the Feed. You can add it '
           'again with Add graph.',
       confirmLabel: 'Delete graph',
       cancelLabel: 'Keep graph',
@@ -217,7 +218,10 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                     children: <Widget>[
                       Expanded(
                         child: Text(
-                          graphMetricLabel(series.metric),
+                          graphMetricLabel(
+                            series.metric,
+                            assisted: series.assisted,
+                          ),
                           style: theme.typography.body.sm.copyWith(
                             color: theme.colors.mutedForeground,
                           ),
@@ -292,6 +296,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                     else if (series.leftOut && !nothing)
                       someLeftOutNote,
                     if (!nothing) ?noEstimateNote(series),
+                    if (!nothing) ?assistedNote(series),
                   ]) ...[
                     const SizedBox(height: 10),
                     Text(

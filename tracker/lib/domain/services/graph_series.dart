@@ -172,6 +172,7 @@ class GraphSeries {
     this.noEstimateWorkout = false,
     this.unlisted = false,
     this.converted = false,
+    this.assisted = false,
   });
 
   /// Whether a set in range was left out, as its machine cannot be compared
@@ -191,6 +192,11 @@ class GraphSeries {
 
   /// Whether a weight in range was converted from another gym's machine.
   final bool converted;
+
+  /// Whether the exercise was only ever done with help
+  /// ([assistedExercisesIn]): its values are below zero, and less help is
+  /// better.
+  final bool assisted;
 
   final GraphMetric metric;
   final GraphTimeframe range;
@@ -229,6 +235,7 @@ class GraphSeries {
     noEstimateWorkout: noEstimateWorkout,
     unlisted: unlisted,
     converted: converted,
+    assisted: assisted,
   );
 
   bool get isEmpty => sessions.isEmpty;
@@ -301,7 +308,7 @@ class GraphSeries {
 /// are left out, so records and bests restart there (a record that beats
 /// them too is still a PR, the rest are Block PRs), and the time
 /// axis never starts before it, however far back [range] reaches. "All"
-/// then means since [notBefore].
+/// then means since [notBefore]. [assisted] is [GraphSeries.assisted].
 GraphSeries graphSeries({
   required List<WorkoutSession> sessions,
   required int? exerciseId,
@@ -310,6 +317,7 @@ GraphSeries graphSeries({
   required DateTime now,
   DateTime? notBefore,
   required HomeWeights weights,
+  bool assisted = false,
 }) {
   // Where the range starts, before the first session is known.
   var cut = graphRangeStart(range, now);
@@ -376,6 +384,7 @@ GraphSeries graphSeries({
     noEstimateWorkout: noEstimateWorkout,
     unlisted: unmeasured.any((date) => !date.isBefore(from)),
     converted: converted,
+    assisted: assisted,
   );
 }
 
