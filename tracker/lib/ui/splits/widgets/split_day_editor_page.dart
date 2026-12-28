@@ -630,13 +630,6 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
             child: _fields(named: day.title.trim().isNotEmpty),
           ),
         ),
-        if (_holdHint(day) case final hint?)
-          Text(
-            hint,
-            style: theme.typography.body.xs.copyWith(
-              color: theme.colors.mutedForeground,
-            ),
-          ),
         if (day.exercises.isEmpty && removed.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -997,18 +990,6 @@ List<Object> _identities(List<ExerciseDraft> exercises) {
           case final own)
         (own, seen[own] = (seen[own] ?? 0) + 1),
   ];
-}
-
-/// What a hold does on the page, or null while there is nothing to move.
-String? _holdHint(DayDraft day) {
-  final exercises = day.exercises.length > 1;
-  final sets = day.exercises.any((exercise) => exercise.sets.length > 1);
-  return switch ((exercises, sets)) {
-    (true, true) => 'Hold an exercise to move it, a set to move or delete it',
-    (true, false) => 'Hold an exercise to move it',
-    (false, true) => 'Hold a set to move or delete it',
-    (false, false) => null,
-  };
 }
 
 /// The room under each card.
