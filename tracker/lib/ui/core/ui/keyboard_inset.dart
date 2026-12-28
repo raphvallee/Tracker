@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
@@ -112,6 +113,49 @@ class OnKeyboard extends StatelessWidget {
     bottom: rides ? keyboardInsetOf(context) : 0,
     child: child,
   );
+}
+
+/// A page whose bottom edge rides on the phone's keyboard, for one with a dock
+/// that is pressed while a name is typed. Only this builds again as the
+/// keyboard moves, not [child].
+class AboveKeyboard extends StatefulWidget {
+  const AboveKeyboard({super.key, required this.child});
+
+  final Widget child;
+
+  /// How far the keyboard has lifted the page's bottom edge now.
+  static double riseOf(BuildContext context) =>
+      context.findAncestorStateOfType<_AboveKeyboardState>()?._rise ?? 0;
+
+  @override
+  State<AboveKeyboard> createState() => _AboveKeyboardState();
+}
+
+class _AboveKeyboardState extends State<AboveKeyboard> {
+  /// What the keyboard covers before it reaches the page: the bottom bar.
+  double _under = 0;
+  double _rise = 0;
+
+  void _measure(Duration _) {
+    if (!mounted) return;
+    final page = context.findRenderObject()! as RenderBox;
+    final bottom = page.localToGlobal(Offset(0, page.size.height)).dy;
+    final under = math.max(0.0, mediaNow(context).size.height - bottom);
+    if ((under - _under).abs() > 0.5) setState(() => _under = under);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboard = keyboardInsetOf(context);
+    // After every layout under a keyboard: the first one of a page that is
+    // sliding in is not its last ([OpeningFrames]).
+    SchedulerBinding.instance.addPostFrameCallback(_measure);
+    _rise = math.max(0, keyboard - _under);
+    return Padding(
+      padding: EdgeInsets.only(bottom: _rise),
+      child: widget.child,
+    );
+  }
 }
 
 /// The scroll padding of a number field: it is revealed clear of what types

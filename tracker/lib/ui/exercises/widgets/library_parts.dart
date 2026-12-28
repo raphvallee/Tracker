@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
+import 'package:tracker/domain/services/exercise_name.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
@@ -68,9 +69,13 @@ String exerciseCount(int n) => n == 1 ? '1 exercise' : '$n exercises';
 void openExercise(BuildContext context, Exercise exercise) =>
     pushTo(context, ExerciseDetailPage(exercise: exercise));
 
-/// Completes with the exercise once it is saved, or null when it was left.
-Future<Exercise?> openNewExercise(BuildContext context) =>
-    pushTo(context, const NewExercisePage());
+/// Completes with the exercise once it is saved, or null when it was left. A
+/// [search] that did not find it starts its name.
+Future<Exercise?> openNewExercise(BuildContext context, {String? search}) =>
+    pushTo(
+      context,
+      NewExercisePage(name: search == null ? '' : nameFromSearch(search)),
+    );
 
 /// The way every press in the library answers: a short dim while held.
 class PressFade extends StatelessWidget {

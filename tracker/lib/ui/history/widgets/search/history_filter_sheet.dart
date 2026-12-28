@@ -11,6 +11,7 @@ import 'package:tracker/ui/history/view_models/history_search.dart';
 import 'filter_summary.dart';
 
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/option_chip.dart';
 
 /// Every History filter in one sheet, [focus] scrolled into view. The button
 /// under it counts the workouts the filter shows ([countOf]) as it changes
@@ -248,20 +249,20 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                   title: 'Split',
                   child: _Wrap(
                     children: <Widget>[
-                      _Choice(
+                      OptionChip(
                         label: 'Any',
                         selected: _filter.splitIds.isEmpty,
                         onPress: () =>
                             _set(_filter.copyWith(splitIds: const {})),
                       ),
                       for (final split in data.splits)
-                        _Choice(
+                        OptionChip(
                           label: split.name,
                           selected: _filter.splitIds.contains(split.id),
                           onPress: () => _toggleSplit(split.id),
                         ),
                       if (data.hasFreeWorkouts)
-                        _Choice(
+                        OptionChip(
                           label: 'Free workout',
                           selected: _filter.splitIds.contains(null),
                           onPress: () => _toggleSplit(null),
@@ -298,7 +299,7 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                         _Wrap(
                           children: <Widget>[
                             for (final day in split.days)
-                              _Choice(
+                              OptionChip(
                                 label: day.name,
                                 selected: _filter.days.contains((
                                   splitId: split.id,
@@ -379,7 +380,7 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                       _Wrap(
                         children: <Widget>[
                           for (final (min, max) in _lengthPresets)
-                            _Choice(
+                            OptionChip(
                               label: _capitalized(lengthRangeLabel(min, max))!,
                               selected:
                                   _filter.minMinutes == min &&
@@ -447,7 +448,7 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                   child: _Wrap(
                     children: <Widget>[
                       for (final (preset, label) in _datePresets)
-                        _Choice(
+                        OptionChip(
                           label: label,
                           selected: _filter.dates == preset,
                           onPress: () => _set(
@@ -458,7 +459,7 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                             ),
                           ),
                         ),
-                      _Choice(
+                      OptionChip(
                         label:
                             _filter.hasDates &&
                                 _filter.dates == HistoryDates.custom
@@ -493,7 +494,7 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                     child: _Wrap(
                       children: <Widget>[
                         for (final id in exercises)
-                          _Choice(
+                          OptionChip(
                             label: data.exerciseNames[id]!,
                             selected: _filter.exerciseIds.contains(id),
                             onPress: () => _set(
@@ -533,14 +534,14 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                     title: 'Gym',
                     child: _Wrap(
                       children: <Widget>[
-                        _Choice(
+                        OptionChip(
                           label: 'Any',
                           selected: _filter.gymIds.isEmpty,
                           onPress: () =>
                               _set(_filter.copyWith(gymIds: const {})),
                         ),
                         for (final id in data.gymsByUse)
-                          _Choice(
+                          OptionChip(
                             label: data.gymNames[id]!,
                             selected: _filter.gymIds.contains(id),
                             onPress: () => _set(
@@ -550,7 +551,7 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                             ),
                           ),
                         if (data.hasOtherGym)
-                          _Choice(
+                          OptionChip(
                             label: 'Other gym',
                             selected: _filter.gymIds.contains(null),
                             onPress: () => _set(
@@ -667,57 +668,6 @@ class _Wrap extends StatelessWidget {
       Wrap(spacing: 6, runSpacing: 6, children: children);
 }
 
-/// An option of the filter: outlined, or filled in ink when picked.
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.label,
-    required this.selected,
-    required this.onPress,
-    this.semanticsLabel,
-    this.center = false,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onPress;
-  final String? semanticsLabel;
-  final bool center;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return FTappable(
-      selected: selected,
-      semanticsLabel: semanticsLabel ?? label,
-      onPress: onPress,
-      child: AnimatedContainer(
-        duration: Motion.of(context, Motion.press),
-        curve: Motion.enter,
-        constraints: const BoxConstraints(minHeight: 36),
-        alignment: center ? Alignment.center : null,
-        padding: EdgeInsets.symmetric(horizontal: center ? 2 : 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? colors.foreground : colors.background,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: selected ? colors.foreground : colors.border,
-          ),
-        ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.theme.typography.body.sm.copyWith(
-            fontWeight: FontWeight.w500,
-            height: 1.25,
-            color: selected ? colors.background : colors.foreground,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// The days of the week as a row of seven equal tiles.
 class _Weekdays extends StatelessWidget {
   const _Weekdays({required this.selected, required this.onToggle});
@@ -743,7 +693,7 @@ class _Weekdays extends StatelessWidget {
         for (var day = DateTime.monday; day <= DateTime.sunday; day++) ...[
           if (day != DateTime.monday) const SizedBox(width: 5),
           Expanded(
-            child: _Choice(
+            child: OptionChip(
               label: _short[day - 1],
               semanticsLabel: _long[day - 1],
               selected: selected.contains(day),

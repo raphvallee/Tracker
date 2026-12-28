@@ -402,6 +402,23 @@ Future<void> captureScreensAt(
   }
 
   await visit('New exercise page', const NewExercisePage());
+  await guarded('New exercise page (muscles)', () async {
+    await pushSettled(const NewExercisePage());
+    await tester.enterText(
+      find.byType(EditableText).first,
+      'Paused Dumbbell Row',
+    );
+    await settle();
+    await tester.ensureVisible(find.text('Primary muscles'));
+    await settle();
+    await tester.tap(find.text('Primary muscles'));
+    await settle();
+    try {
+      await recorder.capture('New exercise page (muscles)');
+    } finally {
+      await popSettled();
+    }
+  });
   await visit(
     'Exercise detail page',
     ExerciseDetailPage(exercise: fixtures.bench),

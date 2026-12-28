@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
@@ -151,10 +154,14 @@ class _RowMotionState extends State<RowMotion>
 /// frame it scrolls [share] of what still hides of the row, so the page
 /// moves with the row as it grows, in one motion, and the whole row is in
 /// view once it is open. Use it as [RowMotion.onOpening].
+///
+/// With [keepsTop] the row's top stays in view as well, for a row that can be
+/// taller than the page, or that opens while a tall one above it folds.
 void followOpening(
   BuildContext rowContext,
   double share, {
   required double visibleBottom,
+  bool keepsTop = false,
 }) {
   if (share <= 0) return;
   final box = rowContext.findRenderObject();
@@ -163,9 +170,14 @@ void followOpening(
   if (scrollable == null) return;
   // A little room under the row, so its outline never meets the edge.
   final bottom = box.localToGlobal(Offset(0, box.size.height)).dy + 12;
-  final hidden = bottom - visibleBottom;
-  if (hidden <= 0.5) return;
   final position = scrollable.position;
+  var hidden = math.max(0.0, bottom - visibleBottom);
+  if (keepsTop) {
+    // Right under the pinned bar.
+    final atTop = RenderAbstractViewport.of(box).getOffsetToReveal(box, 0);
+    hidden = math.min(hidden, atTop.offset - position.pixels);
+  }
+  if (hidden.abs() <= 0.5) return;
   final target = (position.pixels + hidden * share).clamp(
     position.minScrollExtent,
     position.maxScrollExtent,

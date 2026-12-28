@@ -120,7 +120,7 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
 
   /// Adds the exercise the library lacks and picks it.
   Future<void> _addNew() async {
-    final added = await openNewExercise(context);
+    final added = await openNewExercise(context, search: _query);
     if (added != null && mounted) Navigator.of(context).pop(added);
   }
 

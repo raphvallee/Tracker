@@ -249,7 +249,7 @@ class _SearchResults extends StatelessWidget {
         padding: const EdgeInsets.only(top: 32),
         child: NoExercises.match(
           onClear: onClear,
-          onNew: () => openNewExercise(context),
+          onNew: () => openNewExercise(context, search: query),
         ),
       );
     }

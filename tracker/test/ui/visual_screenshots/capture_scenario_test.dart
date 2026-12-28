@@ -509,6 +509,37 @@ final Map<String, CaptureScenario> scenarios = {
     await s.closePage();
   },
 
+  // A new exercise: its name fills in the rows, and a row opens in place.
+  'new-exercise': (s) => _nameExercise(s, 'Paused Dumbbell Row'),
+  'new-exercise-movement': (s) =>
+      _nameExercise(s, 'Paused Dumbbell Row', open: 'Movement'),
+  'new-exercise-muscles': (s) =>
+      _nameExercise(s, 'Paused Dumbbell Row', open: 'Primary muscles'),
+  'edit-exercise': (s) =>
+      s.visit('Edit exercise', NewExercisePage(exercise: s.fixtures.bench)),
+  // Video: typed, checked, then a muscle added on the body.
+  'new-exercise-flow': (s) async {
+    await s.openPage(const NewExercisePage());
+    await s.hold(const Duration(milliseconds: 900));
+    const name = 'Incline Cable Row';
+    for (var i = 1; i <= name.length; i++) {
+      await s.tester.enterText(
+        find.byType(EditableText).first,
+        name.substring(0, i),
+      );
+      await s.hold(const Duration(milliseconds: 80));
+    }
+    await s.hold(const Duration(milliseconds: 1200));
+    await s.tap(find.text('Movement'));
+    await s.hold(const Duration(milliseconds: 1500));
+    await s.tap(find.text('Primary muscles'));
+    await s.hold(const Duration(milliseconds: 1200));
+    await s.tap(find.bySemanticsLabel('Traps'));
+    await s.hold(const Duration(milliseconds: 1500));
+    await s.shot('New exercise page (muscles)');
+    await s.closePage();
+  },
+
   // Typing a name that is taken into a new exercise.
   'new-exercise-taken': (s) async {
     await s.openPage(const NewExercisePage());
@@ -521,30 +552,13 @@ final Map<String, CaptureScenario> scenarios = {
     await s.closePage();
   },
 
-  // The muscles a movement filled in.
-  'new-exercise-muscles': (s) async {
-    await s.openPage(const NewExercisePage());
-    await s.tap(find.text('None'));
-    await s.settle();
-    await s.tap(find.text('Chest press'));
-    await s.tap(find.text('Done'));
-    await s.settle();
-    await Scrollable.ensureVisible(
-      s.tester.element(find.text('Primary muscles')),
-    );
-    await s.settle();
-    await s.shot('New exercise page (muscles)');
-    await s.closePage();
-  },
-
   // Back from a saved exercise with another muscle ticked.
   'edit-exercise-muscles-back': (s) async {
     await s.openPage(NewExercisePage(exercise: s.fixtures.bench));
-    await Scrollable.ensureVisible(
-      s.tester.element(find.text('Primary muscles')),
-    );
+    await s.tap(find.text('Primary muscles'));
+    // A page still scrolling takes no taps.
     await s.settle();
-    await s.tap(find.byType(FCheckbox).first);
+    await s.tap(find.bySemanticsLabel('Upper chest'));
     await s.tap(find.byIcon(FLucideIcons.chevronLeft));
     await s.shot('Edit exercise (muscles, back)');
   },
@@ -733,7 +747,8 @@ final Map<String, CaptureScenario> scenarios = {
     await s.openPage(NewExercisePage(exercise: s.fixtures.bench));
     await s.tester.enterText(find.byType(EditableText).first, 'Barbell Bench');
     await s.settle();
-    await s.tap(find.text('Timed'));
+    await s.tap(find.text('Equipment'));
+    await s.tap(find.text('Cable'));
     await s.tap(find.byIcon(FLucideIcons.chevronLeft));
     await s.shot('Edit exercise (back)');
   },
@@ -753,6 +768,19 @@ final Map<String, CaptureScenario> scenarios = {
     await s.shot('Settings page (target sheet dismissed)');
   },
 };
+
+Future<void> _nameExercise(
+  CaptureSession s,
+  String name, {
+  String? open,
+}) async {
+  await s.openPage(const NewExercisePage());
+  await s.tester.enterText(find.byType(EditableText).first, name);
+  await s.settle();
+  if (open != null) await s.tap(find.text(open));
+  await s.shot('New exercise page (${open ?? 'named'})');
+  await s.closePage();
+}
 
 Future<void> _typeSearch(CaptureSession s, String text) async {
   await s.tester.enterText(find.byType(EditableText).first, text);
