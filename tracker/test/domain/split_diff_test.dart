@@ -42,6 +42,33 @@ void main() {
     expect(diff.changedDays, isEmpty);
   });
 
+  test('a variant asked for is one change, a gone one reads as any', () {
+    final draft = _base.updateDay(
+      0,
+      (day) => day
+          .updateExercise(0, (e) => e.onVariant(2))
+          .updateExercise(1, (e) => e.onVariant(9)),
+    );
+    final diff = diffSplit(
+      _base,
+      draft,
+      nameOf: _nameOf,
+      timed: const {},
+      variants: const {(1, 2): 'Converging'},
+    );
+    expect(_rows(diff), [
+      (
+        SplitChangeKind.changed,
+        'Push',
+        'Bench Press, variant',
+        'Any variant',
+        'Converging',
+        null,
+      ),
+    ]);
+    expect(diff.isChangedExercise(0, 0), isTrue);
+  });
+
   test("an exercise's rest, set, changed or put back on the default", () {
     final draft = _base.updateDay(
       0,

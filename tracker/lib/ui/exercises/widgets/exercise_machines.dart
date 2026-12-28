@@ -5,9 +5,9 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
-import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/exercises/widgets/exercise_variants.dart';
 import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/ui/exercises/widgets/movement_weights_page.dart';
 
@@ -19,11 +19,15 @@ class ExerciseMachines extends StatelessWidget {
     required this.exercise,
     required this.sessions,
     required this.gyms,
+    required this.onVariant,
   });
 
   final Exercise exercise;
   final List<WorkoutSession> sessions;
   final List<Gym> gyms;
+
+  /// The first variant was added by hand.
+  final ValueChanged<int> onVariant;
 
   /// What a machine's weights are shown to count as.
   static double _reference(WeightUnit unit) => unit.toKilograms(100);
@@ -91,22 +95,9 @@ class ExerciseMachines extends StatelessWidget {
                 picksGym: true,
               ),
             ),
+            newVariantItem(context, exercise, onAdded: onVariant),
             for (final movement in exercise.movementPatterns)
-              FItem(
-                prefix: const Icon(FLucideIcons.arrowRightLeft),
-                title: const Text('Convert a weight'),
-                subtitle: wrappingText(
-                  'Between every ${movement.label.toLowerCase()} machine',
-                ),
-                suffix: const Icon(FLucideIcons.chevronRight),
-                onPress: () => pushTo<void>(
-                  context,
-                  MovementWeightsPage(
-                    movement: movement,
-                    exerciseId: exercise.id,
-                  ),
-                ),
-              ),
+              convertWeightItem(context, exercise, movement),
           ],
         ),
       ],

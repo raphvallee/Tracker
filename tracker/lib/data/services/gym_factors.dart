@@ -91,7 +91,7 @@ bool _setFactors(Exercise exercise, MachineFactors? measured) {
   for (final machine in exercise.machines) {
     final slot = (machineId: machine.id, gymId: null);
     final estimate = measured?.estimates[slot];
-    final isBaseline = measured?.baseline == slot;
+    final isBaseline = measured?.baselines.contains(slot) ?? false;
     if (machine.isBaseline == isBaseline &&
         machine.factor == estimate?.factor &&
         machine.samples == (estimate?.samples ?? 0) &&

@@ -9,6 +9,7 @@ import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/movement_weights.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
@@ -17,6 +18,32 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 
+/// The row on [exercise]'s page that converts a weight between the machines of
+/// [movement], starting on the one of [variant].
+FItem convertWeightItem(
+  BuildContext context,
+  Exercise exercise,
+  MovementPattern movement, {
+  ExerciseVariant? variant,
+}) => FItem(
+  prefix: const Icon(FLucideIcons.arrowRightLeft),
+  title: const Text('Convert a weight'),
+  subtitle: wrappingText(
+    variant == null
+        ? 'Between every ${movement.label.toLowerCase()} machine'
+        : 'From ${variant.name} to the machines it compares with',
+  ),
+  suffix: const Icon(FLucideIcons.chevronRight),
+  onPress: () => pushTo<void>(
+    context,
+    MovementWeightsPage(
+      movement: movement,
+      exerciseId: exercise.id,
+      variantId: variant?.id,
+    ),
+  ),
+);
+
 /// What a weight on one machine of [movement] is about on all the others. A
 /// tap on one converts from it instead.
 class MovementWeightsPage extends StatefulWidget {
@@ -24,12 +51,16 @@ class MovementWeightsPage extends StatefulWidget {
     super.key,
     required this.movement,
     this.exerciseId,
+    this.variantId,
   });
 
   final MovementPattern movement;
 
   /// The exercise it is opened from: it starts on its machine.
   final int? exerciseId;
+
+  /// The variant of [exerciseId] it is opened from, if the exercise has some.
+  final int? variantId;
 
   @override
   State<MovementWeightsPage> createState() => _MovementWeightsPageState();
@@ -102,10 +133,21 @@ class _MovementWeightsPageState extends State<MovementWeightsPage>
       _weights = weights;
       _gyms = gyms;
       if (!weights.machines.contains(_from)) {
+        final own = weights.machines.where(
+          (machine) => machine.exerciseId == widget.exerciseId,
+        );
         _from =
-            weights.machines
-                .where((machine) => machine.exerciseId == widget.exerciseId)
+            own
+                .where(
+                  (machine) =>
+                      variantOf(
+                        weights.exerciseOf(machine),
+                        machine.slot,
+                      )?.id ==
+                      widget.variantId,
+                )
                 .firstOrNull ??
+            own.firstOrNull ??
             weights.machines.firstOrNull;
       }
       _shown ??= weightUnitOf(context) == WeightUnit.kilograms ? 50 : 100;
@@ -131,11 +173,12 @@ class _MovementWeightsPageState extends State<MovementWeightsPage>
   /// A named machine by its name, else by the exercise it is for.
   String _nameOf(MovementWeights weights, MovementMachine machine) {
     final exercise = weights.exerciseOf(machine);
-    return machineById(exercise, machine.slot.machineId)?.name ??
-        exercise.title;
+    final name = machineById(exercise, machine.slot.machineId)?.name ?? '';
+    return name.isEmpty ? exercise.title : name;
   }
 
-  /// The exercise a named one is a machine of, how it is loaded and where it stands.
+  /// The exercise a named one is a machine of, its variant, how it is loaded
+  /// and where it stands.
   String _detailOf(MovementWeights weights, MovementMachine machine) {
     final exercise = weights.exerciseOf(machine);
     final named = machineById(exercise, machine.slot.machineId);
@@ -144,7 +187,8 @@ class _MovementWeightsPageState extends State<MovementWeightsPage>
       if (other.id == (named?.gymId ?? machine.slot.gymId)) gym = other.name;
     }
     return [
-      if (named != null) exercise.title,
+      if (named != null && named.name.isNotEmpty) exercise.title,
+      ?variantOf(exercise, machine.slot)?.name,
       ?named?.loading?.label.toLowerCase(),
       ?gym,
     ].join(', ');
@@ -184,7 +228,7 @@ class _MovementWeightsPageState extends State<MovementWeightsPage>
                         ],
                         _source(context, weights, from),
                         const SizedBox(height: 20),
-                        if (weights.machines.length < 2)
+                        if (weights.targetsOf(from).isEmpty)
                           Text(
                             'Log another machine of this movement to compare '
                             'it with this one.',
@@ -289,14 +333,7 @@ class _MovementWeightsPageState extends State<MovementWeightsPage>
     final theme = context.theme;
     final unit = weightUnitOf(context);
     final kilograms = unit.toKilograms(_shown ?? 0);
-    // The same exercise first: those are the sure ones.
-    final others = [
-      for (final same in [true, false])
-        for (final machine in weights.machines)
-          if (machine != from &&
-              (machine.exerciseId == from.exerciseId) == same)
-            machine,
-    ];
+    final others = weights.targetsOf(from);
     return ItemCard(
       divider: .full,
       children: <FItem>[

@@ -6,6 +6,7 @@ import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/analytics.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
 
 // The number on a machine or cable is not the load the lifter moves:
 // pulleys, cams and levers differ from gym to gym, plates and dumbbells do
@@ -17,6 +18,10 @@ import 'package:tracker/domain/services/analytics.dart';
 // ([FactorSource.unknown]), so its weights are never converted. A gym with
 // two of them names them ([ExerciseMachine]), and each then has its own
 // factor against the most used one at home.
+//
+// An exercise can come in variants the person tells apart by feel
+// ([ExerciseVariant]). Each is a world of its own: a baseline, factors and
+// a trend per variant, and no way to carry a weight from one to another.
 
 /// Whether [exercise]'s weights differ from gym to gym: machines and
 /// cables do, unless it is held for a time.
@@ -104,23 +109,97 @@ ExerciseMachine? machineById(Exercise exercise, int? id) {
   return null;
 }
 
-/// The machines of [exercise] that can be picked at [gymId]: the ones that
-/// stand there, and the ones added with no gym saved.
+/// The machines of [exercise] that can be picked at [gymId] ([standsAt]).
 List<ExerciseMachine> machinesAt(Exercise exercise, int? gymId) =>
     !convertsAcrossGyms(exercise)
     ? const []
     : [
         for (final machine in exercise.machines)
-          if (machine.gymId == null || machine.gymId == gymId) machine,
+          if (standsAt(machine, gymId)) machine,
       ];
+
+/// The variant the machine at [slot] is; null while [exercise] has none, and
+/// at a gym where nobody said which it is yet.
+ExerciseVariant? variantOf(Exercise exercise, MachineSlot slot) =>
+    variantById(exercise, machineById(exercise, slot.machineId)?.variantId);
+
+/// Whether weights may ever compare between two machines of [exercise]: with
+/// variants, only when both are known to be the same one.
+bool _sameVariant(Exercise exercise, MachineSlot a, MachineSlot b) {
+  if (exercise.variants.isEmpty) return true;
+  final variant = variantOf(exercise, a);
+  return variant != null && variant.id == variantOf(exercise, b)?.id;
+}
+
+/// [sessions] with only those sets of [exercise] that were done on its
+/// variant [variantId]. All of them without variants, or for null.
+List<WorkoutSession> sessionsOfVariant(
+  List<WorkoutSession> sessions,
+  Exercise exercise,
+  int? variantId,
+) => exercise.variants.isEmpty || variantId == null
+    ? sessions
+    : sessionsWithSets(
+        sessions,
+        (session, set) =>
+            set.exerciseId != exercise.id ||
+            variantOf(
+                  exercise,
+                  machineSlotOf(
+                    exercise,
+                    machineId: set.machineId,
+                    gymId: session.gymId,
+                  ),
+                )?.id ==
+                variantId,
+      );
+
+/// The variant of [exercise] most workouts in [sessions] were done on, the
+/// newest one between equals: what a graph or a page opens on. Null without
+/// variants.
+int? mainVariantOf(Exercise exercise, List<WorkoutSession> sessions) {
+  if (exercise.variants.isEmpty) return null;
+  final uses = <int, (int, DateTime)>{};
+  for (final session in sessions) {
+    final done = {
+      for (final set in session.sets)
+        if (set.exerciseId == exercise.id && !set.isWarmup)
+          ?variantOf(
+            exercise,
+            machineSlotOf(
+              exercise,
+              machineId: set.machineId,
+              gymId: session.gymId,
+            ),
+          )?.id,
+    };
+    for (final id in done) {
+      final (count, last) = uses[id] ?? (0, session.startTime);
+      uses[id] = (
+        count + 1,
+        session.startTime.isAfter(last) ? session.startTime : last,
+      );
+    }
+  }
+  var main = exercise.variants.first.id;
+  for (final variant in exercise.variants) {
+    final (count, last) = uses[variant.id] ?? (0, DateTime(0));
+    final (most, newest) = uses[main] ?? (0, DateTime(0));
+    if (count > most || (count == most && last.isAfter(newest))) {
+      main = variant.id;
+    }
+  }
+  return main;
+}
 
 /// How one exercise's machines compare, worked out from [sessions].
 class MachineFactors {
-  const MachineFactors({required this.baseline, required this.estimates});
+  const MachineFactors({required this.baselines, required this.estimates});
 
   /// The machine the others are measured against: the home gym's most used
-  /// one, else the most used named one. Null when there is none.
-  final MachineSlot? baseline;
+  /// one, else the most used named one. One per variant when there are some,
+  /// none before there is a workout to go by.
+  final Set<MachineSlot> baselines;
   final Map<MachineSlot, FactorEstimate> estimates;
 }
 
@@ -132,7 +211,7 @@ class MachineFactors {
 /// carried past its last workout, so nothing assumes progress. A factor is
 /// the recency-weighted median of those ratios. When a workout used two
 /// machines only the first counts, the second one was done tired. Sets read as
-/// for every 1RM ([oneRmOf]).
+/// for every 1RM ([oneRmOf]). Each variant is measured on its own.
 MachineFactors measureMachines(
   Exercise exercise,
   List<WorkoutSession> sessions, {
@@ -161,19 +240,38 @@ MachineFactors measureMachines(
 
   MachineSlot named(ExerciseMachine machine) =>
       (machineId: machine.id, gymId: null);
-  final baseline =
-      most([
-        (machineId: null, gymId: homeGymId),
-        for (final machine in machinesAt(exercise, homeGymId)) named(machine),
-      ]) ??
-      most([for (final machine in exercise.machines) named(machine)]);
-  if (baseline == null) {
-    return const MachineFactors(baseline: null, estimates: {});
+  final baselines = <MachineSlot>{};
+  final estimates = <MachineSlot, FactorEstimate>{};
+  for (final variantId in <int?>[
+    if (exercise.variants.isEmpty) null,
+    for (final variant in exercise.variants) variant.id,
+  ]) {
+    bool isOwn(ExerciseMachine machine) =>
+        variantId == null || machine.variantId == variantId;
+    final baseline =
+        most([
+          if (variantId == null) (machineId: null, gymId: homeGymId),
+          for (final machine in machinesAt(exercise, homeGymId))
+            if (isOwn(machine)) named(machine),
+        ]) ??
+        most([
+          for (final machine in exercise.machines)
+            if (isOwn(machine)) named(machine),
+        ]);
+    if (baseline == null) continue;
+    baselines.add(baseline);
+    estimates.addAll(
+      _estimatesAgainst(
+        {
+          for (final MapEntry(key: slot, value: points) in slots.entries)
+            if (_sameVariant(exercise, slot, baseline)) slot: points,
+        },
+        baseline,
+        now: now,
+      ),
+    );
   }
-  return MachineFactors(
-    baseline: baseline,
-    estimates: _estimatesAgainst(slots, baseline, now: now),
-  );
+  return MachineFactors(baselines: baselines, estimates: estimates);
 }
 
 /// The machines of all of [exercises] (by id) against the most used one of
@@ -423,9 +521,10 @@ class GymTrendPoint {
 List<GymTrendPoint> gymTrendOf(
   List<WorkoutSession> sessions,
   Exercise exercise,
-  List<Gym> gyms,
-) {
-  final home = baselineSlotOf(exercise, gyms);
+  List<Gym> gyms, {
+  int? variantId,
+}) {
+  final home = baselineSlotOf(exercise, gyms, variantId: variantId);
   final points = <GymTrendPoint>[];
   for (final session in sessions) {
     final slot = _firstSlot(
@@ -554,6 +653,8 @@ GymFactor machineFactorOf(Exercise exercise, List<Gym> gyms, MachineSlot slot) {
             spread: machine.spread,
           );
   }
+  // Nobody said which variant it is, so there is nothing to measure it with.
+  if (exercise.variants.isNotEmpty) return GymFactor.unknown;
   final namedBaseline = exercise.machines.any((machine) => machine.isBaseline);
   final gymId = slot.gymId;
   if (gymId == null) {
@@ -599,13 +700,29 @@ Gym? homeGymOf(List<Gym> gyms) {
   return gyms.firstOrNull;
 }
 
-/// The machine [exercise]'s weights are brought home to: the named one the
-/// others are measured against, else the home gym's.
-MachineSlot baselineSlotOf(Exercise exercise, List<Gym> gyms) {
-  for (final machine in exercise.machines) {
-    if (machine.isBaseline) return (machineId: machine.id, gymId: null);
-  }
-  return (machineId: null, gymId: homeGymOf(gyms)?.id);
+/// The machine [exercise]'s weights are brought home to, or those of its
+/// variant [variantId]: the named one the others are measured against, else
+/// the home gym's.
+MachineSlot baselineSlotOf(
+  Exercise exercise,
+  List<Gym> gyms, {
+  int? variantId,
+}) {
+  final homeId = homeGymOf(gyms)?.id;
+  final own = [
+    for (final machine in exercise.machines)
+      if (variantId == null || machine.variantId == variantId) machine,
+  ];
+  final baseline =
+      own.where((machine) => machine.isBaseline).firstOrNull ??
+      // Not measured yet: a variant still has one of its own.
+      (variantId == null
+          ? null
+          : own.where((machine) => machine.gymId == homeId).firstOrNull ??
+                own.firstOrNull);
+  return baseline == null
+      ? (machineId: null, gymId: homeId)
+      : (machineId: baseline.id, gymId: null);
 }
 
 /// How kilograms carry between two machines: times one factor, over the
@@ -626,6 +743,7 @@ _Rate? _rateOf(
   } else if (from == to) {
     return _asIs;
   }
+  if (!_sameVariant(exercise, from, to)) return null;
   final times = machineFactorOf(exercise, gyms, from);
   final over = machineFactorOf(exercise, gyms, to);
   return times.isKnown && over.isKnown
@@ -635,8 +753,8 @@ _Rate? _rateOf(
 
 /// [kilograms] of [exercise] on the machine at [from] as kilograms on the
 /// one at [to]; null when the two cannot be compared, so the set is left
-/// out. A machine compares with itself, else only when both are measured and
-/// their gyms exist. A set with neither a gym nor a machine compares only
+/// out. A machine compares with itself, else only when both are measured,
+/// their gyms exist and they are the same variant. A set with neither a gym nor a machine compares only
 /// while [gyms] is empty: then there is no other machine it could be. Ask
 /// only for what [convertsAcrossGyms]; everything else always compares.
 double? machineWeight(
@@ -685,7 +803,9 @@ class HomeWeights {
 
   /// [kilograms] of [exerciseId] logged at [gymId] on [machineId] as home
   /// kilograms; null when [machineWeight] refuses them. Plates and dumbbells
-  /// weigh the same everywhere.
+  /// weigh the same everywhere. Every variant comes home to its own machine,
+  /// so what is read of one exercise is read of one variant at a time
+  /// ([sessionsOfVariant]).
   double? of(
     double kilograms, {
     required int exerciseId,
@@ -699,11 +819,16 @@ class HomeWeights {
     var rate = atGym[key];
     if (rate == null) {
       if (atGym.containsKey(key)) return null;
+      final from = machineSlotOf(exercise, machineId: machineId, gymId: gymId);
       rate = atGym[key] = _rateOf(
         _gyms,
         exercise,
-        machineSlotOf(exercise, machineId: machineId, gymId: gymId),
-        baselineSlotOf(exercise, _gyms),
+        from,
+        baselineSlotOf(
+          exercise,
+          _gyms,
+          variantId: variantOf(exercise, from)?.id,
+        ),
       );
       if (rate == null) return null;
     }
@@ -725,6 +850,7 @@ class HomeWeights {
         for (final machine in _machines[id]!.machines) ...[
           machine.id,
           machine.gymId,
+          machine.variantId,
           machine.earlier,
           machine.isBaseline,
           machine.factor,
@@ -746,21 +872,35 @@ class MachinePlace {
 }
 
 /// The [MachinePlace] of [slot]; null when neither the machine nor its gym
-/// is there any more.
+/// is there any more. Among variants a machine is told by its gym, unless
+/// that has two of its variant.
 MachinePlace? machinePlaceOf(
   Exercise exercise,
   List<Gym> gyms,
   MachineSlot slot,
 ) {
-  if (machineById(exercise, slot.machineId) case final machine?) {
-    return MachinePlace(machine.name, named: true);
-  }
-  for (final gym in gyms) {
-    if (slot.machineId == null && gym.id == slot.gymId) {
-      return MachinePlace(gym.name, named: false);
+  final machine = machineById(exercise, slot.machineId);
+  if (machine == null && slot.machineId != null) return null;
+  final gymId = machine == null ? slot.gymId : machine.gymId;
+  final byName =
+      machine != null &&
+      machine.name.isNotEmpty &&
+      (exercise.variants.isEmpty ||
+          exercise.machines.any(
+            (other) =>
+                other.id != machine.id &&
+                other.gymId == gymId &&
+                other.variantId == machine.variantId,
+          ));
+  if (!byName) {
+    for (final gym in gyms) {
+      if (gym.id == gymId) return MachinePlace(gym.name, named: false);
     }
   }
-  return null;
+  // It only has its variant's name, and no gym either.
+  return machine == null
+      ? null
+      : MachinePlace(machineNameOf(exercise, machine), named: true);
 }
 
 /// One exercise's weights carried from the machine it was last done on to
@@ -813,7 +953,7 @@ class GymConversion {
 
 /// How [exercise] done on [from] carries to [to]; null when it does not
 /// convert (plates, dumbbells, bodyweight), on the same machine, or when
-/// either is unknown.
+/// either is unknown. Between two variants it never [GymConversion.isKnown].
 GymConversion? gymConversionOf({
   required Exercise exercise,
   required List<Gym> gyms,
@@ -827,7 +967,9 @@ GymConversion? gymConversionOf({
   return GymConversion(
     from: fromPlace,
     to: toPlace,
-    fromFactor: machineFactorOf(exercise, gyms, from),
+    fromFactor: _sameVariant(exercise, from, to)
+        ? machineFactorOf(exercise, gyms, from)
+        : GymFactor.unknown,
     toFactor: machineFactorOf(exercise, gyms, to),
   );
 }

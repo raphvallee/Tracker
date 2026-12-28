@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/analytics.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 
@@ -56,29 +57,84 @@ class AnalyticsData {
     for (final gym in gyms) gym.id: gym.name,
   };
 
-  late final Map<int, String> _exerciseNames = {
-    for (final exercise in exercises) exercise.id: exercise.title,
+  late final Map<int, Exercise> _exercises = {
+    for (final exercise in exercises) exercise.id: exercise,
   };
 
-  String exerciseName(int id) => _exerciseNames[id] ?? unknownExerciseName;
+  String exerciseName(int id) => _exercises[id]?.title ?? unknownExerciseName;
+
+  /// The name of the variant [config] shows, when its exercise has several.
+  String? variantName(GraphConfig config) =>
+      (_exercises[config.exerciseId]?.variants.length ?? 0) < 2
+      ? null
+      : _variantOf(config)?.name;
+
+  /// What [config] is of: its exercise, and which variant of several.
+  String nameOf(GraphConfig config) =>
+      [exerciseName(config.exerciseId), ?variantName(config)].join(', ');
+
+  /// The variant [config] shows: its own, else the one done most, as weights
+  /// of two never share a line. Null for an exercise without any.
+  ExerciseVariant? _variantOf(GraphConfig config) {
+    final exercise = _exercises[config.exerciseId];
+    if (exercise == null || !convertsAcrossGyms(exercise)) return null;
+    return variantById(exercise, config.variantId) ??
+        variantById(
+          exercise,
+          _mainVariants[exercise.id] ??= mainVariantOf(exercise, sessions),
+        );
+  }
+
+  final Map<int, int?> _mainVariants = {};
+
+  final Map<(int, int), List<WorkoutSession>> _variantSessions = {};
+
+  /// The sessions a graph of [exerciseId]'s [variantId] is drawn from.
+  List<WorkoutSession> _sessionsOf(int? exerciseId, int? variantId) {
+    final exercise = _exercises[exerciseId];
+    return exercise == null || variantId == null
+        ? sessions
+        : _variantSessions[(exercise.id, variantId)] ??= sessionsOfVariant(
+            sessions,
+            exercise,
+            variantId,
+          );
+  }
 
   late final Set<int> _timed = {
     for (final exercise in exercises)
       if (exercise.timed) exercise.id,
   };
 
-  /// The exercises only ever done with help.
-  late final Set<int> assisted = assistedExercisesIn(sessions);
+  final Map<(int, int)?, Set<int>> _assisted = {};
 
-  bool hasExercise(int id) => _exerciseNames.containsKey(id);
+  /// Whether [exerciseId] was only ever done with help, on [variantId] of one
+  /// that comes in some: a variant can be assisted where another is loaded.
+  bool isAssisted(int? exerciseId, int? variantId) =>
+      (_assisted[exerciseId == null || variantId == null
+              ? null
+              : (exerciseId, variantId)] ??= assistedExercisesIn(
+            _sessionsOf(exerciseId, variantId),
+          ))
+          .contains(exerciseId);
 
-  /// [config] with a measure its exercise can show.
-  GraphConfig fitting(GraphConfig config) => hasExercise(config.exerciseId)
-      ? config.fitting(
-          timed: _timed.contains(config.exerciseId),
-          assisted: assisted.contains(config.exerciseId),
-        )
-      : config;
+  bool hasExercise(int id) => _exercises.containsKey(id);
+
+  /// [config] with a measure its exercise can show, on the variant it does.
+  GraphConfig fitting(GraphConfig config) {
+    if (!hasExercise(config.exerciseId)) return config;
+    final variantId = _variantOf(config)?.id;
+    return GraphConfig(
+      exerciseId: config.exerciseId,
+      metric: config
+          .fitting(
+            timed: _timed.contains(config.exerciseId),
+            assisted: isAssisted(config.exerciseId, variantId),
+          )
+          .metric,
+      variantId: variantId,
+    );
+  }
 
   WorkoutSession? session(int id) {
     for (final session in sessions) {
@@ -88,19 +144,20 @@ class AnalyticsData {
   }
 
   final Map<
-    (int?, GraphMetric, GraphTimeframe, DateTime, DateTime?),
+    (int?, int?, GraphMetric, GraphTimeframe, DateTime, DateTime?),
     GraphSeries
   >
   _series = {};
 
-  /// [metric] of [exerciseId] (every exercise when null) over [range] up
-  /// to [now], worked out once per day. [notBefore] overrides the block
-  /// start this data was loaded with, for a page opened since the block
-  /// moved.
+  /// [metric] of [exerciseId] (every exercise when null), or of its
+  /// [variantId], over [range] up to [now], worked out once per day.
+  /// [notBefore] overrides the block start this data was loaded with, for a
+  /// page opened since the block moved.
   GraphSeries series({
     required int? exerciseId,
     required GraphMetric metric,
     required GraphTimeframe range,
+    int? variantId,
     DateTime? now,
     DateTime? notBefore,
   }) {
@@ -108,24 +165,25 @@ class AnalyticsData {
     final from = notBefore ?? blockStart;
     return _series[(
       exerciseId,
+      variantId,
       metric,
       range,
       DateTime(at.year, at.month, at.day),
       from,
     )] ??= graphSeries(
-      sessions: sessions,
+      sessions: _sessionsOf(exerciseId, variantId),
       exerciseId: exerciseId,
       metric: metric,
       range: range,
       now: at,
       notBefore: from,
       weights: weights,
-      assisted: assisted.contains(exerciseId),
+      assisted: isAssisted(exerciseId, variantId),
     );
   }
 
   final Map<
-    (int, GraphMetric, GraphTimeframe, DateTime, DateTime, GraphScope),
+    (int, int?, GraphMetric, GraphTimeframe, DateTime, DateTime, GraphScope),
     GraphSeries
   >
   _compared = {};
@@ -142,9 +200,10 @@ class AnalyticsData {
     DateTime? now,
   }) {
     final at = now ?? DateTime.now();
-    final metric = fitting(config).metric;
+    final GraphConfig(:metric, :variantId) = fitting(config);
     GraphSeries read(GraphTimeframe range, {DateTime? notBefore}) => series(
       exerciseId: config.exerciseId,
+      variantId: variantId,
       metric: metric,
       range: range,
       now: at,
@@ -153,6 +212,7 @@ class AnalyticsData {
     if (blockStart == null) return read(range);
     return _compared[(
       config.exerciseId,
+      variantId,
       metric,
       range,
       DateTime(at.year, at.month, at.day),
@@ -164,7 +224,7 @@ class AnalyticsData {
             scope: scope,
             blockStart: blockStart,
             overall: graphOverall(
-              sessions: sessions,
+              sessions: _sessionsOf(config.exerciseId, variantId),
               exerciseId: config.exerciseId,
               metric: metric,
               period: graphPeriodOf(range),

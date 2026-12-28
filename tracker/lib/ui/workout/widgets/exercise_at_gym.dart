@@ -6,6 +6,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
@@ -93,6 +94,25 @@ class ExerciseAtGym {
     return null;
   }
 
+  /// Whether the exercise comes in variants.
+  bool get hasVariants => isMachine && exercise!.variants.isNotEmpty;
+
+  /// The variant the next sets are done on; null without any, and while
+  /// nobody said which one this gym's is ([asksVariant]).
+  ExerciseVariant? get variant =>
+      hasVariants ? variantById(exercise!, machine?.variantId) : null;
+
+  /// Whether the person still has to say which variant this gym's is.
+  bool get asksVariant => hasVariants && variant == null;
+
+  /// Which variant [set] was done on; null while nobody said.
+  ExerciseVariant? variantOfSet(ActiveSet set) => !hasVariants
+      ? null
+      : variantById(
+          exercise!,
+          machineById(exercise!, set.machineId ?? _earlierId)?.variantId,
+        );
+
   /// A machine or a cable: its weights differ from gym to gym.
   bool get isMachine {
     final exercise = this.exercise;
@@ -176,6 +196,7 @@ class WithExerciseAtGym extends StatefulWidget {
     required this.exerciseId,
     required this.gymId,
     this.machineId,
+    this.plannedVariant,
     required this.builder,
   });
 
@@ -185,6 +206,9 @@ class WithExerciseAtGym extends StatefulWidget {
   /// The machine picked, among the exercise's own; null for the one it was
   /// last done on at this gym.
   final int? machineId;
+
+  /// The variant asked for when no machine is picked; null for any.
+  final int? plannedVariant;
   final Widget Function(BuildContext context, ExerciseAtGym? atGym) builder;
 
   @override
@@ -197,7 +221,7 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym>
   List<Gym>? _gyms;
   LastTime? _last;
   Exercise? _exercise;
-  (int, int?, int?)? _loadedFor;
+  (int, int?, int?, int?)? _loadedFor;
   TrainingBlock? _loadedForBlock;
   WeightUnit? _loadedForUnit;
   bool _loaded = false;
@@ -226,7 +250,12 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym>
   }
 
   void _load(TrainingBlock? block, WeightUnit unit) {
-    final key = (widget.exerciseId, widget.gymId, widget.machineId);
+    final key = (
+      widget.exerciseId,
+      widget.gymId,
+      widget.machineId,
+      widget.plannedVariant,
+    );
     if (_loadedFor == key &&
         _loadedForBlock == block &&
         _loadedForUnit == unit) {
@@ -264,6 +293,7 @@ class _WithExerciseAtGymState extends State<WithExerciseAtGym>
       exercise: exercise,
       gymId: widget.gymId,
       picked: widget.machineId,
+      planned: widget.plannedVariant,
       block: block,
       unit: unit,
     );

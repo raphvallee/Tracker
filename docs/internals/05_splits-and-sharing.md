@@ -15,7 +15,7 @@ Every edit lands at once in a draft ([`SplitDraftsCubit`](../../tracker/lib/ui/s
 
 Splits go from phone to phone without a server: as a `.tracksplit` file, a QR code, or text in a chat message. All three carry the same JSON ([`split_share.dart`](../../tracker/lib/domain/services/split_share.dart)).
 
-- **Only the plan travels.** Names, days, exercises, targets, rest times and instructions. Weights, workouts and gyms never do.
+- **Only the plan travels.** Names, days, exercises, targets, rest times and instructions. Weights, workouts and gyms never do, and neither does the [variant](./06_gym-factors.md#variants) a row asks for: it is the sender's own word for machines the friend may not have.
 - **Exercises travel by name**, not by id, and are matched by name and kind (timed or counted) in the other library. Missing ones are created, numbered when the name belongs to the other kind.
 - **The format has a version**, the digit in `TRK2.`. Older ones must stay readable: a code in someone's chat does not update. A newer one is refused with words that say to update the app.
 - **What can be made can be shared.** The editor, sharing and backup take their sizes from [`plan_limits.dart`](../../tracker/lib/domain/models/plan_limits.dart). A limit checked in only one of them makes splits that are sent and cannot be read. The one exception: a share is also held to 2 MB of JSON and to a total of splits, days and sets, which only a plan far past any real one reaches, and the sheet says so instead of sending it. The totals are there because the Splits page builds every split and day: a code small enough for a chat message could hold enough of them to freeze it for seconds each time.

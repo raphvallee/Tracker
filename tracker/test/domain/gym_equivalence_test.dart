@@ -265,7 +265,7 @@ void main() {
 
     test('are measured against each other', () {
       final measured = measureMachines(press, sessions, homeGymId: _home);
-      expect(measured.baseline, _on(1));
+      expect(measured.baselines, {_on(1)});
       expect(measured.estimates.keys, [_on(2)]);
       expect(measured.estimates[_on(2)]!.factor, closeTo(1.25, 0.001));
     });
@@ -395,5 +395,100 @@ void main() {
     expect(isPlausibleFactor(1 / 5), isTrue);
     expect(isPlausibleFactor(5.1), isFalse);
     expect(isPlausibleFactor(1 / 5.1), isFalse);
+  });
+
+  group('Variants', () {
+    // Variant 1 stands at both gyms, variant 2 only at home.
+    Exercise press() => Exercise(
+      title: 'Chest press',
+      primaryMuscle: const [],
+      equipment: const [Equipment.machine],
+      variants: [
+        ExerciseVariant(id: 1, name: 'Variant 1'),
+        ExerciseVariant(id: 2, name: 'Variant 2'),
+      ],
+      machines: [
+        ExerciseMachine(id: 1, gymId: _home, variantId: 1, earlier: true),
+        ExerciseMachine(id: 2, gymId: _home, variantId: 2),
+        ExerciseMachine(id: 3, gymId: _hotel, variantId: 1),
+      ],
+    )..id = _legPress;
+    final gyms = [_gym(_home, primary: true), _gym(_hotel)];
+    final sessions = [
+      for (var day = 0; day <= 60; day += 3) ...[
+        _session(day, _home, 100),
+        _session(day + 1, _home, 140, machineId: 2),
+      ],
+      _session(20, _hotel, 80, machineId: 3),
+      _session(41, _hotel, 80, machineId: 3),
+    ];
+
+    Exercise measured() {
+      final exercise = press();
+      final factors = measureMachines(exercise, sessions, homeGymId: _home);
+      for (final machine in exercise.machines) {
+        machine
+          ..isBaseline = factors.baselines.contains(_on(machine.id))
+          ..factor = factors.estimates[_on(machine.id)]?.factor ?? 1
+          ..samples = factors.estimates[_on(machine.id)]?.samples ?? 0;
+      }
+      return exercise;
+    }
+
+    test('convert between gyms, never between each other', () {
+      final exercise = measured();
+      double? weight(int from, int to) =>
+          machineWeight(gyms, exercise, 100, from: _on(from), to: _on(to));
+      expect(weight(1, 3), closeTo(80, 0.5));
+      expect(weight(3, 1), closeTo(125, 0.5));
+      expect(weight(1, 2), isNull);
+      expect(weight(2, 1), isNull);
+      expect(weight(2, 3), isNull);
+      // Nobody said which variant this gym has.
+      expect(
+        machineWeight(
+          gyms,
+          exercise,
+          100,
+          from: _on(1),
+          to: (machineId: null, gymId: 3),
+        ),
+        isNull,
+      );
+    });
+
+    test('each reads only its own sets', () {
+      final exercise = measured();
+      expect(mainVariantOf(exercise, sessions), 1);
+      expect(sessionsOfVariant(sessions, exercise, 2), hasLength(21));
+      expect(
+        sessionsOfVariant(
+          sessions,
+          exercise,
+          2,
+        ).every((session) => session.sets.single.machineId == 2),
+        isTrue,
+      );
+    });
+
+    test('a workout opens on the one asked for, else the one done there', () {
+      final exercise = press();
+      int? open(int gymId, {int? picked, int? planned, int? last}) =>
+          machineToUse(
+            exercise,
+            machinesAt(exercise, gymId),
+            picked: picked,
+            planned: planned,
+            last: last,
+          )?.id;
+      expect(open(_home, planned: 2, last: 1), 2);
+      expect(open(_home, picked: 1, planned: 2), 1);
+      expect(open(_home, last: 2), 2);
+      // The one picked at home is asked for at the hotel too.
+      expect(open(_hotel, picked: 1, planned: 2), 3);
+      // Not there yet, and not guessed.
+      expect(open(_hotel, planned: 2, last: 3), isNull);
+      expect(open(3), isNull);
+    });
   });
 }

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 
 /// [sessions] without the sets of [timed] exercises (`Exercise.timed`),
@@ -12,27 +13,33 @@ import 'package:tracker/domain/services/gym_equivalence.dart';
 List<WorkoutSession> withoutTimedSets(
   List<WorkoutSession> sessions,
   Set<int> timed,
-) {
-  if (timed.isEmpty) return sessions;
-  return [
-    for (final session in sessions)
-      if (session.sets.any((set) => !timed.contains(set.exerciseId)))
-        session.sets.every((set) => !timed.contains(set.exerciseId))
-            ? session
-            : (WorkoutSession(
-                title: session.title,
-                startTime: session.startTime,
-                endTime: session.endTime,
-                gymId: session.gymId,
-                sets: [
-                  for (final set in session.sets)
-                    if (!timed.contains(set.exerciseId)) set,
-                ],
-                splitId: session.splitId,
-                splitDayId: session.splitDayId,
-              )..id = session.id),
-  ];
-}
+) => timed.isEmpty
+    ? sessions
+    : sessionsWithSets(sessions, (_, set) => !timed.contains(set.exerciseId));
+
+/// [sessions] with only the sets that [keeps]. Those with nothing left are
+/// dropped.
+List<WorkoutSession> sessionsWithSets(
+  List<WorkoutSession> sessions,
+  bool Function(WorkoutSession session, WorkoutSet set) keeps,
+) => [
+  for (final session in sessions)
+    if (session.sets.any((set) => keeps(session, set)))
+      session.sets.every((set) => keeps(session, set))
+          ? session
+          : (WorkoutSession(
+              title: session.title,
+              startTime: session.startTime,
+              endTime: session.endTime,
+              gymId: session.gymId,
+              sets: [
+                for (final set in session.sets)
+                  if (keeps(session, set)) set,
+              ],
+              splitId: session.splitId,
+              splitDayId: session.splitDayId,
+            )..id = session.id),
+];
 
 /// Wathen (1994): [weight] lifted [reps] times to failure as an estimated
 /// 1RM. It follows tested maxima closer than Epley at 2 to 5 reps (Epley

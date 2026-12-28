@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/superset.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 
 enum SplitChangeKind { added, removed, changed, moved }
@@ -96,12 +97,15 @@ String _lowerFirst(String text) =>
     text.isEmpty ? text : '${text[0].toLowerCase()}${text.substring(1)}';
 
 /// Compares [draft] with the saved split it was made from ([base]).
-/// [nameOf] names an exercise by id; [timed] holds the ones held for a time.
+/// [nameOf] names an exercise by id; [timed] holds the ones held for a time,
+/// [variants] what theirs are called ([variantNamesOf]). A variant that is
+/// gone reads as any.
 SplitDiff diffSplit(
   SplitDraft base,
   SplitDraft draft, {
   required String Function(int exerciseId) nameOf,
   required Set<int> timed,
+  Map<(int, int), String> variants = const {},
 }) {
   final changes = <SplitChange>[];
   final diff = SplitDiff._(changes);
@@ -177,7 +181,16 @@ SplitDiff diffSplit(
       );
     }
     final before = dayChanges.length;
-    _diffDay(diff, dayChanges, i, base.days[origin], day, nameOf, timed);
+    _diffDay(
+      diff,
+      dayChanges,
+      i,
+      base.days[origin],
+      day,
+      nameOf,
+      timed,
+      variants,
+    );
     if (dayChanges.length > before) diff.changedDays.add(i);
   }
   changes.addAll(dayChanges);
@@ -208,7 +221,10 @@ void _diffDay(
   DayDraft day,
   String Function(int exerciseId) nameOf,
   Set<int> timedIds,
+  Map<(int, int), String> variants,
 ) {
+  String? variantOf(ExerciseDraft row) =>
+      variants[(row.exerciseId ?? 0, row.variantId ?? 0)];
   final group = day.title;
   if (baseDay.title.trim() != day.title.trim()) {
     changes.add(
@@ -276,6 +292,10 @@ void _diffDay(
           detail:
               '${setsSummary(exercise.sets, timed: timed)}, '
               '${ordinal(k + 1)} in the day'
+              '${switch (variantOf(exercise)) {
+                final variant? => ', on $variant',
+                null => '',
+              }}'
               '${_instructionsOf(exercise.sets)}',
         ),
       );
@@ -362,6 +382,20 @@ void _diffDay(
       );
       (diff.changedExercises[dayIndex] ??= {}).add(k);
       ((diff.changedSets[dayIndex] ??= {})[k] ??= {}).add(s);
+    }
+    final savedVariant = variantOf(baseDay.exercises[origin]);
+    final variant = variantOf(exercise);
+    if (savedVariant != variant) {
+      changes.add(
+        SplitChange(
+          kind: SplitChangeKind.changed,
+          group: group,
+          title: '$name, variant',
+          before: savedVariant ?? anyVariantName,
+          after: variant ?? anyVariantName,
+        ),
+      );
+      (diff.changedExercises[dayIndex] ??= {}).add(k);
     }
     final savedRest = ownRest(baseDay.exercises[origin].restSeconds);
     final rest = ownRest(exercise.restSeconds);

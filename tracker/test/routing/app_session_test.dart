@@ -101,7 +101,7 @@ void main() {
     final settings = probe().read<SettingsCubit>().state;
     // The real preferences carry over; the graphs are the sample's.
     expect(settings.unit, WeightUnit.pounds);
-    expect(settings.graphs, hasLength(5));
+    expect(settings.graphs, hasLength(6));
     // A real block would hide the sample history before it.
     expect(settings.trainingBlocks, isEmpty);
     expect(settings.blockPromptDismissedAt, isNull);

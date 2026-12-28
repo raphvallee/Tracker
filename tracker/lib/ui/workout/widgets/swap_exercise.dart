@@ -192,6 +192,8 @@ class LastTimeAtGym extends StatelessWidget {
     // A machine that cannot be compared: nothing to say about it here.
     if (atGym == null || atGym.incomparable) return '';
     final previous = atGym.previous;
+    // Which variant it would be done on is not said yet.
+    if (previous == null && atGym.asksVariant) return '';
     final timed = atGym.exercise?.timed ?? false;
     final top = previous?.topSet(timed: timed);
     // Done, but no set to name it by.

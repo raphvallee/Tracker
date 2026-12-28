@@ -71,6 +71,7 @@ class WorkoutSplitDay {
 class ExerciseItem {
   ExerciseItem({
     this.exerciseId,
+    this.variantId,
     this.pattern,
     this.order = 0,
     this.restSeconds,
@@ -79,6 +80,9 @@ class ExerciseItem {
   });
 
   int? exerciseId;
+
+  /// The exercise's variant to do it on; null for any.
+  int? variantId;
   @Enumerated(EnumType.name)
   MovementPattern? pattern;
   int order;
@@ -152,6 +156,7 @@ List<ExerciseItem> oneRowPerExercise(
     if (first == null && (keeps?.call(row) ?? true)) {
       final copy = ExerciseItem(
         exerciseId: id,
+        variantId: row.variantId,
         pattern: row.pattern,
         order: kept.length,
         restSeconds: row.restSeconds,
@@ -207,6 +212,7 @@ List<ExerciseItem> keptExerciseRows(
     kept.add(
       ExerciseItem(
         exerciseId: row.exerciseId,
+        variantId: row.variantId,
         pattern: row.pattern,
         order: kept.length,
         restSeconds: row.restSeconds,
@@ -222,6 +228,7 @@ bool exercisePlanEquals(List<ExerciseItem> a, List<ExerciseItem> b) {
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
     if (a[i].exerciseId != b[i].exerciseId) return false;
+    if (a[i].variantId != b[i].variantId) return false;
     if (a[i].pattern != b[i].pattern) return false;
     if (a[i].supersetWithNext != b[i].supersetWithNext) return false;
     // Old splits save the default rest as 0.

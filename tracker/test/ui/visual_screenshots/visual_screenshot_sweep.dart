@@ -44,6 +44,7 @@ import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/ui/exercises/widgets/movement_weights_page.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
+import 'package:tracker/ui/exercises/widgets/variant_sheet.dart';
 import 'package:tracker/ui/workout/widgets/machine_picker.dart';
 import 'package:tracker/ui/feed/widgets/feed_page.dart';
 import 'package:tracker/ui/history/widgets/calendar/history_calendar.dart';
@@ -909,6 +910,7 @@ Future<void> captureScreensAt(
       split: fixtures.split,
       names: names,
       timed: const {},
+      variants: const {},
     ),
     root: true,
   );
@@ -1133,7 +1135,101 @@ Future<void> captureScreensAt(
     ExercisePage(exerciseId: press.id),
     dataReady: () => tester.any(find.textContaining('Life Fitness')),
   );
+  await openAndClose(
+    'New variant sheet',
+    () => showNewVariantSheet(
+      pageContext,
+      exercise: press,
+      gymName: fixtures.allGyms.first.name,
+    ),
+    root: true,
+  );
+  // What the machines so far stand for becomes Variant 1.
+  final variant = (await tester.runAsync(
+    () => repo.exercises.addVariant(press.id, name: 'Seated, wide handles'),
+  ))!;
+  final varied = (await tester.runAsync(
+    () => repo.exercises.getById(press.id),
+  ))!;
+  await visit(
+    'Exercise page (variant)',
+    ExercisePage(exerciseId: press.id),
+    dataReady: () => tester.any(find.textContaining('Variant 1')),
+  );
+  cubit.setGym(fixtures.allGyms.last);
+  await visit(
+    'Exercise page (variant not said)',
+    ExercisePage(exerciseId: press.id),
+    dataReady: () => tester.any(find.text('Choose')),
+  );
+  final options = (await tester.runAsync(
+    () => variantsWithLastTime(pageContext, varied),
+  ))!;
+  await openAndClose(
+    'Variant sheet',
+    () => showVariantSheet(
+      pageContext,
+      exercise: varied,
+      options: options,
+      selected: options.first,
+      gymName: fixtures.allGyms.first.name,
+    ),
+    root: true,
+  );
   await tester.runAsync(cubit.discardWorkout);
+  await visit(
+    'Exercise detail page (variants)',
+    ExerciseDetailPage(exercise: varied),
+    dataReady: () => tester.any(find.byType(GraphChart)),
+  );
+  await guarded('Exercise detail page (where you do it)', () async {
+    await pushSettled(ExerciseDetailPage(exercise: varied));
+    await settleForData(() => tester.any(find.byType(GraphChart)));
+    await tester.ensureVisible(find.text('Convert a weight'));
+    await settle();
+    try {
+      await recorder.capture('Exercise detail page (where you do it)');
+    } finally {
+      await popSettled();
+    }
+  });
+  drafts.edit(
+    fixtures.split,
+    (draft) => draft.updateDay(
+      1,
+      (day) => day
+          .addExercise(press.id, const [SetTarget(8, 10)])
+          .updateExercise(
+            day.exercises.length,
+            (exercise) => exercise.onVariant(variant),
+          ),
+    ),
+    note: const SplitEditNote('Exercise added', 'Chest Press', day: 1),
+  );
+  await visit(
+    'Split day editor (variant)',
+    SplitDayEditorPage(splitId: fixtures.split.id, dayIndex: 1),
+    dataReady: () => tester.any(find.text('Seated, wide handles')),
+  );
+  drafts.edit(
+    fixtures.split,
+    (draft) => draft.updateDay(
+      1,
+      (day) => day.updateExercise(
+        day.exercises.length - 1,
+        (exercise) => exercise.onVariant(null),
+      ),
+    ),
+    note: const SplitEditNote('Variant changed', 'Chest Press', day: 1),
+  );
+  SettingsCubit.maybeOf(navigator.context)?.setRestClock(RestClock.timer);
+  await visit(
+    'Split day editor (any variant, rest timer)',
+    SplitDayEditorPage(splitId: fixtures.split.id, dayIndex: 1),
+    dataReady: () => tester.any(find.text('Any')),
+  );
+  SettingsCubit.maybeOf(navigator.context)?.setRestClock(RestClock.stopwatch);
+  drafts.discard(fixtures.split.id);
 
   await guarded('Workout tab (free workout)', () async {
     cubit.startWorkout();

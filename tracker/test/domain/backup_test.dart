@@ -292,7 +292,7 @@ void main() {
     expect(lines[2], contains(',Chest press,1,working,82.5,8,,8,'));
     expect(
       lines[2],
-      endsWith(':05:00,150,"Shoulder hurt, stopped at 5",true,'),
+      endsWith(':05:00,150,"Shoulder hurt, stopped at 5",true,,'),
     );
     expect(lines[3], contains(',Home gym,,,Pec deck,W,'));
     // A timed exercise's sets hold seconds, in their own column.
@@ -713,6 +713,54 @@ void main() {
       expect(press.machines.last.loading, MachineLoading.plates);
       // The set with no machine was on their stack, not on the cable here.
       expect(merge.sessions.single.sets.map((s) => s.machineId), [2, 3]);
+    });
+
+    test('variants are matched by name, and sets and splits follow', () {
+      Backup side(DateTime start, List<String> variants) {
+        final session = _session(1, start, 1, gymId: 1);
+        for (final set in session.sets) {
+          set.machineId = 1;
+        }
+        final split = _split(1, 'Push day', 1);
+        split.splitDays.single.exercises.first.variantId = 1;
+        return Backup(
+          exportedAt: start,
+          exercises: [
+            _exercise(1, 'Chest press')
+              ..variants = [
+                for (final (i, name) in variants.indexed)
+                  ExerciseVariant(id: i + 1, name: name),
+              ]
+              ..machines = [ExerciseMachine(id: 1, gymId: 1, variantId: 1)],
+          ],
+          gyms: [Gym(name: 'Home gym', isPrimary: true, order: 0)..id = 1],
+          splits: [split],
+          sessions: [session],
+        );
+      }
+
+      final incoming = side(DateTime.utc(2026, 11, 2, 17), [
+        'Converging',
+        'Variant 1',
+      ]);
+      final read = Backup.parse(incoming.toJsonText());
+      expect(jsonEncode(read.toJson()), jsonEncode(incoming.toJson()));
+      expect(
+        backupSetsCsv(read).split('\r\n').elementAt(1),
+        endsWith(',Converging'),
+      );
+
+      final merge = planBackupMerge(
+        read,
+        side(DateTime.utc(2026, 11, 4, 17), ['Variant 1', 'converging']),
+        free: (exercise: 2, gym: 2, split: 2),
+      );
+      final press = merge.changedExercises.single;
+      expect(press.variants.map((v) => v.name), ['Variant 1', 'converging']);
+      final machine = press.machines.last;
+      expect((machine.id, machine.variantId), (2, 2));
+      expect(merge.sessions.single.sets.map((s) => s.machineId), [2, 2]);
+      expect(merge.splits.single.splitDays.single.exercises.first.variantId, 2);
     });
   });
 

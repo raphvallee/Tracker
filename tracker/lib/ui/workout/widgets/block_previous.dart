@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/data/repositories/workout_session_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/training_block.dart';
@@ -35,23 +36,37 @@ TrainingBlock? currentBlockIn(BuildContext context, {bool listen = false}) {
 /// [carriedOver] (its gym is kept, so a machine at another gym still
 /// converts). A blank block, or no block at all, reads as it always did:
 /// blank gives null, no block gives everything.
+///
+/// With [on], an exercise and which of its machines count, sets on the
+/// others are passed over.
 Future<PreviousPerformance?> blockPreviousPerformance(
   TrackerRepository repo,
   int exerciseId, {
   TrainingBlock? block,
   WeightUnit unit = WeightUnit.kilograms,
+  (Exercise exercise, bool Function(MachineSlot slot) counts)? on,
 }) async {
-  if (block == null) return repo.sessions.getPreviousPerformance(exerciseId);
-  final inside = await repo.sessions
-      .since(block.start)
-      .getPreviousPerformance(exerciseId);
+  Future<PreviousPerformance?> last(
+    WorkoutSessionRepository sessions, {
+    DateTime? before,
+  }) => switch (on) {
+    (final exercise, final counts) => sessions.getPreviousPerformanceWhere(
+      exercise,
+      counts,
+      before: before,
+    ),
+    null when before != null => sessions.getPreviousPerformanceBefore(
+      exerciseId,
+      before,
+    ),
+    null => sessions.getPreviousPerformance(exerciseId),
+  };
+  if (block == null) return last(repo.sessions);
+  final inside = await last(repo.sessions.since(block.start));
   if (inside != null) return inside;
   final percent = block.carryOverPercent;
   if (percent == null) return null;
-  final before = await repo.sessions.getPreviousPerformanceBefore(
-    exerciseId,
-    block.start,
-  );
+  final before = await last(repo.sessions, before: block.start);
   return before == null ? null : carriedOver(before, percent, unit: unit);
 }
 
@@ -128,36 +143,69 @@ double convertedLoad(
 }
 
 /// Reads the [LastTime] of [exerciseId] for a workout at [gymId], on its
-/// machine [picked] or else the one it was last done on there. Which machine
-/// that was is a habit, whatever training block it was in; the sets are the
-/// block's ([blockPreviousPerformance]).
+/// machine [picked], else the variant [planned], else the one it was last
+/// done on there. Which machine that was is a habit, whatever training block
+/// it was in; the sets are the block's ([blockPreviousPerformance]).
+///
+/// Of an exercise with variants only the one it is done on counts. While
+/// nobody said which that is, only what was done at this gym does.
 Future<LastTime> lastTimeAt(
   TrackerRepository repo,
   int exerciseId, {
   required Exercise? exercise,
   required int? gymId,
   int? picked,
+  int? planned,
   TrainingBlock? block,
   WeightUnit unit = WeightUnit.kilograms,
 }) async {
+  if (exercise == null) {
+    return LastTime(
+      last: await blockPreviousPerformance(
+        repo,
+        exerciseId,
+        block: block,
+        unit: unit,
+      ),
+    );
+  }
+  final here = machinesAt(exercise, gymId);
+  final machine = here.isEmpty
+      ? null
+      : machineToUse(
+          exercise,
+          here,
+          picked: picked,
+          planned: planned,
+          last: await repo.sessions.getLastMachine(exercise, gymId),
+        );
+  final variantId =
+      machine?.variantId ??
+      variantWanted(exercise, picked: picked, planned: planned);
+  // A variant that has no machine here yet is not the one that stands for
+  // this gym's earlier sets.
+  final slot = machine == null && variantId != null
+      ? (machineId: null, gymId: gymId)
+      : machineSlotOf(exercise, machineId: machine?.id, gymId: gymId);
   final last = await blockPreviousPerformance(
     repo,
     exerciseId,
     block: block,
     unit: unit,
+    on: exercise.variants.isEmpty || !convertsAcrossGyms(exercise)
+        ? null
+        : (
+            exercise,
+            variantId == null
+                ? (other) => other == slot
+                : (other) => variantOf(exercise, other)?.id == variantId,
+          ),
   );
-  if (exercise == null) return LastTime(last: last);
-  final here = machinesAt(exercise, gymId);
-  final machine = here.isEmpty
-      ? null
-      : machineToUse(
-          here,
-          picked: picked,
-          last: await repo.sessions.getLastMachine(exercise, gymId),
-        );
-  final slot = machineSlotOf(exercise, machineId: machine?.id, gymId: gymId);
   if (last == null || exercise.machines.isEmpty) {
     return LastTime(slot: slot, machine: machine, last: last);
+  }
+  if (machine == null && variantId != null) {
+    return LastTime(slot: slot, last: last);
   }
   final onSlot = last.on(exercise, slot);
   return LastTime(
@@ -168,7 +216,7 @@ Future<LastTime> lastTimeAt(
         ? null
         : await repo.sessions
               .since(block?.start)
-              .getPreviousPerformanceOn(exercise, slot),
+              .getPreviousPerformanceWhere(exercise, (other) => other == slot),
   );
 }
 

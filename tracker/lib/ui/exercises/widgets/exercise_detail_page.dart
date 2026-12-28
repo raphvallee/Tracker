@@ -11,11 +11,14 @@ import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/workout_session.dart';
+import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/analytics.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
+import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/personal_best.dart';
+import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/ui/analytics/widgets/graph_panel.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
@@ -33,6 +36,7 @@ import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/exercises/widgets/across_gyms.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_machines.dart';
+import 'package:tracker/ui/exercises/widgets/exercise_variants.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
 
 class ExerciseDetailPage extends StatefulWidget {
@@ -64,6 +68,18 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
     revision: null,
   );
   GraphSeries? _best1rm;
+
+  /// The variant shown, of an exercise that comes in some; null until its
+  /// workouts are read.
+  int? _variantId;
+
+  /// The top set of the variant's last workout, and whether there ever was
+  /// one.
+  WorkoutSet? _last;
+  bool _variantDone = false;
+
+  /// The sessions of the block, or all of them without one.
+  List<WorkoutSession> _sessions = const [];
 
   /// Every session, for Across gyms: machine factors keep learning from
   /// all history, block or not.
@@ -132,36 +148,116 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
         _failed = false;
         _shownBlockStart = _blockStart;
         _exercise = exercise ?? _exercise;
+        _sessions = sessions;
         _allSessions = allSessions;
         _gyms = gyms;
-        final weights = HomeWeights(gyms, [_exercise]);
-        _snapshot = _analytics.snapshot(
-          sessions: sessions,
-          weights: weights,
-          exerciseId: widget.exercise.id,
-          revision: sessions.length,
-        );
-        // Every workout, so a PR of the block only reads as a Block PR.
-        _best1rm = graphSeries(
-          sessions: allSessions,
-          exerciseId: widget.exercise.id,
-          metric: _exercise.timed
-              ? GraphMetric.longestHold
-              : GraphMetric.best1rm,
-          range: GraphTimeframe.all,
-          now: DateTime.now(),
-          notBefore: _blockStart,
-          weights: weights,
-          assisted:
-              !_exercise.timed &&
-              assistedExercisesIn(allSessions).contains(_exercise.id),
-        );
+        _measure();
       });
     } catch (error, stackTrace) {
       AppLog.error('exercise-detail', error, stackTrace);
       if (!mounted || read != _reads) return;
       setState(() => _failed = true);
     }
+  }
+
+  bool get _hasVariants =>
+      _exercise.variants.isNotEmpty && convertsAcrossGyms(_exercise);
+
+  /// Works out what is shown from the sessions read, of the variant shown.
+  void _measure() {
+    if (!_hasVariants) {
+      _variantId = null;
+    } else if (variantById(_exercise, _variantId) == null) {
+      _variantId = mainVariantOf(_exercise, _allSessions);
+    }
+    final sessions = sessionsOfVariant(_sessions, _exercise, _variantId);
+    final allSessions = sessionsOfVariant(_allSessions, _exercise, _variantId);
+    final weights = HomeWeights(_gyms, [_exercise]);
+    _snapshot = _analytics.snapshot(
+      sessions: sessions,
+      weights: weights,
+      exerciseId: _exercise.id,
+      revision: (_variantId, sessions.length),
+    );
+    // Every workout, so a PR of the block only reads as a Block PR.
+    _best1rm = graphSeries(
+      sessions: allSessions,
+      exerciseId: _exercise.id,
+      metric: _exercise.timed ? GraphMetric.longestHold : GraphMetric.best1rm,
+      range: GraphTimeframe.all,
+      now: DateTime.now(),
+      notBefore: _shownBlockStart,
+      weights: weights,
+      assisted:
+          !_exercise.timed &&
+          assistedExercisesIn(allSessions).contains(_exercise.id),
+    );
+    _variantDone = allSessions.any(_isDoneIn);
+    WorkoutSession? last;
+    for (final session in sessions.where(_isDoneIn)) {
+      if (last == null || session.startTime.isAfter(last.startTime)) {
+        last = session;
+      }
+    }
+    _last = last == null
+        ? null
+        : PreviousPerformance(
+            date: last.startTime,
+            sets: [
+              for (final set in last.sets)
+                if (set.exerciseId == _exercise.id) set,
+            ],
+          ).topSet(timed: _exercise.timed);
+  }
+
+  bool _isDoneIn(WorkoutSession session) =>
+      session.sets.any((set) => set.exerciseId == _exercise.id);
+
+  void _showVariant(int id) {
+    // A new one is read before it can be shown.
+    if (variantById(_exercise, id) == null) {
+      _variantId = id;
+      unawaited(_adoptVariant(id));
+      return;
+    }
+    if (id == _variantId || !mounted) return;
+    setState(() {
+      _variantId = id;
+      _measure();
+    });
+  }
+
+  Future<void> _adoptVariant(int id) async {
+    final fresh = await RepositoryScope.maybeOf(context)?.exercises
+        .getById(_exercise.id);
+    if (fresh == null || !mounted) return;
+    setState(() {
+      _exercise = fresh;
+      _variantId = id;
+      _measure();
+    });
+  }
+
+  /// The PRs of the variant shown; all of them without variants.
+  List<PersonalRecord> _recordsOf(BuildContext context) {
+    final records = personalRecordsOf(context).ofExercise(_exercise.id);
+    if (_variantId == null) return records;
+    final gymIds = {
+      for (final session in _allSessions) session.id: session.gymId,
+    };
+    return [
+      for (final record in records)
+        if (variantOf(
+              _exercise,
+              machineSlotOf(
+                _exercise,
+                machineId: record.set.machineId,
+                gymId: gymIds[record.sessionId],
+              ),
+            )?.id ==
+            _variantId)
+          record,
+    ];
   }
 
   /// Opens the editor for this exercise. The editor pops the saved exercise,
@@ -192,7 +288,8 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
     final best1rm = _best1rm;
     final summary = _snapshot.summary;
     final assisted = best1rm?.assisted ?? false;
-    final records = personalRecordsOf(context).ofExercise(exercise.id);
+    final records = _recordsOf(context);
+    final variant = variantById(exercise, _variantId);
     // Without a session on screen, zeros and an empty graph would read as
     // never done.
     final unread = _failed && summary.sessionCount == 0;
@@ -211,6 +308,14 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
+                  if (variant != null && exercise.variants.length > 1) ...[
+                    VariantSwitch(
+                      exercise: exercise,
+                      variantId: variant.id,
+                      onChange: _showVariant,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   if (exercise.description != null) ...[
                     Text(
                       exercise.description!,
@@ -275,7 +380,9 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                     ),
                     const SizedBox(height: 16),
                   ],
-                  if (!unread) ...[
+                  if (!unread && variant != null && !_variantDone)
+                    _NeverDone(variant: variant)
+                  else if (!unread) ...[
                     IntrinsicHeight(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -303,7 +410,18 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                               },
                             ),
                             const SizedBox(width: 8),
-                            if (assisted)
+                            if (variant != null)
+                              _Stat(
+                                label: 'Last time',
+                                value: switch (_last) {
+                                  final last? => formatWeight(
+                                    context,
+                                    last.weight,
+                                  ),
+                                  null => '-',
+                                },
+                              )
+                            else if (assisted)
                               _Stat(
                                 label: 'Least help',
                                 value: _snapshot.peakWeight.isEmpty
@@ -346,11 +464,12 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                     _Records(records: records, assisted: assisted),
                     const SizedBox(height: 24),
                   ],
-                  if (!unread) ...[
+                  if (!unread && (variant == null || _variantDone)) ...[
                     Text(
-                      exercise.timed
-                          ? 'Longest hold over time'
-                          : 'Estimated 1RM over time',
+                      [
+                        exercise.timed ? 'Longest hold' : 'Estimated 1RM',
+                        variant == null ? 'over time' : 'on ${variant.name}',
+                      ].join(' '),
                       style: theme.typography.body.sm,
                     ),
                     const SizedBox(height: 8),
@@ -358,11 +477,21 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                   ],
                   if (convertsAcrossGyms(exercise)) ...[
                     const SizedBox(height: 24),
-                    ExerciseMachines(
-                      exercise: exercise,
-                      sessions: _allSessions,
-                      gyms: _gyms,
-                    ),
+                    if (variant == null)
+                      ExerciseMachines(
+                        exercise: exercise,
+                        sessions: _allSessions,
+                        gyms: _gyms,
+                        onVariant: _showVariant,
+                      )
+                    else
+                      VariantPlaces(
+                        exercise: exercise,
+                        variantId: variant.id,
+                        sessions: _allSessions,
+                        gyms: _gyms,
+                        onShow: _showVariant,
+                      ),
                   ],
                   if (AcrossGyms.showsFor(exercise, _gyms)) ...[
                     const SizedBox(height: 24),
@@ -370,6 +499,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                       exercise: exercise,
                       sessions: _allSessions,
                       gyms: _gyms,
+                      variantId: _variantId,
                     ),
                   ],
                 ],
@@ -378,6 +508,41 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// In place of the numbers of a variant without a workout.
+class _NeverDone extends StatelessWidget {
+  const _NeverDone({required this.variant});
+
+  final ExerciseVariant variant;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    return FCard(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              '${variant.name} is not trained yet',
+              style: theme.typography.body.sm.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Log it in a workout and its progress shows here.',
+              style: theme.typography.body.xs.copyWith(
+                color: theme.colors.mutedForeground,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
