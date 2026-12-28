@@ -1,31 +1,27 @@
 /// Saved exercises keep a muscle by its place in this list, and backups and
 /// shared splits by its name: add new ones at the end, rename none.
 enum Muscle {
-  abdominals(scientificName: 'abdominals'),
-  obliques(scientificName: 'obliques'),
-  biceps(scientificName: 'biceps brachii'),
-  triceps(scientificName: 'triceps brachii'),
-  frontDelts(scientificName: 'anterior deltoid'),
-  sideDelts(scientificName: 'medial deltoid'),
-  rearDelts(scientificName: 'posterior deltoid'),
-  lowerBack(scientificName: 'erector spinae'),
-  lats(scientificName: 'latissimus dorsi'),
-  traps(scientificName: 'trapezius'),
+  abdominals,
+  obliques,
+  biceps,
+  triceps,
+  frontDelts,
+  sideDelts,
+  rearDelts,
+  lowerBack,
+  lats,
+  traps,
 
   /// The middle of the chest; [upperChest] is on its own.
-  chest(scientificName: 'middle pectoralis major'),
-  glutes(scientificName: 'glutaeus maximus'),
-  gastroc(scientificName: 'gastrocnemius'),
-  soleus(scientificName: 'soleus'),
-  hamstrings(scientificName: 'hamstrings'),
-  quadriceps(scientificName: 'quadriceps'),
-  adductors(scientificName: 'hip adductors'),
-  forearms(scientificName: 'forearm flexors and extensors'),
-  upperChest(scientificName: 'upper pectoralis major');
-
-  const Muscle({required this.scientificName});
-
-  final String scientificName;
+  chest,
+  glutes,
+  gastroc,
+  soleus,
+  hamstrings,
+  quadriceps,
+  adductors,
+  forearms,
+  upperChest;
 
   /// Each muscle's group, in the order a group's muscles are listed.
   static final Map<Muscle, MuscleGroup> muscleToGroup = {

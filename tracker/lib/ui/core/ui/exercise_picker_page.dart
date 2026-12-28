@@ -270,9 +270,7 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
                 ? widget.takenNote
                 : foundBy != null
                 ? 'Has $foundBy'
-                : exercise.primaryMuscle
-                      .map((muscle) => muscle.scientificName)
-                      .join(', '),
+                : exercise.primaryMuscle.map(muscleLabel).join(', '),
             overflow: TextOverflow.ellipsis,
           ),
           onPress: taken ? null : () => Navigator.of(context).pop(exercise),
