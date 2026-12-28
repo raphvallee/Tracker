@@ -316,8 +316,8 @@ class _Comparing {
     return PlanLine(
       id: id,
       label: label,
-      mine: own.isEmpty ? 'None' : own,
-      theirs: other.isEmpty ? 'None' : other,
+      mine: own.isEmpty ? 'None' : _short(own),
+      theirs: other.isEmpty ? 'None' : _short(other),
       hasMine: own.isNotEmpty,
       hasTheirs: other.isNotEmpty,
       takesTheirs: sides[id] ?? own.isEmpty,
@@ -376,11 +376,13 @@ class _Comparing {
       }
       (instructions[set.instructions] ??= []).add(setNameAt(sets, i));
     }
-    return [
-      text,
-      for (final MapEntry(key: how, value: names) in instructions.entries)
-        '${_upperFirst(names.join(', '))}: ${_withoutStop(how)}',
-    ].join('. ');
+    return _short(
+      [
+        text,
+        for (final MapEntry(key: how, value: names) in instructions.entries)
+          '${_upperFirst(names.join(', '))}: ${_withoutStop(how)}',
+      ].join('. '),
+    );
   }
 
   static int _rest(ExerciseItem row) => row.restSeconds ?? 0;
@@ -489,6 +491,13 @@ class _Woven<T> {
   ];
   List<PlanLine> get lines => [for (final entry in _entries) ...entry.lines];
 }
+
+/// [text] as far as one side of a line has room for it. A row can have
+/// instructions for a hundred sets: a stranger's froze the page that compares
+/// them for minutes.
+String _short(String text) => text.length <= maxDescriptionLength
+    ? text
+    : '${clipText(text, maxDescriptionLength ~/ maxUnitsPerCharacter)}...';
 
 /// [text] without the full stop it ends with. A pattern for that would be
 /// tried from every place of a text of a stranger's that is all full stops.

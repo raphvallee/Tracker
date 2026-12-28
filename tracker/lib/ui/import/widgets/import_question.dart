@@ -32,6 +32,9 @@ typedef _Line = ({
 
 /// What is here next to what the file has, line by line: only what tells the
 /// two apart. With [onTake] each line that can be chosen is two buttons.
+///
+/// A sliver: two plans can differ in hundreds of lines, and only those in view
+/// are built.
 class ImportTable extends StatelessWidget {
   const ImportTable({
     super.key,
@@ -171,38 +174,44 @@ class ImportTable extends StatelessWidget {
       ],
     );
     final head = theme.typography.body.xs.copyWith(fontWeight: FontWeight.w600);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
+    return SliverMainAxisGroup(
+      slivers: <Widget>[
         if (lines.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: sides(
-              Text('Mine', style: head),
-              Text(theirSide(shared: shared), style: head),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: sides(
+                Text('Mine', style: head),
+                Text(theirSide(shared: shared), style: head),
+              ),
             ),
           ),
-        for (final line in lines) ...[
-          Container(height: 1, color: theme.colors.border),
-          Padding(
+        SliverList.builder(
+          itemCount: lines.length,
+          itemBuilder: (context, i) => Container(
             padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: theme.colors.border)),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 2,
               children: <Widget>[
-                Text(line.label, style: small),
+                Text(lines[i].label, style: small),
                 sides(
-                  _cell(context, line, theirs: false),
-                  _cell(context, line, theirs: true),
+                  _cell(context, lines[i], theirs: false),
+                  _cell(context, lines[i], theirs: true),
                 ),
               ],
             ),
           ),
-        ],
+        ),
         if (_rest case final rest?)
-          Padding(
-            padding: EdgeInsets.only(top: lines.isEmpty ? 0 : 4),
-            child: Text(rest, style: small),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(top: lines.isEmpty ? 0 : 4),
+              child: Text(rest, style: small),
+            ),
           ),
       ],
     );
@@ -540,56 +549,62 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
               question is! WorkoutQuestion &&
               (question.pick == ImportPick.merge ||
                   question.pick == ImportPick.keepBoth);
-          return SheetSurface(
-            scrollable: true,
+          return SheetSurface.slivers(
             footer: FButton(
               onPress: () => _done(question),
               child: const Text('Done'),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                ImportLead(
-                  title: questionTitle(question),
-                  subtitle: questionSubtitle(context, question),
-                ),
-                const SizedBox(height: 16),
-                ImportOptions(
-                  options: optionsFor(question, shared: shared, chosen: true),
-                  onChoose: _choose,
-                ),
-                if (named) ...[
-                  const SizedBox(height: 16),
-                  FTextField(
-                    control: FTextFieldControl.managed(controller: _name),
-                    label: Text(
-                      question.pick == ImportPick.merge
-                          ? 'Name after merging'
-                          : 'Name of the added one',
-                    ),
-                    inputFormatters: [TextLimitFormatter(maxNameLength)],
-                    onTapOutside: (_) =>
-                        FocusManager.instance.primaryFocus?.unfocus(),
-                    onEditingComplete: () {
-                      FocusManager.instance.primaryFocus?.unfocus();
-                      _takeName();
-                    },
-                  ),
-                ],
-                const SizedBox(height: 20),
-                ImportTable(
-                  question: question,
-                  shared: shared,
-                  onTake: choosesLines(question)
-                      ? (line, theirs) => widget.cubit.takeLine(
+            slivers: <Widget>[
+              SliverToBoxAdapter(
+                child: RepaintBoundary(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      ImportLead(
+                        title: questionTitle(question),
+                        subtitle: questionSubtitle(context, question),
+                      ),
+                      const SizedBox(height: 16),
+                      ImportOptions(
+                        options: optionsFor(
                           question,
-                          line,
-                          theirs: theirs,
-                        )
-                      : null,
+                          shared: shared,
+                          chosen: true,
+                        ),
+                        onChoose: _choose,
+                      ),
+                      if (named) ...[
+                        const SizedBox(height: 16),
+                        FTextField(
+                          control: FTextFieldControl.managed(controller: _name),
+                          label: Text(
+                            question.pick == ImportPick.merge
+                                ? 'Name after merging'
+                                : 'Name of the added one',
+                          ),
+                          inputFormatters: [TextLimitFormatter(maxNameLength)],
+                          onTapOutside: (_) =>
+                              FocusManager.instance.primaryFocus?.unfocus(),
+                          onEditingComplete: () {
+                            FocusManager.instance.primaryFocus?.unfocus();
+                            _takeName();
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+                    ],
+                  ),
                 ),
-              ],
-            ),
+              ),
+              ImportTable(
+                question: question,
+                shared: shared,
+                onTake: choosesLines(question)
+                    ? (line, theirs) =>
+                          widget.cubit.takeLine(question, line, theirs: theirs)
+                    : null,
+              ),
+            ],
           );
         },
       ),

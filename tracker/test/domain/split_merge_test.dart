@@ -184,6 +184,22 @@ void main() {
     ]);
     // One that names no variant has nothing against the one here.
     expect(lines(_row(1, 3, 8, variant: 1), _row(1, 3, 8)), isEmpty);
+    // A stranger's row with something else to say about each of its sets.
+    final wordy = ExerciseItem(
+      exerciseId: 1,
+      sets: [
+        for (var i = 0; i < maxRowSets; i++)
+          PlannedSet(
+            order: i,
+            minReps: 8,
+            instructions: '$i'.padRight(maxInstructionsLength, 'a'),
+          ),
+      ],
+    );
+    expect(
+      lines(_row(1, maxRowSets, 8), wordy).single.$2,
+      hasLength(lessThan(maxDescriptionLength)),
+    );
   });
 
   test('what no longer fits does not say it comes along', () {

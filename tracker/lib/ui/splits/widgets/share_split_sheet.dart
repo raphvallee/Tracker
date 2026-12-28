@@ -152,15 +152,29 @@ class _ShareSheet extends StatelessWidget {
   }
 
   Future<void> _copy(BuildContext context) async {
-    await Clipboard.setData(ClipboardData(text: bundle.toMessage(code)));
+    var copied = true;
+    try {
+      await Clipboard.setData(ClipboardData(text: bundle.toMessage(code)));
+    } catch (error, stackTrace) {
+      // Android's clipboard refuses a text of about a megabyte.
+      AppLog.error('copy-split', error, stackTrace);
+      copied = false;
+    }
     if (context.mounted) Navigator.of(context).pop();
-    if (host.mounted) {
+    if (!host.mounted) return;
+    if (copied) {
       showToast(
         host,
         'Copied',
         description:
             'Paste it in a chat. Your friend copies the whole message and '
             'pastes it in Tracker.',
+      );
+    } else {
+      showFailureToast(
+        host,
+        'Could not copy the split.',
+        description: canShareFiles ? 'Try Send.' : 'Try Save as a file.',
       );
     }
   }
@@ -205,7 +219,7 @@ class _ShareSheet extends StatelessWidget {
             Text(
               bundle.splits.length == 1
                   ? 'Too big to share. Delete some days or sets, or shorten '
-                        'the instructions.'
+                        'the texts.'
                   : 'Too big to share at once. Share one split at a time.',
               style: theme.typography.body.sm.copyWith(
                 color: theme.colors.error,

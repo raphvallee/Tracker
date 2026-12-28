@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,9 +20,17 @@ class SheetSurface extends StatelessWidget {
     this.footer,
     this.footerLine = true,
     this.controller,
-  });
+  }) : slivers = const [];
+
+  /// Content that scrolls and can be long: only what is in view is built.
+  const SheetSurface.slivers({super.key, required this.slivers, this.footer})
+    : child = const SizedBox(),
+      scrollable = true,
+      footerLine = true,
+      controller = null;
 
   final Widget child;
+  final List<Widget> slivers;
   final bool scrollable;
   final Widget? footer;
   final bool footerLine;
@@ -31,7 +41,8 @@ class SheetSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
-    final padded = _column(const EdgeInsets.fromLTRB(16, 0, 16, 16), child);
+    const edges = EdgeInsets.fromLTRB(16, 0, 16, 16);
+    final padded = _column(edges, child);
     // Its own layers: the sheet slides, and its content scrolls, without
     // being painted again on every frame.
     return RepaintBoundary(
@@ -59,7 +70,35 @@ class SheetSurface extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (scrollable)
+                if (slivers.isNotEmpty)
+                  Flexible(
+                    child: _keyboardFirst(
+                      LayoutBuilder(
+                        builder: (context, constraints) => CustomScrollView(
+                          shrinkWrap: true,
+                          // What fits does not scroll: a swipe closes it.
+                          primary: false,
+                          slivers: <Widget>[
+                            SliverPadding(
+                              // As wide as [MaxWidth] lets the footer be.
+                              padding:
+                                  edges +
+                                  EdgeInsets.symmetric(
+                                    horizontal: math.max(
+                                      0,
+                                      (constraints.maxWidth -
+                                              MaxWidth.defaultMaxWidth) /
+                                          2,
+                                    ),
+                                  ),
+                              sliver: SliverMainAxisGroup(slivers: slivers),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                else if (scrollable)
                   Flexible(
                     child: _keyboardFirst(
                       SingleChildScrollView(

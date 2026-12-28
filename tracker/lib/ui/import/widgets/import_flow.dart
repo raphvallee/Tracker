@@ -335,12 +335,7 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
                 ),
               ],
               ImportStepType.question => [
-                SliverToBoxAdapter(
-                  child: _QuestionBody(
-                    cubit: cubit,
-                    question: _question(state),
-                  ),
-                ),
+                _QuestionBody(cubit: cubit, question: _question(state)),
               ],
             },
           ),
@@ -638,14 +633,17 @@ class _QuestionBody extends StatelessWidget {
   final ImportQuestion question;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: <Widget>[
-      ImportLead(
-        title: questionTitle(question),
-        subtitle: questionSubtitle(context, question),
+  Widget build(BuildContext context) => SliverMainAxisGroup(
+    slivers: <Widget>[
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: ImportLead(
+            title: questionTitle(question),
+            subtitle: questionSubtitle(context, question),
+          ),
+        ),
       ),
-      const SizedBox(height: 16),
       ImportTable(
         question: question,
         shared: cubit.state.incoming.shared,
