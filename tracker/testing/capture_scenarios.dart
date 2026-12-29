@@ -1,14 +1,7 @@
-// One headless capture: a named scenario pumped on the sweep fixtures,
-// written out as a still or as video frames. capture.ps1 drives this file:
-//
-//   pwsh capture.ps1 -Scenario settings             (still, 375x667 @2x)
-//   pwsh capture.ps1 -Scenario feed-tour -Mode video
-//
-// Adding a capture is one entry in [scenarios] - no new file, no window, no
-// sentinel handshake. A state that belongs in the permanent sweep also gets
-// a visit() line in visual_screenshot_sweep.dart; this file is for one-off
-// PR/release captures and agent-driven flows. One Isar-backed case per file
-// (see visual_screenshot_sweep.dart), so this holds exactly one testWidgets.
+// The scenarios `capture.ps1` knows by name, for pages and states that are
+// captured again and again. A scenario for one pull request does not go here:
+// write it in tracker/test/scratch/, see
+// docs/operations/01_screenshots-and-video.md.
 //
 // Fake-async like the sweep: drive with session.settle()/settleForData() and
 // session.hold(), never pumpAndSettle (spinners animate forever here).
@@ -48,11 +41,8 @@ import 'package:tracker/ui/splits/widgets/splits_page.dart';
 import 'package:tracker/ui/workout/widgets/exercise_page.dart';
 import 'package:tracker/ui/workout/widgets/workout_page.dart';
 
-import '../../../testing/capture_harness.dart';
-import '../../../testing/test_fixtures.dart';
-import '../../../testing/test_helpers.dart';
-
-bool hasText(CaptureSession s, String text) => s.tester.any(find.text(text));
+import 'capture_harness.dart';
+import 'test_fixtures.dart';
 
 /// Saves the sweep workout, moves it three days back with a length of 48
 /// minutes, and restores it.
@@ -880,29 +870,14 @@ Future<void> _searchPicker(CaptureSession s, String text) async {
   await s.shot('Exercise picker ($text)');
 }
 
-Future<void> main() async {
-  setUpAll(initIsarCore);
-
-  const scenarioName = String.fromEnvironment(
-    'CAPTURE_SCENARIO',
-    defaultValue: 'feed',
-  );
-
-  testWidgets('capture scenario: $scenarioName', (tester) async {
-    final scenario = scenarios[scenarioName];
-    if (scenario == null) {
-      fail(
-        'Unknown CAPTURE_SCENARIO "$scenarioName". '
-        'Known: ${scenarios.keys.join(', ')}',
-      );
-    }
-    await runCaptureScenario(
-      tester,
-      captureConfigFromDefines(),
-      scenario,
-      openRepository: scenarioName.startsWith('load-error')
-          ? _BrokenRepository.new
-          : TrackerRepository.new,
-    );
-  }, timeout: screenshotTimeout);
-}
+/// Captures the scenario called [name]. capture.ps1 writes the test that calls
+/// this.
+void captureNamed(String name) => captureScenario(
+  name,
+  scenarios[name] ??
+      (_) async =>
+          fail('No scenario "$name". Known: ${scenarios.keys.join(', ')}'),
+  openRepository: name.startsWith('load-error')
+      ? _BrokenRepository.new
+      : TrackerRepository.new,
+);

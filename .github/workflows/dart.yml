@@ -64,14 +64,28 @@ jobs:
     - name: Install Dependencies
       run: flutter pub get
     - name: Analyze
-      # Runs the app's own rules too (tools/tracker_lints), as a plugin.
       run: flutter analyze
-    - name: Check that the app's own rules ran
-      # A plugin that does not load reports nothing, and the step above would
-      # pass without it. So break a rule on purpose and expect to hear of it.
+    - name: Cache the program with the app's own rules
+      # Compiling it takes longer than running it.
+      uses: actions/cache@v6
+      with:
+        path: tools/tracker_lints/build
+        key: tracker-lints-${{ runner.os }}-${{ hashFiles('tools/tracker_lints/bin/**', 'tools/tracker_lints/lib/**', 'tools/tracker_lints/pubspec.lock', '.fvmrc') }}
+    - name: Check the app's own rules
+      working-directory: tools/tracker_lints
+      run: |
+        if [ ! -x build/tracker_lints ]; then
+          mkdir -p build
+          dart pub get
+          dart compile exe bin/tracker_lints.dart -o build/tracker_lints
+        fi
+        build/tracker_lints ../../tracker
+    - name: Check that a broken rule is reported
+      # The tests of the rules do not go through the program, so break a rule
+      # on purpose and expect to hear of it.
       run: |
         echo "const canary = 'Retry';" > lib/ui/lint_canary.dart
-        flutter analyze lib/ui/lint_canary.dart | tee "$RUNNER_TEMP/canary" || true
+        ../tools/tracker_lints/build/tracker_lints . | tee "$RUNNER_TEMP/canary" || true
         grep -q raw_retry "$RUNNER_TEMP/canary"
 
   # The rules themselves, against code that breaks them.

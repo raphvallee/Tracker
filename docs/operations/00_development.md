@@ -60,12 +60,15 @@ Commit the `*.g.dart` files it writes, and never edit them by hand. It only read
 
 ## Check your change
 
-```bash
-fvm flutter analyze
-fvm flutter test test/domain test/ui/workout/workout_superset_test.dart   # what you touched
+```powershell
+pwsh ./check.ps1                                                          # the tests that import what you changed
+pwsh ./check.ps1 test/domain test/ui/workout/workout_superset_test.dart   # the tests you name
 ```
 
-`fvm flutter analyze` also runs the app's own rules. To change one of those, work in `tools/tracker_lints/`, where `fvm dart analyze` and `fvm dart test` check them.
+It runs the analyzer, the app's own rules and those tests side by side, and prints only what is wrong. `-NoTests` leaves the tests out. A test that reaches your change through another file is not picked by itself: name it, or name `test` for all of them. CI runs all but three of the four screenshot sweeps.
+
+- **The app's own rules are not part of `fvm flutter analyze`, nor of the IDE.** They were an analyzer plugin, and a plugin gets no cache: every analysis, a one-line change included, worked out Flutter and all packages again and took 30 seconds instead of 3. `check.ps1` compiles them to a program once and shares it between worktrees. To change a rule, work in `tools/tracker_lints/`, where `fvm dart analyze` and `fvm dart test` check them.
+- **A new `--dart-define` value compiles everything again.** Flutter keeps one compiled app per set of defines, so a value that changes from run to run costs 10 to 25 seconds each time. Pass a setting to a test as an environment variable and read it with `Platform.environment`.
 
 To look at a visible change, `pwsh run-visual-tests.ps1` renders every page, see [screenshots and video](./01_screenshots-and-video.md). Before you write a test, read [testing](../internals/13_testing.md).
 
@@ -85,7 +88,7 @@ The version stands in two files, and both change in one commit:
 2. Set `environment: flutter:` in [`tracker/pubspec.yaml`](../../tracker/pubspec.yaml) to the same version. It is the guard: `pub get` then refuses any other SDK, and CI fails when the two files differ.
 3. Run `fvm flutter pub get`, the analyzer, the tests and the screenshot sweep.
 
-The analyzer packages pinned in `tools/tracker_lints/pubspec.yaml` move with the Dart SDK.
+The analyzer package pinned in `tools/tracker_lints/pubspec.yaml` moves with the Dart SDK. The program that runs the rules uses parts of it that are not public, so expect to adapt `lib/src/runner.dart`.
 
 ## What CI runs
 
@@ -95,7 +98,7 @@ The workflows take the Flutter version from `.fvmrc` through [`flutter-action`](
 
 | Job | Fails when |
 | --- | --- |
-| `analyze` | the analyzer reports anything, or our own rules did not run |
+| `analyze` | the analyzer or one of our own rules reports anything, or those rules did not run |
 | `lints` | the lint rules' own tests fail |
 | `codegen` | the committed `*.g.dart` files are not what the generator writes, or a dependency is unused or undeclared |
 | `test` | a test fails; the files are split over seven runners |

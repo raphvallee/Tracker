@@ -1,7 +1,7 @@
-// Headless capture session shared by capture_scenario_test.dart: pumps the
-// real app on the sweep fixtures inside a widget test, then either captures
-// labelled stills (RepaintBoundary PNGs) or, for video, every pumped frame
-// as a PNG sequence that capture.ps1 encodes once with ffmpeg.
+// Headless capture session of capture.ps1: pumps the real app on the sweep
+// fixtures inside a widget test, then either captures labelled stills
+// (RepaintBoundary PNGs) or, for video, every pumped frame as a PNG sequence
+// that capture.ps1 encodes once with ffmpeg.
 //
 // Why headless for both: the sweep already proved taps, sheets, dialogs and
 // typed text work under testWidgets. Capturing the boundary needs no visible
@@ -77,49 +77,35 @@ class CaptureConfig {
   String get sizeLabel => '${width}x$height';
 }
 
-/// Reads the CAPTURE_* dart-defines capture.ps1 passes. Defaults match that
-/// script, so a bare `flutter test ...capture_scenario_test.dart` captures
-/// the feed still at 375x667 @2x instead of failing on missing defines.
-CaptureConfig captureConfigFromDefines() {
-  const modeName = String.fromEnvironment(
-    'CAPTURE_MODE',
-    defaultValue: 'still',
-  );
-  const sizeName = String.fromEnvironment(
-    'CAPTURE_SIZE',
-    defaultValue: '375x667',
-  );
-  const dprName = String.fromEnvironment('CAPTURE_DPR', defaultValue: '2');
-  const fpsName = String.fromEnvironment('CAPTURE_FPS', defaultValue: '30');
-  const stillDirPath = String.fromEnvironment('CAPTURE_STILL_DIR');
-  const framesDirPath = String.fromEnvironment('CAPTURE_FRAMES_DIR');
-
-  final parts = sizeName.split('x');
-  final width = parts.length == 2 ? int.tryParse(parts[0]) : null;
-  final height = parts.length == 2 ? int.tryParse(parts[1]) : null;
-  if (width == null || height == null) {
-    throw ArgumentError('CAPTURE_SIZE must look like 375x667, got "$sizeName"');
+/// Reads the CAPTURE_* environment variables capture.ps1 sets. Not
+/// `--dart-define`: Flutter keeps one compiled app per set of defines, so every
+/// new value compiled the whole app again.
+CaptureConfig captureConfig(String scenario) {
+  final env = Platform.environment;
+  final size = env['CAPTURE_SIZE'] ?? '375x667';
+  final parts = size.split('x').map(int.tryParse).nonNulls.toList();
+  if (parts.length != 2) {
+    throw ArgumentError('CAPTURE_SIZE must look like 375x667, got "$size"');
   }
-  final stillDir = Directory(
-    stillDirPath.isEmpty ? captureDir().path : stillDirPath,
-  )..createSync(recursive: true);
-  final framesDir = Directory(
-    framesDirPath.isEmpty
-        ? '${captureDir().path}${Platform.pathSeparator}frames'
-        : framesDirPath,
+  Directory folder(String kind) => Directory(
+    [captureDir().path, kind, scenario].join(Platform.pathSeparator),
   )..createSync(recursive: true);
   return CaptureConfig(
-    mode: modeName == 'video' ? CaptureMode.video : CaptureMode.still,
-    width: width,
-    height: height,
-    pixelRatio: double.tryParse(dprName) ?? 2,
-    fps: int.tryParse(fpsName) ?? 30,
-    stillDir: stillDir,
-    framesDir: framesDir,
+    mode: env['CAPTURE_MODE'] == 'video'
+        ? CaptureMode.video
+        : CaptureMode.still,
+    width: parts[0],
+    height: parts[1],
+    pixelRatio: double.tryParse(env['CAPTURE_DPR'] ?? '') ?? 2,
+    fps: int.tryParse(env['CAPTURE_FPS'] ?? '') ?? 30,
+    stillDir: folder('stills'),
+    framesDir: folder('frames'),
   );
 }
 
 typedef CaptureScenario = Future<void> Function(CaptureSession session);
+
+bool hasText(CaptureSession s, String text) => s.tester.any(find.text(text));
 
 class CaptureSession {
   CaptureSession(
@@ -305,14 +291,35 @@ class CaptureSession {
   }
 }
 
+/// The whole of a capture file: a test that captures [scenario] as [name].
+///
+/// One per file, each with an Isar of its own (docs/internals/14_isar-tests.md).
+void captureScenario(
+  String name,
+  CaptureScenario scenario, {
+  TrackerRepository Function(Isar isar) openRepository = TrackerRepository.new,
+}) {
+  setUpAll(initIsarCore);
+  testWidgets(
+    'capture: $name',
+    (tester) => _runCaptureScenario(
+      tester,
+      captureConfig(name),
+      scenario,
+      openRepository: openRepository,
+    ),
+    timeout: screenshotTimeout,
+  );
+}
+
 /// Pumps the app on the sweep fixtures (same providers and workout start as
 /// the sweep, so a scenario captured here matches the sweep's stills) and
 /// runs [scenario] against it.
-Future<void> runCaptureScenario(
+Future<void> _runCaptureScenario(
   WidgetTester tester,
   CaptureConfig config,
   CaptureScenario scenario, {
-  TrackerRepository Function(Isar isar) openRepository = TrackerRepository.new,
+  required TrackerRepository Function(Isar isar) openRepository,
 }) async {
   await tester.runAsync(loadTestFonts);
   debugDefaultTargetPlatformOverride = TargetPlatform.windows;

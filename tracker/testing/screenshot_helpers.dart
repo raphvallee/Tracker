@@ -42,9 +42,8 @@ Directory screenshotDir() {
   return out;
 }
 
-/// `<packageRoot>/build/captures`, next to [screenshotDir]. capture.ps1
-/// passes explicit subdirectories under it for single stills and video
-/// frames; this is the fallback when none is passed.
+/// `<packageRoot>/build/captures`, next to [screenshotDir], where capture.ps1
+/// looks for the stills and video frames.
 Directory captureDir() {
   final out = Directory(
     '${screenshotDir().parent.path}${Platform.pathSeparator}captures',

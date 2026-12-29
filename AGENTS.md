@@ -106,12 +106,12 @@ The most common defect is a change that works for the set you tried and is wrong
 
 ## Verifying
 
-- `fvm flutter analyze` must be clean. It also runs our own rules from `tools/tracker_lints/`.
-- Run the test files of what you touched: `fvm flutter test test/domain test/ui/workout/workout_superset_test.dart`. CI runs all of them. Add `-r failures-only` instead of cutting the output with `tail`: tests that pass print nothing, and every failure prints in full.
-- `test/ui/` has a folder only for features that have tests, so `ls` it first. A path that does not exist makes the whole run fail with `Does not exist`.
+- `pwsh ./check.ps1` must be clean. It runs the analyzer, our own rules from `tools/tracker_lints/` and the tests that import what you changed, all at once, and prints only what is wrong. `fvm flutter analyze` alone does not run our rules.
+- Name the tests when others matter too: `pwsh ./check.ps1 test/domain test/ui/workout/workout_superset_test.dart`. CI runs all of them. `test/ui/` has a folder only for features that have tests, so `ls` it first.
+- Running `fvm flutter test` yourself? Add `-r failures-only` instead of cutting the output with `tail`: tests that pass print nothing, and every failure prints in full.
 - A temporary test goes in `tracker/test/scratch/`, which git and the analyzer ignore. To try something on the whole app, copy [`testing/templates/probe.dart`](tracker/testing/templates/probe.dart) there, see [temporary probes](docs/internals/13_testing.md#temporary-probes).
 - After a change to an Isar annotation or model field: `fvm dart run build_runner build`, and commit the `*.g.dart` files. Never edit those by hand.
-- After a visible change, look at it: `pwsh run-visual-tests.ps1` renders every page, then read the PNGs. One page, interaction or motion: `pwsh ./capture.ps1 -Scenario <name>` (add `-Mode video` for motion), see [01_screenshots-and-video.md](docs/operations/01_screenshots-and-video.md).
+- After a visible change, look at it: `pwsh run-visual-tests.ps1` renders every page, then read the PNGs. One page, interaction or motion: `pwsh ./capture.ps1 -Scenario <name>` (add `-Mode video` for motion). Name all the scenarios you need in one call, and write a one-off scenario in `tracker/test/scratch/`, see [01_screenshots-and-video.md](docs/operations/01_screenshots-and-video.md).
 - Proof is not a permanent test. Commit a new test only when it clears the keep bar in [13_testing.md](docs/internals/13_testing.md#what-to-test). Zero new tests is a normal outcome for a narrow fix.
 
 ## Commits and pull requests

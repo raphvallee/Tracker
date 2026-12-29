@@ -10,7 +10,7 @@ packages:
     source: hosted
     version: "112.0.0"
   analysis_server_plugin:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: analysis_server_plugin
       sha256: ebffc6cd865b3957ab1a149d956cd4ea5ce85d7f7b1976066c89aa9872173365
@@ -226,7 +226,7 @@ packages:
     source: hosted
     version: "3.0.0"
   path:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: path
       sha256: "75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5"
