@@ -246,7 +246,8 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
       currentId: startGymOf(_gyms, cubit.state.nextGymId)?.id,
       oneWorkoutOnly: true,
     );
-    if (picked is Gym) cubit.pickNextGym(picked);
+    // Begun meanwhile, the workout has its gym: this would be the next one's.
+    if (picked is Gym && !cubit.state.isInProgress) cubit.pickNextGym(picked);
   }
 
   /// The split on screen with its rotation: [current], unless another one
@@ -769,7 +770,8 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
                     subtitle: const Text('Choose exercises as you go'),
                     onPress: () async {
                       Navigator.of(sheetContext).pop();
-                      await startFreeWorkout(context);
+                      // A slow Start may have begun its workout meanwhile.
+                      if (context.mounted) await startFreeWorkout(context);
                     },
                   ),
                 ],

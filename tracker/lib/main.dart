@@ -16,6 +16,7 @@ import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/db.dart';
 import 'package:tracker/data/services/device_dates.dart';
 import 'package:tracker/data/services/sample_data.dart';
+import 'package:tracker/data/services/saved_state.dart';
 import 'package:tracker/data/services/seed.dart';
 import 'package:tracker/data/services/test_mode.dart';
 import 'package:tracker/domain/models/app_theme.dart';
@@ -51,9 +52,22 @@ Future<void> main() async {
       AppLog.error('widget', details.exception, details.stack);
       return _ErrorFallback(details: details);
     };
+    Bloc.observer = const _CubitErrors();
 
     await _bootstrap();
   }, (error, stack) => AppLog.error('zone', error, stack));
+}
+
+/// A saved state that could not be written, on a full disk for one, is
+/// reported here and nowhere else.
+class _CubitErrors extends BlocObserver {
+  const _CubitErrors();
+
+  @override
+  void onError(BlocBase<dynamic> bloc, Object error, StackTrace stackTrace) {
+    AppLog.error('cubit', error, stackTrace);
+    super.onError(bloc, error, stackTrace);
+  }
 }
 
 /// The saved state once opened. It holds a lock on its file, so another try
@@ -78,9 +92,7 @@ Future<void> _bootstrap() async {
     documentsPath = (await getApplicationDocumentsDirectory()).path;
     // First, so that a failed open is in the log file.
     AppLog.init(documentsPath);
-    storage = _storage ??= await HydratedStorage.build(
-      storageDirectory: HydratedStorageDirectory(documentsPath),
-    );
+    storage = _storage ??= await openSavedState(documentsPath);
     HydratedBloc.storage = storage;
 
     // Test mode starts every launch on fresh sample data.
@@ -372,9 +384,13 @@ class _ErrorFallback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!isProd) return ErrorWidget(details.exception);
-    return const ColoredBox(
-      color: Color(0xFF1B1B1F),
-      child: Center(child: Text('Something went wrong.')),
+    return const Directionality(
+      // Above the app there is none, and the text would throw in turn.
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(
+        color: Color(0xFF1B1B1F),
+        child: Center(child: Text('Something went wrong.')),
+      ),
     );
   }
 }

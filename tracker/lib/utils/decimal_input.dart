@@ -16,5 +16,7 @@ double? parseDecimal(String text, {bool allowNegative = false}) {
     allowNegative: allowNegative,
   );
   final value = double.tryParse(prefix);
+  // 309 digits read as infinity, which the saved state cannot hold.
+  if (value == null || !value.isFinite) return null;
   return value == 0 ? 0.0 : value;
 }

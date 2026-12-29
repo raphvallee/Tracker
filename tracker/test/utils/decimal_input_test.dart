@@ -14,6 +14,10 @@ void main() {
       expect(parseDecimal('  7  '), 7);
     });
 
+    test('more digits than a number holds are not a number', () {
+      expect(parseDecimal('9' * 400), isNull);
+    });
+
     test('rejects a minus sign unless negatives are allowed', () {
       expect(parseDecimal('-5'), isNull);
       expect(parseDecimal('-5', allowNegative: true), -5);
