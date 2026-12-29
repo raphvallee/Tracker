@@ -6,6 +6,7 @@ import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
@@ -44,6 +45,24 @@ Future<void> finishWorkout(
   required ValueChanged<int> openExercise,
 }) async {
   final cubit = context.read<WorkoutCubit>();
+  if (_finishing[cubit] ?? false) return;
+  _finishing[cubit] = true;
+  try {
+    await _finish(context, cubit, openExercise);
+  } finally {
+    _finishing[cubit] = false;
+  }
+}
+
+/// The workouts being finished: from the tap until they are saved or kept. A
+/// second sheet would stay behind, empty, once the first one has saved.
+final _finishing = Expando<bool>();
+
+Future<void> _finish(
+  BuildContext context,
+  WorkoutCubit cubit,
+  ValueChanged<int> openExercise,
+) async {
   // Leaving a logged set's row commits its edit: unfocus first, and let that
   // commit land, so a just-typed change makes the save. Only Log logs a set.
   FocusManager.instance.primaryFocus?.unfocus();
@@ -62,15 +81,14 @@ Future<void> finishWorkout(
     mainAxisMaxRatio: 0.85,
     builder: (_) => _FinishSheet(bests),
   );
-  if (!context.mounted) return;
   switch (choice) {
     case _Save():
       await cubit.endWorkout();
       // Still running: it could not be saved, which [WorkoutPage] says.
       if (!cubit.state.isInProgress) Haptics.success();
-    case _GoTo(:final exerciseId):
+    case _GoTo(:final exerciseId) when context.mounted:
       openExercise(exerciseId);
-    case null:
+    case _:
       break;
   }
 }
@@ -109,7 +127,13 @@ class _FinishSheet extends StatelessWidget {
     final theme = context.theme;
     return BlocBuilder<WorkoutCubit, WorkoutState>(
       builder: (context, state) {
-        if (!state.isInProgress) return const SizedBox.shrink();
+        if (!state.isInProgress) {
+          // Discarded as the sheet came up: it would stay behind, empty.
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => closeOwnRoute(context),
+          );
+          return const SizedBox.shrink();
+        }
         final entries = workoutEntries(state);
         final open = [
           for (final entry in entries)

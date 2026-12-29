@@ -173,7 +173,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     if (_closing) return;
     _closing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).maybePop();
+      if (mounted) closeOwnRoute(context);
     });
   }
 

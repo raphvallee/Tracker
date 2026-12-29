@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_tile.dart';
 
@@ -116,7 +117,7 @@ class _MovementPickerPageState extends State<MovementPickerPage> {
                     size: .lg,
                     onPress: _ticked.isEmpty && !widget.allowNone
                         ? null
-                        : () => Navigator.of(context).pop([..._ticked]),
+                        : () => closeOwnRoute(context, [..._ticked]),
                     child: Text(widget.actionLabel(_ticked.length)),
                   ),
                 ],

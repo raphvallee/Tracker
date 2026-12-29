@@ -9,6 +9,7 @@ import 'package:tracker/routing/tab_glow.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/held_look.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/exercises/widgets/exercises_page.dart';
@@ -125,7 +126,7 @@ class _HomePageState extends State<HomePage> {
       // focus from a field being typed in on the tab in view.
       requestFocus: isActive,
       observers: [_popObservers[index]],
-      onGenerateRoute: (settings) => MaterialPageRoute(
+      onGenerateRoute: (settings) => FirstPageRoute(
         // A page over it covers it whole, and then stops its tickers.
         builder: (context) => HeldLook(
           hidden: !TickerMode.valuesOf(context).enabled,

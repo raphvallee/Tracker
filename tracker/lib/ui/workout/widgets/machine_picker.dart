@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
@@ -112,7 +113,7 @@ Future<int?> showMachinePicker(
                     loggedEarlier: loggedEarlier,
                   );
                   if (id != null && sheetContext.mounted) {
-                    Navigator.of(sheetContext).pop(id);
+                    closeOwnRoute(sheetContext, id);
                   }
                 },
               ),

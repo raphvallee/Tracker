@@ -201,7 +201,8 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
       ),
     );
     if (!mounted) return;
-    if (!saved) {
+    // Gone back meanwhile: this would replace the page beneath.
+    if (!saved || !(ModalRoute.of(context)?.isCurrent ?? false)) {
       setState(() => _leaving = false);
       return;
     }
@@ -216,7 +217,7 @@ class _ChooseExercisePageState extends State<ChooseExercisePage>
     if (_leaving) return;
     _leaving = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).maybePop();
+      if (mounted) closeOwnRoute(context);
     });
   }
 

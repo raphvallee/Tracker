@@ -4,6 +4,8 @@
 // native worker pool is sized to the CPU count, so one process per Isar-heavy
 // case keeps CI's 4-vCPU runners from wedging. See docs/internals/14_isar-tests.md.
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
@@ -87,7 +89,24 @@ void main() {
       expect(find.text('1 unsaved change'), findsOneWidget);
       await tester.tap(find.text('Discard'));
       await tester.pumpAndSettle();
-      await tapInDialog(tester, 'Discard change');
+      // Answered under another page, and twice, as a screen reader can: only
+      // the sheet closes.
+      final discard = tester.widget<FButton>(
+        find.widgetWithText(FButton, 'Discard change'),
+      );
+      final navigator = tester.state<NavigatorState>(
+        find.byType(Navigator).first,
+      );
+      final over = MaterialPageRoute<void>(builder: (_) => const Text('Over'));
+      unawaited(navigator.push(over));
+      await tester.pumpAndSettle();
+      discard.onPress!();
+      discard.onPress!();
+      await tester.pumpAndSettle();
+      expect(over.isCurrent, isTrue);
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(ConfirmSheet), findsNothing);
       expect(find.textContaining('unsaved change'), findsNothing);
       expect(find.textContaining('80 kg × 5'), findsOneWidget);
       expect(find.text('Edited'), findsNothing);

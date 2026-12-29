@@ -271,7 +271,7 @@ class _PasteSheetState extends State<_PasteSheet> {
       );
       return;
     }
-    Navigator.of(context).pop(text);
+    closeOwnRoute(context, text);
   }
 
   @override

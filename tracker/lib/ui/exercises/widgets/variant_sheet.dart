@@ -14,6 +14,7 @@ import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/split_share.dart' show normalizedName;
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
@@ -118,7 +119,7 @@ Future<VariantOption?> showVariantSheet(
                     null => null,
                   },
                   selected: identical(option, selected),
-                  onPress: () => Navigator.of(sheetContext).pop(option),
+                  onPress: () => closeOwnRoute(sheetContext, option),
                 ),
               if (adds)
                 FItem(
@@ -131,8 +132,7 @@ Future<VariantOption?> showVariantSheet(
                       gymName: gymName,
                     );
                     if (id != null && sheetContext.mounted) {
-                      Navigator.of(sheetContext)
-                          .pop(VariantOption(variantId: id));
+                      closeOwnRoute(sheetContext, VariantOption(variantId: id));
                     }
                   },
                 ),
@@ -281,8 +281,7 @@ class _VariantNameSheetState extends State<VariantNameSheet> {
   Future<void> _save() async {
     if (_busy || !_formKey.currentState!.validate()) return;
     final repo = RepositoryScope.maybeOf(context);
-    final navigator = Navigator.of(context);
-    if (repo == null) return navigator.pop();
+    if (repo == null) return Navigator.of(context).pop();
     _busy = true;
     final name = _name.text.trim();
     try {
@@ -292,7 +291,7 @@ class _VariantNameSheetState extends State<VariantNameSheet> {
           variant.id,
           name,
         );
-        if (mounted) navigator.pop();
+        if (mounted) closeOwnRoute(context);
         return;
       }
       final id = await repo.exercises.addVariant(
@@ -305,7 +304,7 @@ class _VariantNameSheetState extends State<VariantNameSheet> {
             ) ??
             const {},
       );
-      if (mounted) navigator.pop(id);
+      if (mounted) closeOwnRoute(context, id);
       measureInBackground(repo);
     } catch (error, stackTrace) {
       _failed(error, stackTrace);
@@ -315,7 +314,6 @@ class _VariantNameSheetState extends State<VariantNameSheet> {
   Future<void> _remove(ExerciseVariant variant) async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null || _busy) return;
-    final navigator = Navigator.of(context);
     final workout = context.read<WorkoutCubit?>()?.state;
     final own = [
       for (final machine in widget.exercise.machines)
@@ -352,7 +350,7 @@ class _VariantNameSheetState extends State<VariantNameSheet> {
     if (confirmed != true || !mounted) return;
     try {
       await repo.exercises.removeVariant(widget.exercise.id, variant.id);
-      if (mounted) navigator.pop();
+      if (mounted) closeOwnRoute(context);
       measureInBackground(repo);
     } catch (error, stackTrace) {
       _failed(error, stackTrace);

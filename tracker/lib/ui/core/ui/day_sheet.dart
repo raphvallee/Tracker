@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
@@ -140,7 +141,7 @@ class _DaySheetState extends State<_DaySheet> {
     title: widget.title,
     description: _picked,
     actionLabel: 'Done',
-    onAction: _days.$1 == null ? null : () => Navigator.of(context).pop(_days),
+    onAction: _days.$1 == null ? null : () => closeOwnRoute(context, _days),
     child: LaterFrame(
       frames: 1,
       height: _calendarHeight,
