@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
@@ -14,6 +15,7 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 /// Opens the sheet that starts a new training block (start date, name,
 /// starting weights) and, on Save, calls
@@ -195,6 +197,7 @@ class _NewBlockSheetState extends State<_NewBlockSheet> {
           const SizedBox(height: 12),
           FTextField(
             control: FTextFieldControl.managed(controller: _name),
+            inputFormatters: [TextLimitFormatter(maxNameLength)],
             label: const Text('Name (optional)'),
             textCapitalization: TextCapitalization.sentences,
             onSubmit: (_) => _save(),

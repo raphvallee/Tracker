@@ -51,6 +51,15 @@ void main() {
     expect(() => readBackupFile(zip), throwsA(isA<BackupException>()));
   });
 
+  test('a link in a zip is refused: it unpacks before its size is known', () {
+    final zip = ZipEncoder().encodeBytes(
+      Archive()
+        ..addFile(ArchiveFile.string(backupJsonName, _backup().toJsonText()))
+        ..addFile(ArchiveFile.symlink('other.bin', backupJsonName)),
+    );
+    expect(() => readBackupFile(zip), throwsA(isA<BackupException>()));
+  });
+
   test('a zip without backup.json is refused', () {
     final zip = ZipEncoder().encodeBytes(
       Archive()..addFile(ArchiveFile.string('notes.txt', 'hi')),

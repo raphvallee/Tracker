@@ -402,7 +402,8 @@ class _Lane {
   int get baseRows {
     if (plan.isNotEmpty) return plan.length + lead;
     final count = (prefill ? previous : null)?.sets.length ?? 0;
-    return count > 0 ? count : 1;
+    // Every row is built with the page: as many as a plan's row may hold.
+    return count.clamp(1, maxRowSets);
   }
 
   int rowCountFor(int logged) => math.max(baseRows, logged) + extraRows;

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -31,11 +32,12 @@ class PreviousPerformance {
   /// In logged order.
   final List<WorkoutSet> sets;
 
-  /// Warm-ups logged before the first working set.
+  /// Warm-ups logged before the first working set, as many as a plan's row may
+  /// hold: each is a row of the next workout.
   int get leadingWarmups {
     var count = 0;
     for (final set in sets) {
-      if (!set.isWarmup) break;
+      if (!set.isWarmup || count == maxRowSets) break;
       count++;
     }
     return count;

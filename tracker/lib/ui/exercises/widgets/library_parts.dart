@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/domain/services/exercise_name.dart';
@@ -74,7 +75,11 @@ void openExercise(BuildContext context, Exercise exercise) =>
 Future<Exercise?> openNewExercise(BuildContext context, {String? search}) =>
     pushTo(
       context,
-      NewExercisePage(name: search == null ? '' : nameFromSearch(search)),
+      NewExercisePage(
+        name: search == null
+            ? ''
+            : clipText(nameFromSearch(search), maxNameLength),
+      ),
     );
 
 /// The way every press in the library answers: a short dim while held.

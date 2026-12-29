@@ -192,7 +192,13 @@ Future<void> _receive(BuildContext context, _FromFriend how) async {
         rootNavigator: true,
       ).push<String>(slideRoute(context, const ScanSplitPage()));
     case _FromFriend.paste:
-      final clipboard = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      String? clipboard;
+      try {
+        clipboard = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      } on PlatformException catch (error, stackTrace) {
+        // Not readable is the same as nothing in it.
+        AppLog.error('open-split-clipboard', error, stackTrace);
+      }
       if (clipboard != null && looksLikeSharedSplit(clipboard)) {
         text = clipboard;
       } else {

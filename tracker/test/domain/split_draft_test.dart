@@ -101,6 +101,15 @@ void main() {
     ]);
   });
 
+  test('a day without a name is saved under the one its pages show', () {
+    final split = _saved();
+    SplitDraft.fromSplit(split)
+        .updateDay(0, (day) => day.copyWith(title: ' '))
+        .writeTo(split);
+    // A shared split with a nameless day is refused by the app that gets it.
+    expect(split.splitDays.first.title, 'Untitled day');
+  });
+
   test('a superset is saved, kept through JSON and restored', () {
     final draft = SplitDraft.fromSplit(_saved())
         .updateDay(0, (day) => day.reorderRun(2, 1).supersetWithNext(0));

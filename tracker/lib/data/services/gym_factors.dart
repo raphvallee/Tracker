@@ -1,6 +1,7 @@
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 
 class _Turn {
@@ -45,13 +46,21 @@ Future<void> _refresh(TrackerRepository repo, DateTime? now) async {
     repo.exercises.getAll(),
     repo.gyms.getAll(),
   ).wait;
+  // The workouts of each exercise: reading all of them for every machine holds
+  // the screen once there are thousands.
+  final done = <int, List<WorkoutSession>>{};
+  for (final session in sessions) {
+    for (final id in {for (final set in session.sets) set.exerciseId}) {
+      (done[id] ??= []).add(session);
+    }
+  }
   final homeId = homeGymOf(gyms)?.id;
   final measured = {
     for (final exercise in exercises)
       if (convertsAcrossGyms(exercise))
         exercise.id: measureMachines(
           exercise,
-          sessions,
+          done[exercise.id] ?? const [],
           homeGymId: homeId,
           now: now,
         ),

@@ -13,6 +13,7 @@ import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/backup.dart';
+import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/services/import_choices.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 
@@ -196,7 +197,13 @@ void main() {
             ],
           ),
       ];
+    backup.sessions.first
+      ..title = 'a' * 250
+      ..sets.last.note = 'a' * (maxDescriptionLength + 1);
     final read = Backup.parse(backup.toJsonText());
+    final workout = read.sessions.first;
+    expect(workout.title, hasLength(maxNameLength));
+    expect(workout.sets.last.note, hasLength(maxDescriptionLength));
     final split = read.splits.single;
     expect(split.title, hasLength(maxNameLength));
     expect(split.splitDays, hasLength(maxPlanDays));
@@ -248,6 +255,50 @@ void main() {
     // It may have been held for a time when logged: the longer limit.
     expect(read.sessions.last.sets.last.reps, 5000);
     expect(read.gyms.map((g) => g.isPrimary), [true, false]);
+  });
+
+  test('ids that leave no room, or stand for something else, are moved', () {
+    Backup read(int workoutId, int exerciseId) {
+      final json = jsonDecode(_backup().toJsonText()) as Map<String, dynamic>;
+      json['workouts'][0]['id'] = workoutId;
+      json['exercises'][0]['id'] = exerciseId;
+      json['workouts'][0]['sets'][0]['exerciseId'] = exerciseId;
+      json['splits'][0]['days'][0]['exercises'][0]['exerciseId'] = exerciseId;
+      return Backup.fromJson(json);
+    }
+
+    // The next id is the highest one plus one, and one below 1 is a movement.
+    for (final id in [0x7fffffffffffffff, -5]) {
+      final backup = read(0x7fffffffffffffff, id);
+      final exercise = backup.exercises.first.id;
+      expect(exercise, inInclusiveRange(1, 1 << 53));
+      expect(backup.sessions.first.id, lessThan(1 << 53));
+      expect(backup.sessions.first.sets.first.exerciseId, exercise);
+      expect(
+        backup.splits.single.splitDays.single.exercises.first.exerciseId,
+        exercise,
+      );
+      // The app's next backup, with what was added since, stays as it is.
+      final next = read(backup.sessions.first.id + 1, exercise + 1);
+      expect(next.sessions.first.id, backup.sessions.first.id + 1);
+      expect(next.exercises.first.id, exercise + 1);
+    }
+  });
+
+  test('a time no phone shows and an endless number are brought in range', () {
+    final json = jsonDecode(_backup().toJsonText()) as Map<String, dynamic>;
+    json['workouts'][0]['startTime'] = '0001-01-01T00:00:00.000Z';
+    json['workouts'][0]['endTime'] = '9999-12-31T00:00:00.000Z';
+    json['gyms'][1]['machineFactors'][0]['spread'] = double.infinity;
+    json['workouts'][0]['sets'][1]['weightKg'] = double.infinity;
+    final read = Backup.fromJson(json);
+    final workout = read.sessions.first;
+    expect(workout.startTime.toUtc(), firstPhoneTime);
+    expect(workout.endTime!.toUtc(), lastPhoneTime);
+    expect(workout.sets.last.weight, maximumWeight);
+    expect(read.gyms.last.perExerciseMultipliers.single.spread, 0);
+    // It can be written again.
+    expect(read.toJsonText(), isNotEmpty);
   });
 
   test('a backup is refused for what cannot be understood', () {

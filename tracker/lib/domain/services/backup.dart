@@ -12,6 +12,7 @@ import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
+import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/import_choices.dart';
@@ -1575,9 +1576,13 @@ Exercise _copyExercise(Exercise e) => Exercise(
 
 String _time(DateTime time) => time.toUtc().toIso8601String();
 
+/// A time, brought to the nearest one a phone's clock can show.
 DateTime _parseTime(Object? json) {
   if (json is! String) throw const FormatException('time');
-  return DateTime.parse(json).toLocal();
+  final time = DateTime.parse(json);
+  if (isPhoneTime(time)) return time.toLocal();
+  return (time.isBefore(firstPhoneTime) ? firstPhoneTime : lastPhoneTime)
+      .toLocal();
 }
 
 const _newer = BackupException(
@@ -1603,8 +1608,26 @@ List<Object?> _list(Object? json) {
 Map<dynamic, dynamic> _map(Object? json) =>
     json is Map ? json : throw const FormatException('object');
 
-int _int(Object? json) =>
-    json is int ? json : throw const FormatException('int');
+/// Ids from here on leave no room: the next one is the highest plus one. They
+/// are read as others and not refused, or the app's own next backup could be.
+const _highIds = 1 << 62;
+
+int _int(Object? json) => switch (json) {
+  final int number when number < _highIds => number,
+  final int number => _freeId(number),
+  _ => throw const FormatException('int'),
+};
+
+/// The id of an exercise. In a running workout one below 1 stands for a
+/// movement.
+int _exerciseId(Object? json) {
+  final id = _int(json);
+  return id < 1 ? _freeId(id) : id;
+}
+
+/// What an [id] the app cannot use is read as, the same wherever the file
+/// names it: far past every real one, with room for those to come.
+int _freeId(int id) => (1 << 52) + id % (1 << 40);
 
 int? _intOrNull(Object? json) => json == null ? null : _int(json);
 
@@ -1623,14 +1646,13 @@ double? _doubleOrNull(Object? json) => json == null ? null : _double(json);
 String _string(Object? json) =>
     json is String ? wellFormed(json) : throw const FormatException('string');
 
-String? _stringOrNull(Object? json) => json == null ? null : _string(json);
-
 bool _bool(Object? json) => json == true;
 
-List<T> _enums<T extends Enum>(Object? json, List<T> values) => [
+/// Each once: a file can name one a hundred thousand times.
+List<T> _enums<T extends Enum>(Object? json, List<T> values) => {
   for (final name in _list(json))
     ?values.where((v) => v.name == name).firstOrNull,
-];
+}.toList();
 
 Map<String, dynamic> _exerciseJson(Exercise e) => {
   'id': e.id,
@@ -1695,7 +1717,7 @@ Exercise _exerciseFrom(Object? json) {
           name: _clipped(v['name'], maxNameLength),
         ),
     ],
-  )..id = _int(map['id']);
+  )..id = _exerciseId(map['id']);
 }
 
 Map<String, dynamic> _gymJson(Gym g) => {
@@ -1723,8 +1745,8 @@ Map<String, dynamic> _gymJson(Gym g) => {
 Gym _gymFrom(Object? json) {
   final map = _map(json);
   return Gym(
-    name: _string(map['name']),
-    description: _stringOrNull(map['description']),
+    name: _clipped(map['name'], maxNameLength),
+    description: _clippedOrNull(map['description'], maxDescriptionLength),
     isPrimary: _bool(map['isPrimary']),
     order: _intOrNull(map['order']) ?? -1,
     perExerciseMultipliers: [
@@ -1732,22 +1754,26 @@ Gym _gymFrom(Object? json) {
         // A factor outside the limit is left out, so nothing converts by it.
         if (isPlausibleFactor(_doubleOrNull(m['multiplier']) ?? 1))
           GymExerciseMultiplier(
-            exerciseId: _int(m['exerciseId']),
+            exerciseId: _exerciseId(m['exerciseId']),
             multiplier: _doubleOrNull(m['multiplier']) ?? 1,
             samples: _intOrNull(m['samples']) ?? 0,
-            spread: _doubleOrNull(m['spread']) ?? 0,
+            // 1e999 reads as infinity, which no export could write again.
+            spread: switch (_doubleOrNull(m['spread'])) {
+              final spread? when spread.isFinite => spread,
+              _ => 0,
+            },
           ),
     ],
     machineSetups: [
       for (final s in _list(map['machineSetups']).map(_map))
         GymMachineSetup(
-          exerciseId: _int(s['exerciseId']),
-          note: _stringOrNull(s['note']) ?? '',
+          exerciseId: _exerciseId(s['exerciseId']),
+          note: _clippedOrNull(s['note'], maxDescriptionLength) ?? '',
           machineId: _intOrNull(s['machineId']),
         ),
     ],
     unavailableExercises: [
-      for (final id in _list(map['unavailableExercises'])) _int(id),
+      for (final id in _list(map['unavailableExercises'])) _exerciseId(id),
     ],
   )..id = _int(map['id']);
 }
@@ -1794,6 +1820,9 @@ Map<String, dynamic> _splitJson(WorkoutSplit s) => {
 String _clipped(Object? json, int max) =>
     clipText(_string(json), max).trimRight();
 
+String? _clippedOrNull(Object? json, int max) =>
+    json == null ? null : _clipped(json, max);
+
 /// A split, with what is past the plan limits cut or brought back to them:
 /// a backup is never refused for the size of its plan.
 WorkoutSplit _splitFrom(Object? json) {
@@ -1818,7 +1847,7 @@ WorkoutSplit _splitFrom(Object? json) {
             ).take(maxDayRows).map(_map))
               ExerciseItem(
                 exerciseId: item['movement'] == null
-                    ? _int(item['exerciseId'])
+                    ? _exerciseId(item['exerciseId'])
                     : null,
                 variantId: item['movement'] == null
                     ? _intOrNull(item['variantId'])
@@ -1891,7 +1920,7 @@ WorkoutSession _sessionFrom(Object? json) {
   final end = map['endTime'];
   final start = _parseTime(map['startTime']);
   final session = WorkoutSession(
-    title: _string(map['title']),
+    title: _clipped(map['title'], maxNameLength),
     startTime: start,
     endTime: end == null ? null : _parseTime(end),
     gymId: _intOrNull(map['gymId']),
@@ -1909,7 +1938,7 @@ WorkoutSession _sessionFrom(Object? json) {
 }
 
 WorkoutSet _setFrom(Map<dynamic, dynamic> set) {
-  final exerciseId = _int(set['exerciseId']);
+  final exerciseId = _exerciseId(set['exerciseId']);
   final rpe = _doubleOrNull(set['rpe']);
   final rest = _intOrNull(set['restBeforeSeconds']);
   return WorkoutSet(
@@ -1926,7 +1955,7 @@ WorkoutSet _setFrom(Map<dynamic, dynamic> set) {
     rpe: rpe != null && rpe >= 0 && rpe <= 10 ? rpe : null,
     loggedAt: set['loggedAt'] == null ? null : _parseTime(set['loggedAt']),
     restBeforeSeconds: rest != null && rest >= 0 ? rest : null,
-    note: _stringOrNull(set['note']),
+    note: _clippedOrNull(set['note'], maxDescriptionLength),
     noteNextTime: set['noteNextTime'] == true,
     machineId: _intOrNull(set['machineId']),
   );
