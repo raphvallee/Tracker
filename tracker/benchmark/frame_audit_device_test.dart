@@ -1384,20 +1384,20 @@ Future<void> _splits(Audit a) async {
   });
   await a.group('new', _runs, (_) async {
     await a.tap(
-      'New split sheet: open',
+      'New split sheet: open, keyboard up',
       a.text('New'),
-      shows: a.text('Blank split'),
-      settle: 800,
-    );
-    await a.scroll('New split sheet', reach: 260);
-    await a.tap(
-      'Split name sheet: open, keyboard up',
-      a.text('Blank split'),
+      shows: a.text('Create split'),
       settle: 1200,
     );
+    await a.tap(
+      'New split sheet: the templates unfold',
+      a.text('Start from template'),
+      shows: a.text('Bro Split'),
+    );
+    await a.tap('New split sheet: a template chosen', a.text('Bro Split'));
     FocusManager.instance.primaryFocus?.unfocus();
     await Audit.wait(500);
-    await a.back('Split name sheet: close');
+    await a.back('New split sheet: close');
   });
   await a.group('import', _runs, (_) async {
     await a.measure('Import split page: open', () async {

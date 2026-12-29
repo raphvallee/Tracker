@@ -2,25 +2,6 @@ import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 
-class WorkoutSplitTemplate {
-  const WorkoutSplitTemplate({required this.title, required this.days});
-
-  final String title;
-  final List<String> days;
-
-  List<WorkoutSplitDay> createDays() => [
-    for (var i = 0; i < days.length; i++)
-      WorkoutSplitDay(title: days[i], order: i),
-  ];
-}
-
-const workoutSplitTemplates = <WorkoutSplitTemplate>[
-  WorkoutSplitTemplate(title: 'PPL', days: ['Push', 'Pull', 'Legs']),
-  WorkoutSplitTemplate(title: 'Bro Split', days: ['Chest', 'Back', 'Legs']),
-  WorkoutSplitTemplate(title: 'Upper / Lower', days: ['Upper', 'Lower']),
-  WorkoutSplitTemplate(title: 'Full Body', days: ['Full Body']),
-];
-
 /// A split whose days plan movements: ready to train, the exercises chosen
 /// at each workout.
 class MovementSplitTemplate {
@@ -47,6 +28,7 @@ class MovementSplitTemplate {
   ];
 }
 
+/// In the order the new split sheet lists them.
 const movementSplitTemplates = <MovementSplitTemplate>[
   MovementSplitTemplate(
     title: 'Push Pull Legs',
@@ -119,6 +101,38 @@ const movementSplitTemplates = <MovementSplitTemplate>[
           MovementPattern.hipHinge,
           MovementPattern.shoulderPress,
           MovementPattern.verticalPull,
+        ],
+      ),
+    ],
+  ),
+  MovementSplitTemplate(
+    title: 'Bro Split',
+    days: [
+      (
+        'Chest',
+        [
+          MovementPattern.chestPress,
+          MovementPattern.chestFly,
+          MovementPattern.tricepsExtension,
+        ],
+      ),
+      (
+        'Back',
+        [
+          MovementPattern.row,
+          MovementPattern.verticalPull,
+          MovementPattern.straightArmPulldown,
+          MovementPattern.bicepsCurl,
+        ],
+      ),
+      (
+        'Legs',
+        [
+          MovementPattern.squat,
+          MovementPattern.hipHinge,
+          MovementPattern.kneeFlexion,
+          MovementPattern.kneeExtension,
+          MovementPattern.straightLegCalfRaise,
         ],
       ),
     ],
