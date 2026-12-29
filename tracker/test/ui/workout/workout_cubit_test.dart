@@ -726,6 +726,48 @@ void main() {
     });
   });
 
+  test('a workout that cannot be kept says so until there is room', () async {
+    final storage = FullStorage();
+    HydratedBloc.storage = storage;
+    final cubit = WorkoutCubit();
+    addTearDown(cubit.close);
+    void log() => cubit.logSet(
+      exerciseId: 1,
+      exerciseName: 'Squat',
+      weight: 100,
+      reps: 5,
+    );
+    cubit.startWorkout();
+    log();
+    await pumpEventQueue();
+    expect(cubit.state.saveError, isNull);
+
+    storage.full = true;
+    log();
+    await pumpEventQueue();
+    expect(cubit.state.saveError, WorkoutCubit.notKept);
+    log();
+    // Back without having made room: said again.
+    cubit.retryKeeping();
+    await pumpEventQueue();
+    expect(cubit.state.saveError, WorkoutCubit.notKept);
+
+    storage.full = false;
+    cubit.retryKeeping();
+    await pumpEventQueue();
+    expect(cubit.state.saveError, isNull);
+    expect(WorkoutCubit().state.sets, hasLength(3));
+
+    // Finished while full: the one on disk would run again after a restart.
+    storage.full = true;
+    await cubit.endWorkout();
+    await pumpEventQueue();
+    storage.full = false;
+    cubit.retryKeeping();
+    await pumpEventQueue();
+    expect(WorkoutCubit().state.isInProgress, isFalse);
+  });
+
   test('nothing is restorable once forgotten', () async {
     final cubit = WorkoutCubit();
     addTearDown(cubit.close);

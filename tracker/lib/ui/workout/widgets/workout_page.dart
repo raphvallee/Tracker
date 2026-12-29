@@ -12,8 +12,34 @@ import 'workout_overview.dart';
 /// workout's exercises during one. It also buzzes when a rest timer runs
 /// out or a hold reaches its target, on any screen ([RestAlarm],
 /// [HoldAlarm]).
-class WorkoutPage extends StatelessWidget {
+class WorkoutPage extends StatefulWidget {
   const WorkoutPage({super.key});
+
+  @override
+  State<WorkoutPage> createState() => _WorkoutPageState();
+}
+
+class _WorkoutPageState extends State<WorkoutPage> {
+  late final AppLifecycleListener _resume;
+
+  @override
+  void initState() {
+    super.initState();
+    // Back from making room on a full device.
+    _resume = AppLifecycleListener(onResume: _retryKeeping);
+    // It may have failed as the app started, before anything here could say so.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _retryKeeping());
+  }
+
+  void _retryKeeping() {
+    if (mounted) context.read<WorkoutCubit>().retryKeeping();
+  }
+
+  @override
+  void dispose() {
+    _resume.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +50,16 @@ class WorkoutPage extends StatelessWidget {
     return BlocListener<WorkoutCubit, WorkoutState>(
       listenWhen: (previous, current) =>
           current.saveError != null && current.saveError != previous.saveError,
-      listener: (context, state) => showFailureToast(context, state.saveError!),
+      listener: (context, state) => state.saveError == WorkoutCubit.notKept
+          ? showFailureToast(
+              context,
+              WorkoutCubit.notKept,
+              description:
+                  'This device looks full. Free some space, then come back '
+                  'here.',
+              duration: const Duration(seconds: 8),
+            )
+          : showFailureToast(context, state.saveError!),
       child: BlocSelector<WorkoutCubit, WorkoutState, bool>(
         selector: (state) => state.isInProgress,
         builder: (context, isInProgress) =>
