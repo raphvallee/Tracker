@@ -43,6 +43,7 @@ import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
 import 'fakes/in_memory_storage.dart';
 import 'screenshot_helpers.dart';
+import 'simulated_keyboard.dart';
 import 'test_fixtures.dart';
 import 'test_fonts.dart';
 import 'test_helpers.dart';
@@ -117,6 +118,7 @@ class CaptureSession {
     this.cubit,
     this.settings,
     this.drafts,
+    this._keyboard,
   );
 
   final WidgetTester tester;
@@ -127,6 +129,7 @@ class CaptureSession {
   final WorkoutCubit cubit;
   final SettingsCubit settings;
   final SplitDraftsCubit drafts;
+  final SimulatedKeyboard _keyboard;
 
   final List<String> _failures = [];
   int _frameCounter = 0;
@@ -140,7 +143,14 @@ class CaptureSession {
   // fake pumps finish transitions. Frame exceptions land in the binding, so
   // takeException() here is what turns a render overflow into a failure
   // instead of silently capturing it.
+  //
+  // A field focused meanwhile brings the keyboard up, which the page answers.
   Future<void> settle() async {
+    await _settle();
+    if (_keyboard.jump()) await _settle();
+  }
+
+  Future<void> _settle() async {
     for (var i = 0; i < 2; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
@@ -180,6 +190,7 @@ class CaptureSession {
   /// delay lets Isar events land; it does not advance the fake clock, so the
   /// video timeline stays exactly the pumped durations.
   Future<void> _playFrame() async {
+    _keyboard.move(_frameStep);
     await tester.pump(_frameStep);
     await _captureFrame();
     if (_frameCounter % 12 == 0) {
@@ -362,6 +373,11 @@ Future<void> _runCaptureScenario(
   final drafts = SplitDraftsCubit(repository: repo);
   addTearDown(drafts.close);
   late SettingsCubit settings;
+  late NavigatorState navigator;
+  final keyboard = SimulatedKeyboard(
+    tester,
+    isDark: () => navigator.context.theme.colors.brightness == Brightness.dark,
+  );
 
   await tester.pumpWidget(
     MultiBlocProvider(
@@ -388,17 +404,17 @@ Future<void> _runCaptureScenario(
       ],
       child: RepositoryScope(
         repository: repo,
-        // Above MaterialApp so captures include dialogs, sheets, toasts
-        // and the bottom bar.
+        // Above MaterialApp so captures include dialogs, sheets, toasts,
+        // the bottom bar and the keyboard.
         child: RepaintBoundary(
           key: screenshotBoundaryKey,
-          child: const MyApp(),
+          child: keyboard.over(const MyApp()),
         ),
       ),
     ),
   );
 
-  final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+  navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
   final session = CaptureSession(
     tester,
     config,
@@ -408,6 +424,7 @@ Future<void> _runCaptureScenario(
     cubit,
     settings,
     drafts,
+    keyboard,
   );
 
   await session.settle();

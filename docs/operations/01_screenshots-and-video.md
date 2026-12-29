@@ -89,7 +89,8 @@ in `tracker/testing/capture_scenarios.dart` instead. All of that file has to
 compile at the old commit, whichever scenario you name.
 
 The session (`tracker/testing/capture_harness.dart`) mirrors the sweep setup -
-same fixtures, fonts and providers - so its stills match the sweep's.
+same fixtures, fonts and providers - so its stills match the sweep's, except
+that the sweep never shows a keyboard.
 
 ```dart
 // A page (push, capture, pop are handled; capture happens before the pop):
@@ -132,13 +133,21 @@ Rules, all from the sweep's hard-won experience:
 - Timers and tickers (rest clock, transitions, sheets) advance with the
   pumped durations, exactly. Real async (Isar streams) is flushed between
   frames during video holds; in stills `settle()` interleaves real delays.
+- The phone's keyboard comes by itself: at the two phone sizes, a focused field
+  brings up a drawn one, labelled as simulated, with the room it takes. Do not
+  draw your own or set `viewInsets`. Close it with
+  `FocusManager.instance.primaryFocus?.unfocus()`.
 - A state worth keeping forever also gets a `visit()` line in the sweep
   (`visual_screenshot_sweep.dart`).
 
 Limits: the platform is forced to Windows (as in the sweep), so
 platform-only chrome and gestures (the iOS back swipe) do not show, and
-nothing here exercises a real keyboard, camera or mouse. For those, use
-the human-demo fallback or a device.
+nothing here exercises a real camera or mouse. The drawn keyboard is enough to
+show what stays in view above it. Its timing is approximate and its keys do
+nothing, so when a pull request changes the keyboard itself (how a page moves
+with it, focus passing between fields, its type or its action key), also check
+that on a simulator, an emulator or a phone, and say in the pull request
+whether you did.
 
 ### Troubleshooting
 
