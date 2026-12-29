@@ -2263,6 +2263,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// Moves the [kind] value of [row] by [steps], down when negative.
   void _step(_Row row, _Kind kind, int steps) {
+    // The keypad outlives the page by a frame, with its ruler still moving.
+    if (!mounted) return;
     final lane = row.lane;
     final index = row.index;
     if (index < 0) return;

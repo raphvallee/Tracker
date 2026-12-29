@@ -215,6 +215,32 @@ void main() {
       expect(find.text('2 unsaved changes'), findsOneWidget);
     });
 
+    testWidgets('a set swiped out is gone from what Save keeps at once', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      final saved = pushEditor(tester, pastSession());
+      await tester.pumpAndSettle();
+      // Another change, so that Save is there before the set is gone.
+      await renameWorkout(tester, 'Pull');
+      final warmup = find.textContaining('60 kg × 8');
+      Future<void> swipe() => tester.timedDrag(
+        warmup,
+        const Offset(-260, 0),
+        const Duration(milliseconds: 250),
+        warnIfMissed: false,
+      );
+      await swipe();
+      await tester.pumpAndSettle();
+      await swipe();
+      await tester.pump();
+      expect(warmup, findsOneWidget, reason: 'still sliding out');
+      await tapSaveBar(tester);
+
+      final session = ((await saved)! as SessionSaved).session;
+      expect(session.sets.map((s) => s.weight), [80]);
+    });
+
     testWidgets('leaving with unsaved changes asks first', (tester) async {
       await pumpAppPage(tester, SessionEditPage(session: pastSession()));
       useRowSteppers(tester);

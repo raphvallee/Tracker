@@ -106,11 +106,15 @@ class _HomePageState extends State<HomePage> {
         index: index,
         isActive: isActive,
         shown: _shown[index],
-        child: _HiddenTabKeyboard(
-          hidden: !isActive,
-          child: HeldLook(
+        // Offstage hides a tab from fingers, not from a keyboard's Tab and Enter.
+        child: ExcludeFocus(
+          excluding: !isActive,
+          child: _HiddenTabKeyboard(
             hidden: !isActive,
-            child: _navigatorFor(index, isActive, child),
+            child: HeldLook(
+              hidden: !isActive,
+              child: _navigatorFor(index, isActive, child),
+            ),
           ),
         ),
       ),

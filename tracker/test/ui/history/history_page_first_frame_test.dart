@@ -14,6 +14,7 @@ import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/history/widgets/history_page.dart';
+import 'package:tracker/ui/history/widgets/session_detail_page.dart';
 
 import '../../../testing/session_edit_helpers.dart';
 import '../../../testing/test_helpers.dart';
@@ -77,12 +78,11 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          builder: (context, child) =>
-              FTheme(data: FTheme.neutral.light.touch, child: child!),
-          home: RepositoryScope(
+          builder: (context, child) => RepositoryScope(
             repository: repo,
-            child: const Scaffold(body: HistoryPage()),
+            child: FTheme(data: FTheme.neutral.light.touch, child: child!),
           ),
+          home: const Scaffold(body: HistoryPage()),
         ),
       );
 
@@ -110,6 +110,25 @@ void main() {
         tester.getTopLeft(find.text('Saved later')).dy,
         lessThan(tester.getTopLeft(find.text('Today session')).dy),
       );
+
+      // The rows outlive the list a search without a match takes away.
+      Future<void> settle() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+
+      await tester.tap(find.byIcon(FLucideIcons.search));
+      await settle();
+      final search = find.byType(EditableText);
+      await tester.enterText(search, 'qqqqzzzz');
+      await settle();
+      expect(find.text('No workouts match'), findsOneWidget);
+      await tester.enterText(search, 'session');
+      await settle();
+      await tester.tap(find.text('Older session'));
+      await settle();
+      expect(find.byType(SessionDetailPage), findsOneWidget);
     },
   );
 }

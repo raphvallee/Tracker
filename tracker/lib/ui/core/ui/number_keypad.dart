@@ -691,7 +691,8 @@ void _tickStep(KeypadSteps steps, double before) {
   final round = steps.step * steps.labelEvery;
   if (last != null && last >= low && last <= high) {
     Haptics.grab();
-  } else if ((high / round).floor() * round >= low) {
+  } else if ((high / round).abs() < 1e9 &&
+      (high / round).floor() * round >= low) {
     Haptics.roundTick();
   } else {
     Haptics.tick();
@@ -796,7 +797,8 @@ class _StepperState extends State<_Stepper>
   }
 
   void _touch(bool touched) {
-    if (_touched != touched) setState(() => _touched = touched);
+    // The finger may lift after the keypad has closed.
+    if (_touched != touched && mounted) setState(() => _touched = touched);
   }
 
   void _dragStart() {
@@ -1147,6 +1149,11 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
         .whenComplete(_settle);
   }
 
+  /// Stops a fling at the value it got to.
+  void _endFling() {
+    if (_motion.isAnimating && !_settling) _settle();
+  }
+
   /// Eases the ruler onto the value's tick.
   void _settle() {
     if (!mounted) return;
@@ -1295,17 +1302,22 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
       ),
     );
 
-    // A step repaints the ruler, not the keys under it.
-    return RepaintBoundary(
-      child: SizedBox(
-        height: _Ruler.height,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            end(-1),
-            Expanded(child: ruler),
-            end(1),
-          ],
+    return TapRegion(
+      // Log logs the value it was tapped at: the rest of a fling would change
+      // that set and the next one.
+      onTapOutside: (_) => _endFling(),
+      // A step repaints the ruler, not the keys under it.
+      child: RepaintBoundary(
+        child: SizedBox(
+          height: _Ruler.height,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              end(-1),
+              Expanded(child: ruler),
+              end(1),
+            ],
+          ),
         ),
       ),
     );
@@ -1395,8 +1407,10 @@ class _RulerPainter extends CustomPainter {
     final half = labelEvery.isEven ? labelEvery ~/ 2 : null;
     final lastX = last == null ? null : xOf(last!);
     final reach = centre / spacing + 1;
-    final first = (position / step - reach).floor();
-    final end = (position / step + reach).ceil();
+    // No one lifts this. Past what an int holds, the loop would not end.
+    final drawn = (position / step).abs() < 1e9;
+    final first = drawn ? (position / step - reach).floor() : 0;
+    final end = drawn ? (position / step + reach).ceil() : -1;
     for (var i = first; i <= end; i++) {
       final x = xOf(i * step);
       final long = i % labelEvery == 0;

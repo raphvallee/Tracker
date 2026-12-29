@@ -65,6 +65,17 @@ class SwipeToDelete extends StatefulWidget {
   /// How far an open row slides: the width of its Delete action.
   static const double actionWidth = 88;
 
+  /// Rows sliding out: their [onDelete] is still to come.
+  static final Set<_SwipeToDeleteState> _leaving = {};
+
+  /// Has the rows that slide out gone at once, for what reads the rows now
+  /// (Save, Undo).
+  static void settle() {
+    for (final row in [..._leaving]) {
+      row._slider.value = 1;
+    }
+  }
+
   @override
   State<SwipeToDelete> createState() => _SwipeToDeleteState();
 }
@@ -139,6 +150,10 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
 
   @override
   void dispose() {
+    SwipeToDelete._leaving.remove(this);
+    // A finger still on the row goes on sending its moves here.
+    _start = null;
+    _horizontal = false;
     _slider.dispose();
     _shake.dispose();
     super.dispose();
@@ -326,6 +341,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     }
     _open = false;
     _exiting = true;
+    SwipeToDelete._leaving.add(this);
     _slideOut(done: widget.onDelete);
   }
 
@@ -339,6 +355,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
 
   void _onAnimationStatus(AnimationStatus status) {
     if (status != AnimationStatus.completed) return;
+    SwipeToDelete._leaving.remove(this);
     final done = _animateDone;
     _animateDone = null;
     if (!mounted) return;

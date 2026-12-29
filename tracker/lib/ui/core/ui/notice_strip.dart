@@ -141,7 +141,8 @@ class _DismissibleState extends State<_Dismissible>
 
   void _press(bool pressed) {
     _pressed = pressed;
-    _restart();
+    // The finger may lift after the notice has gone.
+    if (mounted) _restart();
   }
 
   void _hover(bool hovered) {

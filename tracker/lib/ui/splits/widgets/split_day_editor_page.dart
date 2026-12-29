@@ -210,6 +210,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   /// A field left focused shows what was undone in it too: its next letter
   /// would otherwise bring all of it back.
   void _undo() {
+    SwipeToDelete.settle();
     context.read<SplitDraftsCubit>().undoDay(widget.splitId, widget.dayIndex);
     _syncFields(always: true);
   }
@@ -269,8 +270,25 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
   ) => _editDay(
     what,
     item.nameWith(_nameOf),
-    (day) => day.updateExercise(index, change),
+    (day) => day.updateExercise(_placeOf(day, item, index), change),
   );
+
+  /// Where [item] is in [day], last seen at [index]: while its sheet was open,
+  /// one above it may have slid out, or it may have landed elsewhere. -1 once
+  /// it is gone itself.
+  static int _placeOf(DayDraft day, ExerciseDraft item, int index) {
+    // The row itself, while nothing changed it: two new ones can be the same
+    // exercise.
+    final same = day.exercises.indexWhere((row) => identical(row, item));
+    if (same >= 0) return same;
+    bool isIt(ExerciseDraft? row) =>
+        row?.origin == item.origin &&
+        row?.exerciseId == item.exerciseId &&
+        row?.pattern == item.pattern;
+    return isIt(day.exercises.elementAtOrNull(index))
+        ? index
+        : day.exercises.indexWhere(isIt);
+  }
 
   /// Asks which variant [item], at [index] in the day, is done on.
   Future<void> _pickVariant(int index, ExerciseDraft item) async {
@@ -354,8 +372,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         note: '3 sets of ${target.description} each',
       ),
     );
+    if (patterns == null || !mounted) return;
     final day = _day;
-    if (patterns == null || !mounted || day == null) return;
+    if (day == null) return;
     final added = day.fitting(patterns);
     if (added.length < patterns.length) {
       _full('A day holds at most $maxDayRows exercises.');
@@ -523,6 +542,8 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
 
   /// Saves every unsaved change of the split, other days' included.
   Future<void> _save() async {
+    SwipeToDelete.settle();
+    ReorderList.settle();
     final draft = _draft;
     if (draft == null || _saving) return;
     final problem = draftProblem(draft);
