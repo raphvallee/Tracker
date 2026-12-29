@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +28,7 @@ import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/movement_tile.dart';
+import 'package:tracker/ui/core/ui/name_field.dart';
 import 'package:tracker/ui/core/ui/option_chip.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
@@ -628,7 +628,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
                           movement: values.movements.firstOrNull,
                           status: _status(values),
                           onPress: () => _toggle(_Row.movement),
-                          name: _NameField(
+                          name: NameField(
                             controller: _title,
                             focusNode: _titleFocus,
                             autofocus: _isNew && widget.name.isEmpty,
@@ -881,56 +881,6 @@ class _NameController extends TextEditingController {
         ...spans,
         TextSpan(text: text.substring(from)),
       ],
-    );
-  }
-}
-
-class _NameField extends StatelessWidget {
-  const _NameField({
-    required this.controller,
-    required this.focusNode,
-    required this.autofocus,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final style = theme.typography.body.xl.copyWith(
-      fontWeight: FontWeight.w700,
-      letterSpacing: -0.3,
-      height: 1.25,
-    );
-    return Material(
-      type: MaterialType.transparency,
-      child: Semantics(
-        label: 'Name',
-        child: TextField(
-          controller: controller,
-          focusNode: focusNode,
-          autofocus: autofocus,
-          inputFormatters: [
-            FilteringTextInputFormatter.singleLineFormatter,
-            TextLimitFormatter(maxNameLength),
-          ],
-          style: style,
-          // A long name goes on under itself.
-          maxLines: null,
-          keyboardType: TextInputType.text,
-          textInputAction: TextInputAction.done,
-          textCapitalization: TextCapitalization.words,
-          cursorColor: theme.colors.primary,
-          onSubmitted: (_) => focusNode.unfocus(),
-          onTapOutside: (_) {},
-          decoration: InputDecoration.collapsed(
-            hintText: 'Name',
-            hintStyle: style.copyWith(color: theme.colors.mutedForeground),
-          ),
-        ),
-      ),
     );
   }
 }

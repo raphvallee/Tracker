@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -7,7 +6,9 @@ import 'package:tracker/domain/services/split_share.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 
 /// Whether this device can scan a QR code with its camera.
-bool get canScanSplits => Platform.isAndroid || Platform.isIOS;
+bool get canScanSplits =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
 
 /// The camera, looking for a split's QR code (shown under Share on the
 /// friend's phone). Pops with the code's text once it finds one.

@@ -794,15 +794,6 @@ Future<void> captureScreensAt(
     root: true,
   );
   await openAndClose(
-    'Split details sheet',
-    () => editSplitDetails(
-      pageContext,
-      title: 'New split',
-      confirmLabel: 'Create',
-    ),
-    root: true,
-  );
-  await openAndClose(
     'Gym picker sheet',
     () => showGymPicker(
       pageContext,
