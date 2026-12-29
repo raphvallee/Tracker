@@ -21,11 +21,12 @@ void main() {
   late Isar isar;
   late TrackerRepository repo;
   late WorkoutCubit cubit;
+  late FullStorage storage;
 
   setUpAll(initIsarCore);
 
   setUp(() async {
-    HydratedBloc.storage = InMemoryStorage();
+    HydratedBloc.storage = storage = FullStorage();
     isar = await openTestIsar([
       WorkoutSessionSchema,
       GymSchema,
@@ -131,5 +132,14 @@ void main() {
       sessions.single.endTime,
       reason: 'nothing was logged since it was restored',
     );
+
+    // Its copy stays while the running one cannot be written, and is written
+    // over in the end.
+    storage.full = true;
+    expect(await cubit.restoreSavedWorkout(), RestoreResult.restored);
+    expect(await repo.sessions.getAll(), hasLength(1));
+    storage.full = false;
+    await cubit.endWorkout();
+    expect(await repo.sessions.getAll(), hasLength(1));
   });
 }

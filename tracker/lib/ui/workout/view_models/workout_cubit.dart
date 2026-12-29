@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:hydrated_bloc/hydrated_bloc.dart';
@@ -1308,7 +1309,8 @@ class WorkoutState {
   /// The end a save at [now] would store.
   DateTime? endTimeAt(DateTime now) => keepsEndTime ? endTime : now;
 
-  /// Set when the final Isar write in [WorkoutCubit.endWorkout] failed. Purely
+  /// Set when the final Isar write in [WorkoutCubit.endWorkout] failed, or the
+  /// running workout could not be kept ([WorkoutCubit.notKept]). Purely
   /// transient UI feedback - deliberately excluded from hydration JSON, so a
   /// restarted app never boots into a stale error banner.
   final String? saveError;
@@ -1605,6 +1607,38 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
   final TrackerRepository? repository;
 
   final DateTime Function() _now;
+
+  /// [WorkoutState.saveError] while the running workout is only in memory.
+  static const notKept = 'Your workout is not being saved';
+
+  /// Whether a change could not be written: the saved state is behind.
+  bool _behind = false;
+
+  /// The saved state could not be written, as on a device that is full: the
+  /// sets since are gone if the app is closed. A save that runs reports itself.
+  @override
+  void onError(Object error, StackTrace stackTrace) {
+    super.onError(error, stackTrace);
+    if (error is! IOException || isClosed) return;
+    _behind = true;
+    if (_save == null && state.isInProgress && state.saveError != notKept) {
+      emit(state.copyWith(saveError: notKept));
+    }
+  }
+
+  /// Writes the saved state again after a write that failed, also once the
+  /// workout is finished: the one on disk would run again after a restart. A
+  /// running workout that cannot be written says so again.
+  void retryKeeping() {
+    if (!_behind) return;
+    _behind = false;
+    if (state.saveError != null) {
+      emit(state.copyWith(saveError: null));
+    } else {
+      // An equal state is not emitted: write it the way a change is.
+      onChange(Change(currentState: state, nextState: state));
+    }
+  }
 
   /// The save or restore waiting on the database: asking again awaits it.
   Future<void>? _save;
@@ -2436,12 +2470,11 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
           splitDayId: s.splitDayId,
           sets: [for (final set in s.sets) set.toWorkoutSet()],
         );
-        // Known before the write, so a save cut short and tried again writes
-        // the same session: the one restored, else one numbered by its start.
-        final id = s.sessionId ?? s.startTime?.microsecondsSinceEpoch;
-        if (id != null) completed.id = id;
-
         try {
+          // Known before the write, so a save cut short and tried again writes
+          // the same session: the one restored, else one numbered by its start.
+          final id = sessionId ?? await _freeId(repo, s);
+          if (id != null) completed.id = id;
           sessionId = await repo.sessions.put(completed);
         } catch (error, stackTrace) {
           return fail(error, stackTrace);
@@ -2463,6 +2496,29 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
         endedEmpty: null,
       ),
     );
+  }
+
+  /// The id of [s], the one it was restored from or else its start, or the next
+  /// one when History has it with sets that [s] does not: finished on a full
+  /// device, an older copy of the workout runs again after a restart, and must
+  /// not write over the whole one.
+  Future<int?> _freeId(TrackerRepository repo, WorkoutState s) async {
+    var id = s.sessionId ?? s.startTime?.microsecondsSinceEpoch;
+    if (id == null) return null;
+    final own = {
+      for (final set in s.sets) set.loggedAt?.microsecondsSinceEpoch,
+    };
+    while (true) {
+      final kept = await repo.sessions.getById(id!);
+      if (kept == null ||
+          kept.sets.length <= s.sets.length &&
+              kept.sets.every(
+                (set) => own.contains(set.loggedAt?.microsecondsSinceEpoch),
+              )) {
+        return id;
+      }
+      id++;
+    }
   }
 
   /// Machines and cables learn how each gym compares with home. Best-effort
@@ -2530,7 +2586,13 @@ class WorkoutCubit extends HydratedCubit<WorkoutState> {
     );
     if (sessionId != null && repo != null) {
       try {
-        await repo.sessions.delete(sessionId);
+        // On disk before its copy goes: closed on a full device, the app would
+        // have it in neither.
+        await HydratedBloc.storage.write(storageToken, toJson(state));
+        // Finished meanwhile: what History has is the workout, not its copy.
+        if (_save == null && state.sessionId == sessionId) {
+          await repo.sessions.delete(sessionId);
+        }
       } catch (error, stackTrace) {
         // It stays listed until the save writes over it.
         AppLog.error('workout-restore', error, stackTrace);
