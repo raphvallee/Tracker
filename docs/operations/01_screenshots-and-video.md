@@ -201,14 +201,21 @@ worktree compiles the app twice, and the next ones only what changed. It needs
 a ref that has `tracker/testing/test_fixtures.dart`. For an older one, capture
 the before still with the sweep in a worktree.
 
-Then attach everything from the repository root (`gh` uploads the files
-and rewrites the references):
+Write the body as `tracker/build/pr/body.md` from
+[the template](../../.github/pull_request_template.md), with the snippet under
+"Before and after". Then attach every file it shows, from the repository root:
 
 ```bash
-gh pr create --title "..." --body-file tracker/build/pr/pr-body.md \
+gh pr create --title "..." --body-file tracker/build/pr/body.md \
   --attach tracker/build/pr/before-settings@375x667.png \
   --attach tracker/build/pr/after-settings@375x667.png
 ```
+
+`gh` uploads the files and replaces each reference with the uploaded one. A
+reference is read from the folder of the body file, so `./before-...` works
+here. `gh pr edit --body-file ... --attach ...` does the same later. If one
+upload fails, the command exits with an error but the pull request exists:
+add the missing file with `gh pr edit`.
 
 Open the pull request and check that every image shows and every video
 plays. For release before/after sets, [Releases](./05_release.md) has the

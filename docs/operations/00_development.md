@@ -29,7 +29,7 @@ cd tracker
 fvm flutter pub get
 ```
 
-**From here on, every Flutter and Dart command starts with `fvm`.** It finds [`.fvmrc`](../../.fvmrc) from any folder of the repository, and installs a missing version by itself. A new worktree therefore only needs `fvm install` when you open it in an IDE.
+**From here on, every Flutter and Dart command starts with `fvm`.** It finds [`.fvmrc`](../../.fvmrc) from any folder of the repository, and installs a missing version by itself. A new worktree therefore needs only `fvm flutter pub get`, and `fvm install` when you open it in an IDE.
 
 ### Point your IDE at it
 

@@ -25,6 +25,7 @@ The pre-commit hook formats the Dart files you staged. See [Commit](docs/operati
 ## Pull requests
 
 - **One problem per pull request.** The title follows the commit rules.
+- **Pull requests are squashed**, the only way to merge here, and their branch is deleted. The text of your commits becomes the message on `main`, so write it for someone who reads the history.
 - **Describe what changes for the person using the app**, then how. The template asks for the rest.
 - **Show every visible change before and after.** This is required, see [below](#before-and-after).
 - **Say how you verified it**, with what you ran and what it said. If you did not check something, write that down.
