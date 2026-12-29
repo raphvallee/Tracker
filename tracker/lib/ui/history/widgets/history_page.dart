@@ -29,6 +29,7 @@ import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/stepped_rows.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
@@ -991,20 +992,23 @@ class _HistoryPageState extends State<HistoryPage> {
     ({String label, int count})? heading,
     _Metrics metrics,
     Widget? row,
-  ) => MaxWidth(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (heading != null)
-            _MonthHeading(
-              label: heading.label,
-              count: heading.count,
-              height: metrics.heading,
-            ),
-          row ?? SizedBox(height: metrics.row),
-        ],
+  ) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: maxRowTextScale,
+    child: MaxWidth(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (heading != null)
+              _MonthHeading(
+                label: heading.label,
+                count: heading.count,
+                height: metrics.heading,
+              ),
+            row ?? SizedBox(height: metrics.row),
+          ],
+        ),
       ),
     ),
   );
@@ -1101,7 +1105,8 @@ class _Metrics {
   factory _Metrics.of(BuildContext context, {required String divider}) {
     final theme = context.theme;
     final type = theme.typography.body;
-    final scaler = MediaQuery.textScalerOf(context);
+    final scaler = MediaQuery.textScalerOf(context)
+        .clamp(maxScaleFactor: maxRowTextScale);
     final listWidth =
         math.min(MediaQuery.sizeOf(context).width, MaxWidth.defaultMaxWidth) -
         32;

@@ -30,8 +30,10 @@ import 'package:tracker/ui/core/ui/held_look.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
+import 'package:tracker/ui/core/ui/second_tap_guard.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
 import 'package:tracker/ui/core/ui/test_mode_scope.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/widgets/incoming_splits.dart';
 import 'package:window_size/window_size.dart';
@@ -261,6 +263,8 @@ _Themes get _platformThemes =>
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
+  static final _sheets = SheetObserver();
+
   @override
   Widget build(BuildContext context) {
     final themes = _platformThemes;
@@ -281,6 +285,7 @@ class MyApp extends StatelessWidget {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
+          navigatorObservers: [_sheets],
           // resizeToAvoidBottomInset: false, do not shrink the whole app for the
           // on-screen keyboard (Forui FScaffold defaults to true, which pushed the
           // entire shell, bottom nav included, up onto the keyboard). Pages pad
@@ -310,7 +315,12 @@ class MyApp extends StatelessWidget {
                 child: TestModeBanner(
                   child: KeyboardDismiss(
                     child: KeyboardReveal(
-                      child: FToaster(child: FTooltipGroup(child: child!)),
+                      child: FToaster(
+                        style: const .delta(padding: .value(toastRoom)),
+                        child: FTooltipGroup(
+                          child: SecondTapGuard(sheets: _sheets, child: child!),
+                        ),
+                      ),
                     ),
                   ),
                 ),

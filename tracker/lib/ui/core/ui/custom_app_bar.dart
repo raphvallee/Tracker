@@ -1,7 +1,6 @@
-import 'dart:math' as math;
-
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/swipeable_text.dart';
 
 class CustomAppBar extends StatelessWidget {
@@ -36,11 +35,12 @@ class CustomAppBar extends StatelessWidget {
             titleAlignment: .centerLeft,
             title: scrollTitle
                 ? SwipeableText(title, key: ValueKey(title))
-                : _ShrinkingTitle(title),
+                : ShrinkingText(title),
             prefixes: [
               if (ModalRoute.isFirstOf(context) == false)
                 FButton(
                   variant: .ghost,
+                  semanticsLabel: 'Back',
                   onPress: () => Navigator.maybePop(context),
                   child: const Icon(FLucideIcons.chevronLeft),
                 ),
@@ -55,31 +55,6 @@ class CustomAppBar extends StatelessWidget {
               ?trailing,
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A title that gives back what large text added before it is cut short.
-class _ShrinkingTitle extends StatelessWidget {
-  const _ShrinkingTitle(this.title);
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final scale = math.max(
-      1.0,
-      MediaQuery.textScalerOf(context).scale(100) / 100,
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) => FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: AlignmentDirectional.centerStart,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: constraints.maxWidth * scale),
-          child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
       ),
     );

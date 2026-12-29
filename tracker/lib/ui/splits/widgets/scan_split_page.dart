@@ -26,6 +26,14 @@ class _ScanSplitPageState extends State<ScanSplitPage> {
   bool _done = false;
   bool _wrongCode = false;
 
+  /// What to aim, and at what: nothing without a camera to aim.
+  Widget _whileScanning(Widget child) => ValueListenableBuilder(
+    valueListenable: _controller,
+    builder: (context, camera, child) =>
+        camera.error == null ? child! : const SizedBox.shrink(),
+    child: child,
+  );
+
   @override
   void dispose() {
     _controller.dispose();
@@ -76,13 +84,15 @@ class _ScanSplitPageState extends State<ScanSplitPage> {
               ),
             ),
           ),
-          Center(
-            child: Container(
-              width: 240,
-              height: 240,
-              decoration: BoxDecoration(
-                border: Border.all(color: white, width: 2),
-                borderRadius: BorderRadius.circular(20),
+          _whileScanning(
+            Center(
+              child: Container(
+                width: 240,
+                height: 240,
+                decoration: BoxDecoration(
+                  border: Border.all(color: white, width: 2),
+                  borderRadius: BorderRadius.circular(20),
+                ),
               ),
             ),
           ),
@@ -104,16 +114,18 @@ class _ScanSplitPageState extends State<ScanSplitPage> {
                   ),
                 ),
                 const Spacer(),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
-                  child: Text(
-                    _wrongCode
-                        ? "That code isn't a Tracker split."
-                        : 'Point at the QR code on your friend\'s phone',
-                    textAlign: TextAlign.center,
-                    style: theme.typography.body.sm.copyWith(
-                      color: white,
-                      fontWeight: FontWeight.w600,
+                _whileScanning(
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+                    child: Text(
+                      _wrongCode
+                          ? "That code isn't a Tracker split."
+                          : 'Point at the QR code on your friend\'s phone',
+                      textAlign: TextAlign.center,
+                      style: theme.typography.body.sm.copyWith(
+                        color: white,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),

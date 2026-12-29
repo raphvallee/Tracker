@@ -2,19 +2,29 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 
-/// Says what happened. What did not go through is a [showFailureToast].
+/// Where messages show: under a page's title bar, whose way back they would
+/// cover.
+const toastRoom = EdgeInsets.fromLTRB(20, 66, 20, 15);
+
+/// Says what happened. What did not go through is a [showFailureToast]. A tap
+/// puts it away.
 FToasterEntry showToast(
   BuildContext context,
   String title, {
   String? description,
   Duration duration = const Duration(seconds: 4),
   Widget Function(BuildContext context, FToasterEntry entry)? suffixBuilder,
-}) => showFToast(
+}) => showRawFToast(
   context: context,
-  title: Text(title),
-  description: description == null ? null : Text(description),
   duration: duration,
-  suffixBuilder: suffixBuilder,
+  builder: (context, entry) => GestureDetector(
+    onTap: entry.dismiss,
+    child: FToast(
+      title: Text(title),
+      description: description == null ? null : Text(description),
+      suffix: suffixBuilder?.call(context, entry),
+    ),
+  ),
 );
 
 /// Says what did not go through, an error or a refusal, and lets the hand

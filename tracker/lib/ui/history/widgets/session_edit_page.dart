@@ -58,6 +58,7 @@ import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
 import 'package:tracker/ui/core/ui/set_note.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
@@ -1435,7 +1436,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     if (_focused != null) {
       if (_entry.usesKeypad) {
         return size.height -
-            NumberKeypad.heightOf(_entry) -
+            NumberKeypad.heightOf(_entry, screen: media.size.height) -
             media.padding.bottom;
       }
       final keyboard = media.viewInsets.bottom;
@@ -1471,7 +1472,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final media = mediaNow(rowContext);
     final keypadTop =
         media.size.height -
-        NumberKeypad.heightOf(_entry) -
+        NumberKeypad.heightOf(_entry, screen: media.size.height) -
         media.padding.bottom;
     final rowBottom = box.localToGlobal(Offset(0, box.size.height)).dy + 12;
     final overlap = rowBottom - keypadTop;
@@ -1781,94 +1782,102 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         }
       },
       // The value fields are Material text fields; the page paints nothing.
-      child: Material(
-        type: MaterialType.transparency,
-        child: Stack(
-          children: <Widget>[
-            CustomScrollView(
-              slivers: <Widget>[
-                _kept.part(
-                  'bar',
-                  const [],
-                  () => CustomAppBar(
-                    context,
-                    title: 'Edit workout',
-                    trailing: _menu(),
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: maxRowTextScale,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Stack(
+            children: <Widget>[
+              CustomScrollView(
+                slivers: <Widget>[
+                  _kept.part(
+                    'bar',
+                    const [],
+                    () => CustomAppBar(
+                      context,
+                      title: 'Edit workout',
+                      trailing: _menu(),
+                    ),
                   ),
-                ),
-                SliverToBoxAdapter(
-                  child: MaxWidth(
-                    child: EntryRoom(
-                      keypad: keypadOpen ? NumberKeypad.heightOf(_entry) : null,
-                      gap: kKeyboardRevealGap,
-                      atRest: kKeyboardRevealGap,
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          _kept.part('fields', [
-                            _draft.title,
-                            _draft.gymId,
-                            _gymLabel,
-                            _draft.startTime,
-                            dateTimeLabel(
+                  SliverToBoxAdapter(
+                    child: MaxWidth(
+                      child: EntryRoom(
+                        keypad: keypadOpen
+                            ? NumberKeypad.heightOf(
+                                _entry,
+                                screen: MediaQuery.heightOf(context),
+                              )
+                            : null,
+                        gap: kKeyboardRevealGap,
+                        atRest: kKeyboardRevealGap,
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            _kept.part('fields', [
+                              _draft.title,
+                              _draft.gymId,
+                              _gymLabel,
                               _draft.startTime,
-                              dateFormatOf(context),
-                            ),
-                            _draft.endTime,
-                            _endLabel,
-                            _saved,
-                            context.theme,
-                          ], () => _fieldsCard(context)),
-                          ..._exercises(context),
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: _kept.part(
-                              'add exercise',
-                              const [],
-                              () => _AddButton(
-                                label: 'Add exercise',
-                                onPress: _addExercise,
+                              dateTimeLabel(
+                                _draft.startTime,
+                                dateFormatOf(context),
+                              ),
+                              _draft.endTime,
+                              _endLabel,
+                              _saved,
+                              context.theme,
+                            ], () => _fieldsCard(context)),
+                            ..._exercises(context),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: _kept.part(
+                                'add exercise',
+                                const [],
+                                () => _AddButton(
+                                  label: 'Add exercise',
+                                  onPress: _addExercise,
+                                ),
                               ),
                             ),
-                          ),
-                          // Room to scroll clear of the save bar, opening
-                          // and closing with it.
-                          AnimatedReveal(
-                            fade: false,
-                            child: changes == 0
-                                ? null
-                                : const SizedBox(height: 76),
-                          ),
-                        ],
+                            // Room to scroll clear of the save bar, opening
+                            // and closing with it.
+                            AnimatedReveal(
+                              fade: false,
+                              child: changes == 0
+                                  ? null
+                                  : const SizedBox(height: 76),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            // Slides up from the bottom edge while there are unsaved
-            // changes, and back down once they are saved or discarded.
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: AnimatedReveal(
-                fade: false,
-                child: changes == 0
-                    ? null
-                    : _SaveBar(
-                        key: _barKey,
-                        count: changes,
-                        busy: _busy,
-                        last: _undo?.label,
-                        onUndo: _takeBack,
-                        onDiscard: _askDiscard,
-                        onSave: _save,
-                      ),
+                ],
               ),
-            ),
-          ],
+              // Slides up from the bottom edge while there are unsaved
+              // changes, and back down once they are saved or discarded.
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: AnimatedReveal(
+                  fade: false,
+                  child: changes == 0
+                      ? null
+                      : _SaveBar(
+                          key: _barKey,
+                          count: changes,
+                          busy: _busy,
+                          last: _undo?.label,
+                          onUndo: _takeBack,
+                          onDiscard: _askDiscard,
+                          onSave: _save,
+                        ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2138,10 +2147,14 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   }
 
   Widget _badge(String label, bool warmup, int rowId) => Semantics(
+    // Its own button: merged into the row, its tap takes the place of the
+    // row's, and a screen reader cannot open the set.
+    container: true,
     button: true,
     label: warmup
         ? 'Warm-up set, tap for a working set'
         : 'Set $label, tap for a warm-up',
+    onTap: () => _toggleWarmup(rowId),
     excludeSemantics: true,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -2660,7 +2673,9 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     final entry = _entry;
     final keypad = entry.usesKeypad;
     return FieldRoom(
-      keypad: keypad ? NumberKeypad.heightOf(entry) : null,
+      keypad: keypad
+          ? NumberKeypad.heightOf(entry, screen: MediaQuery.heightOf(context))
+          : null,
       focusNode: _focusOf(field),
       builder: (scrollPadding) => TextField(
         key: isWeight ? _weightFieldKey : _repsFieldKey,
