@@ -119,7 +119,7 @@ class _ExercisePageState extends State<ExercisePage> {
     if (_closing) return;
     _closing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).maybePop();
+      if (mounted) closeOwnRoute(context);
     });
   }
 
@@ -2397,7 +2397,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         available: false,
       ),
     );
-    if (saved && mounted) _swap(lane);
+    if (!saved || !mounted) return;
+    // Gone back meanwhile: this would replace the page beneath.
+    if (ModalRoute.of(context)?.isCurrent ?? false) _swap(lane);
   }
 
   /// Back to the exercise the day plans, which the gym then has again.

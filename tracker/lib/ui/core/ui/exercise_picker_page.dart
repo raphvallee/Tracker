@@ -7,6 +7,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
@@ -121,7 +122,7 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
   /// Adds the exercise the library lacks and picks it.
   Future<void> _addNew() async {
     final added = await openNewExercise(context, search: _query);
-    if (added != null && mounted) Navigator.of(context).pop(added);
+    if (added != null && mounted) closeOwnRoute(context, added);
   }
 
   static bool _inGroup(Exercise exercise, MuscleGroup group) => exercise
@@ -273,7 +274,7 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
                 : exercise.primaryMuscle.map(muscleLabel).join(', '),
             overflow: TextOverflow.ellipsis,
           ),
-          onPress: taken ? null : () => Navigator.of(context).pop(exercise),
+          onPress: taken ? null : () => closeOwnRoute(context, exercise),
         ),
       ),
     );

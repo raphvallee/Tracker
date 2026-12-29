@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
@@ -80,14 +81,13 @@ Future<Object?> showGymPicker(
                           )
                         : null,
                     selected: gym.id == currentId,
-                    onPress: () => Navigator.of(sheetContext).pop(gym),
+                    onPress: () => closeOwnRoute(sheetContext, gym),
                   ),
                 if (includeNoGym)
                   FItem(
                     prefix: const Icon(FLucideIcons.ban),
                     title: Text(noGymLabel),
-                    onPress: () =>
-                        Navigator.of(sheetContext).pop(const NoGym()),
+                    onPress: () => closeOwnRoute(sheetContext, const NoGym()),
                   ),
                 FItem(
                   prefix: const Icon(FLucideIcons.plus),
@@ -95,7 +95,7 @@ Future<Object?> showGymPicker(
                   onPress: () async {
                     final added = await promptAddGym(sheetContext, gyms);
                     if (added != null && sheetContext.mounted) {
-                      Navigator.of(sheetContext).pop(added);
+                      closeOwnRoute(sheetContext, added);
                     }
                   },
                 ),

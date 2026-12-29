@@ -145,7 +145,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
     switch (result) {
       case SessionDeleted():
         // The workout is gone: back to where it was listed.
-        Navigator.of(context).pop();
+        closeOwnRoute(context);
       case SessionSaved(:final session):
         setState(() {
           _session = session;
@@ -160,7 +160,6 @@ class _SessionDetailPageState extends State<SessionDetailPage>
 
   Future<void> _restore() async {
     final cubit = context.read<WorkoutCubit>();
-    final navigator = Navigator.of(context);
     _restoring = true;
     final result = await cubit.restoreSavedWorkout(
       defaultRest:
@@ -179,7 +178,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
       return;
     }
     // It left History and is running again: go and see it.
-    navigator.pop();
+    closeOwnRoute(context);
     HomePageSingleton().changeTab(TabName.currentWorkout);
   }
 

@@ -23,6 +23,7 @@ import 'package:tracker/routing/app_session.dart';
 import 'package:tracker/routing/home_page.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
 import 'package:tracker/ui/core/ui/bounce_scroll.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/held_look.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
@@ -273,11 +274,17 @@ class MyApp extends StatelessWidget {
           // entire shell, bottom nav included, up onto the keyboard). Pages pad
           // their scrollable content by the keyboard inset instead; see
           // ui/core/ui/keyboard_inset.dart.
-          home: const FScaffold(
-            resizeToAvoidBottomInset: false,
-            childPad: false,
-            child: IncomingSplits(child: HomePage()),
-          ),
+          onGenerateRoute: (settings) =>
+              settings.name == Navigator.defaultRouteName
+              ? FirstPageRoute(
+                  settings: settings,
+                  builder: (_) => const FScaffold(
+                    resizeToAvoidBottomInset: false,
+                    childPad: false,
+                    child: IncomingSplits(child: HomePage()),
+                  ),
+                )
+              : null,
           theme: themes.materialLight,
           darkTheme: themes.materialDark,
           builder: (context, child) => GestureDetector(

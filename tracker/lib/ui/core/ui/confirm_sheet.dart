@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
 
 // Every question the app asks before it goes on ("Delete Push Day?") is a
@@ -95,7 +96,7 @@ class ConfirmSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    void close(bool answer) => Navigator.of(context).pop(answer);
+    void close(bool answer) => closeOwnRoute(context, answer);
     return SheetSurface(
       scrollable: true,
       // Docked: a long list scrolls, the two answers stay in view.

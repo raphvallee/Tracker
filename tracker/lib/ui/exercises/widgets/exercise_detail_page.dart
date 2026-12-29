@@ -270,7 +270,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
     final fresh = await repo?.exercises.getById(_exercise.id);
     if (!mounted) return;
     if (fresh == null) {
-      Navigator.of(context).pop();
+      closeOwnRoute(context);
     } else {
       // Also without a save: a failed one has already changed the object the
       // editor was given.

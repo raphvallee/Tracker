@@ -1689,7 +1689,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       unawaited(_refreshGymFactors(repo));
     }
     if (!mounted) return;
-    Navigator.of(context).pop(SessionSaved(updated));
+    closeOwnRoute(context, SessionSaved(updated));
   }
 
   Future<void> _delete() async {
@@ -1737,7 +1737,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       unawaited(_refreshGymFactors(repo));
     }
     if (!mounted) return;
-    Navigator.of(context).pop(const SessionDeleted());
+    closeOwnRoute(context, const SessionDeleted());
   }
 
   // Build -----------------------------------------------------------------

@@ -158,8 +158,15 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
   Widget build(BuildContext context) {
     final settings = SettingsCubit.maybeOf(context);
     if (settings == null) return const SizedBox.shrink();
-    return BlocBuilder<SettingsCubit, SettingsState>(
+    return BlocConsumer<SettingsCubit, SettingsState>(
       bloc: settings,
+      // Its exercise was deleted on another tab: its place in the list is now
+      // the next graph's, or nobody's.
+      listenWhen: (a, b) =>
+          b.graphs.length < a.graphs.length &&
+          b.graphs.elementAtOrNull(widget.index) !=
+              a.graphs.elementAtOrNull(widget.index),
+      listener: (context, _) => closeOwnRoute(context),
       buildWhen: (a, b) => DisplaySetting.graphs.changed(a, b),
       builder: (context, state) {
         if (widget.index >= state.graphs.length) {

@@ -9,6 +9,7 @@ import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
@@ -81,7 +82,7 @@ class _ReviewChangesState extends State<_ReviewChanges> {
     setState(() => _saving = true);
     try {
       await drafts.save(widget.split.id);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) closeOwnRoute(context);
     } catch (error, stackTrace) {
       AppLog.error('split-save', error, stackTrace);
       if (!mounted) return;

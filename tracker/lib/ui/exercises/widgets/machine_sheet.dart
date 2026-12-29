@@ -11,6 +11,7 @@ import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/split_share.dart' show normalizedName;
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
@@ -188,7 +189,6 @@ class _MachineSheetState extends State<MachineSheet> {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return Navigator.of(context).pop();
     _busy = true;
-    final navigator = Navigator.of(context);
     final name = _name.text.trim();
     try {
       if (widget.machine case final machine?) {
@@ -198,7 +198,7 @@ class _MachineSheetState extends State<MachineSheet> {
           name: name,
           loading: _loading,
         );
-        if (mounted) navigator.pop();
+        if (mounted) closeOwnRoute(context);
         return;
       }
       final id = await repo.exercises.addMachine(
@@ -209,7 +209,7 @@ class _MachineSheetState extends State<MachineSheet> {
         variantId: widget.variantId,
         loggedEarlier: widget.loggedEarlier,
       );
-      if (mounted) navigator.pop(id);
+      if (mounted) closeOwnRoute(context, id);
       measureInBackground(repo);
     } catch (error, stackTrace) {
       _failed(error, stackTrace);
@@ -219,7 +219,6 @@ class _MachineSheetState extends State<MachineSheet> {
   Future<void> _remove(ExerciseMachine machine) async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null || _busy) return;
-    final navigator = Navigator.of(context);
     // Sets of the running workout are in no saved session yet.
     final workout = context.read<WorkoutCubit?>()?.state;
     final removable =
@@ -241,7 +240,7 @@ class _MachineSheetState extends State<MachineSheet> {
     if (confirmed != true || !mounted) return;
     try {
       await repo.exercises.removeMachine(widget.exercise.id, machine.id);
-      if (mounted) navigator.pop();
+      if (mounted) closeOwnRoute(context);
       measureInBackground(repo);
     } catch (error, stackTrace) {
       _failed(error, stackTrace);

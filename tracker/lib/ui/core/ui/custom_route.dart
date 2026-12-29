@@ -36,6 +36,31 @@ Future<T?> replaceWith<T>(BuildContext context, Widget destination) {
   );
 }
 
+/// Closes the page or sheet of [context], with [result], after a wait. It is
+/// still mounted while it slides out and while another one covers it, and a
+/// plain pop would then close the page on top, with a result meant for this
+/// one.
+void closeOwnRoute(BuildContext context, [Object? result]) {
+  if (!context.mounted) return;
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive) return;
+  if (route.isCurrent) {
+    Navigator.of(context).pop(result);
+  } else {
+    Navigator.of(context).removeRoute(route, result);
+  }
+}
+
+/// The first page of a navigator, which nothing closes. A row or an answer that
+/// is activated twice before a frame, as a screen reader can, would close it
+/// after the page or sheet it is on, and leave an empty screen.
+class FirstPageRoute extends MaterialPageRoute<void> {
+  FirstPageRoute({required super.builder, super.settings});
+
+  @override
+  bool didPop(void result) => willHandlePopInternally && super.didPop(result);
+}
+
 /// The sliding route [pushTo] uses, for pushing on another navigator.
 Route<T> slideRoute<T>(BuildContext context, Widget destination) =>
     _createRoute(

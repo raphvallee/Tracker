@@ -160,7 +160,7 @@ class _ShareSheet extends StatelessWidget {
       AppLog.error('copy-split', error, stackTrace);
       copied = false;
     }
-    if (context.mounted) Navigator.of(context).pop();
+    if (context.mounted) closeOwnRoute(context);
     if (!host.mounted) return;
     if (copied) {
       showToast(
