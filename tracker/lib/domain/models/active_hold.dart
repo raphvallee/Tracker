@@ -64,7 +64,9 @@ class ActiveHold {
       json['weight'],
       json['held'],
     );
-    final startsAt = start is String ? DateTime.tryParse(start) : null;
+    final startsAt = start is String
+        ? DateTime.tryParse(start)?.toLocal()
+        : null;
     if (id is! int || startsAt == null) return null;
     return ActiveHold(
       exerciseId: id,
@@ -77,7 +79,7 @@ class ActiveHold {
 
   Map<String, dynamic> toJson() => {
     'exerciseId': exerciseId,
-    'start': start.toIso8601String(),
+    'start': start.toUtc().toIso8601String(),
     'target': target,
     'weight': weight,
     'held': held,

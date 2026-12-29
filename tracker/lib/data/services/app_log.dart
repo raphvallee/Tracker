@@ -37,14 +37,20 @@ class AppLog {
     _scheduleFlush();
   }
 
+  /// Whether a write is waiting: it takes the lines added until it begins.
+  static bool _queued = false;
+
   static void _scheduleFlush() {
+    if (_queued) return;
+    _queued = true;
     _pending = _pending.then(
       (_) => _flush(),
-      onError: (Object _) {}, // keep the chain alive after any failure
+      onError: (Object _) => _flush(), // keep the chain alive after any failure
     );
   }
 
   static Future<void> _flush() async {
+    _queued = false;
     final file = _file;
     if (file == null) return;
     try {
@@ -65,6 +71,7 @@ class AppLog {
   static void reset() {
     _buffer.clear();
     _file = null;
+    _queued = false;
     _pending = Future<void>.value();
   }
 }

@@ -49,7 +49,7 @@ class ActiveSet {
     order: _intValue(json['order']),
     rpe: json['rpe'] is num ? (json['rpe'] as num).toDouble() : null,
     loggedAt: json['loggedAt'] is String
-        ? DateTime.tryParse(json['loggedAt'] as String)
+        ? DateTime.tryParse(json['loggedAt'] as String)?.toLocal()
         : null,
     restBeforeSeconds: json['restBeforeSeconds'] is int
         ? json['restBeforeSeconds'] as int
@@ -184,7 +184,7 @@ class ActiveSet {
     'type': type.name,
     'order': order,
     'rpe': rpe,
-    'loggedAt': loggedAt?.toIso8601String(),
+    'loggedAt': loggedAt?.toUtc().toIso8601String(),
     'restBeforeSeconds': restBeforeSeconds,
     'machineId': ?machineId,
     ..._noteJson(note),
@@ -673,7 +673,7 @@ List<ActiveSet> _parseSets(Object? raw) => raw is List
     : const [];
 
 DateTime? _timeValue(Object? value) =>
-    value is String ? DateTime.tryParse(value) : null;
+    value is String ? DateTime.tryParse(value)?.toLocal() : null;
 
 final _setsByExerciseCache = Expando<Map<int, List<ActiveSet>>>();
 
@@ -719,7 +719,8 @@ class WorkoutSnapshot {
   factory WorkoutSnapshot.fromJson(Map<String, dynamic> json) {
     return WorkoutSnapshot(
       startTime: json['startTime'] is String
-          ? (DateTime.tryParse(json['startTime'] as String) ?? DateTime.now())
+          ? (DateTime.tryParse(json['startTime'] as String)?.toLocal() ??
+                DateTime.now())
           : DateTime.now(),
       gymId: WorkoutState._nullableInt(json['gymId']),
       gymName: json['gymName'] is String ? json['gymName'] as String : null,
@@ -736,7 +737,7 @@ class WorkoutSnapshot {
       sets: _parseSets(json['sets']),
       hold: ActiveHold.tryFromJson(json['hold']),
       lastSetAt: json['lastSetAt'] is String
-          ? DateTime.tryParse(json['lastSetAt'] as String)
+          ? DateTime.tryParse(json['lastSetAt'] as String)?.toLocal()
           : null,
       restSeconds: WorkoutState._nullableInt(json['restSeconds']),
       sessionId: WorkoutState._nullableInt(json['sessionId']),
@@ -945,7 +946,7 @@ class WorkoutSnapshot {
   );
 
   Map<String, dynamic> toJson() => {
-    'startTime': startTime.toIso8601String(),
+    'startTime': startTime.toUtc().toIso8601String(),
     'gymId': gymId,
     'gymName': gymName,
     'title': title,
@@ -956,11 +957,11 @@ class WorkoutSnapshot {
     'plan': plan.map((e) => e.toJson()).toList(),
     'sets': sets.map((s) => s.toJson()).toList(),
     'hold': hold?.toJson(),
-    'lastSetAt': lastSetAt?.toIso8601String(),
+    'lastSetAt': lastSetAt?.toUtc().toIso8601String(),
     'restSeconds': restSeconds,
     'sessionId': sessionId,
-    'endTime': endTime?.toIso8601String(),
-    'restoredAt': restoredAt?.toIso8601String(),
+    'endTime': endTime?.toUtc().toIso8601String(),
+    'restoredAt': restoredAt?.toUtc().toIso8601String(),
   };
 
   @override
@@ -1182,7 +1183,7 @@ class WorkoutState {
           : null,
       savedSessionId: _nullableInt(json['savedSessionId']),
       savedAt: json['savedAt'] is String
-          ? DateTime.tryParse(json['savedAt'] as String)
+          ? DateTime.tryParse(json['savedAt'] as String)?.toLocal()
           : null,
     );
   }
@@ -1200,7 +1201,7 @@ class WorkoutState {
       _fromV3(json).copyWith(
         nextGymId: _nullableInt(json['nextGymId']),
         lastSetAt: json['lastSetAt'] is String
-            ? DateTime.tryParse(json['lastSetAt'] as String)
+            ? DateTime.tryParse(json['lastSetAt'] as String)?.toLocal()
             : null,
       );
 
@@ -1221,7 +1222,7 @@ class WorkoutState {
           ? json['isInProgress'] as bool
           : false,
       startTime: json['startTime'] is String
-          ? DateTime.tryParse(json['startTime'] as String)
+          ? DateTime.tryParse(json['startTime'] as String)?.toLocal()
           : null,
       gymId: _nullableInt(json['gymId']),
       gymName: json['gymName'] is String ? json['gymName'] as String : null,
@@ -1483,7 +1484,7 @@ class WorkoutState {
   Map<String, dynamic> toJson() => {
     'v': 12,
     'isInProgress': isInProgress,
-    'startTime': startTime?.toIso8601String(),
+    'startTime': startTime?.toUtc().toIso8601String(),
     'gymId': gymId,
     'gymName': gymName,
     'title': title,
@@ -1492,19 +1493,19 @@ class WorkoutState {
     'splitId': splitId,
     'splitDayId': splitDayId,
     'nextGymId': nextGymId,
-    'lastSetAt': lastSetAt?.toIso8601String(),
+    'lastSetAt': lastSetAt?.toUtc().toIso8601String(),
     'restSeconds': restSeconds,
     'hold': hold?.toJson(),
     'sessionId': sessionId,
-    'endTime': endTime?.toIso8601String(),
-    'restoredAt': restoredAt?.toIso8601String(),
+    'endTime': endTime?.toUtc().toIso8601String(),
+    'restoredAt': restoredAt?.toUtc().toIso8601String(),
     'plan': plan.map((e) => e.toJson()).toList(),
     'sets': sets.map((s) => s.toJson()).toList(),
     // Restorable last-saved workout (v2). The discarded snapshot is
     // deliberately omitted: it is in-memory only, like web sessionStorage.
     'saved': savedSnapshot?.toJson(),
     'savedSessionId': savedSessionId,
-    'savedAt': savedAt?.toIso8601String(),
+    'savedAt': savedAt?.toUtc().toIso8601String(),
   };
 
   WorkoutState copyWith({
