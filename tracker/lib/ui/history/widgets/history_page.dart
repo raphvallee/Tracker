@@ -975,8 +975,9 @@ class _HistoryPageState extends State<HistoryPage> {
           found: found,
           height: metrics.row,
           marked: marked,
+          // The page's own: the row is kept over the list it was built in.
           onOpen: () => pushTo(
-            context,
+            this.context,
             SessionDetailPage(session: shown, gymName: _gymNameOf(shown)),
           ),
         ),

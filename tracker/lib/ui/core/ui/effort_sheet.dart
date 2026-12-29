@@ -125,6 +125,7 @@ class _EffortSheet extends StatelessWidget {
     );
 
     return SheetSurface(
+      scrollable: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

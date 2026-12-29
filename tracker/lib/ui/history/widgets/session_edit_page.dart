@@ -1133,6 +1133,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   }
 
   Future<void> _step(_Field field, int direction) async {
+    // The keypad outlives the page by a frame, with its ruler still moving.
+    if (!mounted) return;
     final rowId = _openId;
     if (rowId == null || _openIndex == null || _asking) return;
     final current = _stepBase(field);
@@ -1632,6 +1634,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
 
   Future<void> _save() async {
     if (_busy) return;
+    SwipeToDelete.settle();
     // A value still in its field is part of the draft: commit it first (it
     // may ask about it), and keep the page open while it is not valid.
     if (!await _commitOpen() || !mounted) return;

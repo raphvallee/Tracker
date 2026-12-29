@@ -50,6 +50,13 @@ class ReorderList extends StatefulWidget {
   /// Without it, the card is the whole row.
   final EdgeInsets Function(int index)? cardRoom;
 
+  /// The list whose row lands: its [onReorderItem] is still to come.
+  static _ReorderListState? _landing;
+
+  /// Puts a row that lands in its place at once, for what reads the rows now
+  /// (Save).
+  static void settle() => _landing?._land(0);
+
   @override
   State<ReorderList> createState() => _ReorderListState();
 }
@@ -71,6 +78,9 @@ class _ReorderListState extends State<ReorderList>
 
   late final Ticker _ticker;
   Duration _lastTick = Duration.zero;
+
+  /// Flutter's list, which draws the rows.
+  SliverReorderableListState? _rowsList;
 
   /// The row in the hand, as the list tracks it.
   Drag? _drag;
@@ -370,6 +380,7 @@ class _ReorderListState extends State<ReorderList>
     _refresh();
     final page = _page;
     _landingFrom = page?.pixels;
+    ReorderList._landing = this;
     _drag?.end(details);
     _drag = null;
     final visible = _visible();
@@ -392,6 +403,19 @@ class _ReorderListState extends State<ReorderList>
     }
   }
 
+  /// Puts the row that lands in its place at once, and says where that leaves
+  /// the row at [index].
+  int _land(int index) {
+    final (from, to) = (_from, _place);
+    if (_landingFrom == null || from == to) return index;
+    widget.onReorderItem(from, to);
+    _rowsList?.cancelReorder();
+    if (index == from) return to;
+    if (from < index && index <= to) return index - 1;
+    if (to <= index && index < from) return index + 1;
+    return index;
+  }
+
   /// The place the row lands in, on the screen.
   ({double top, double bottom})? _slot() {
     final rows = _rows();
@@ -402,6 +426,7 @@ class _ReorderListState extends State<ReorderList>
 
   /// The list let go of the row: landed, or the drag was called off.
   void _release() {
+    if (ReorderList._landing == this) ReorderList._landing = null;
     _stop();
     _drag = null;
     _stale = false;
@@ -522,12 +547,17 @@ class _RowDrag implements Drag {
 mixin _DrivesPage on MultiDragGestureRecognizer {
   _ReorderListState? get list;
 
+  /// The row's place when the finger went down on it.
+  int get index;
+
   @override
   set onStart(GestureMultiDragStartCallback? start) {
     final list = this.list;
     super.onStart = start == null || list == null
         ? start
         : (position) {
+            // Another row left meanwhile, and this was the last place.
+            if (index >= list.widget.children.length) return null;
             final drag = start(position);
             if (drag == null) return null;
             list._lift(drag, position);
@@ -546,18 +576,24 @@ mixin _DrivesPage on MultiDragGestureRecognizer {
 
 class _GripRecognizer extends ImmediateMultiDragGestureRecognizer
     with _DrivesPage {
-  _GripRecognizer(this.list, {super.debugOwner});
+  _GripRecognizer(this.list, this.index, {super.debugOwner});
 
   @override
   final _ReorderListState? list;
+
+  @override
+  final int index;
 }
 
 class _HoldRecognizer extends DelayedMultiDragGestureRecognizer
     with _DrivesPage {
-  _HoldRecognizer(this.list, {super.delay, super.debugOwner});
+  _HoldRecognizer(this.list, this.index, {super.delay, super.debugOwner});
 
   @override
   final _ReorderListState? list;
+
+  @override
+  final int index;
 }
 
 class _RowDragListener extends ReorderableDragStartListener {
@@ -574,10 +610,31 @@ class _RowDragListener extends ReorderableDragStartListener {
   /// How long a hold lifts the row; null lifts it as the finger moves.
   final Duration? delay;
 
+  /// Flutter's list calls its drag off for a touch on another row, also one let
+  /// go that has not landed: that row would be back where it came from.
   @override
-  MultiDragGestureRecognizer createRecognizer() => switch (delay) {
-    null => _GripRecognizer(list, debugOwner: this),
-    final delay => _HoldRecognizer(list, delay: delay, debugOwner: this),
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: !enabled
+        ? null
+        : (event) {
+            // One row in the hand at a time.
+            if (list?._drag != null) return;
+            final rows = SliverReorderableList.maybeOf(context);
+            list?._rowsList = rows;
+            final index = list?._land(this.index) ?? this.index;
+            rows?.startItemDragReorder(
+              index: index,
+              event: event,
+              recognizer: _recognizer(index)
+                ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context),
+            );
+          },
+    child: child,
+  );
+
+  MultiDragGestureRecognizer _recognizer(int index) => switch (delay) {
+    null => _GripRecognizer(list, index, debugOwner: this),
+    final delay => _HoldRecognizer(list, index, delay: delay, debugOwner: this),
   };
 }
 

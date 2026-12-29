@@ -4,10 +4,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
-import 'package:material_ui/material_ui.dart' show TextField;
+import 'package:material_ui/material_ui.dart' show Text, TextField;
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
+import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -608,6 +609,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(NumberKeypad), findsNothing);
       expect(textIn(tester, weightField(1)), before);
+    });
+
+    testWidgets('Log on a ruler that still moves logs what the button says', (
+      tester,
+    ) async {
+      final cubit = await pumpPush(tester);
+      await openExercise(tester, 'Bench Press', entry: NumberEntry.keypadRuler);
+      await tester.tap(weightField(0));
+      await tester.pumpAndSettle();
+      await tester.tap(labelled('6'));
+      await tester.tap(labelled('0'));
+      await tester.pumpAndSettle();
+      final next = textIn(tester, weightField(1));
+
+      await tester.fling(
+        find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Ruler'),
+        const Offset(-60, 0),
+        500,
+      );
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final log = find.textContaining(RegExp('^Log ')).last;
+      final label = tester.widget<Text>(log).data!;
+      await tester.tap(log);
+      await tester.pumpAndSettle();
+      final weight = cubit.state.sets.single.weight;
+      expect(weight, greaterThan(60));
+      expect(
+        label,
+        'Log ${formatWeight(tester.element(weightField(0)), weight)} × 8',
+      );
+      expect(textIn(tester, weightField(1)), next);
     });
 
     testWidgets('the keypad sign key logs an assisted weight', (tester) async {
