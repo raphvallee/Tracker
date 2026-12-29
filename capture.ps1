@@ -117,7 +117,7 @@ function Initialize-Before {
         }
         Set-Content -LiteralPath $stamp -Value $commit -NoNewline
     }
-    $files = @('testing/capture_harness.dart', 'testing/screenshot_helpers.dart', 'testing/capture_scenarios.dart')
+    $files = @('testing/capture_harness.dart', 'testing/simulated_keyboard.dart', 'testing/screenshot_helpers.dart', 'testing/capture_scenarios.dart')
     $files += $names | Where-Object { Test-Scratch $_ } | ForEach-Object { "test/scratch/${_}_test.dart" }
     foreach ($file in $files) {
         $copy = Join-Path $package $file
