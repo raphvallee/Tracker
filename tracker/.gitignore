@@ -45,3 +45,6 @@ app.*.map.json
 /android/app/release
 # Widget Preview related
 .widget_preview/
+
+# Temporary probes, see docs/internals/13_testing.md
+/test/scratch/

@@ -3,8 +3,7 @@
 Fixed procedure for agents. Do not research capture methods - follow this
 document.
 
-One headless method covers almost every capture: a named scenario in
-`tracker/test/ui/visual_screenshots/capture_scenario_test.dart` pumps the
+One headless method covers almost every capture: a named scenario pumps the
 real app on the sweep fixtures inside a widget test. Stills are
 RepaintBoundary PNGs; videos are the frames that same pump renders,
 encoded once with ffmpeg. No app window, no device, no sentinel file, and
@@ -17,11 +16,15 @@ fallback cover the rest.
 | Video of an agent-driven flow | `pwsh ./capture.ps1 -Scenario <name> -Mode video` |
 | Every page at once (CI parity, overflow check, release) | `pwsh ./run-visual-tests.ps1` (add `-Size 375x667` for one size) |
 | Before/after pair for a pull request | `pwsh ./capture.ps1 -Scenario <name> -Ref <ref>` |
+| Several of those | the same command with `-Scenario <name>,<name>` |
 | Video while a human demos (agent records a live app) | `capture-app-media.ps1`, see [Human demo](#human-demo-fallback-only) |
 
 Always verify before delivering: Read still PNGs directly; for videos,
 extract 2-3 frames (`ffmpeg -ss <t> -i video.mp4 -frames:v 1 frame.png`)
 and Read them.
+
+**Name every scenario you need in one call.** They compile once and run side
+by side: six in one call take less time than two calls.
 
 Outputs (all gitignored under `tracker/build/`):
 
@@ -36,19 +39,19 @@ Outputs (all gitignored under `tracker/build/`):
 
 ```powershell
 pwsh ./capture.ps1 -Scenario settings                 # still, 375x667 @2x retina
-pwsh ./capture.ps1 -Scenario exercise-keypad          # interaction state, no window needed
+pwsh ./capture.ps1 -Scenario settings,exercise-keypad # two at once
 pwsh ./capture.ps1 -Scenario feed-tour -Mode video    # 30 fps MP4
 pwsh ./capture.ps1 -Scenario settings -Size 800x600 -Out tracker/build/captures/my.png
 ```
 
 | Parameter | Default | Notes |
 |---|---|---|
-| `-Scenario` | required | Name in `capture_scenario_test.dart`; an unknown name fails listing the known ones. |
+| `-Scenario` | required | One name or several, with commas. An unknown name fails listing the known ones. |
 | `-Mode` | `still` | `video` renders every pumped frame at `-Fps`. |
 | `-Size` | `375x667` | One of `375x667`, `320x568`, `800x600`, `1280x720`. |
 | `-Dpr` | `2` | Resolution multiplier. `1` is faster and smaller (and odd sizes are floored to even for video). |
 | `-Fps` | `30` | Video frame rate; also the pump step, so holds need no `-Seconds` guessing. |
-| `-Out` | `build/captures/<scenario>@<size>.<ext>` | Not combinable with `-Ref`. |
+| `-Out` | `build/captures/<scenario>@<size>.<ext>` | For one scenario, without `-Ref`. |
 | `-Ref` | empty | Before/after pair, see below. |
 
 Stills are captured at the requested DPR (750x1334 for the default), so
@@ -58,8 +61,34 @@ times - make a second scenario for a second state.
 
 ### Adding a scenario
 
-One entry in the `scenarios` map in `capture_scenario_test.dart`. The
-session (`tracker/testing/capture_harness.dart`) mirrors the sweep setup -
+**For one pull request, write a file of its own**,
+`tracker/test/scratch/<name>_test.dart`. Git ignores the folder, and
+`capture.ps1` finds the file by its name:
+
+```dart
+import 'package:tracker/ui/settings/widgets/settings_page.dart';
+
+import '../../testing/capture_harness.dart';
+
+void main() => captureScenario(
+  'my-change',
+  (s) => s.visit(
+    'Settings page',
+    const SettingsPage(),
+    dataReady: () => hasText(s, 'Iron Temple'),
+  ),
+);
+```
+
+Before/after pairs need this for anything new: the file is compiled at the old
+commit too, and alone it only needs what it uses. It may not name something the
+change adds.
+
+A state that later pull requests will capture again goes in the `scenarios` map
+in `tracker/testing/capture_scenarios.dart` instead. All of that file has to
+compile at the old commit, whichever scenario you name.
+
+The session (`tracker/testing/capture_harness.dart`) mirrors the sweep setup -
 same fixtures, fonts and providers - so its stills match the sweep's.
 
 ```dart
@@ -104,7 +133,7 @@ Rules, all from the sweep's hard-won experience:
   pumped durations, exactly. Real async (Isar streams) is flushed between
   frames during video holds; in stills `settle()` interleaves real delays.
 - A state worth keeping forever also gets a `visit()` line in the sweep
-  (`visual_screenshot_sweep.dart`); scenarios here are for one-off captures.
+  (`visual_screenshot_sweep.dart`).
 
 Limits: the platform is forced to Windows (as in the sweep), so
 platform-only chrome and gestures (the iOS back swipe) do not show, and
@@ -113,12 +142,13 @@ the human-demo fallback or a device.
 
 ### Troubleshooting
 
-- `Expected exactly one still` - the scenario shot zero or several times,
-  or the test failed before the shot. The `flutter test` output above the
-  error says which; a failed test still saves its PNG for inspection.
+- `shot 0 stills`, or several - the scenario shot zero or several times, or
+  the test failed before the shot. The `flutter test` output above the error
+  says which.
+- `Method not found` or `Undefined name` on the before side - the old commit
+  does not have what a scenario uses. Move yours to `tracker/test/scratch/`.
 - `video frame capture returned no bytes` - the boundary was gone at a
   frame (page popped early). `shot()` after `closePage()` is the usual cause.
-- Unknown `CAPTURE_SCENARIO` - the error lists the known names.
 - A render overflow fails the test (the harness reports it at the end);
   the sweep additionally saves a `*_FAIL*.png` of the offending screen.
 
@@ -137,8 +167,8 @@ captures across runs.
 Use it when every page matters: releases, theme or shared-widget changes,
 overflow hunting. For one page, `capture.ps1` is the same render without
 the other 70. A page not in the sweep yet: add one `visit()` line in
-`visual_screenshot_sweep.dart` in the pushed-pages block, or a scenario in
-`capture_scenario_test.dart` when it is a one-off. `*_FAIL*.png` files are
+`visual_screenshot_sweep.dart` in the pushed-pages block, or
+[a scenario](#adding-a-scenario) when it is a one-off. `*_FAIL*.png` files are
 auto-captures of screens that threw; `SCREENSHOT-SWEEP:` lines map captures
 to pages.
 
@@ -150,26 +180,26 @@ to pages.
 request needs them: images for what stands still, videos for what moves.
 
 One command captures the pair the same way on both sides - current tree
-(after) and `<ref>` in a throwaway worktree (before), with stable file
-names so the pair matches by name alone:
+(after) and `<ref>` (before) side by side, with stable file names so the pair
+matches by name alone:
 
 ```powershell
-pwsh ./capture.ps1 -Scenario settings -Ref (git merge-base HEAD origin/main)
+pwsh ./capture.ps1 -Scenario settings,my-change -Ref (git merge-base HEAD origin/main)
 pwsh ./capture.ps1 -Scenario feed-tour -Mode video -Ref (git merge-base HEAD origin/main)
 ```
 
 It writes `tracker/build/pr/before-<scenario>@<size>.png` and
 `after-...`, plus a `pr-body.md` snippet (video references stay alone in
-their paragraph, where GitHub plays them; images go in a table). The
-worktree is removed afterwards. Each run rewrites `pr-body.md` for that
-one scenario; for several scenarios, run per scenario and merge the
-snippets. Files are gitignored - do not commit them. Sample-data dates are
-relative to now, and the pair runs back to back, so timestamps line up.
+their paragraph, where GitHub plays them; images go in a table). Each run
+rewrites `pr-body.md` for the scenarios it was given. Files are gitignored -
+do not commit them. Sample-data dates are relative to now, and both sides run
+at once, so timestamps line up.
 
-The before side copies in only the four capture files (`capture.ps1`, the
-harness, the screenshot helpers, the scenario test), so it works at refs
-that predate them - as long as the ref has `tracker/testing/test_fixtures.dart`.
-Older still: capture the before still with the sweep in that worktree.
+The before side is a copy of `tracker/` at `<ref>` in `tracker/build/before`,
+with the capture files of this tree. It stays there: the first pair in a
+worktree compiles the app twice, and the next ones only what changed. It needs
+a ref that has `tracker/testing/test_fixtures.dart`. For an older one, capture
+the before still with the sweep in a worktree.
 
 Then attach everything from the repository root (`gh` uploads the files
 and rewrites the references):

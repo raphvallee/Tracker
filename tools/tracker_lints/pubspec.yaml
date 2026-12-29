@@ -6,11 +6,11 @@ version: 0.0.1
 environment:
   sdk: ^3.14.0
 
-# Pinned: the analysis server resolves this package on its own, without its
-# pubspec.lock. The three move together, and with the Dart SDK.
+# Pinned: the runner uses parts of the analyzer that are not its public API. It
+# moves together with analyzer_testing, and with the Dart SDK.
 dependencies:
-  analysis_server_plugin: 0.3.27
   analyzer: 14.8.0
+  path: ^1.9.0
 
 dev_dependencies:
   analyzer_testing: 0.4.6

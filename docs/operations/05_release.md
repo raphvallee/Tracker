@@ -229,7 +229,7 @@ Copy-Item $after.FullName "$stage\upload\after-$slug-800x600.png"
 ```
 
 For one-off interaction states, use `capture.ps1 -Ref` from
-[Screenshots and video](./01_screenshots-and-video.md), which captures both worktrees the same way.
+[Screenshots and video](./01_screenshots-and-video.md), which captures both versions the same way.
 
 Do not commit the PNGs. `tracker/build/` is gitignored; the images belong in
 the release assets.
