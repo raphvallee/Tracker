@@ -15,12 +15,14 @@ import 'package:tracker/data/services/app_env.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/db.dart';
 import 'package:tracker/data/services/device_dates.dart';
+import 'package:tracker/data/services/device_space.dart';
 import 'package:tracker/data/services/sample_data.dart';
 import 'package:tracker/data/services/saved_state.dart';
 import 'package:tracker/data/services/seed.dart';
 import 'package:tracker/data/services/test_mode.dart';
 import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/routing/app_session.dart';
+import 'package:tracker/routing/full_device_warning.dart';
 import 'package:tracker/routing/home_page.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
 import 'package:tracker/ui/core/ui/bounce_scroll.dart';
@@ -112,8 +114,9 @@ Future<void> _bootstrap() async {
   } catch (error, stackTrace) {
     AppLog.error('startup', error, stackTrace);
     // Nothing is deleted or reset: what cannot be opened stays for later.
+    final full = await _isDeviceFull();
     _starting = false;
-    runApp(const StartupError(onRetry: _bootstrap));
+    runApp(StartupError(onRetry: _bootstrap, full: full));
     return;
   }
 
@@ -143,7 +146,7 @@ Future<void> _bootstrap() async {
         storage: storage,
         documentsPath: documentsPath,
         sandbox: sandbox,
-        app: const MyApp(),
+        app: const MyApp(isDeviceFull: _isDeviceFull),
       ),
     ),
   );
@@ -158,6 +161,15 @@ Future<void> _bootstrap() async {
     binding.addPostFrameCallback((_) {
       unawaited(_seedExercises(repository, storage));
     });
+  }
+}
+
+Future<bool> _isDeviceFull() async {
+  try {
+    return await isDeviceFull((await getApplicationDocumentsDirectory()).path);
+  } catch (error, stackTrace) {
+    AppLog.error('device-space', error, stackTrace);
+    return false;
   }
 }
 
@@ -259,7 +271,10 @@ _Themes get _platformThemes =>
     : _desktopThemes;
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.isDeviceFull});
+
+  /// See [FullDeviceWarning.isFull].
+  final Future<bool> Function()? isDeviceFull;
 
   @override
   Widget build(BuildContext context) {
@@ -290,10 +305,13 @@ class MyApp extends StatelessWidget {
               settings.name == Navigator.defaultRouteName
               ? FirstPageRoute(
                   settings: settings,
-                  builder: (_) => const FScaffold(
+                  builder: (_) => FScaffold(
                     resizeToAvoidBottomInset: false,
                     childPad: false,
-                    child: IncomingSplits(child: HomePage()),
+                    child: FullDeviceWarning(
+                      isFull: isDeviceFull,
+                      child: const IncomingSplits(child: HomePage()),
+                    ),
                   ),
                 )
               : null,
@@ -333,9 +351,12 @@ class MyApp extends StatelessWidget {
 
 /// Shown in place of the app when its data cannot be opened.
 class StartupError extends StatelessWidget {
-  const StartupError({super.key, required this.onRetry});
+  const StartupError({super.key, required this.onRetry, this.full = false});
 
   final Future<void> Function() onRetry;
+
+  /// Whether the device has no room left, which is then the likely reason.
+  final bool full;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -359,10 +380,13 @@ class StartupError extends StatelessWidget {
                     constraints: const BoxConstraints(maxWidth: 480),
                     child: LoadError(
                       what: 'your data',
-                      note:
-                          'Nothing was deleted. If this keeps happening, '
-                          'restart your device. Uninstalling the app would '
-                          'erase your workouts.',
+                      note: full
+                          ? 'This device is full. Free some space, then try '
+                                'again. Nothing was deleted. Uninstalling the '
+                                'app would erase your workouts.'
+                          : 'Nothing was deleted. If this keeps happening, '
+                                'restart your device. Uninstalling the app '
+                                'would erase your workouts.',
                       onRetry: onRetry,
                     ),
                   ),
