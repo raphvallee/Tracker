@@ -135,7 +135,8 @@ class Backup {
   /// nothing left to refuse.
   ///
   /// A value no editor takes is brought to the nearest one that does, so no
-  /// logged set is lost over it. Refused is what cannot be understood.
+  /// logged set is lost over it; a weight or a rating is left out instead, as
+  /// it would be shown as lifted. Refused is what cannot be understood.
   static Backup fromJson(Object? json) {
     if (json is! Map || json['format'] != backupFormat) {
       throw const BackupException("This file isn't a Tracker backup.");
@@ -173,7 +174,7 @@ class Backup {
         gyms: gyms,
         splits: [for (final s in _section(json['splits'])) _splitFrom(s)],
         sessions: [for (final s in _section(json['workouts'])) _sessionFrom(s)],
-        settings: settings is Map ? settings.cast<String, dynamic>() : null,
+        settings: settings is Map ? _settingsFrom(settings) : null,
       );
       // Two records under one id would be written over each other.
       _checkIds(backup.exercises.map((e) => e.id));
@@ -1638,6 +1639,34 @@ int? _restOrNull(Object? json) {
   return rest == null ? null : math.min(rest, maxRestSeconds);
 }
 
+/// The settings as the file has them, naming records by the ids those are read
+/// under. What is malformed is left to the settings, which skip it.
+Map<String, dynamic> _settingsFrom(Map<dynamic, dynamic> json) {
+  int? idOr(Object? id, int Function(Object?) read) =>
+      id is int ? read(id) : null;
+  return {
+    ...json.cast<String, dynamic>(),
+    'currentSplitId': ?idOr(json['currentSplitId'], _int),
+    if (json['splitsUsedAt'] case final Map<dynamic, dynamic> used)
+      'splitsUsedAt': {
+        for (final MapEntry(:key, :value) in used.entries)
+          '${idOr(int.tryParse('$key'), _int) ?? key}': value,
+      },
+    if (json['graphs'] case final List<dynamic> graphs)
+      'graphs': [
+        for (final graph in graphs)
+          if (graph is Map)
+            {
+              ...graph,
+              'exerciseId': ?idOr(graph['exerciseId'], _exerciseId),
+              'variantId': ?idOr(graph['variantId'], _int),
+            }
+          else
+            graph,
+      ],
+  };
+}
+
 double _double(Object? json) =>
     json is num ? json.toDouble() : throw const FormatException('number');
 
@@ -1937,6 +1966,13 @@ WorkoutSession _sessionFrom(Object? json) {
   return session;
 }
 
+/// A weight nobody can log stands for none: at the limit it would show as the
+/// heaviest set there is. 1e999 reads as infinity.
+double _weightFrom(Object? json) {
+  final weight = _double(json);
+  return weight >= minimumWeight && weight <= maximumWeight ? weight : 0;
+}
+
 WorkoutSet _setFrom(Map<dynamic, dynamic> set) {
   final exerciseId = _exerciseId(set['exerciseId']);
   final rpe = _doubleOrNull(set['rpe']);
@@ -1947,7 +1983,7 @@ WorkoutSet _setFrom(Map<dynamic, dynamic> set) {
     // Guessed, it would change what counts in volume and records. One this
     // app does not know is most likely a later app's.
     type: SetType.values.asNameMap()[_string(set['type'])] ?? (throw _newer),
-    weight: _double(set['weightKg']).clamp(minimumWeight, maximumWeight),
+    weight: _weightFrom(set['weightKg']),
     // The longer of the two limits: an exercise that was timed before keeps
     // its holds, in seconds, whatever it counts now.
     reps: _double(set['reps']).clamp(minimumReps, maximumHoldSeconds),

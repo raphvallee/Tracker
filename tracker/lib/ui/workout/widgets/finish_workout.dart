@@ -13,6 +13,7 @@ import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
@@ -185,14 +186,22 @@ class _FinishSheet extends StatelessWidget {
               const SizedBox(height: 18),
               PlanBar(height: 10, segments: _segments(entries)),
               if (records.isNotEmpty) const SizedBox(height: 12),
-              for (final record in records) _RecordRow(record),
-              if (open.isNotEmpty) const SizedBox(height: 10),
-              for (final (i, entry) in open.indexed)
-                _OpenRow(
-                  entry: entry,
-                  line: i > 0,
-                  onPress: () => close(_GoTo(entry.exercise.exerciseId)),
+              MediaQuery.withClampedTextScaling(
+                maxScaleFactor: maxRowTextScale,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (final record in records) _RecordRow(record),
+                    if (open.isNotEmpty) const SizedBox(height: 10),
+                    for (final (i, entry) in open.indexed)
+                      _OpenRow(
+                        entry: entry,
+                        line: i > 0,
+                        onPress: () => close(_GoTo(entry.exercise.exerciseId)),
+                      ),
+                  ],
                 ),
+              ),
             ],
           ),
         );
@@ -425,10 +434,8 @@ class _KeepGoingButton extends StatelessWidget {
           border: Border.all(color: theme.colors.border),
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Text(
+        child: ShrinkingText(
           'Keep going',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: theme.typography.body.sm.copyWith(
             fontWeight: FontWeight.w600,
             height: 1.2,

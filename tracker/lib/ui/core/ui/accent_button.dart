@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 
 /// A full-width button filled with the live accent: the actions that start
 /// or advance a workout (Start, Continue, Log).
@@ -62,14 +63,7 @@ class AccentButton extends StatelessWidget {
     final words = Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Flexible(
-          child: Text(
-            label,
-            style: text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
+        Flexible(child: ShrinkingText(label, style: text)),
         if (suffix != null) ...[
           const SizedBox(width: 8),
           Icon(suffix, size: 18, color: foreground),
@@ -136,6 +130,8 @@ class AccentButton extends StatelessWidget {
                         child: Text(
                           trailing!,
                           maxLines: 1,
+                          textScaler: MediaQuery.textScalerOf(context)
+                              .clamp(maxScaleFactor: maxRowTextScale),
                           style: context.theme.typography.body.xs.copyWith(
                             color: foreground.withValues(alpha: 0.78),
                             fontWeight: FontWeight.w600,

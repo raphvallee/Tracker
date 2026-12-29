@@ -387,8 +387,9 @@ class _SplitQrPageState extends State<SplitQrPage> {
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: Text(
-                        'On their phone: Splits, +, Scan a QR code. Or point '
-                        'the camera at it, it opens Tracker.',
+                        'On their phone: Splits, New, Import shared split, '
+                        'Scan a QR code. Or point the camera at it, it opens '
+                        'Tracker.',
                         style: theme.typography.body.sm.copyWith(color: muted),
                       ),
                     ),

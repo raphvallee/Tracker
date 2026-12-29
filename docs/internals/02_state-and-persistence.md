@@ -33,6 +33,8 @@ New built-in exercises go straight into `seedExercises()`. From production on, t
 - A setting that is removed leaves its key behind in saved payloads. It is ignored, never reused for something else.
 - What must not come back after a restart (a save error, an undo) is left out of `toJson`, with a comment.
 
+- Hive cuts its file at the first damaged record, and the running workout with it when settings happened to come first. [`saved_state.dart`](../../tracker/lib/data/services/saved_state.dart) keeps every record that still reads, and copies the damaged file aside before it writes.
+
 Training blocks live in the settings payload, not in Isar.
 
 ## Reading settings

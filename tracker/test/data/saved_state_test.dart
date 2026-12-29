@@ -24,4 +24,32 @@ void main() {
     expect(again.read('SettingsCubit'), {'v': 2});
     await again.close();
   });
+
+  test('damage to one record leaves the ones after it', () async {
+    final folder = Directory.systemTemp.createTempSync('saved_state');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final box = File('${folder.path}/hydrated_box.hive');
+    final first = await openSavedState(folder.path);
+    await first.write('SettingsCubit', {'v': 1});
+    final settingsEnd = box.lengthSync();
+    await first.write('SplitDraftsCubit', {'text': 'x' * 300});
+    await first.write('WorkoutCubit', {'sets': 12});
+    await first.close();
+    final whole = box.readAsBytesSync();
+
+    // In the text of the second record, then in its length.
+    for (final at in [settingsEnd + 100, settingsEnd + 1]) {
+      final damaged = [...whole]..[at] ^= 0xff;
+      box.writeAsBytesSync(damaged);
+      final storage = await openSavedState(folder.path);
+      expect(storage.read('SettingsCubit'), {'v': 1});
+      expect(storage.read('SplitDraftsCubit'), isNull);
+      expect(storage.read('WorkoutCubit'), {'sets': 12});
+      await storage.close();
+      expect(
+        File('${folder.path}/hydrated_box.broken').readAsBytesSync(),
+        damaged,
+      );
+    }
+  });
 }

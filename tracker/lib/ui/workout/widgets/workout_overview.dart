@@ -24,6 +24,7 @@ import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/superset_frame.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
@@ -484,8 +485,8 @@ class _GymChip extends StatelessWidget {
       semanticsLabel: 'Gym: $name. Change gym',
       onPress: onPress,
       child: Container(
-        height: 30,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        constraints: const BoxConstraints(minHeight: 30),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
         decoration: BoxDecoration(
           color: theme.colors.muted,
           borderRadius: BorderRadius.circular(15),
@@ -496,10 +497,8 @@ class _GymChip extends StatelessWidget {
             const Icon(FLucideIcons.mapPin, size: 14),
             const SizedBox(width: 5),
             Flexible(
-              child: Text(
+              child: ShrinkingText(
                 name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: theme.typography.body.xs.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -676,6 +675,16 @@ class _ExerciseList extends StatelessWidget {
   /// [tile], or while the gym does not have the exercise the row to
   /// replace it from.
   Widget _row(
+    BuildContext context,
+    WorkoutEntry entry, {
+    required bool figures,
+    required Widget tile,
+  }) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: maxRowTextScale,
+    child: _swappedRow(context, entry, figures: figures, tile: tile),
+  );
+
+  Widget _swappedRow(
     BuildContext context,
     WorkoutEntry entry, {
     required bool figures,
@@ -1134,7 +1143,7 @@ class _AddExerciseRow extends StatelessWidget {
           mainAxisSize: .min,
           onPress: onPress,
           prefix: const Icon(FLucideIcons.plus),
-          child: const Text('Add exercise'),
+          child: const Flexible(child: ShrinkingText('Add exercise')),
         ),
       ),
     );

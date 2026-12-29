@@ -566,7 +566,8 @@ class SplitBundle {
               'split'
         : '${splits.length} splits';
     return '$what from Tracker. To add it: copy this whole message, then in '
-        'Tracker go to Splits, +, Paste shared text.\n\n${code ?? toCode()}';
+        'Tracker go to Splits, New, Import shared split, Paste shared text.'
+        '\n\n${code ?? toCode()}';
   }
 }
 

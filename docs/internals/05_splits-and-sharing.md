@@ -38,7 +38,7 @@ The export is a zip of `backup.json` (everything, ids kept), `sets.csv` (a row p
 
 - **Replace** puts back everything with its ids, settings included, and drops split drafts, which may point at splits that are gone. It asks first, and is refused while a workout runs.
 - **Add** gives new records fresh ids with every reference remapped, and leaves settings as they are unless they are ticked. It is refused while a workout runs, which it could not see. The rest is in [Importing next to what is here](#importing-next-to-what-is-here).
-- **A file is read and checked whole before anything changes** (`Backup.fromJson`), so nothing after that may refuse it. A value no editor takes is brought into range, so no logged set is lost over it; what cannot be understood (another format version, a newer settings version, an unknown set type, two records under one id) refuses the file.
+- **A file is read and checked whole before anything changes** (`Backup.fromJson`), so nothing after that may refuse it. A value no editor takes is brought into range, so no logged set is lost over it, except a weight: the nearest one allowed would become a PR nobody lifted, so the set keeps its reps and loses its weight; what cannot be understood (another format version, a newer settings version, an unknown set type, two records under one id) refuses the file.
 - A backup always holds everything, whatever training block is in view.
 
 A new stored field that is missing here is silently lost on the next restore. Add it to `backup.json` and its schema, and to `sets.csv` when it is about a set.

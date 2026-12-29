@@ -7,7 +7,6 @@ import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/rep_limits.dart';
 import 'package:tracker/domain/models/settings_version.dart';
-import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
@@ -251,7 +250,8 @@ void main() {
     backup.gyms.last.isPrimary = true;
     final read = Backup.parse(backup.toJsonText());
     final set = read.sessions.first.sets.last;
-    expect((set.weight, set.reps, set.rpe), (maximumWeight, minimumReps, null));
+    // Not the limit: it would be the heaviest set there is.
+    expect((set.weight, set.reps, set.rpe), (0, minimumReps, null));
     // It may have been held for a time when logged: the longer limit.
     expect(read.sessions.last.sets.last.reps, 5000);
     expect(read.gyms.map((g) => g.isPrimary), [true, false]);
@@ -264,6 +264,11 @@ void main() {
       json['exercises'][0]['id'] = exerciseId;
       json['workouts'][0]['sets'][0]['exerciseId'] = exerciseId;
       json['splits'][0]['days'][0]['exercises'][0]['exerciseId'] = exerciseId;
+      json['settings'] = {
+        'graphs': [
+          {'exerciseId': exerciseId},
+        ],
+      };
       return Backup.fromJson(json);
     }
 
@@ -278,6 +283,9 @@ void main() {
         backup.splits.single.splitDays.single.exercises.first.exerciseId,
         exercise,
       );
+      expect(backup.settings!['graphs'], [
+        {'exerciseId': exercise},
+      ]);
       // The app's next backup, with what was added since, stays as it is.
       final next = read(backup.sessions.first.id + 1, exercise + 1);
       expect(next.sessions.first.id, backup.sessions.first.id + 1);
@@ -295,7 +303,7 @@ void main() {
     final workout = read.sessions.first;
     expect(workout.startTime.toUtc(), firstPhoneTime);
     expect(workout.endTime!.toUtc(), lastPhoneTime);
-    expect(workout.sets.last.weight, maximumWeight);
+    expect(workout.sets.last.weight, 0);
     expect(read.gyms.last.perExerciseMultipliers.single.spread, 0);
     // It can be written again.
     expect(read.toJsonText(), isNotEmpty);

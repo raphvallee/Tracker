@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
@@ -47,6 +48,7 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/core/ui/set_note.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
@@ -151,36 +153,39 @@ class _ExercisePageState extends State<ExercisePage> {
         // Last time's sets come as they read at this workout's gym.
         Widget page(SettingsState settings) => KeyedSubtree(
           key: ValueKey(shown),
-          child: _WithExercisesAtGym(
-            entries: members,
-            gymId: state.gymId,
-            builder: (context, loaded) => _ExerciseBody(
-              openedOn: _exerciseId,
-              fadesIn: shown != _openedWith && !Motion.reduced(context),
-              lanes: [
-                for (final (i, entry) in members.indexed)
-                  (
-                    entry: entry,
-                    atGym: loaded[i].atGym?.beside(entry.exercise),
-                    bests: loaded[i].bests,
-                  ),
-              ],
-              run: run,
-              entries: entries,
-              next: nextEntryAfter(entries, index),
-              title: state.name,
-              isPlan: state.planTitle != null,
-              startTime: state.startTime ?? DateTime.now(),
-              keepsEnd: state.keepsEndTime,
-              endTime: state.endTime,
-              lastSetAt: state.lastSetAt,
-              hold: state.hold,
-              rest: restTimerLength(state, settings),
-              prefill: settings.prefillSets,
-              entryMode: settings.numberEntry,
-              effort: settings.effortScale,
-              layout: settings.supersetLayout,
-              onTurnInto: (id) => setState(() => _exerciseId = id),
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: maxRowTextScale,
+            child: _WithExercisesAtGym(
+              entries: members,
+              gymId: state.gymId,
+              builder: (context, loaded) => _ExerciseBody(
+                openedOn: _exerciseId,
+                fadesIn: shown != _openedWith && !Motion.reduced(context),
+                lanes: [
+                  for (final (i, entry) in members.indexed)
+                    (
+                      entry: entry,
+                      atGym: loaded[i].atGym?.beside(entry.exercise),
+                      bests: loaded[i].bests,
+                    ),
+                ],
+                run: run,
+                entries: entries,
+                next: nextEntryAfter(entries, index),
+                title: state.name,
+                isPlan: state.planTitle != null,
+                startTime: state.startTime ?? DateTime.now(),
+                keepsEnd: state.keepsEndTime,
+                endTime: state.endTime,
+                lastSetAt: state.lastSetAt,
+                hold: state.hold,
+                rest: restTimerLength(state, settings),
+                prefill: settings.prefillSets,
+                entryMode: settings.numberEntry,
+                effort: settings.effortScale,
+                layout: settings.supersetLayout,
+                onTurnInto: (id) => setState(() => _exerciseId = id),
+              ),
             ),
           ),
         );
@@ -932,6 +937,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   @override
   void dispose() {
     if (_typing?.isActive ?? false) _keepTyped();
+    _logTapped?.cancel();
     _removeOverlay();
     for (final row in _allRows) {
       row.dispose();
@@ -1379,7 +1385,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final media = mediaNow(fieldContext);
     final keypadTop =
         media.size.height -
-        NumberKeypad.heightOf(_entryModeOf(lane)) -
+        NumberKeypad.heightOf(_entryModeOf(lane), screen: media.size.height) -
         media.padding.bottom;
     // Leave the rest of the opened row (unit labels, its padding) in view.
     final rowBottom = box.localToGlobal(Offset(0, box.size.height)).dy + 40;
@@ -1439,7 +1445,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     if (_focused case (row: _Row(:final lane), kind: _)) {
       if (_entryModeOf(lane).usesKeypad) {
         return size.height -
-            NumberKeypad.heightOf(_entryModeOf(lane)) -
+            NumberKeypad.heightOf(
+              _entryModeOf(lane),
+              screen: media.size.height,
+            ) -
             media.padding.bottom;
       }
       final keyboard = media.viewInsets.bottom;
@@ -1765,7 +1774,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     return 'Log ${shownSetLabel(context, weight, reps, timed: lane.timed)}';
   }
 
+  /// A double tap on Log is one set: the second tap would find the next one
+  /// under the same button.
+  Timer? _logTapped;
+
   Future<void> _logRow(_Row row) async {
+    if (_logTapped?.isActive ?? false) return;
+    _logTapped = Timer(kDoubleTapTimeout, () {});
     // Logged from the keypad (or the keyboard): it stays up and moves on to
     // the next set's weight, so that set is typed without a tap to bring the
     // keypad back. After the last set it goes down.
@@ -2494,7 +2509,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                     gap: 80,
                     atRest: _deleted == null ? 96 : 96 + _undoStripHeight,
                     keypad: keypadOpen
-                        ? NumberKeypad.heightOf(entryMode!)
+                        ? NumberKeypad.heightOf(
+                            entryMode!,
+                            screen: MediaQuery.heightOf(context),
+                          )
                         : null,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4865,9 +4883,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final accents = TrackerAccents.of(context);
     final isWeight = kind == _Kind.weight;
     final controller = row.controllerOf(kind);
+    // Large text grows the open number only as far as its room is high.
+    final openSize = math.min(
+      _openSize,
+      _openSize *
+          SetNumber.openHeight /
+          (MediaQuery.textScalerOf(context).scale(_openSize) * 1.15),
+    );
     final textStyle =
         (large
-                ? theme.typography.body.xl.copyWith(fontSize: _openSize)
+                ? theme.typography.body.xl.copyWith(fontSize: openSize)
                 : theme.typography.body.sm)
             .copyWith(
               fontWeight: large ? FontWeight.w700 : FontWeight.w600,
@@ -4898,7 +4923,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           Text(hint, textAlign: TextAlign.center, style: hintStyle),
     );
     final field = FieldRoom(
-      keypad: keypad ? NumberKeypad.heightOf(entryMode) : null,
+      keypad: keypad
+          ? NumberKeypad.heightOf(
+              entryMode,
+              screen: MediaQuery.heightOf(context),
+            )
+          : null,
       focusNode: row.focusOf(kind),
       builder: (scrollPadding) => TextField(
         key: isWeight ? row.weightKey : row.repsKey,

@@ -56,6 +56,8 @@ class PreviewFrame extends StatelessWidget {
                   data: MediaQuery.of(context).copyWith(
                     textScaler: TextScaler.noScaling,
                     padding: EdgeInsets.zero,
+                    // The same on a phone on its side.
+                    size: const Size(375, 812),
                   ),
                   child: child,
                 ),

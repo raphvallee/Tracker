@@ -9,6 +9,7 @@ import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -257,9 +258,21 @@ class NumberKeypad extends StatefulWidget {
   /// What the ruler adds to [height].
   static const double rulerHeight = 60;
 
-  /// [height] for [entry]'s keypad.
-  static double heightOf(NumberEntry entry) =>
-      entry == NumberEntry.keypadRuler ? height + rulerHeight : height;
+  /// The height on a [_isShort] screen, a phone on its side: the ruler and
+  /// Log stand beside lower keys there, so that the set typed into still
+  /// shows.
+  static const double shortHeight = 194;
+
+  /// Whether a [screen] this tall has no room for keys over a Log button.
+  static bool _isShort(double screen) => screen < 480;
+
+  /// The height of [entry]'s keypad on a [screen] this tall.
+  static double heightOf(NumberEntry entry, {required double screen}) =>
+      _isShort(screen)
+      ? shortHeight
+      : entry == NumberEntry.keypadRuler
+      ? height + rulerHeight
+      : height;
 
   @override
   State<NumberKeypad> createState() => _NumberKeypadState();
@@ -275,12 +288,16 @@ class _NumberKeypadState extends State<NumberKeypad> {
   static const double _gap = 6;
   static const double _side = 12;
 
-  /// A key is 52 px tall; its tap zone adds half the gap above and below.
-  static const double _zoneHeight = 52 + _gap;
+  /// A key is 52 px tall, or 34; its tap zone adds half the gap above and below.
+  double get _zoneHeight => (_short ? 34 : 52) + _gap;
+
+  /// See [NumberKeypad.shortHeight].
+  bool _short = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _short = NumberKeypad._isShort(MediaQuery.heightOf(context));
     _keys = null;
   }
 
@@ -449,7 +466,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
                       // Its value reaches it through [_StepsScope], past the
                       // kept keys, and it repaints without them.
                       child: RepaintBoundary(
-                        child: _Stepper(live: widget.live),
+                        child: _Stepper(live: widget.live, short: _short),
                       ),
                     ),
                   ),
@@ -494,7 +511,37 @@ class _NumberKeypadState extends State<NumberKeypad> {
     final colors = theme.colors;
     final steps = widget.steps;
     final stepper = steps != null && !steps.ruler;
-    return Semantics(
+    // Only the stepper's keypad has a close button: the ruler's is dragged
+    // away.
+    final close = !stepper
+        ? null
+        : FTappable(
+            semanticsLabel: 'Close keypad',
+            excludeSemantics: true,
+            onPress: () => widget.onKey(KeypadKey.hide, ''),
+            child: SizedBox(
+              width: 68,
+              height: 44,
+              child: Icon(
+                FLucideIcons.chevronDown,
+                size: 18,
+                color: colors.foreground,
+              ),
+            ),
+          );
+    final ruler = steps != null && steps.ruler
+        ? _Ruler(steps: steps, live: widget.live)
+        : null;
+    // Painted once: what changes is around them.
+    final keys = _StepsScope(
+      steps: steps,
+      child: _FieldScope(
+        sign: widget.allowSign,
+        decimal: widget.allowDecimal,
+        child: _keys ??= RepaintBoundary(child: _buildKeys(context)),
+      ),
+    );
+    final panel = Semantics(
       container: true,
       explicitChildNodes: true,
       label: widget.semanticsLabel,
@@ -515,13 +562,13 @@ class _NumberKeypadState extends State<NumberKeypad> {
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.only(bottom: 14),
+            padding: EdgeInsets.only(bottom: _short ? 12 : 14),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 SizedBox(
-                  height: stepper ? 44 : 21,
+                  height: stepper && !_short ? 44 : 21,
                   child: Stack(
                     children: <Widget>[
                       const Positioned(
@@ -530,91 +577,104 @@ class _NumberKeypadState extends State<NumberKeypad> {
                         right: 0,
                         child: Center(child: _GrabHandle()),
                       ),
-                      if (stepper)
-                        // Only this keypad has a close button: the ruler's
-                        // is dragged away.
-                        PositionedDirectional(
-                          top: 0,
-                          end: 0,
-                          child: FTappable(
-                            semanticsLabel: 'Close keypad',
-                            excludeSemantics: true,
-                            onPress: () => widget.onKey(KeypadKey.hide, ''),
-                            child: SizedBox(
-                              width: 68,
-                              height: 44,
-                              child: Icon(
-                                FLucideIcons.chevronDown,
-                                size: 18,
-                                color: colors.foreground,
-                              ),
-                            ),
-                          ),
-                        ),
+                      if (close != null && !_short)
+                        PositionedDirectional(top: 0, end: 0, child: close),
                     ],
                   ),
                 ),
-                if (steps != null && steps.ruler) ...[
+                if (_short)
+                  SizedBox(
+                    height: 4 * _zoneHeight,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Expanded(flex: 4, child: keys),
+                        Expanded(
+                          flex: 3,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              _gap / 2,
+                              0,
+                              _side,
+                              _gap / 2,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                if (close != null)
+                                  Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: close,
+                                  ),
+                                ?ruler,
+                                const Spacer(),
+                                _log(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else ...[
+                  if (ruler != null) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: _side),
+                      child: ruler,
+                    ),
+                    const SizedBox(height: 8 - _gap / 2),
+                  ],
+                  keys,
+                  const SizedBox(height: 10 - _gap / 2),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: _side),
-                    child: _Ruler(steps: steps, live: widget.live),
+                    child: _log(),
                   ),
-                  const SizedBox(height: 8 - _gap / 2),
                 ],
-                // Painted once: what changes is around them.
-                _StepsScope(
-                  steps: steps,
-                  child: _FieldScope(
-                    sign: widget.allowSign,
-                    decimal: widget.allowDecimal,
-                    child: _keys ??= RepaintBoundary(
-                      child: _buildKeys(context),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10 - _gap / 2),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: _side),
-                  child: widget.live
-                      ? Row(
-                          children: <Widget>[
-                            AnimatedReveal(
-                              axis: Axis.horizontal,
-                              child: widget.logLeading == null
-                                  ? null
-                                  : Padding(
-                                      padding: const EdgeInsets.only(right: 12),
-                                      child: widget.logLeading,
-                                    ),
-                            ),
-                            Expanded(
-                              child: AccentButton(
-                                large: true,
-                                prefix: widget.logLeading == null
-                                    ? FLucideIcons.check
-                                    : null,
-                                label: widget.logLabel,
-                                labelKey: widget.logKey,
-                                trailing: widget.logTrailing,
-                                onPress: widget.onLog,
-                              ),
-                            ),
-                          ],
-                        )
-                      : FButton(
-                          size: .lg,
-                          onPress: widget.onLog,
-                          prefix: const Icon(FLucideIcons.check),
-                          child: Text(widget.logLabel),
-                        ),
-                ),
               ],
             ),
           ),
         ),
       ),
     );
+    // The keys do not grow, and [heightOf] counts on it.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: maxRowTextScale,
+      child: panel,
+    );
   }
+
+  /// The Log button, with what stands before it.
+  Widget _log() => widget.live
+      ? Row(
+          children: <Widget>[
+            AnimatedReveal(
+              axis: Axis.horizontal,
+              child: widget.logLeading == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: widget.logLeading,
+                    ),
+            ),
+            Expanded(
+              child: AccentButton(
+                large: true,
+                prefix: widget.logLeading == null ? FLucideIcons.check : null,
+                label: widget.logLabel,
+                labelKey: widget.logKey,
+                trailing: widget.logTrailing,
+                onPress: widget.onLog,
+              ),
+            ),
+          ],
+        )
+      : FButton(
+          size: .lg,
+          onPress: widget.onLog,
+          prefix: const Icon(FLucideIcons.check),
+          child: Text(widget.logLabel),
+        );
 }
 
 /// The bar a thumb drags the keypad down by, darker and wider while it does.
@@ -705,15 +765,18 @@ void _tickStep(KeypadSteps steps, double before) {
 /// adds, as fast and as far as the finger goes: the handle leans its way and
 /// the track runs past behind it, while the handle reads the change so far.
 class _Stepper extends StatefulWidget {
-  const _Stepper({required this.live});
+  const _Stepper({required this.live, required this.short});
 
   /// The handle in the live accent while it is touched; false keeps it ink.
   final bool live;
 
+  /// On lower keys the handle is a line of text, so + and - still show.
+  final bool short;
+
   static const double spacing = 20;
 
   /// The handle's height, and the room + and - have over and under it.
-  static const double handleHeight = 44;
+  double get handleHeight => short ? 24 : 44;
 
   /// How far the handle leans at most: it stays inside the block.
   static const double lean = 24;
@@ -866,7 +929,7 @@ class _StepperState extends State<_Stepper>
               ? Alignment.topCenter
               : Alignment.bottomCenter,
           child: SizedBox(
-            height: 32,
+            height: widget.short ? 24 : 32,
             child: AnimatedOpacity(
               duration: press,
               curve: Motion.enter,
@@ -887,7 +950,7 @@ class _StepperState extends State<_Stepper>
     final handle = AnimatedContainer(
       duration: press,
       curve: Motion.enter,
-      height: _Stepper.handleHeight,
+      height: widget.handleHeight,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: BoxDecoration(
         color: fill,
@@ -906,17 +969,19 @@ class _StepperState extends State<_Stepper>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            for (var i = 0; i < 3; i++)
-              Container(
-                width: 20,
-                height: 2,
-                margin: const EdgeInsets.only(bottom: 3),
-                decoration: BoxDecoration(
-                  color: onFill,
-                  borderRadius: BorderRadius.circular(1),
+            if (!widget.short) ...[
+              for (var i = 0; i < 3; i++)
+                Container(
+                  width: 20,
+                  height: 2,
+                  margin: const EdgeInsets.only(bottom: 3),
+                  decoration: BoxDecoration(
+                    color: onFill,
+                    borderRadius: BorderRadius.circular(1),
+                  ),
                 ),
-              ),
-            const SizedBox(height: 2),
+              const SizedBox(height: 2),
+            ],
             Text(
               _readout(steps),
               maxLines: 1,
