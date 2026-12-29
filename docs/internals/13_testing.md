@@ -6,7 +6,7 @@ Rules for writing tests, and for asking for them in review.
 
 ## What to test
 
-**Proof is not a permanent test.** Every fix needs proof, recorded in the pull request: a repro command, a temporary test, a scenario run, a runtime trace, or before and after captures. Delete temporary tests before committing unless they clear the keep bar. Zero new tests is a valid, expected outcome for a narrow fix.
+**Proof is not a permanent test.** Every fix needs proof, recorded in the pull request: a repro command, a temporary test, a scenario run, a runtime trace, or before and after captures. A temporary test stays in [`test/scratch/`](#temporary-probes) unless it clears the keep bar. Zero new tests is a valid, expected outcome for a narrow fix.
 
 **Keep bar.** Commit a new test (or table row) only when both are true:
 
@@ -23,7 +23,7 @@ Rules for writing tests, and for asking for them in review.
 
 ## Where tests go
 
-`tracker/test/` mirrors `tracker/lib/` by file name; the `domain` and `data` tests sit flat:
+`tracker/test/` mirrors `tracker/lib/` by file name; the `domain` and `data` tests sit flat, and a feature without tests has no folder:
 
 | Folder | Holds | Cost |
 | --- | --- | --- |
@@ -31,10 +31,21 @@ Rules for writing tests, and for asking for them in review.
 | `test/data/` | repositories and services on a real Isar | a process per file |
 | `test/ui/<feature>/` | cubits and widgets | seconds |
 | `test/ui/visual_screenshots/` | the sweep that renders every page | the slowest |
+| `test/scratch/` | temporary probes, ignored by git and the analyzer | |
 
 A widget test fails after 60 seconds (`test/flutter_test_config.dart`). One that reaches that limit is almost always waiting for real IO, such as fonts, files, `toImage` or Isar, outside `tester.runAsync`: fix that instead of raising the limit.
 
 Helpers live in `tracker/testing/`, and no test file imports another. The sweep body, `visual_screenshot_sweep.dart`, stays beside the size files that run it. One-off captures live in `capture_scenario_test.dart` next to the sweep; `tracker/integration_test/` holds the legacy real-window captures and `tracker/benchmark/` measures on a device. `flutter test` runs neither integration folder.
+
+## Temporary probes
+
+Put a probe in `tracker/test/scratch/`, with a name that ends in `_test.dart`. Not in `build/`: `test/flutter_test_config.dart` does not reach it there, so a hang takes 10 minutes instead of 60 seconds. Not elsewhere under `test/`: it shows up in `git status` and fails the analyzer.
+
+- **Pure logic** needs no database. `seedExercises()` returns the built-in library, which saves you from making valid `Exercise`s by hand.
+- **A page, a tap, something saved:** copy [`testing/templates/probe.dart`](../../tracker/testing/templates/probe.dart). It is the whole app on a real database with the sweep's data, and it runs as it is.
+- **How something looks:** write a [capture scenario](../operations/01_screenshots-and-video.md#adding-a-scenario), not a probe.
+
+Look up the constructors and methods you call before the first run. A wrong guess costs a compile, and is a common reason for a first run to fail.
 
 ## The screenshot sweep
 

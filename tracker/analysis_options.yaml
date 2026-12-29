@@ -41,6 +41,7 @@ analyzer:
   exclude:
     - lib/**/*.g.dart
     - build/**
+    - test/scratch/**
     - android/**
     - ios/**
     - web/**

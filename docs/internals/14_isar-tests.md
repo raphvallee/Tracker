@@ -9,8 +9,9 @@ so it is easy to misdiagnose. Debugging it from the CI log alone took hours.
 
 - `flutter test` passes locally (Windows or macOS) but a `Dart / test` shard
   fails on GitHub.
-- The failing tests report `TimeoutException after 0:10:00.000000: Test timed
-  out after 10 minutes` or `TimeoutException after 0:00:30.000000`.
+- The failing tests report `TimeoutException after 0:01:00.000000: Test timed
+  out after 1 minutes`, or `0:00:30.000000` for a `test` without widgets. The
+  screenshot sweep and captures have 10 minutes.
 - The timeout hits a test that does nothing unusual, and sometimes a *later*,
   simple repository test (one that only does `put` and `getById`) is the one
   reported as timing out.
@@ -110,7 +111,7 @@ timeout 40 taskset -c 0-3 fvm flutter test test/ui/splits/split_day_rest_test.da
   Fewer cores (`-c 0-1`) show the problem sooner.
 - Limiting the cores of a Windows process did not reproduce it.
 - Use `timeout`: `flutter test --timeout` does not shorten a `testWidgets`
-  case, which waits its own 10 minutes.
+  case, which waits the limit of `test/flutter_test_config.dart`.
 
 ## How to reproduce on Windows with `act`
 
@@ -170,7 +171,7 @@ Select-String -Path <log> -Pattern '❌|Test timed out|tests passed|tests failed
 
 - The `SWEEP:` and `SCREENSHOT:` markers in the visual sweep name the stage
   that stalled. Add similar markers when you write a new Isar-heavy flow.
-- `TimeoutException after 0:10:00` means the test hung, not that it was slow.
+- A `TimeoutException` means the test hung, not that it was slow.
   Don't raise the timeout. Find the case that opened Isar first.
 - Check how many Isar instances the file opens. Each `openTestIsar` in one
   file counts toward the pool. Widget tests that open Isar and never close it
