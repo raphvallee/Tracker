@@ -32,6 +32,7 @@ import 'package:tracker/ui/analytics/widgets/graph_page.dart';
 import 'package:tracker/ui/analytics/widgets/graph_tile.dart';
 import 'package:tracker/ui/analytics/widgets/progression_page.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/full_device_page.dart';
 import 'package:tracker/ui/core/ui/day_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_sheet.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
@@ -336,6 +337,10 @@ Future<void> captureScreensAt(
     dataReady: () => tester.any(find.textContaining('Iron Temple')),
   );
   await visit('Data settings page', const DataSettingsPage());
+  await visit(
+    'Full device page',
+    FullDevicePage(onCheck: () async => true, onOpen: () {}),
+  );
   await visit(
     'Import split page',
     const ImportSplitPage(bundle: sharedSplitFixture),

@@ -15,17 +15,20 @@ import 'package:tracker/data/services/app_env.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/db.dart';
 import 'package:tracker/data/services/device_dates.dart';
+import 'package:tracker/data/services/device_space.dart';
 import 'package:tracker/data/services/sample_data.dart';
 import 'package:tracker/data/services/saved_state.dart';
 import 'package:tracker/data/services/seed.dart';
 import 'package:tracker/data/services/test_mode.dart';
 import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/routing/app_session.dart';
+import 'package:tracker/routing/full_device_gate.dart';
 import 'package:tracker/routing/home_page.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
 import 'package:tracker/ui/core/ui/bounce_scroll.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
+import 'package:tracker/ui/core/ui/full_device_page.dart';
 import 'package:tracker/ui/core/ui/held_look.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
@@ -74,6 +77,9 @@ class _CubitErrors extends BlocObserver {
 /// must reuse it: opening it again fails on Windows.
 HydratedStorage? _storage;
 
+/// Whether there is room, once the app has looked: another try looks again.
+DeviceSpace? _space;
+
 /// Set while the app starts, and for good once it has: a second tap on Retry
 /// must not start it again, or put [StartupError] over it.
 bool _starting = false;
@@ -92,6 +98,8 @@ Future<void> _bootstrap() async {
     documentsPath = (await getApplicationDocumentsDirectory()).path;
     // First, so that a failed open is in the log file.
     AppLog.init(documentsPath);
+    // Before anything is saved, which it may never do at the same time.
+    await (_space ??= DeviceSpace(documentsPath)).check();
     storage = _storage ??= await openSavedState(documentsPath);
     HydratedBloc.storage = storage;
 
@@ -113,7 +121,7 @@ Future<void> _bootstrap() async {
     AppLog.error('startup', error, stackTrace);
     // Nothing is deleted or reset: what cannot be opened stays for later.
     _starting = false;
-    runApp(const StartupError(onRetry: _bootstrap));
+    runApp(StartupError(onRetry: _bootstrap, full: _space?.full ?? false));
     return;
   }
 
@@ -143,7 +151,7 @@ Future<void> _bootstrap() async {
         storage: storage,
         documentsPath: documentsPath,
         sandbox: sandbox,
-        app: const MyApp(),
+        app: MyApp(space: _space),
       ),
     ),
   );
@@ -259,7 +267,10 @@ _Themes get _platformThemes =>
     : _desktopThemes;
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.space});
+
+  /// See [FullDeviceGate.space].
+  final DeviceSpace? space;
 
   @override
   Widget build(BuildContext context) {
@@ -290,10 +301,13 @@ class MyApp extends StatelessWidget {
               settings.name == Navigator.defaultRouteName
               ? FirstPageRoute(
                   settings: settings,
-                  builder: (_) => const FScaffold(
+                  builder: (_) => FScaffold(
                     resizeToAvoidBottomInset: false,
                     childPad: false,
-                    child: IncomingSplits(child: HomePage()),
+                    child: FullDeviceGate(
+                      space: space,
+                      child: const IncomingSplits(child: HomePage()),
+                    ),
                   ),
                 )
               : null,
@@ -333,9 +347,12 @@ class MyApp extends StatelessWidget {
 
 /// Shown in place of the app when its data cannot be opened.
 class StartupError extends StatelessWidget {
-  const StartupError({super.key, required this.onRetry});
+  const StartupError({super.key, required this.onRetry, this.full = false});
 
   final Future<void> Function() onRetry;
+
+  /// The device has no room left, which is the reason then.
+  final bool full;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -349,27 +366,35 @@ class StartupError extends StatelessWidget {
             : _platformThemes.dark;
         return FTheme(
           data: theme,
-          child: ColoredBox(
-            color: theme.colors.background,
-            child: SafeArea(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 480),
-                    child: LoadError(
-                      what: 'your data',
-                      note:
-                          'Nothing was deleted. If this keeps happening, '
-                          'restart your device. Uninstalling the app would '
-                          'erase your workouts.',
-                      onRetry: onRetry,
+          child: full
+              ? FullDevicePage(
+                  onCheck: () async {
+                    await onRetry();
+                    // The app takes the place of this once it opens.
+                    return true;
+                  },
+                )
+              : ColoredBox(
+                  color: theme.colors.background,
+                  child: SafeArea(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(16),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 480),
+                          child: LoadError(
+                            what: 'your data',
+                            note:
+                                'Nothing was deleted. If this keeps happening, '
+                                'restart your device. Uninstalling the app '
+                                'would erase your workouts.',
+                            onRetry: onRetry,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ),
         );
       },
     ),
