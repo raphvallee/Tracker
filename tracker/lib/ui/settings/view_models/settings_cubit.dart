@@ -119,6 +119,9 @@ class SettingsState {
     return (min, max);
   }
 
+  /// The Feed builds every graph of the list: far more than anyone adds.
+  static const _maxGraphs = 200;
+
   static SettingsState _fromV1(Map<String, dynamic> json) {
     final rawGraphs = json['graphs'];
     final (rangeMin, rangeMax) = _repRange(json);
@@ -137,6 +140,7 @@ class SettingsState {
           : false,
       graphs: rawGraphs is List
           ? rawGraphs
+                .take(_maxGraphs)
                 .whereType<Map>()
                 .map((entry) {
                   try {

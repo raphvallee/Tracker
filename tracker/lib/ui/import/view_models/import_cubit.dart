@@ -225,8 +225,24 @@ class ImportCubit extends Cubit<ImportState> {
   }
 
   /// The data here changed: the answers stay, what they mean is worked out
-  /// again.
-  void refresh(Backup current) => _emit(current: current);
+  /// again. One about a record that is gone from its question is taken back:
+  /// it was not given for the one that is asked about instead.
+  void refresh(Backup current) {
+    final before = {for (final q in state.merge.questions) q.item: q.mineId};
+    _emit(current: current);
+    for (final q in state.merge.questions) {
+      if (before[q.item] == q.mineId) before.remove(q.item);
+    }
+    final gone = before.keys.where(state.choices.picks.containsKey).toList();
+    if (gone.isEmpty) return;
+    _emit(
+      choices: gone.fold<ImportChoices>(
+        state.choices,
+        (all, item) => all.withoutPick(item),
+      ),
+      answeredWith: state.answeredWith.difference(gone.toSet()),
+    );
+  }
 
   void answer(Iterable<ImportItem> items, ImportPick pick) =>
       _emit(choices: state.choices.withPick(items, pick));

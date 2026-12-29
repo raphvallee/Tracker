@@ -138,6 +138,9 @@ sealed class ImportQuestion {
   ImportKind get kind;
   List<ImportPick> get options;
 
+  /// The record here it is about.
+  int get mineId;
+
   ImportItem get item => (kind: kind, id: id);
 }
 
@@ -167,6 +170,9 @@ class GymQuestion extends ImportQuestion {
   ImportKind get kind => ImportKind.gym;
 
   @override
+  int get mineId => mine.id;
+
+  @override
   List<ImportPick> get options => _oneOrTwo;
 }
 
@@ -192,6 +198,9 @@ class ExerciseQuestion extends ImportQuestion {
 
   @override
   ImportKind get kind => ImportKind.exercise;
+
+  @override
+  int get mineId => mine.id;
 
   @override
   List<ImportPick> get options => _oneOrTwo;
@@ -228,6 +237,9 @@ class SplitQuestion extends ImportQuestion {
 
   @override
   ImportKind get kind => ImportKind.split;
+
+  @override
+  int get mineId => mine.id;
 
   @override
   List<ImportPick> get options => optionsOf(comparison);
@@ -267,6 +279,9 @@ class WorkoutQuestion extends ImportQuestion {
 
   @override
   ImportKind get kind => ImportKind.workout;
+
+  @override
+  int get mineId => mine.id;
 
   @override
   List<ImportPick> get options => const [ImportPick.mine, ImportPick.theirs];

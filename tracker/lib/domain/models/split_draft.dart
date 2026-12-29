@@ -772,7 +772,9 @@ class SplitDraft {
         for (final (i, day) in days.indexed)
           WorkoutSplitDay(
             id: day.id,
-            title: day.title.trim(),
+            // As the pages call it. A shared split whose day has no name is
+            // refused by the app that gets it.
+            title: day.title.trim().isEmpty ? 'Untitled day' : day.title.trim(),
             description: day.description,
             order: i,
             exercises: [

@@ -339,6 +339,9 @@ class _SplitsPageState extends State<SplitsPage>
                                     LaterFrame(
                                       key: ValueKey('split-${split.id}'),
                                       frames: 2 * i,
+                                      // More than anyone plans, all in one
+                                      // frame, would freeze the app.
+                                      arriving: !_shown && i >= maxSharedSplits,
                                       child: _section(
                                         split,
                                         drafts.entries[split.id],

@@ -11,9 +11,9 @@ const backupJsonName = 'backup.json';
 const backupCsvName = 'sets.csv';
 const backupSchemaName = 'backup.schema.json';
 
-/// The biggest `backup.json` a restore reads, so a damaged or hostile zip
-/// cannot claim the phone's memory.
-const _maxBackupBytes = 256 * 1024 * 1024;
+/// The biggest file, and the biggest `backup.json` in one, that a restore
+/// reads: a damaged or hostile one cannot claim the phone's memory.
+const maxBackupBytes = 256 * 1024 * 1024;
 
 /// Everything in [repo] as a [Backup], with [settings] (the settings'
 /// saved JSON) alongside.
@@ -58,13 +58,19 @@ String backupFileName(DateTime at) {
 /// Reads a backup from a file's [bytes]: the exported zip, or its
 /// `backup.json` on its own. Throws [BackupException] otherwise.
 Backup readBackupFile(List<int> bytes) {
+  if (bytes.length > maxBackupBytes) throw _tooBig;
   final isZip = bytes.length > 4 && bytes[0] == 0x50 && bytes[1] == 0x4B;
-  if (!isZip) {
-    if (bytes.length > _maxBackupBytes) throw _tooBig;
-    return Backup.parse(_text(bytes));
-  }
+  if (!isZip) return Backup.parse(_text(bytes));
   final Archive archive;
   try {
+    // A link is unpacked while the list is read, before the size check below.
+    final entries = ZipDirectory().headers(
+      InputMemoryStream(bytes),
+      files: false,
+    );
+    if (entries.any((entry) => entry.externalFileAttributes >> 28 == 0xA)) {
+      throw const FormatException('A backup has no links.');
+    }
     // Verified, so a damaged file is refused and not read as other numbers.
     archive = ZipDecoder().decodeBytes(bytes, verify: true);
   } catch (_) {
@@ -80,7 +86,7 @@ Backup readBackupFile(List<int> bytes) {
       "This zip has no backup.json, so it isn't a Tracker backup.",
     );
   }
-  if (file.size > _maxBackupBytes) throw _tooBig;
+  if (file.size > maxBackupBytes) throw _tooBig;
   final Uint8List content;
   try {
     content = file.content;

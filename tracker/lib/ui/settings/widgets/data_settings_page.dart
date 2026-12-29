@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -80,7 +81,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     if (backup == null) return;
     final saved = await saveFile(
       name: backupFileName(backup.exportedAt),
-      bytes: backupArchive(backup),
+      bytes: await compute(backupArchive, backup),
       mimeType: 'application/zip',
     );
     if (saved) {
@@ -101,7 +102,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
         .replaceFirst('.zip', '');
     final saved = await saveFile(
       name: 'tracker-sets-$day.csv',
-      bytes: utf8.encode(backupSetsCsv(backup)),
+      bytes: utf8.encode(await compute(backupSetsCsv, backup)),
       mimeType: 'text/csv',
     );
     if (saved) _toast('Sets saved as CSV');
@@ -132,9 +133,10 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
   Future<void> _restore() => _run('restore', () async {
     final repo = RepositoryScope.maybeOf(context);
     if (repo == null) return;
-    final bytes = await pickFileBytes();
+    final bytes = await pickFileBytes(maxBytes: maxBackupBytes);
     if (bytes == null || !mounted) return;
-    final backup = readBackupFile(bytes);
+    final backup = await compute(readBackupFile, bytes);
+    if (!mounted) return;
     final mode = await _askMode(backup);
     if (mode == null || !mounted) return;
     // The running workout is not stored yet: neither mode can see it.

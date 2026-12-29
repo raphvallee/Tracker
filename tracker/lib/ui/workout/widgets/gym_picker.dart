@@ -2,6 +2,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -14,6 +15,7 @@ import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
 import 'package:tracker/utils/form_validators.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 class NoGym {
   const NoGym();
@@ -298,6 +300,7 @@ class _EditGymSheetState extends State<EditGymSheet> {
                 if (_nameError != null) setState(() => _nameError = null);
               },
             ),
+            inputFormatters: [TextLimitFormatter(maxNameLength)],
             label: const Text('Gym name'),
             error: _nameError == null ? null : Text(_nameError!),
           ),
@@ -305,6 +308,7 @@ class _EditGymSheetState extends State<EditGymSheet> {
             const SizedBox(height: 12),
             FTextField(
               control: FTextFieldControl.managed(controller: _description),
+              inputFormatters: [TextLimitFormatter(maxDescriptionLength)],
               label: const Text('Description (optional)'),
               minLines: 1,
               maxLines: null,

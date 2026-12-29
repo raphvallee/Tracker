@@ -13,6 +13,7 @@ import 'package:tracker/domain/services/import_choices.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
+import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
@@ -159,14 +160,8 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
     _goOn(cubit);
   }
 
-  /// Only this page: it may have been left while it saved, or another share
-  /// may have opened over it.
-  void _leave() {
-    final route = ModalRoute.of(context);
-    if (route == null || !route.isActive) return;
-    final navigator = Navigator.of(context);
-    route.isCurrent ? navigator.pop() : navigator.removeRoute(route);
-  }
+  /// Only this page: another share may have opened over it.
+  void _leave() => closeOwnRoute(context);
 
   Future<void> _import(ImportCubit cubit) async {
     final repo = RepositoryScope.maybeOf(context);
@@ -258,7 +253,7 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
     return BlocBuilder<ImportCubit, ImportState>(
       bloc: cubit,
       builder: (context, state) => PopScope(
-        canPop: state.index == 0,
+        canPop: state.index == 0 && !_saving,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop && !_saving) _go(cubit.back);
         },
@@ -292,9 +287,13 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
                   ),
                 ),
               Expanded(
-                child: AnimatedSwap(
-                  fills: true,
-                  child: _page(cubit, state, constraints.maxWidth),
+                // What a row opens while it saves would outlive the page.
+                child: AbsorbPointer(
+                  absorbing: _saving,
+                  child: AnimatedSwap(
+                    fills: true,
+                    child: _page(cubit, state, constraints.maxWidth),
+                  ),
                 ),
               ),
               SafeArea(

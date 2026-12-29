@@ -1,7 +1,9 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 /// A set's note on one line of its row, or the offer to add one. Without
 /// [onTap] it only reads.
@@ -217,6 +219,7 @@ class _SetNoteSheetState extends State<_SetNoteSheet> {
         children: <Widget>[
           FTextField(
             control: FTextFieldControl.managed(controller: _text),
+            inputFormatters: [TextLimitFormatter(maxDescriptionLength)],
             autofocus: true,
             hint: 'How did it feel?',
             minLines: 2,

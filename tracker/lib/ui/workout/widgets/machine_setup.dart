@@ -1,10 +1,12 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 /// How a machine is set up at the workout's gym ("Seat 4, back pad 2"),
 /// under the exercise's name: a tap edits it. Without a note, a quiet line
@@ -191,6 +193,7 @@ class _MachineSetupSheetState extends State<MachineSetupSheet> {
       onAction: _save,
       child: FTextField(
         control: FTextFieldControl.managed(controller: _note),
+        inputFormatters: [TextLimitFormatter(maxDescriptionLength)],
         autofocus: true,
         label: const Text('Setup'),
         hint: 'Seat 4, back pad 2',

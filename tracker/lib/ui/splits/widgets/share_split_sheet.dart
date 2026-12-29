@@ -398,9 +398,16 @@ class _SplitQrPageState extends State<SplitQrPage> {
                     variant: .outline,
                     prefix: const Icon(FLucideIcons.copy),
                     onPress: () async {
-                      await Clipboard.setData(
-                        ClipboardData(text: bundle.toMessage(_code)),
-                      );
+                      try {
+                        await Clipboard.setData(
+                          ClipboardData(text: bundle.toMessage(_code)),
+                        );
+                      } catch (error, stackTrace) {
+                        AppLog.error('copy-split', error, stackTrace);
+                        if (!context.mounted) return;
+                        showFailureToast(context, 'Could not copy the split.');
+                        return;
+                      }
                       if (!context.mounted) return;
                       showToast(
                         context,

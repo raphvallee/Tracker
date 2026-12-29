@@ -89,6 +89,23 @@ void main() {
     expect(cubit.state.steps, hasLength(8));
   });
 
+  test('an answer is for the exercise it was given about', () {
+    final cubit = ImportCubit(
+      incoming: _library(['DB Row']),
+      current: _library(['Dumbbell Row', 'Leg Press']),
+    );
+    addTearDown(cubit.close);
+    cubit
+      ..answer([_exercise(1)], ImportPick.merge)
+      ..refresh(_library(['Dumbbell Row', 'Leg Curl']));
+    expect(cubit.state.merge.exerciseIds[1], 1);
+
+    // Renamed in another tab, and one more there looks like the file's.
+    cubit.refresh(_library(['Bench Press', 'Dumbbell Rows']));
+    expect(cubit.state.isAnswered(_exercise(1)), isFalse);
+    expect(cubit.state.merge.exerciseIds[1], isNot(2));
+  });
+
   test('a name stays when the question had no answer yet', () {
     final cubit = _cubit(1);
     final question = cubit.state.questionOf(_exercise(1))!;

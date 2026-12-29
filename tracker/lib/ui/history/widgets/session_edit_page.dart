@@ -73,6 +73,7 @@ import 'package:tracker/ui/workout/widgets/swap_parts.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
 import 'package:tracker/utils/decimal_input.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 import 'package:tracker/utils/duration_input.dart';
 import 'package:tracker/utils/form_validators.dart';
 
@@ -2839,6 +2840,7 @@ class _NameSheetState extends State<_NameSheet> {
           if (_error != null) setState(() => _error = null);
         },
       ),
+      inputFormatters: [TextLimitFormatter(maxNameLength)],
       autofocus: true,
       textCapitalization: TextCapitalization.sentences,
       error: _error == null ? null : Text(_error!),

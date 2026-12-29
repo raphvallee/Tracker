@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/routing/tab_navigation.dart';
@@ -15,6 +16,7 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 /// How many workouts [count] words: "1 workout", "12 workouts".
 String _workouts(int count) => '$count ${count == 1 ? 'workout' : 'workouts'}';
@@ -310,6 +312,7 @@ class _RenameBlockSheetState extends State<_RenameBlockSheet> {
     onAction: _save,
     child: FTextField(
       control: FTextFieldControl.managed(controller: _name),
+      inputFormatters: [TextLimitFormatter(maxNameLength)],
       label: const Text('Name'),
       autofocus: true,
       textCapitalization: TextCapitalization.sentences,
