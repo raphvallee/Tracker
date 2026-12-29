@@ -8,8 +8,9 @@ The app lives in `tracker/`. Run Flutter and Dart commands from there, and the `
 
 **Start every Flutter and Dart command with `fvm`:** `fvm flutter test`, `fvm dart format .`. Do the same with commands you copy from a package's README, the Flutter docs or an error message.
 
-[FVM](https://fvm.app) runs the exact version `.fvmrc` names and downloads it when it is missing, so a new worktree needs no setup. A bare `flutter` or `dart` is whatever SDK the computer happens to have: `pub get` refuses it, or it formats and generates code differently from CI.
+[FVM](https://fvm.app) runs the exact version `.fvmrc` names and downloads it when it is missing. A bare `flutter` or `dart` is whatever SDK the computer happens to have: `pub get` refuses it, or it formats and generates code differently from CI.
 
+- **New worktree? Run `fvm flutter pub get` in `tracker/` first.** Until then there is no `.dart_tool`, so `fvm dart format` warns that it cannot read `analysis_options.yaml`, and you cannot look up the source of a package.
 - The `*.ps1` scripts and the pre-commit hook call `fvm` themselves. The CI workflows call plain `flutter`, which is the version of `.fvmrc` there.
 - **`fvm` is not found?** Install it ([how](docs/operations/00_development.md#install-fvm)) or say so. Do not fall back to a bare `flutter`.
 - **Never change the Flutter version to get past an error.** Upgrading is [a change of its own](docs/operations/00_development.md#upgrade-flutter). `fvm global` and `fvm flutter upgrade` are not how it is done.
@@ -87,6 +88,7 @@ These procedures are worked out and proven. Follow them; do not research another
 6. **A computed getter on an Isar model class.** The generator stores it as a column. Put it in an extension.
 7. **Relying on the shell's current folder.** It carries over between commands, so a second `cd tracker` fails. Use absolute paths.
 8. **Writing a large file inside a shell command.** Windows refuses a command over about 32,000 characters. Use your file-writing tool.
+9. **Handling CRLF.** Every text file here is LF, on Windows too (`.gitattributes`). An edit script needs no `\r\n` branch, only `newline=''` or `newline='\n'` in Python so that it writes none.
 
 ## Hit every case
 
@@ -105,7 +107,9 @@ The most common defect is a change that works for the set you tried and is wrong
 ## Verifying
 
 - `fvm flutter analyze` must be clean. It also runs our own rules from `tools/tracker_lints/`.
-- Run the test files of what you touched: `fvm flutter test test/domain test/ui/workout/workout_superset_test.dart`. CI runs all of them.
+- Run the test files of what you touched: `fvm flutter test test/domain test/ui/workout/workout_superset_test.dart`. CI runs all of them. Add `-r failures-only` instead of cutting the output with `tail`: tests that pass print nothing, and every failure prints in full.
+- `test/ui/` has a folder only for features that have tests, so `ls` it first. A path that does not exist makes the whole run fail with `Does not exist`.
+- A temporary test goes in `tracker/test/scratch/`, which git and the analyzer ignore. To try something on the whole app, copy [`testing/templates/probe.dart`](tracker/testing/templates/probe.dart) there, see [temporary probes](docs/internals/13_testing.md#temporary-probes).
 - After a change to an Isar annotation or model field: `fvm dart run build_runner build`, and commit the `*.g.dart` files. Never edit those by hand.
 - After a visible change, look at it: `pwsh run-visual-tests.ps1` renders every page, then read the PNGs. One page, interaction or motion: `pwsh ./capture.ps1 -Scenario <name>` (add `-Mode video` for motion), see [01_screenshots-and-video.md](docs/operations/01_screenshots-and-video.md).
 - Proof is not a permanent test. Commit a new test only when it clears the keep bar in [13_testing.md](docs/internals/13_testing.md#what-to-test). Zero new tests is a normal outcome for a narrow fix.
