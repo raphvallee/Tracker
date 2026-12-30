@@ -16,10 +16,15 @@ import 'package:tracker/ui/settings/widgets/settings_list.dart';
 import 'package:tracker/ui/workout/widgets/rest_time.dart';
 import 'package:tracker/ui/workout/widgets/workout_dock.dart';
 
-const _clockSegments = <Segment<RestClock>>[
+const restClockSegments = <Segment<RestClock>>[
   Segment(RestClock.stopwatch, 'Stopwatch'),
   Segment(RestClock.timer, 'Timer'),
 ];
+
+/// What [clock] does once a set is logged.
+String restClockNote(RestClock clock) => clock == RestClock.timer
+    ? 'Counts down from your rest, buzzes at 0:00, then counts up.'
+    : 'Counts up from the set you just logged.';
 
 /// One line on the Settings page saying what runs after a set.
 String restSummary(SettingsState state) => state.restClock == RestClock.timer
@@ -50,11 +55,9 @@ class RestSettingsPage extends StatelessWidget {
           select: (state) => state.restClock,
           builder: (_, clock) => SettingsBlock(
             title: 'Rest clock',
-            footer: clock == RestClock.timer
-                ? 'Counts down from your rest, buzzes at 0:00, then counts up.'
-                : 'Counts up from the set you just logged.',
+            footer: restClockNote(clock),
             child: SegmentedControl<RestClock>(
-              segments: _clockSegments,
+              segments: restClockSegments,
               value: clock,
               onChange: cubit.setRestClock,
             ),

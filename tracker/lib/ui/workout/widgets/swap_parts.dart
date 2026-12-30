@@ -5,6 +5,7 @@ import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
+import 'package:tracker/ui/core/ui/radio_dot.dart';
 
 // What swapping an exercise is drawn with. These only draw: what they show
 // and do is passed in.
@@ -56,7 +57,7 @@ class ExerciseOption extends StatelessWidget {
         child: Row(
           children: <Widget>[
             if (selected != null) ...[
-              _Radio(on: on, off: taken),
+              RadioDot(on: on, off: taken),
               const SizedBox(width: 12),
             ],
             Expanded(
@@ -84,35 +85,6 @@ class ExerciseOption extends StatelessWidget {
               ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Radio extends StatelessWidget {
-  const _Radio({required this.on, required this.off});
-
-  final bool on;
-
-  /// Cannot be picked.
-  final bool off;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return AnimatedContainer(
-      duration: Motion.of(context, Motion.state),
-      curve: Motion.enter,
-      width: 20,
-      height: 20,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: on
-              ? colors.primary
-              : colors.mutedForeground.withValues(alpha: off ? 0.3 : 0.7),
-          width: on ? 6 : 1.5,
         ),
       ),
     );

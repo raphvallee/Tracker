@@ -20,10 +20,12 @@ import 'package:tracker/data/services/sample_data.dart';
 import 'package:tracker/data/services/saved_state.dart';
 import 'package:tracker/data/services/seed.dart';
 import 'package:tracker/data/services/test_mode.dart';
+import 'package:tracker/data/services/welcome.dart';
 import 'package:tracker/domain/models/app_theme.dart';
 import 'package:tracker/routing/app_session.dart';
 import 'package:tracker/routing/full_device_gate.dart';
 import 'package:tracker/routing/home_page.dart';
+import 'package:tracker/routing/welcome_gate.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
 import 'package:tracker/ui/core/ui/bounce_scroll.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -95,6 +97,7 @@ Future<void> _bootstrap() async {
   final String documentsPath;
   final HydratedStorage storage;
   final TrackerRepository? repository;
+  final Welcome? welcome;
   (TrackerRepository, SampleData)? sandbox;
   try {
     documentsPath = (await getApplicationDocumentsDirectory()).path;
@@ -119,6 +122,10 @@ Future<void> _bootstrap() async {
     // delay the initial UI or prevent startup when seeding fails. Test mode
     // leaves the real database closed until it is left.
     repository = sandbox == null ? await _openRepository() : null;
+    // A full device has a page of its own, and keeps nothing the guide asks.
+    welcome = repository == null || _space!.full
+        ? null
+        : await Welcome.of(repository, storage);
   } catch (error, stackTrace) {
     AppLog.error('startup', error, stackTrace);
     // Nothing is deleted or reset: what cannot be opened stays for later.
@@ -153,7 +160,7 @@ Future<void> _bootstrap() async {
         storage: storage,
         documentsPath: documentsPath,
         sandbox: sandbox,
-        app: MyApp(space: _space),
+        app: MyApp(space: _space, welcome: welcome),
       ),
     ),
   );
@@ -269,10 +276,13 @@ _Themes get _platformThemes =>
     : _desktopThemes;
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key, this.space});
+  const MyApp({super.key, this.space, this.welcome});
 
   /// See [FullDeviceGate.space].
   final DeviceSpace? space;
+
+  /// See [WelcomeGate.welcome].
+  final Welcome? welcome;
 
   static final _sheets = SheetObserver();
 
@@ -311,7 +321,13 @@ class MyApp extends StatelessWidget {
                     childPad: false,
                     child: FullDeviceGate(
                       space: space,
-                      child: const IncomingSplits(child: HomePage()),
+                      child: WelcomeGate(
+                        welcome: welcome,
+                        child: IncomingSplits(
+                          after: welcome?.over,
+                          child: const HomePage(),
+                        ),
+                      ),
                     ),
                   ),
                 )
