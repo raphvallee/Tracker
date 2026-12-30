@@ -35,12 +35,12 @@ import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
+import 'package:tracker/ui/core/ui/muscle_map.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
-import 'package:tracker/ui/exercises/widgets/muscle_map.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/splits/view_models/split_drafts_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -719,8 +719,16 @@ class _NewExercisePageState extends State<NewExercisePage> {
     );
     final colors = context.theme.colors;
     Widget muscles({required bool primary}) => MuscleMap(
-      primary: values.primary,
-      secondary: values.secondary,
+      inks: {
+        for (final muscle in values.secondary) muscle: .half,
+        for (final muscle in values.primary) muscle: .full,
+      },
+      selected: {...values.primary, ...values.secondary},
+      valueOf: (muscle) => values.primary.contains(muscle)
+          ? 'Primary'
+          : values.secondary.contains(muscle)
+          ? 'Secondary'
+          : null,
       onPress: (muscle) => _pickMuscle(muscle, primary: primary),
     );
     return FCard(
@@ -753,7 +761,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
               _Row.primary,
               'Primary muscles',
               _muscleNames(values.primary),
-              swatch: MuscleMap.primaryInk(colors),
+              swatch: MuscleInk.full.of(context),
               child: muscles(primary: true),
             ),
             row(
@@ -762,7 +770,7 @@ class _NewExercisePageState extends State<NewExercisePage> {
               values.primary.isNotEmpty && values.secondary.isEmpty
                   ? 'None'
                   : _muscleNames(values.secondary),
-              swatch: MuscleMap.secondaryInk(colors),
+              swatch: MuscleInk.half.of(context),
               child: muscles(primary: false),
             ),
             row(

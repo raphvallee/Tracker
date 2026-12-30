@@ -199,8 +199,43 @@ Future<void> _openMenuAndClose(
 Future<void> _feed(Audit a) async {
   await a.openTab(0);
   await a.group('scroll', _runs, (_) => a.scroll('Feed'));
+  await a.group('muscles', _runs, (_) async {
+    // By name: this file is also built with a base that has it elsewhere.
+    final sides = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) => '${widget.runtimeType}' == 'MuscleMap',
+      ),
+      matching: find.byType(CustomPaint),
+    );
+    final chest = await a.at(sides) - const Offset(23, 80);
+    final lats = await a.at(sides, index: 1) + const Offset(23, -65);
+    for (final (name, at) in [
+      ('Feed: first muscle picked', lats),
+      ('Feed: another muscle picked', chest),
+      ('Feed: muscle let go', chest),
+    ]) {
+      await a.measure(name, () => a.tester.tapAt(at));
+    }
+  });
+
+  // What is far below the screen is not built, so there is nothing to find.
+  Future<void> toEnd() async {
+    final page = a.tester.state<ScrollableState>(
+      find
+          .ancestor(
+            of: a.text('Settings').hitTestable(),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    for (var i = 0; i < 3; i++) {
+      page.position.jumpTo(page.position.maxScrollExtent);
+      await Audit.wait(300);
+    }
+  }
 
   Future<void> toGraphs() async {
+    await toEnd();
     await a.at(a.text('Add graph'));
   }
 
@@ -277,6 +312,7 @@ Future<void> _feed(Audit a) async {
     await a.back('Add graph sheet: close');
   });
   await a.group('progression', _runs, (_) async {
+    await toEnd();
     await a.tap(
       'Progression page: open',
       a.text('Progression'),
@@ -293,7 +329,7 @@ Future<void> _feed(Audit a) async {
   );
   await Audit.wait(1000);
   await a.group('block', _runs, (_) async {
-    await a.at(a.text('Add graph'));
+    await toGraphs();
     await a.tap(
       'Feed graphs scope menu: open',
       a.sem('Workouts shown'),

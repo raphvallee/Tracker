@@ -4,27 +4,53 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
+import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
-/// The body from the front and from the back, to pick muscles on: [primary]
-/// in ink, [secondary] in grey. A finger is wider than a front delt, so a tap
-/// beside a muscle takes the nearest one.
+/// How much a muscle of a [MuscleMap] stands out.
+enum MuscleInk {
+  full,
+  half,
+
+  /// Trained in the running workout.
+  live;
+
+  Color of(BuildContext context) => switch (this) {
+    full => context.theme.colors.foreground,
+    half => MuscleMap._grey(context.theme.colors, 0.75),
+    live => TrackerAccents.of(context).live,
+  };
+}
+
+/// The body from the front and from the back, to press muscles on: those of
+/// [inks] stand out, the others are faint. A finger is wider than a front
+/// delt, so a tap beside a muscle takes the nearest one.
 class MuscleMap extends StatefulWidget {
   const MuscleMap({
     super.key,
-    required this.primary,
-    required this.secondary,
+    required this.inks,
+    required this.selected,
+    required this.valueOf,
     required this.onPress,
+    this.ringed,
+    this.widest = 132,
   });
 
-  final Set<Muscle> primary;
-  final Set<Muscle> secondary;
+  final Map<Muscle, MuscleInk> inks;
+
+  /// The ones a screen reader calls selected.
+  final Set<Muscle> selected;
+
+  /// What a screen reader says of a muscle after its name.
+  final String? Function(Muscle muscle) valueOf;
   final ValueChanged<Muscle> onPress;
 
-  static Color primaryInk(FColors colors) => colors.foreground;
+  /// The one with a ring around it.
+  final Muscle? ringed;
 
-  static Color secondaryInk(FColors colors) => _grey(colors, 0.75);
+  /// How wide a side of the body gets at most.
+  final double widest;
 
   static Color _grey(FColors colors, double strength) => Color.alphaBlend(
     colors.mutedForeground.withValues(alpha: strength),
@@ -38,7 +64,6 @@ class MuscleMap extends StatefulWidget {
 class _MuscleMapState extends State<MuscleMap>
     with SingleTickerProviderStateMixin {
   static const double _gap = 20;
-  static const double _widest = 132;
 
   late final AnimationController _change = AnimationController(
     vsync: this,
@@ -74,15 +99,10 @@ class _MuscleMapState extends State<MuscleMap>
   }
 
   Map<Muscle, Color> _colors() {
-    final colors = context.theme.colors;
-    final idle = MuscleMap._grey(colors, 0.28);
+    final idle = MuscleMap._grey(context.theme.colors, 0.28);
     return {
       for (final muscle in Muscle.values)
-        muscle: widget.primary.contains(muscle)
-            ? MuscleMap.primaryInk(colors)
-            : widget.secondary.contains(muscle)
-            ? MuscleMap.secondaryInk(colors)
-            : idle,
+        muscle: widget.inks[muscle]?.of(context) ?? idle,
     };
   }
 
@@ -107,15 +127,9 @@ class _MuscleMapState extends State<MuscleMap>
       height: right.height * scale,
       child: Semantics(
         button: true,
-        selected:
-            widget.primary.contains(muscle) ||
-            widget.secondary.contains(muscle),
+        selected: widget.selected.contains(muscle),
         label: muscleLabel(muscle),
-        value: widget.primary.contains(muscle)
-            ? 'Primary'
-            : widget.secondary.contains(muscle)
-            ? 'Secondary'
-            : null,
+        value: widget.valueOf(muscle),
         onTap: () => _press(muscle),
         child: FocusableActionDetector(
           onShowFocusHighlight: (shown) {
@@ -156,8 +170,9 @@ class _MuscleMapState extends State<MuscleMap>
           from: _from,
           to: _to,
           change: _change,
-          focused: _focused,
-          focus: colors.foreground,
+          ringed: _focused ?? widget.ringed,
+          ring: colors.foreground,
+          gap: colors.background,
         ),
         child: SizedBox(
           width: width,
@@ -180,7 +195,10 @@ class _MuscleMapState extends State<MuscleMap>
   Widget build(BuildContext context) => RepaintBoundary(
     child: LayoutBuilder(
       builder: (context, constraints) {
-        final width = math.min(_widest, (constraints.maxWidth - _gap) / 2);
+        final width = math.min(
+          widget.widest,
+          (constraints.maxWidth - _gap) / 2,
+        );
         return Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
@@ -201,8 +219,9 @@ class _BodyPainter extends CustomPainter {
     required this.from,
     required this.to,
     required this.change,
-    required this.focused,
-    required this.focus,
+    required this.ringed,
+    required this.ring,
+    required this.gap,
   }) : super(repaint: change);
 
   final _Side side;
@@ -210,8 +229,11 @@ class _BodyPainter extends CustomPainter {
   final Map<Muscle, Color> from;
   final Map<Muscle, Color> to;
   final Animation<double> change;
-  final Muscle? focused;
-  final Color focus;
+  final Muscle? ringed;
+  final Color ring;
+
+  /// Between the ring and its muscle, which can be of one color.
+  final Color gap;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -224,19 +246,24 @@ class _BodyPainter extends CustomPainter {
       canvas
         ..save()
         ..scale(mirror, 1);
+      Paint inkOf(Muscle muscle) =>
+          Paint()..color = Color.lerp(from[muscle], to[muscle], way)!;
       for (final MapEntry(key: muscle, value: plate) in side.plates.entries) {
-        canvas.drawPath(
-          plate,
-          Paint()..color = Color.lerp(from[muscle], to[muscle], way)!,
-        );
-        if (muscle != focused) continue;
-        canvas.drawPath(
-          plate,
-          Paint()
-            ..color = focus
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.6,
-        );
+        if (muscle != ringed) canvas.drawPath(plate, inkOf(muscle));
+      }
+      // Last, over its neighbours.
+      if (side.plates[ringed] case final plate?) {
+        for (final (color, width) in [(ring, 5.2), (gap, 2.4)]) {
+          canvas.drawPath(
+            plate,
+            Paint()
+              ..color = color
+              ..style = PaintingStyle.stroke
+              ..strokeJoin = StrokeJoin.round
+              ..strokeWidth = width,
+          );
+        }
+        canvas.drawPath(plate, inkOf(ringed!));
       }
       canvas.restore();
     }
@@ -248,8 +275,9 @@ class _BodyPainter extends CustomPainter {
       skin != oldDelegate.skin ||
       from != oldDelegate.from ||
       to != oldDelegate.to ||
-      focused != oldDelegate.focused ||
-      focus != oldDelegate.focus;
+      ringed != oldDelegate.ringed ||
+      ring != oldDelegate.ring ||
+      gap != oldDelegate.gap;
 }
 
 /// A side of the body. Only its right half is written down, with the spine at

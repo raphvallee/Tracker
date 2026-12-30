@@ -5,6 +5,7 @@ import 'package:tracker/domain/services/import_choices.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
+import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/import/view_models/import_cubit.dart';
 import 'package:tracker/ui/import/widgets/import_flow.dart';
 import 'package:tracker/ui/import/widgets/import_items.dart';

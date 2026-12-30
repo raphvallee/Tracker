@@ -39,7 +39,7 @@ Use `package:` imports across folders. Material widgets come from `package:mater
 
 ## The shell
 
-Five tabs (Feed, History, Workout, Splits, Exercises), each with its own navigator. Tabs and the pages pushed in them **stay mounted** when another one is shown. Two rules follow from that:
+Five tabs (Home, History, Workout, Splits, Exercises), each with its own navigator. Tabs and the pages pushed in them **stay mounted** when another one is shown. Two rules follow from that:
 
 - A page must notice when the data it read has changed ([keeping pages fresh](./02_state-and-persistence.md#keeping-pages-fresh)).
 - A page nobody sees must not cost frames ([performance](./12_performance.md)).

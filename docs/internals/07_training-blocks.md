@@ -12,7 +12,7 @@ A block is a **start time**, with an optional name and an optional carry-over pe
 
 ## What follows the block
 
-Everything the person sees about their training: graphs, the Feed, suggested weights and "last time", Up next (a new block starts the split at its first day), and the Exercises and Splits tabs. History shows the block first and reveals the rest in place.
+Everything the person sees about their training: graphs, the recent workouts on Home, suggested weights and "last time", Up next (a new block starts the split at its first day), and the Exercises and Splits tabs. History shows the block first and reveals the rest in place.
 
 The saved graphs read every workout and show both: This block leads by default, with the best ever beside it, or the other way around.
 
@@ -20,6 +20,7 @@ The saved graphs read every workout and show both: This block leads by default, 
 
 - **Gym factors.** A machine's ratio between two gyms does not change with the lifter's strength.
 - **PRs.** A PR beats everything before it, not only this block. A record of the block alone is called a Block PR.
+- **The body on Home.** It says what the last 7 days trained, and a muscle does not rest because a new block started.
 - **Backups, exports and restores.** They hold everything.
 - **Whether an exercise can be deleted.** A workout before the block still needs its name.
 - **The exercises offered for a movement.** Which ones you usually do has nothing to do with the block.

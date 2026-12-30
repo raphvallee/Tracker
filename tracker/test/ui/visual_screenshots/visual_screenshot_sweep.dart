@@ -29,7 +29,6 @@ import 'package:tracker/main.dart';
 import 'package:tracker/ui/analytics/view_models/analytics_data.dart';
 import 'package:tracker/ui/analytics/widgets/graph_editor.dart';
 import 'package:tracker/ui/analytics/widgets/graph_page.dart';
-import 'package:tracker/ui/analytics/widgets/graph_tile.dart';
 import 'package:tracker/ui/analytics/widgets/progression_page.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/full_device_page.dart';
@@ -276,18 +275,18 @@ Future<void> captureScreensAt(
   // Tab roots - real shell including the bottom bar. Tab switching via
   // onChange (hit-testing is brittle under the Offstage navigators).
   await guarded('Feed tab', () async {
-    await settleForData(dataLoaded);
+    // It has no spinner: the body fills in once the workouts are read.
+    await settleForData(() => tester.any(find.text('6 sets or more')));
     await recorder.capture('Feed tab');
   });
   await guarded('Feed analytics', () async {
-    // The graphs sit under the recent activity: scroll down to them.
+    // The graphs sit under the recent workouts: scroll down to them.
     final feed = find
         .descendant(
           of: find.byType(FeedPage),
           matching: find.byType(Scrollable),
         )
         .first;
-    await settleForData(() => tester.any(find.byType(GraphTile)));
     await tester.scrollUntilVisible(
       find.text('Add graph'),
       200,

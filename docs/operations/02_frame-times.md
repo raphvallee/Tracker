@@ -36,3 +36,4 @@ After each launch the script reads a control, a box sliding on an empty page, an
 | Something shows or records the emulator's screen. T3 Code's Device panel does, and took the control from 2 to 5 ms | Measure on another emulator, with `-Device` |
 | The emulator has run for hours | Restart it |
 | The emulator draws in software or has one core. Without a window it picks software by itself | Start it with `-gpu host -cores 4` |
+| The emulator runs without a window (`-no-window`). Even drawing on the GPU, single frames took up to 15 ms on an idle Windows PC | Start it with its window, and leave that open |

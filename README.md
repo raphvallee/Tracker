@@ -2,7 +2,7 @@
 
 **Plan your training, log it at the gym, and see whether you get stronger.** Everything stays on your phone: no server, no account.
 
-![Four pages of the app: a running workout, logging a set, the graphs in the Feed, and the estimated 1RM of the bench press](.github/readme/hero.webp)
+![Four pages of the app: a running workout, logging a set, the graphs on Home, and the estimated 1RM of the bench press](.github/readme/hero.webp)
 
 > [!NOTE]
 > Tracker is in development and not in a store yet. A new version can change how data is stored without converting what you already logged, so do not trust it yet with a log you cannot lose.
