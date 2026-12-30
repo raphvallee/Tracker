@@ -11,10 +11,18 @@ import 'package:tracker/ui/splits/widgets/import_split_page.dart';
 /// AirDrop, Quick Share or a chat, or a QR code's link) on the Import page.
 /// Wraps the app's home, under the navigator and the toaster.
 class IncomingSplits extends StatefulWidget {
-  const IncomingSplits({super.key, this.shares, required this.child});
+  const IncomingSplits({
+    super.key,
+    this.shares,
+    this.after,
+    required this.child,
+  });
 
   /// The system's shares; one for the whole app when null.
   final IncomingShares? shares;
+
+  /// What has to be over before a split may open, as it would open under it.
+  final Future<void>? after;
   final Widget child;
 
   static final _shared = IncomingShares();
@@ -30,7 +38,8 @@ class _IncomingSplitsState extends State<IncomingSplits> {
   void initState() {
     super.initState();
     // After the first frame: the tabs the Import page opens in exist then.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (widget.after case final after?) await after;
       if (!mounted) return;
       _subscription = (widget.shares ?? IncomingSplits._shared).files
           .asyncMap(_open)

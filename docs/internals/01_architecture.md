@@ -34,6 +34,7 @@ Use `package:` imports across folders. Material widgets come from `package:mater
 - The exercise library is seeded after the first frame, so a slow write cannot delay the launch and a failed one cannot prevent it.
 - **A device without any room cannot open the app.** The database itself needs about 2 MB to open, so reading the saved state without its lock file does not help. The room is looked at before anything is opened: the look fills what is left for a moment, and a save at that time would fail.
 - Test mode swaps the whole session (repository, cubits and their storage) under a new key instead of clearing it. Nothing of the sample data can then leak into the real data, or the other way around.
+- On the first open the welcome guide lies over the shell, not in its place: the tab it leads to is whole when it leaves. A shared split that opened the app waits for the guide, as its page would open underneath. A full device and test mode show no guide.
 - The first screen is built over a few frames behind the launch screen. Hidden tabs are built one at a time shortly after, so opening one is instant.
 
 ## The shell

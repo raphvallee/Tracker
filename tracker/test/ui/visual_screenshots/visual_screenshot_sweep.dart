@@ -46,6 +46,7 @@ import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/ui/exercises/widgets/movement_weights_page.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
 import 'package:tracker/ui/exercises/widgets/variant_sheet.dart';
+import 'package:tracker/ui/welcome/widgets/welcome_page.dart';
 import 'package:tracker/ui/workout/widgets/machine_picker.dart';
 import 'package:tracker/ui/feed/widgets/feed_page.dart';
 import 'package:tracker/ui/history/widgets/calendar/history_calendar.dart';
@@ -341,6 +342,7 @@ Future<void> captureScreensAt(
     'Full device page',
     FullDevicePage(onCheck: () async => true, onOpen: () {}),
   );
+  await visit('Welcome page', WelcomePage(onLeave: () {}));
   await visit(
     'Import split page',
     const ImportSplitPage(bundle: sharedSplitFixture),

@@ -35,18 +35,22 @@ Duration? restTimerLength(WorkoutState workout, SettingsState? settings) {
 /// set. With one it is the timer: a box beside Log that empties as the rest
 /// runs out, then once it reaches 0:00 turns to an ink outline and counts up
 /// from the full rest (2:00 ... 0:01, 0:00, 2:01). [compact] is the time
-/// alone, for the bar on the phone keyboard.
+/// alone, for the bar on the phone keyboard, or as large as [style] has it.
 class RestTime extends StatefulWidget {
   const RestTime({
     super.key,
     required this.since,
     this.rest,
     this.compact = false,
+    this.style,
   });
 
   final DateTime since;
   final Duration? rest;
   final bool compact;
+
+  /// Over the style of a [compact] time. Its color stays the clock's.
+  final TextStyle? style;
 
   @override
   State<RestTime> createState() => _RestTimeState();
@@ -93,10 +97,12 @@ class _RestTimeState extends State<RestTime> {
     final theme = context.theme;
     final accents = TrackerAccents.of(context);
     final elapsed = DateTime.now().difference(widget.since);
-    final compactStyle = theme.typography.body.sm.copyWith(
-      fontWeight: FontWeight.w700,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
+    final compactStyle = theme.typography.body.sm
+        .copyWith(
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        )
+        .merge(widget.style);
     final timeStyle = theme.typography.body.lg.copyWith(
       fontWeight: FontWeight.w700,
       height: 1.15,

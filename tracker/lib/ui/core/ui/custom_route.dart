@@ -61,24 +61,31 @@ class FirstPageRoute extends MaterialPageRoute<void> {
   bool didPop(void result) => willHandlePopInternally && super.didPop(result);
 }
 
-/// The sliding route [pushTo] uses, for pushing on another navigator.
-Route<T> slideRoute<T>(BuildContext context, Widget destination) =>
-    _createRoute(
-      context.theme.colors.background,
-      destination,
-      Motion.reduced(context),
-    );
+/// The sliding route [pushTo] uses, for pushing on another navigator. With
+/// [atOnce] the page is there without sliding in: it was before it was seen.
+Route<T> slideRoute<T>(
+  BuildContext context,
+  Widget destination, {
+  bool atOnce = false,
+}) => _createRoute(
+  context.theme.colors.background,
+  destination,
+  Motion.reduced(context),
+  atOnce: atOnce,
+);
 
 Route<T> _createRoute<T>(
   Color backgroundColor,
   Widget destination,
   bool reduced, {
   int offScreen = 1,
+  bool atOnce = false,
 }) => _SlideRoute<T>(
   background: backgroundColor,
   destination: destination,
   reduced: reduced,
   offScreen: offScreen,
+  atOnce: atOnce,
 );
 
 /// A page slides in from the side like a panel (M11): it eases into place
@@ -96,12 +103,14 @@ class _SlideRoute<T> extends PageRoute<T> {
     required this.destination,
     required this.reduced,
     required this.offScreen,
+    required this.atOnce,
   });
 
   final Color background;
   final Widget destination;
   final bool reduced;
   final int offScreen;
+  final bool atOnce;
 
   @override
   AnimationController createAnimationController() => AnimationController(
@@ -118,7 +127,8 @@ class _SlideRoute<T> extends PageRoute<T> {
   static const double _guardedGive = 0.3;
 
   @override
-  Duration get transitionDuration => reduced ? Duration.zero : Motion.panelIn;
+  Duration get transitionDuration =>
+      reduced || atOnce ? Duration.zero : Motion.panelIn;
 
   @override
   Duration get reverseTransitionDuration =>
