@@ -7,6 +7,7 @@ import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/routing/tab_navigation.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
@@ -155,9 +156,9 @@ class _TrainingBlockPageState extends State<TrainingBlockPage> with NewDay {
                 ),
               ),
               const SizedBox(height: 10),
-              FButton(
+              AppButton(
+                label: 'Start new block',
                 onPress: () => unawaited(showNewBlockSheet(context)),
-                child: const Text('Start new block'),
               ),
             ],
           ),
@@ -268,11 +269,10 @@ class _TimelineRow extends StatelessWidget {
                     runSpacing: 8,
                     children: <Widget>[
                       for (final (label, onPress) in entry.actions)
-                        FButton(
-                          variant: .outline,
-                          mainAxisSize: .min,
+                        AppButton.secondary(
+                          wide: false,
+                          label: label,
                           onPress: onPress,
-                          child: Text(label),
                         ),
                     ],
                   ),

@@ -17,12 +17,14 @@ import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/draft_undo.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
+import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
@@ -618,7 +620,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
                   () => CustomAppBar(
                     context,
                     title: day.title.isEmpty ? 'Untitled day' : day.title,
-                    trailing: _menu(),
+                    actions: [_menu()],
                   ),
                 ),
                 if (_opening != 0)
@@ -681,7 +683,7 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
     );
   }
 
-  Widget _menu() => AppMenu(
+  TitleBarAction _menu() => .menu(
     tooltip: 'Day options',
     actions: [MenuAction.destructive(label: 'Delete day', onPress: _deleteDay)],
   );
@@ -796,22 +798,20 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
       Row(
         children: <Widget>[
           Expanded(
-            child: FButton(
-              variant: .outline,
-              size: .sm,
+            child: AppButton.secondary(
+              small: true,
+              prefix: FLucideIcons.plus,
+              label: 'Movement',
               onPress: _addMovements,
-              prefix: const Icon(FLucideIcons.plus),
-              child: const Text('Movement'),
             ),
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: FButton(
-              variant: .outline,
-              size: .sm,
+            child: AppButton.secondary(
+              small: true,
+              prefix: FLucideIcons.plus,
+              label: 'Exercise',
               onPress: _addExercise,
-              prefix: const Icon(FLucideIcons.plus),
-              child: const Text('Exercise'),
             ),
           ),
         ],
@@ -1748,22 +1748,14 @@ class _SaveBar extends StatelessWidget {
               ),
               UndoReveal(
                 shown: last != null,
-                button: FTooltip(
-                  tipBuilder: (_, _) => const Text('Undo'),
-                  child: FButton.icon(
-                    size: .sm,
-                    semanticsTooltip: 'Undo',
-                    onPress: onUndo,
-                    child: const Icon(FLucideIcons.undo2),
-                  ),
+                button: AppIconButton(
+                  icon: FLucideIcons.undo2,
+                  tooltip: 'Undo',
+                  size: .sm,
+                  onPress: onUndo,
                 ),
               ),
-              FButton(
-                size: .sm,
-                mainAxisSize: .min,
-                onPress: onSave,
-                child: const Text('Save'),
-              ),
+              AppButton(small: true, label: 'Save', onPress: onSave),
             ],
           ),
         ),

@@ -16,6 +16,7 @@ import 'package:tracker/domain/services/split_share.dart' show normalizedName;
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -1211,12 +1212,10 @@ class _MovementStrip extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(_margin, 10, _margin, 0),
-          child: FButton(
-            variant: .outline,
-            size: .sm,
-            mainAxisSize: .min,
+          child: AppButton.secondary(
+            small: true,
+            label: 'All movements',
             onPress: onAll,
-            child: const Text('All movements'),
           ),
         ),
       ],
@@ -1327,12 +1326,10 @@ class _Description extends StatelessWidget {
         : Align(
             key: const ValueKey('button'),
             alignment: AlignmentDirectional.centerStart,
-            child: FButton(
-              variant: .ghost,
-              mainAxisSize: .min,
-              prefix: const Icon(FLucideIcons.messageSquare),
+            child: AppButton.quiet(
+              prefix: FLucideIcons.messageSquare,
+              label: 'Add a description',
               onPress: onAdd,
-              child: const Text('Add a description'),
             ),
           ),
   );

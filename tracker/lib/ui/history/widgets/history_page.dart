@@ -19,9 +19,9 @@ import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/workout_dates.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
-import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
@@ -657,23 +657,20 @@ class _HistoryPageState extends State<HistoryPage> {
         CustomAppBar(
           context,
           title: 'History',
-          trailing: hasWorkouts
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    AppIconButton(
-                      icon: FLucideIcons.search,
-                      tooltip: 'Search',
-                      onPress: _openSearch,
-                    ),
-                    AppIconButton(
-                      icon: FLucideIcons.calendarDays,
-                      tooltip: 'Calendar',
-                      onPress: _openCalendar,
-                    ),
-                  ],
-                )
-              : null,
+          actions: [
+            if (hasWorkouts) ...[
+              .icon(
+                FLucideIcons.search,
+                tooltip: 'Search',
+                onPress: _openSearch,
+              ),
+              .icon(
+                FLucideIcons.calendarDays,
+                tooltip: 'Calendar',
+                onPress: _openCalendar,
+              ),
+            ],
+          ],
         ),
         SliverToBoxAdapter(
           child: MaxWidth(
@@ -1453,11 +1450,10 @@ class _HistoryMessage extends StatelessWidget {
           ),
           if (action case final action?) ...[
             const SizedBox(height: 16),
-            FButton(
-              variant: .outline,
-              mainAxisSize: .min,
+            AppButton.secondary(
+              wide: false,
+              label: action.label,
               onPress: action.onPress,
-              child: Text(action.label),
             ),
           ],
         ],
@@ -1540,12 +1536,7 @@ class _SearchBar extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   _FilterButton(count: filters, onPress: onFilters),
-                  FButton(
-                    variant: .ghost,
-                    mainAxisSize: .min,
-                    onPress: onClose,
-                    child: const Text('Cancel'),
-                  ),
+                  AppButton.quiet(label: 'Cancel', onPress: onClose),
                 ],
               ),
             ),
@@ -1771,12 +1762,10 @@ class _FilterSentenceState extends State<_FilterSentence> {
           if (widget.onClear case final onClear?)
             Padding(
               padding: const EdgeInsets.fromLTRB(0, 2, 4, 2),
-              child: FButton(
-                variant: .ghost,
-                size: .sm,
-                mainAxisSize: .min,
+              child: AppButton.quiet(
+                small: true,
+                label: 'Clear',
                 onPress: onClear,
-                child: const Text('Clear'),
               ),
             ),
         ],

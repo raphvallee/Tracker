@@ -16,7 +16,7 @@ import 'package:tracker_lints/src/wording.dart';
 void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(RawPopoverMenuTest);
-    defineReflectiveTests(RawTitleBarButtonTest);
+    defineReflectiveTests(RawButtonTest);
     defineReflectiveTests(RawDestructiveStyleTest);
     defineReflectiveTests(DestructiveNotRedTest);
     defineReflectiveTests(RawRetryTest);
@@ -54,6 +54,9 @@ void showFToast() {}
     newPackage('material_ui').addFile('lib/material_ui.dart', '''
 void showDatePicker() {}
 void showDateRangePicker() {}
+class TextButton {
+  const TextButton();
+}
 ''');
     newPackage('flutter').addFile('lib/services.dart', '''
 class HapticFeedback {
@@ -94,14 +97,9 @@ class MenuAction {
   const MenuAction({String? label});
   const MenuAction.destructive({String? label});
 }
-class CustomAppBar {
-  const CustomAppBar({Object? actionButton, Object? trailing});
-}
-class Row {
-  const Row({List<Object>? children});
-}
-class AppIconButton {
-  const AppIconButton({void Function()? onPress});
+class AppButton {
+  const AppButton({String? label});
+  const AppButton.quiet({String? label});
 }
 class WorkoutSet {
   double weight = 0;
@@ -151,34 +149,25 @@ class RawPopoverMenuTest extends UiRuleTest {
 }
 
 @reflectiveTest
-class RawTitleBarButtonTest extends UiRuleTest {
+class RawButtonTest extends UiRuleTest {
   @override
-  UiRule createRule() => RawTitleBarButton();
+  UiRule createRule() => RawButton();
 
-  Future<void> test_inTrailing() => check(
-    "const bar = CustomAppBar(trailing: Row(children: [FButton()]));",
-    marked: ['FButton'],
-  );
+  static const _button = 'const button = FButton();';
 
-  Future<void> test_inMethod() => check(
-    '''
-class Page {
-  Object bar() => CustomAppBar(trailing: _edit());
-  Object _edit() => FButton();
-}
-''',
-    marked: ['FButton'],
-  );
+  Future<void> test_page() => check(_button, marked: ['FButton']);
 
-  Future<void> test_shared() => check('''
-void _ask() => _sheet();
-Object _sheet() => FButton();
-final bar = CustomAppBar(
-  actionButton: (title: 'Edit', onPressed: _ask),
-  trailing: AppIconButton(onPress: () => _sheet()),
-);
-const body = FButton();
-''');
+  Future<void> test_material() =>
+      check('const button = TextButton();', marked: ['TextButton']);
+
+  Future<void> test_routing() =>
+      check(_button, marked: ['FButton'], file: 'routing/home_page.dart');
+
+  Future<void> test_home() =>
+      check(_button, file: 'ui/core/ui/app_button.dart');
+
+  Future<void> test_shared() =>
+      check("const button = AppButton.quiet(label: 'Add set');");
 }
 
 @reflectiveTest
@@ -220,6 +209,11 @@ class DestructiveNotRedTest extends UiRuleTest {
 
   Future<void> test_button() => check(
     "const button = FButton(child: Text('Discard'));",
+    marked: ["'Discard'"],
+  );
+
+  Future<void> test_sharedButton() => check(
+    "const button = AppButton.quiet(label: 'Discard');",
     marked: ["'Discard'"],
   );
 

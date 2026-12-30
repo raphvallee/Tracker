@@ -18,6 +18,7 @@ import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
@@ -289,10 +290,7 @@ class _SplitsPageState extends State<SplitsPage>
         CustomAppBar(
           context,
           title: 'Splits',
-          actionButton: (
-            title: 'New',
-            onPressed: () => showNewSplitSheet(context),
-          ),
+          actions: [.text('New', onPress: () => showNewSplitSheet(context))],
         ),
         SliverToBoxAdapter(
           child: MaxWidth(
@@ -455,10 +453,10 @@ class _NoSplits extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          FButton(
+          AppButton(
+            prefix: FLucideIcons.plus,
+            label: 'New split',
             onPress: () => showNewSplitSheet(context),
-            prefix: const Icon(FLucideIcons.plus),
-            child: const Text('New split'),
           ),
         ],
       ),

@@ -10,6 +10,7 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/split_share.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/file_export.dart';
@@ -395,9 +396,9 @@ class _SplitQrPageState extends State<SplitQrPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  FButton(
-                    variant: .outline,
-                    prefix: const Icon(FLucideIcons.copy),
+                  AppButton.secondary(
+                    prefix: FLucideIcons.copy,
+                    label: 'Copy as text instead',
                     onPress: () async {
                       try {
                         await Clipboard.setData(
@@ -416,7 +417,6 @@ class _SplitQrPageState extends State<SplitQrPage> {
                         duration: const Duration(seconds: 3),
                       );
                     },
-                    child: const Text('Copy as text instead'),
                   ),
                 ],
               ),

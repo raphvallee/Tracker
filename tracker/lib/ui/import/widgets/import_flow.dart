@@ -11,6 +11,7 @@ import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/services/backup.dart';
 import 'package:tracker/domain/services/import_choices.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -267,12 +268,10 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
                   CustomAppBar(
                     context,
                     title: widget.title,
-                    actionButton: state.isLast
-                        ? null
-                        : (
-                            title: 'Skip all',
-                            onPressed: () => _go(cubit.skipToEnd),
-                          ),
+                    actions: [
+                      if (!state.isLast)
+                        .text('Skip all', onPress: () => _go(cubit.skipToEnd)),
+                    ],
                   ),
                 ],
               ),
@@ -431,10 +430,7 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
         if (!state.isLast) {
           return _Dock(
             key: ValueKey(state.step),
-            child: FButton(
-              onPress: () => _go(cubit.next),
-              child: const Text('Next'),
-            ),
+            child: AppButton(label: 'Next', onPress: () => _go(cubit.next)),
           );
         }
         final theme = context.theme;
@@ -458,7 +454,7 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
                   ),
                 ),
               if (!something)
-                FButton(onPress: _leave, child: const Text('Done'))
+                AppButton(label: 'Done', onPress: _leave)
               else if (_shared)
                 _Buttons(
                   secondary: 'Cancel',
@@ -468,9 +464,9 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
                   primaryFlex: 2,
                 )
               else
-                FButton(
+                AppButton(
+                  label: widget.importLabel,
                   onPress: _saving ? null : () => _import(cubit),
-                  child: Text(widget.importLabel),
                 ),
             ],
           ),
@@ -560,25 +556,16 @@ class _Buttons extends StatelessWidget {
   final String primary;
   final VoidCallback? onPrimary;
 
-  /// Large text gives back what does not fit.
-  static Widget _fitting(String text) => Flexible(
-    child: FittedBox(fit: BoxFit.scaleDown, child: Text(text)),
-  );
-
   @override
   Widget build(BuildContext context) => Row(
     spacing: 8,
     children: <Widget>[
       Expanded(
-        child: FButton(
-          variant: .outline,
-          onPress: onSecondary,
-          child: _fitting(secondary),
-        ),
+        child: AppButton.secondary(label: secondary, onPress: onSecondary),
       ),
       Expanded(
         flex: primaryFlex,
-        child: FButton(onPress: onPrimary, child: _fitting(primary)),
+        child: AppButton(label: primary, onPress: onPrimary),
       ),
     ],
   );

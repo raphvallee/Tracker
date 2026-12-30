@@ -278,10 +278,9 @@ class _FeedPageState extends State<FeedPage> with DataRefresh {
   late final Widget _titleBar = CustomAppBar(
     context,
     title: 'Feed',
-    actionButton: (
-      title: 'Settings',
-      onPressed: () => pushTo(context, const SettingsPage()),
-    ),
+    actions: [
+      .text('Settings', onPress: () => pushTo(context, const SettingsPage())),
+    ],
   );
 
   late final Widget _progression = SliverToBoxAdapter(

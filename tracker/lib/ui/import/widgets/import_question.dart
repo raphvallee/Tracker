@@ -6,6 +6,7 @@ import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/exercise_library.dart' show muscleLabel;
 import 'package:tracker/domain/services/import_choices.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
@@ -550,10 +551,7 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
               (question.pick == ImportPick.merge ||
                   question.pick == ImportPick.keepBoth);
           return SheetSurface.slivers(
-            footer: FButton(
-              onPress: () => _done(question),
-              child: const Text('Done'),
-            ),
+            footer: AppButton(label: 'Done', onPress: () => _done(question)),
             slivers: <Widget>[
               SliverToBoxAdapter(
                 child: RepaintBoundary(

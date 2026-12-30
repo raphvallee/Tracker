@@ -7,6 +7,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/services/movement_picks.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
@@ -308,14 +309,6 @@ class QuietAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.centerLeft,
-    child: FButton(
-      variant: .ghost,
-      mainAxisSize: .min,
-      onPress: onPress,
-      prefix: Icon(icon),
-      child: Flexible(
-        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      ),
-    ),
+    child: AppButton.quiet(prefix: icon, label: label, onPress: onPress),
   );
 }

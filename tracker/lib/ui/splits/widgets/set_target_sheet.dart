@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/split_draft.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
@@ -517,7 +518,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                FButton(onPress: _done, child: const Text('Done')),
+                AppButton(label: 'Done', onPress: _done),
                 if (widget.sets.length > 1) ...[
                   const SizedBox(height: 6),
                   DestructiveButton.quiet(

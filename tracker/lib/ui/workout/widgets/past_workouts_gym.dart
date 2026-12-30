@@ -6,6 +6,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/gym.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
@@ -52,10 +53,9 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
       root,
       'Gym added',
       duration: const Duration(seconds: 5),
-      suffixBuilder: (_, entry) => FButton(
-        variant: .outline,
-        size: .sm,
-        mainAxisSize: .min,
+      suffixBuilder: (_, entry) => AppButton.secondary(
+        small: true,
+        label: 'Undo',
         onPress: () async {
           entry.dismiss();
           try {
@@ -68,7 +68,6 @@ Future<void> askPastWorkoutsGym(BuildContext context, Gym gym) async {
           }
           await _refreshFactors(repo);
         },
-        child: const Text('Undo'),
       ),
     );
   } catch (error, stackTrace) {
