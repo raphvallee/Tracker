@@ -75,31 +75,21 @@ class _WithPersonalBestState extends State<WithPersonalBest> with DataRefresh {
 }
 
 /// The disc a logged set and a finished exercise are ticked with. A PR has
-/// its name in place of the tick, [record] of the way there, and swaps its
-/// colors [lit] of the way as the row around it fills in.
+/// its name in place of the tick, [record] of the way there.
 class LoggedMark extends StatelessWidget {
-  const LoggedMark({
-    super.key,
-    required this.size,
-    this.record = 0,
-    this.lit = 0,
-  });
+  const LoggedMark({super.key, required this.size, this.record = 0});
 
   final double size;
   final double record;
-  final double lit;
 
   @override
   Widget build(BuildContext context) {
     final accents = TrackerAccents.of(context);
-    final ink = Color.lerp(accents.liveForeground, accents.live, lit)!;
+    final ink = accents.liveForeground;
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Color.lerp(accents.live, accents.liveForeground, lit),
-      ),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: accents.live),
       child: Stack(
         alignment: Alignment.center,
         children: <Widget>[

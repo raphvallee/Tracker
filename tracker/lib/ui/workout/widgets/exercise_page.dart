@@ -442,6 +442,7 @@ class _Row {
 
   String? weightError;
   String? repsError;
+  bool get hasError => weightError != null || repsError != null;
   double? lastWeightKg;
   double? lastReps;
 
@@ -465,7 +466,7 @@ class _Row {
   /// only takes a few of them to change.
   KeptParts kept = KeptParts();
   bool wasOpen = false;
-  (bool, (String?, String?)?)? small;
+  (bool, String?)? small;
 
   // What a step changes in the built rows, so that none has to be built
   // again for it: the placeholders, and how the open row compares with last
@@ -1138,11 +1139,17 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             )
           : SetGhost.none;
       ghosts.add(ghost);
-      final typedWeight = parseDecimal(row.weight.text, allowNegative: true);
+      // A value that cannot be logged is not passed on.
+      final typedWeight = _cannotLog(row, _Kind.weight)
+          ? null
+          : parseDecimal(row.weight.text, allowNegative: true);
+      final typedReps = _cannotLog(row, _Kind.reps)
+          ? null
+          : lane.parseCount(row.reps.text);
       previousWeight = typedWeight == null
           ? ghost.weight ?? aboveWeight
           : kilogramsFromDisplay(context, typedWeight);
-      previousReps = lane.parseCount(row.reps.text) ?? ghost.reps ?? aboveReps;
+      previousReps = typedReps ?? ghost.reps ?? aboveReps;
       if (!(planned ?? ghost.warmup)) {
         workingWeight = previousWeight;
         workingReps = previousReps;
@@ -1832,13 +1839,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       final weight = row.weight.text.trim();
       final reps = row.reps.text.trim();
       setState(() {
-        if (weight.isEmpty ||
-            requiredWeight(weight, unit: weightUnitOf(context)) == null) {
+        if (weight.isEmpty || _errorIn(lane, _Kind.weight, weight) == null) {
           row.weightError = null;
         }
-        if (reps.isEmpty ||
-            (lane.timed ? requiredDuration(reps) : requiredReps(reps)) ==
-                null) {
+        if (reps.isEmpty || _errorIn(lane, _Kind.reps, reps) == null) {
           row.repsError = null;
         }
         if (seconds != null) row.reps.text = lane.formatCount(seconds);
@@ -1890,10 +1894,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             formatDecimal(displayWeightOf(context, mapped.weight));
     final weightError = weightless || kept
         ? null
-        : requiredWeight(weightText, unit: weightUnitOf(context));
-    final repsError = lane.timed
-        ? requiredDuration(repsText)
-        : requiredReps(repsText);
+        : _errorIn(lane, _Kind.weight, weightText);
+    final repsError = _errorIn(lane, _Kind.reps, repsText);
     if (weightError != null ||
         repsError != null ||
         weightDisplay == null ||
@@ -2269,6 +2271,18 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     _keepTyped();
   }
 
+  /// What is wrong with [text] as a [kind] value of [lane], or null.
+  String? _errorIn(_Lane lane, _Kind kind, String text) => switch (kind) {
+    _Kind.weight => requiredWeight(text, unit: weightUnitOf(context)),
+    _Kind.reps => lane.timed ? requiredDuration(text) : requiredReps(text),
+  };
+
+  /// Whether what is typed as the [kind] value of [row] would be refused.
+  bool _cannotLog(_Row row, _Kind kind) {
+    final text = row.controllerOf(kind).text.trim();
+    return text.isNotEmpty && _errorIn(row.lane, kind, text) != null;
+  }
+
   /// The value a step starts from: what is typed, else the placeholder.
   double _stepBase(_Row row, _Kind kind, SetGhost ghost) => kind == _Kind.weight
       ? parseDecimal(row.weight.text, allowNegative: true) ??
@@ -2565,7 +2579,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                         ] else if (!_hasRows)
                           const SizedBox.shrink()
                         else if (_inOrder)
-                          ..._thread(context, views, current: current)
+                          ..._rounds(context, views, current: current)
                         else
                           ..._laneParts(
                             context,
@@ -2647,7 +2661,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }) => <Widget>[
     _kept.part(
       lane,
-      [lane.name, lane.timed, widget.effort, ..._gymSide(lane)],
+      [lane.name, ..._gymSide(lane)],
       () => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -2656,7 +2670,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           ..._conversion(context, lane),
           ..._machineSetup(context, lane),
           ..._carryOverNote(context, lane),
-          if (!lane.timed) _columnHeader(context),
         ],
       ),
     ),
@@ -2679,9 +2692,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     ),
   ];
 
-  /// A superset's sets in the order they are done, a line from badge to
-  /// badge through the ones done without a rest in between.
-  List<Widget> _thread(
+  /// A superset's sets in the order they are done, their edges joined through
+  /// the ones done without a rest in between.
+  List<Widget> _rounds(
     BuildContext context,
     Map<_Lane, _LaneView> views, {
     required _Row? current,
@@ -2719,33 +2732,29 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       for (final (i, (:row, :round)) in order.indexed)
         _keyed(
           row,
-          CustomPaint(
-            painter: tied(i)
-                ? _ThreadGapPainter(color: _threadColor(context))
-                : null,
-            child: _rowFrame(
-              context,
-              row,
-              views[row.lane]!,
-              isCurrent: row == current,
-              tiedAbove: tied(i - 1),
-              tiedBelow: tied(i),
-              // A round ends with a rest: its sets stand closer together.
-              gap: i + 1 < order.length && order[i + 1].round != round
-                  ? _roundGap
-                  : _rowGap,
-            ),
+          _rowFrame(
+            context,
+            row,
+            views[row.lane]!,
+            isCurrent: row == current,
+            tiedAbove: tied(i - 1),
+            tiedBelow: tied(i),
+            // A round ends with a rest: its sets stand closer together.
+            gap: i + 1 < order.length && order[i + 1].round != round
+                ? _roundGap
+                : tied(i)
+                ? _tiedGap
+                : _rowGap,
           ),
         ),
     ];
   }
 
-  /// The room under a set, and under the last one of a superset's round.
-  static const _rowGap = 6.0;
-  static const _roundGap = 10.0;
-
-  Color _threadColor(BuildContext context) =>
-      context.theme.colors.mutedForeground.withValues(alpha: 0.65);
+  /// The room under a set, under one tied to the next, and under the last one
+  /// of a superset's round. The first two are the plan bar's own gaps.
+  static const _rowGap = 4.0;
+  static const _tiedGap = 1.5;
+  static const _roundGap = 14.0;
 
   /// [child] keyed by its [row]: a commit can move the row up to the slot the
   /// new set lands in, and the fields (focus included) must move along with
@@ -2753,7 +2762,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   Widget _keyed(_Row row, Widget child) => RepaintBoundary(
     key: ObjectKey(row),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: child,
     ),
   );
@@ -3238,43 +3247,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         fontFeatures: const [FontFeature.tabularFigures()],
       );
 
-  Widget _columnHeader(BuildContext context) {
-    final theme = context.theme;
-    final style = theme.typography.body.xs3.copyWith(
-      color: theme.colors.mutedForeground,
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-      child: Row(
-        children: <Widget>[
-          SizedBox(width: 28, child: Text('Set', style: style)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              weightUnitOf(context).symbol,
-              textAlign: TextAlign.center,
-              style: style,
-            ),
-          ),
-          const SizedBox(width: 18),
-          Expanded(
-            child: Text('Reps', textAlign: TextAlign.center, style: style),
-          ),
-          const SizedBox(width: 6),
-          SizedBox(
-            width: _effortWidth,
-            child: Text(
-              widget.effort.label,
-              textAlign: TextAlign.center,
-              style: style,
-            ),
-          ),
-          const SizedBox(width: 48),
-        ],
-      ),
-    );
-  }
-
   /// Shows [value] from the next frame on: this one is being built.
   void _setSoon(ValueNotifier<String> hint, String value) {
     if (hint.value == value) return;
@@ -3320,10 +3292,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final comparison = isCurrent && !lane.timed
         ? _comparison(lane, index, ghost, warmup: warmup)
         : null;
-    final record =
-        row.weightError == null &&
-        row.repsError == null &&
-        _recordIndex(lane, sets) == index;
+    final record = !row.hasError && _recordIndex(lane, sets) == index;
+    // The row shows what is typed, so the stored set's result is not its own.
+    final result = row.hasError
+        ? null
+        : _resultAt(lane, index, sets, record: record);
     final weightHint = _hint(lane, _Kind.weight, ghost);
     final repsHint = _hint(lane, _Kind.reps, ghost);
     final planned = lane.plannedAt(index);
@@ -3336,7 +3309,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       (_inOrder, tiedAbove, tiedBelow, gap),
       (_rpeAt(lane, index, sets), _variantAt(lane, index, sets)),
       (_noteAt(lane, index, sets), lane.lastNotes[index]),
-      (comparison != null, record, lane.bestAt(index)),
+      (comparison != null, record, lane.bestAt(index), result),
       (
         _lastValue(lane, index, _Kind.weight),
         _lastValue(lane, index, _Kind.reps),
@@ -3360,17 +3333,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               _comparison(lane, index, ghost, warmup: warmup),
             ),
     );
-    // What changes in the rows around the set just logged: last time's values
-    // under the numbers, where the placeholders are not them already, and the
-    // offer to add a note.
+    // What changes in the rows around the set just logged: whether a waiting
+    // one shows last time's values, and the offer to add a note. An opening
+    // row keeps what it leaves.
     final small = (
       _justLogged(index, sets),
-      index < sets.length
-          ? null
-          : (
-              _lastValue(lane, index, _Kind.weight, ghost: ghost),
-              _lastValue(lane, index, _Kind.reps, ghost: ghost),
-            ),
+      isCurrent ? row.small?.$2 : _lastTimeOf(row, sets, ghost),
     );
     final built = row.built;
     final same =
@@ -3416,13 +3384,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       child: SwipeToDelete(
         canDelete: _canDelete(lane, index),
         onDelete: () => _onDeleted(row),
-        // The page color under the row's own rounded tint: the delete
-        // background never shows at rest, the corners stay round.
+        // The page color under the row: the delete background never shows at
+        // rest.
         surface: colors.background,
         // The gap to the next row folds away with a deleted row.
         padding: EdgeInsets.only(bottom: gap),
         // Switching the set being done folds one row and opens the other in
-        // one motion: the frame, the numbers and the labels each move from
+        // one motion: the edge, the numbers and the labels each move from
         // one look to the other. The fields keep their keys, so they never
         // jump or lose their focus.
         child: SetRowMotion(
@@ -3444,6 +3412,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             opens: opens && !Motion.reduced(context),
             tiedAbove: tiedAbove,
             tiedBelow: tiedBelow,
+            result: result,
+            lastTime: small.$2,
           ),
         ),
       ),
@@ -3452,12 +3422,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     return frame;
   }
 
-  /// The row at [index], [motion] of the way between its folded look (a
-  /// line: badge, weight × reps, rating, tick) and its open one (the set
-  /// being done: outlined in blue, its set and target on the outline,
-  /// bigger numbers, the rating strip under them). Both share the line, so
-  /// the numbers glide into place while the badge, rating and tick fold
-  /// away to the sides and the rest grows in under them.
+  /// The row at [index], [motion] of the way between its folded look (a line:
+  /// its name, weight × reps, rating, and how it went against last time) and
+  /// its open one (the set being done: its name in blue and its target over
+  /// bigger numbers, how they compare and the rating strip under them). Both
+  /// share the line, so the numbers glide into place while the rest folds away
+  /// to the sides and what is under them grows in. The edge beside it says
+  /// which sets are logged.
   ///
   /// In a superset's one list the folded row is the exercise's name over the
   /// set, and closes as the open one grows.
@@ -3476,6 +3447,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     required bool opens,
     required bool tiedAbove,
     required bool tiedBelow,
+    required SetResult? result,
+    required String? lastTime,
   }) {
     final lane = row.lane;
     final index = row.index;
@@ -3493,7 +3466,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final set = warmup ? 'warm-up' : 'set $badge';
     final who = named ? '${lane.name}, $set' : set;
     // Each look's own parts are there while it is, or on its way.
-    final (open: shown, folded: closed, :comparing, record: _) = looks;
+    final (open: shown, folded: closed, :comparing, record: marked) = looks;
     final planned = lane.plannedAt(index);
     final instructions = planned?.instructions ?? '';
 
@@ -3512,53 +3485,40 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       kept: kept,
     );
 
-    Widget times() => kept.part(
-      'times',
-      const [],
-      () => SetMotionPart(
-        motion: named ? opened : motion,
-        from: (motion) => [motion.litAt(0.41)],
-        builder: (context) =>
-            _times(context, lit: named ? 0 : motion.litAt(0.41)),
-      ),
+    Widget times() => kept.part('times', const [], () => _times(context));
+
+    // How the folded row ends: its rating, its PR mark and its result.
+    List<Widget> ending() => [
+      if (rpe != null)
+        _effortCell(context, row, rpe: rpe, badge: badge, tall: !named),
+      if (marked)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: SetMark(
+            motion: motion,
+            child: const LoggedMark(size: 22, record: 1),
+          ),
+        ),
+    ];
+    Widget outcome() => _outcome(
+      context,
+      row,
+      badge,
+      logged: logged,
+      result: result,
+      lastTime: lastTime,
+      hasInstructions: instructions.isNotEmpty,
     );
 
-    // What of the line only a folded row has: its rating and tick, laid out
-    // once.
+    // Laid out once.
     Widget end() => kept.part(
       'end',
-      const [],
+      [marked, result, lastTime],
       () => RepaintBoundary(
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            const SizedBox(width: 6),
-            // A waiting set has nothing to rate or tick yet.
-            if (logged || rpe != null)
-              SetMotionPart(
-                motion: motion,
-                from: (motion) => [motion.litAt(0.77)],
-                builder: (context) => _effortCell(
-                  context,
-                  row,
-                  rpe: rpe,
-                  badge: badge,
-                  logged: logged,
-                  lit: motion.litAt(0.77),
-                ),
-              )
-            else
-              const SizedBox(width: _effortWidth),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 40,
-              height: 40,
-              child: logged
-                  ? _tick(context, row, badge, motion)
-                  : instructions.isEmpty
-                  ? null
-                  : _instructionsMark(context),
-            ),
+            ...ending(),
+            Expanded(child: outcome()),
           ],
         ),
       ),
@@ -3577,75 +3537,71 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           )
         : SetLine(
             motion: motion,
-            badge: closed
+            name: closed
                 ? _leaving(
                     open,
                     kept.part(
-                      'badge',
+                      'name',
                       const [],
                       () => RepaintBoundary(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            SetMotionPart(
-                              motion: motion,
-                              from: (motion) => [motion.litAt(0.06)],
-                              builder: (context) => _badge(
-                                context,
-                                row,
-                                badge,
-                                warmup,
-                                lit: motion.litAt(0.06),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                        ),
+                        child: _setName(context, row, badge, warmup),
                       ),
                     ),
                   )
                 : null,
             weight: cell(_Kind.weight),
+            unit: closed
+                ? _leaving(
+                    open,
+                    kept.part('unit', const [], () => _unitMark(context, row)),
+                  )
+                : null,
             times: times(),
             reps: cell(_Kind.reps),
-            end: closed && (logged || rpe != null || instructions.isNotEmpty)
-                ? _leaving(open, end())
-                : null,
+            end: closed ? _leaving(open, end()) : null,
           );
     // A timed set's parts follow its hold too.
-    Widget held(SetMotion motion) => SetMotionPart(
-      motion: motion,
-      from: (motion) => [motion.open, motion.logged, motion.record],
-      builder: (context) => _holdSet(
-        context,
-        row,
-        ghost: ghost,
-        badge: badge,
-        warmup: warmup,
-        logged: logged,
-        rpe: rpe,
-        open: open,
-        motion: motion,
-        hasInstructions: instructions.isNotEmpty,
-      ),
+    Widget held(SetMotion motion) => LayoutBuilder(
+      builder: (context, room) {
+        final fit = _holdFit(
+          context,
+          row,
+          ghost,
+          width: room.maxWidth,
+          logged: logged,
+          rpe: rpe,
+          marked: marked,
+          outcome: logged ? result?.text : lastTime,
+          hasInstructions: instructions.isNotEmpty,
+        );
+        return SetMotionPart(
+          motion: motion,
+          from: (motion) => [motion.open, motion.logged, motion.record],
+          builder: (context) => _holdSet(
+            context,
+            row,
+            ghost: ghost,
+            badge: badge,
+            warmup: warmup,
+            logged: logged,
+            rpe: rpe,
+            open: open,
+            motion: motion,
+            fit: fit,
+            ending: ending(),
+            outcome: outcome(),
+          ),
+        );
+      },
     );
 
-    // A set reads its state from its row: a waiting one is outlined in grey,
-    // the one being done in blue (the open row), a logged one filled in.
-    final hasError = row.weightError != null || row.repsError != null;
-    final rest = hasError ? colors.error : colors.border;
-    // The parts of the open look are as wide as they are once it is open: the
-    // outline getting thicker lays none of them out again.
-    Widget opening(Widget child) => _leaving(
-      !open,
-      SetRoom.open(
-        motion: motion,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 1),
-          child: child,
-        ),
-      ),
-    );
+    // A set reads its state from its edge: a waiting one's is faint, the one
+    // being done has a stronger one, and logging fills it in blue.
+    final hasError = row.hasError;
+    Color track(double strength) =>
+        hasError ? colors.error : PlanBar.track(colors, strength);
+    Widget opening(Widget child) =>
+        _leaving(!open, SetRoom.open(motion: motion, child: child));
     // What is under the numbers has no room yet in the row's first frame.
     Widget later(Widget child) =>
         LaterFrame(arriving: opens, frames: opens ? 1 : 0, child: child);
@@ -3658,20 +3614,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           folding(
             kept.part(
               'name',
-              const [],
-              () => SetMotionPart(
-                motion: motion,
-                from: (motion) => [for (final x in _namedLit) motion.litAt(x)],
-                builder: (context) => _namedLine(
-                  context,
-                  row,
-                  badge: badge,
-                  warmup: warmup,
-                  logged: logged,
-                  rpe: rpe,
-                  motion: motion,
-                  hasInstructions: instructions.isNotEmpty,
-                ),
+              [marked, result, lastTime],
+              () => _namedLine(
+                context,
+                row,
+                badge: badge,
+                warmup: warmup,
+                logged: logged,
+                ending: ending(),
+                outcome: outcome(),
               ),
             ),
           ),
@@ -3691,6 +3642,19 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         // A named row's fields stay there while it is folded, out of sight:
         // the keypad moves on to them before the row opens.
         if (named) opening(line ?? held(opened)) else line ?? held(motion),
+        // Beside the numbers it is about, and over the keypad.
+        if (shown && comparing)
+          _leaving(
+            !open,
+            SetRoom.comparison(
+              motion: motion,
+              child: kept.part(
+                'comparison',
+                const [],
+                () => _comparisonLine(context, row),
+              ),
+            ),
+          ),
         if (shown && line != null)
           opening(
             kept.part(
@@ -3741,23 +3705,17 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               kept.part(
                 'variant',
                 const [],
-                () => SetMotionPart(
-                  motion: motion,
-                  from: (motion) => [motion.litAt(0.24)],
-                  builder: (context) => Container(
-                    alignment: AlignmentDirectional.centerStart,
-                    padding: const EdgeInsets.fromLTRB(36, 0, 6, 6),
-                    child: Text(
-                      variant,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.typography.body.xs.copyWith(
-                        color: _onFill(
-                          context,
-                          colors.mutedForeground,
-                          motion.litAt(0.24),
-                        ),
-                      ),
+                () => Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    start: _nameWidth(context),
+                    bottom: 8,
+                  ),
+                  child: Text(
+                    variant,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.typography.body.xs.copyWith(
+                      color: colors.mutedForeground,
                     ),
                   ),
                 ),
@@ -3771,27 +3729,15 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               () => AnimatedReveal(
                 child: note == null && !_justLogged(index, sets)
                     ? null
-                    : SetMotionPart(
-                        motion: motion,
-                        from: (motion) => [
-                          motion.record == 0 ? 0 : 1,
-                          motion.litAt(0.24),
-                        ],
-                        builder: (context) => SetNoteLine(
-                          note: note,
-                          who: who,
-                          onTap: () => _editNote(row),
-                          accent: accents.live,
-                          ink: motion.record == 0
-                              ? null
-                              : Color.lerp(
-                                  note == null
-                                      ? accents.live
-                                      : colors.foreground,
-                                  accents.liveForeground,
-                                  motion.litAt(0.24),
-                                ),
-                          padding: const EdgeInsets.fromLTRB(36, 5, 6, 7),
+                    : SetNoteLine(
+                        note: note,
+                        who: who,
+                        onTap: () => _editNote(row),
+                        padding: EdgeInsetsDirectional.fromSTEB(
+                          _nameWidth(context),
+                          0,
+                          6,
+                          10,
                         ),
                       ),
               ),
@@ -3830,11 +3776,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             key: row.frameKey,
             motion: motion,
             colors: (
-              background: colors.background,
-              done: accents.liveSoft,
+              rest: track(PlanBar.waiting),
+              current: track(PlanBar.current),
               live: accents.live,
-              rest: rest,
             ),
+            joinsAbove: tiedAbove,
+            joinsBelow: tiedBelow,
             content: content,
             labels: shown
                 ? _leaving(
@@ -3852,7 +3799,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                 goal != null &&
                                 _widthOf(context, who, label) +
                                         _widthOf(context, aim!, aimStyle) +
-                                        32 >
+                                        8 >
                                     room.maxWidth;
                             return Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -3870,40 +3817,34 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                     child: GestureDetector(
                                       behavior: HitTestBehavior.opaque,
                                       onTap: () => _toggleWarmup(row),
-                                      child: _legend(
-                                        named
-                                            ? Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: <Widget>[
-                                                  Flexible(
-                                                    child: Text(
-                                                      lane.name,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: label,
-                                                    ),
+                                      child: named
+                                          ? Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: <Widget>[
+                                                Flexible(
+                                                  child: Text(
+                                                    lane.name,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: label,
                                                   ),
-                                                  Text(', $set', style: label),
-                                                ],
-                                              )
-                                            : Text(
-                                                warmup
-                                                    ? 'Warm-up'
-                                                    : 'Set $badge',
-                                                style: label,
-                                              ),
-                                      ),
+                                                ),
+                                                Text(', $set', style: label),
+                                              ],
+                                            )
+                                          : Text(
+                                              warmup ? 'Warm-up' : 'Set $badge',
+                                              style: label,
+                                            ),
                                     ),
                                   ),
                                 ),
                                 if (aim != null)
-                                  _legend(
-                                    Text(
-                                      short ? goal : aim,
-                                      maxLines: 1,
-                                      style: aimStyle,
-                                    ),
+                                  Text(
+                                    short ? goal : aim,
+                                    maxLines: 1,
+                                    style: aimStyle,
                                   ),
                               ],
                             );
@@ -3913,57 +3854,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                     ),
                   )
                 : null,
-            comparison: shown && comparing
-                ? _leaving(
-                    !open,
-                    kept.part(
-                      'comparison',
-                      const [],
-                      () => RepaintBoundary(
-                        child: Center(
-                          child: IntrinsicWidth(
-                            child: _legend(
-                              ValueListenableBuilder(
-                                valueListenable: row.comparison,
-                                builder: (context, comparison, _) => Text(
-                                  comparison?.text ?? '',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.typography.body.xs.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: comparison?.isAhead ?? false
-                                        ? accents.live
-                                        : colors.mutedForeground,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                : null,
           ),
-          if (tiedAbove || tiedBelow)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _ThreadPainter(
-                    motion: motion,
-                    color: _threadColor(context),
-                    lit: accents.liveForeground.withValues(alpha: 0.65),
-                    labelRoom: SetFrame.labelHeight(context) / 2,
-                    above: tiedAbove,
-                    below: tiedBelow,
-                  ),
-                ),
-              ),
-            ),
           if (identical(row, _holding))
             Positioned(
-              top: 10,
-              right: 4,
+              top: SetFrame.openTop(context),
+              right: 0,
               child: HoldSizeButton(
                 icon: FLucideIcons.maximize2,
                 label: 'Full screen',
@@ -3977,11 +3872,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   /// How wide [text] is on one line.
-  static double _widthOf(BuildContext context, String text, TextStyle style) {
+  static double _widthOf(
+    BuildContext context,
+    String text,
+    TextStyle style, [
+    TextScaler? scaler,
+  ]) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: style),
       textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
+      textScaler: scaler ?? MediaQuery.textScalerOf(context),
       maxLines: 1,
     )..layout();
     final width = painter.width;
@@ -4017,49 +3917,36 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           ),
         );
 
-  static const _effortWidth = 38.0;
-
   /// [label], naming the exercise first where the list has more than one.
   String _spoken(_Row row, String label) => _inOrder
       ? '${row.lane.name}, ${label[0].toLowerCase()}${label.substring(1)}'
       : label;
 
-  String _effortSemantics(_Row row, String badge, double? rpe) {
+  String _effortSemantics(_Row row, String badge, double rpe) {
     final who = _spoken(row, badge == 'W' ? 'Warm-up' : 'Set $badge');
-    final scale = widget.effort;
-    return rpe == null
-        ? '$who ${scale.label}, not rated'
-        : '$who ${effortLabel(scale, rpe)}';
+    return '$who ${effortLabel(widget.effort, rpe)}';
   }
 
-  /// Where [_namedLine] turns as a PR's fill passes.
-  static const _namedLit = [0.06, 0.26, 0.77, 0.9];
-
   /// A superset's folded row in the one list: the exercise's name over its
-  /// set, between the badge and the rating and tick every folded row has.
+  /// set, between the set's name and the result every folded row has.
   Widget _namedLine(
     BuildContext context,
     _Row row, {
     required String badge,
     required bool warmup,
     required bool logged,
-    required double? rpe,
-    required SetMotion motion,
-    required bool hasInstructions,
+    required List<Widget> ending,
+    required Widget outcome,
   }) {
     final theme = context.theme;
     final colors = theme.colors;
     final error = row.weightError ?? row.repsError;
-    final best = row.lane.bestAt(row.index);
-    final lit = motion.litAt(0.26);
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        _badge(context, row, badge, warmup, lit: motion.litAt(0.06)),
-        const SizedBox(width: 8),
+        _setName(context, row, badge, warmup),
         Expanded(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(minHeight: 48),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4070,48 +3957,38 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                   overflow: TextOverflow.ellipsis,
                   style: theme.typography.body.xs.copyWith(
                     height: 1.25,
-                    color: _onFill(context, colors.mutedForeground, lit),
+                    color: colors.mutedForeground,
                   ),
                 ),
                 // It follows what the rows above it are typed and stepped to.
-                ListenableBuilder(
-                  listenable: Listenable.merge([
-                    row.weight,
-                    row.reps,
-                    row.weightHint,
-                    row.repsHint,
-                  ]),
-                  builder: (context, _) => Text.rich(
-                    TextSpan(
-                      text: _foldedLabel(row),
-                      children: [
-                        // A PR names what it beat.
-                        if (lit > 0 && best != null)
-                          TextSpan(
-                            text: '  was ${personalBestLabel(context, best)}',
-                            style: theme.typography.body.xs.copyWith(
-                              fontWeight: FontWeight.w500,
-                              color: TrackerAccents.of(context).liveForeground
-                                  .withValues(alpha: lit),
-                            ),
+                Row(
+                  children: <Widget>[
+                    Flexible(
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge([
+                          row.weight,
+                          row.reps,
+                          row.weightHint,
+                          row.repsHint,
+                        ]),
+                        builder: (context, _) => Text(
+                          _foldedLabel(row),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.typography.body.sm.copyWith(
+                            height: 1.25,
+                            fontWeight: FontWeight.w600,
+                            color: logged || row.hasText
+                                ? colors.foreground
+                                : colors.mutedForeground,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                      ],
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.body.sm.copyWith(
-                      height: 1.25,
-                      fontWeight: FontWeight.w600,
-                      color: _onFill(
-                        context,
-                        logged || row.hasText
-                            ? colors.foreground
-                            : colors.mutedForeground,
-                        lit,
+                        ),
                       ),
-                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
-                  ),
+                    if (ending.isNotEmpty) const SizedBox(width: 8),
+                    ...ending,
+                  ],
                 ),
                 if (error != null)
                   Text(
@@ -4126,28 +4003,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           ),
         ),
         const SizedBox(width: 6),
-        // A waiting set has nothing to rate or tick yet.
-        if (logged || rpe != null)
-          _effortCell(
-            context,
-            row,
-            rpe: rpe,
-            badge: badge,
-            logged: logged,
-            lit: motion.litAt(0.77),
-          )
-        else
-          const SizedBox(width: _effortWidth),
-        const SizedBox(width: 8),
-        SizedBox(
-          width: 40,
-          height: 40,
-          child: logged
-              ? _tick(context, row, badge, motion)
-              : hasInstructions
-              ? _instructionsMark(context)
-              : null,
-        ),
+        outcome,
       ],
     );
   }
@@ -4215,25 +4071,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     semanticLabel: 'Has instructions',
   );
 
-  /// The set's rating in its own column: a tap opens the picker.
+  /// A folded set's rating: a tap opens the picker. [tall] where the line has
+  /// the room for a finger.
   Widget _effortCell(
     BuildContext context,
     _Row row, {
-    required double? rpe,
+    required double rpe,
     required String badge,
-    required bool logged,
-    double lit = 0,
+    required bool tall,
   }) {
     final theme = context.theme;
-    final style = theme.typography.body.sm.copyWith(
-      fontWeight: FontWeight.w600,
-      color: _onFill(
-        context,
-        rpe == null ? theme.colors.mutedForeground : theme.colors.foreground,
-        lit,
-      ),
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
     return Semantics(
       button: true,
       label: _effortSemantics(row, badge, rpe),
@@ -4242,21 +4089,78 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         behavior: HitTestBehavior.opaque,
         onTap: () => _pickEffort(row),
         child: Container(
-          width: _effortWidth,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: logged
-              ? null
-              : BoxDecoration(
-                  color: theme.colors.background,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: theme.colors.border),
-                ),
+          height: tall ? 40 : null,
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          alignment: tall ? Alignment.center : null,
           child: Text(
-            rpe == null ? '-' : formatEffort(widget.effort, rpe),
-            style: style,
+            effortLabel(widget.effort, rpe),
+            maxLines: 1,
+            style: theme.typography.body.xs.copyWith(
+              color: theme.colors.mutedForeground,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// How the folded row of [row] ends: a logged set's [result], or that a
+  /// waiting one shows last time's values, or what they were ([lastTime]).
+  Widget _outcome(
+    BuildContext context,
+    _Row row,
+    String badge, {
+    required bool logged,
+    required SetResult? result,
+    required String? lastTime,
+    required bool hasInstructions,
+  }) {
+    final theme = context.theme;
+    final text = logged ? result?.text : lastTime;
+    final ahead = logged && (result?.isAhead ?? false);
+    final line = Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (text != null)
+          Text(
+            text,
+            textAlign: TextAlign.end,
+            style: theme.typography.body.xs.copyWith(
+              height: 1.25,
+              fontWeight: ahead ? FontWeight.w600 : null,
+              color: ahead
+                  ? theme.colors.foreground
+                  : theme.colors.mutedForeground,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        if (!logged && hasInstructions) ...[
+          const SizedBox(width: 10),
+          _instructionsMark(context),
+        ],
+      ],
+    );
+    return SizedBox(
+      height: math.max(40, MediaQuery.textScalerOf(context).scale(32)),
+      child: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        widthFactor: 1,
+        child: logged
+            ? Semantics(
+                label: _spoken(
+                  row,
+                  badge == 'W' ? 'Warm-up logged' : 'Set $badge logged',
+                ),
+                value: result?.spoken,
+                excludeSemantics: true,
+                child: SizedBox(
+                  height: double.infinity,
+                  child: Center(widthFactor: 1, child: line),
+                ),
+              )
+            : line,
       ),
     );
   }
@@ -4278,9 +4182,74 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         ),
       );
 
-  /// What a timed set's row holds. Folded, a line: badge, time, the weight
-  /// added, rating, tick. Open, the time as one big number between its
-  /// steppers, with the weight and the rating below. While it is held, the
+  /// The weight on a timed set's folded line, in kilograms: what is logged or
+  /// typed, or on a waiting set the one it takes.
+  double _heldWeight(
+    BuildContext context,
+    _Row row,
+    SetGhost ghost, {
+    required bool logged,
+  }) {
+    final typed = parseDecimal(row.weight.text, allowNegative: true);
+    return typed == null
+        ? (logged ? 0.0 : ghost.weight ?? 0.0)
+        : kilogramsFromDisplay(context, typed);
+  }
+
+  /// Large text stops here in a timed set's [_outcome].
+  static const _maxOutcomeScale = 1.25;
+
+  /// How a timed set's folded parts fit in [width]: the most its weight may
+  /// take beside the time, and where its rating and result start on a line of
+  /// their own, or null while they fit beside it.
+  ({double weight, double? under}) _holdFit(
+    BuildContext context,
+    _Row row,
+    SetGhost ghost, {
+    required double width,
+    required bool logged,
+    required double? rpe,
+    required bool marked,
+    required String? outcome,
+    required bool hasInstructions,
+  }) {
+    final quiet = context.theme.typography.body.xs;
+    final time = row.reps.text.isEmpty ? row.repsHint.value : row.reps.text;
+    final weight = _heldWeight(context, row, ghost, logged: logged);
+    final name = _nameWidth(context);
+    final beside =
+        width - name - _widthOf(context, time, holdNumberStyle(context, 16));
+    final added = weight == 0
+        ? 0.0
+        : _widthOf(context, addedWeightLabel(context, weight), quiet) + 10;
+    final small = MediaQuery.textScalerOf(context)
+        .clamp(maxScaleFactor: _maxOutcomeScale);
+    var ending = 8.0;
+    if (outcome != null) {
+      final bold = quiet.copyWith(fontWeight: FontWeight.w600);
+      ending += [
+        for (final line in outcome.split('\n'))
+          _widthOf(context, line, bold, small),
+      ].reduce(math.max);
+    }
+    if (rpe != null || marked) ending += 10;
+    if (rpe != null) {
+      ending += _widthOf(context, effortLabel(widget.effort, rpe), quiet) + 4;
+    }
+    if (marked) ending += 30;
+    if (!logged && hasInstructions) ending += 28;
+    return (
+      weight: math.max(0, beside - 10),
+      under: added + ending <= beside
+          ? null
+          : math.max(0, math.min(name, width - ending)),
+    );
+  }
+
+  /// What a timed set's row holds. Folded, a line: its name, time, the weight
+  /// added, its [ending] and its [outcome], the last two under it where they
+  /// do not [fit]. Open, the time as one big number between its steppers,
+  /// with the weight and the rating below. While it is held, the
   /// clock grows over all of that with the progress to the target under it.
   /// The number moves and grows from look to look.
   Widget _holdSet(
@@ -4293,7 +4262,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     required double? rpe,
     required bool open,
     required SetMotion motion,
-    required bool hasInstructions,
+    required ({double weight, double? under}) fit,
+    required List<Widget> ending,
+    required Widget outcome,
   }) {
     final lane = row.lane;
     final index = row.index;
@@ -4303,8 +4274,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final hold = identical(row, lane.holdRow) ? lane.hold : null;
     final holding = hold?.isRunning ?? false;
     final t = motion.open;
-    final lit = motion.litAt(0.26);
-    final best = lane.bestAt(index);
     final shown = open || t > 0;
     final hasTime = logged || row.reps.text.isNotEmpty;
     final last = _lastValue(lane, index, _Kind.reps);
@@ -4313,12 +4282,13 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
 
-    // The weight on the folded line: what is logged or typed, or on a
-    // waiting set the one it takes.
-    final typedWeight = parseDecimal(row.weight.text, allowNegative: true);
-    final weight = typedWeight == null
-        ? (logged ? 0.0 : ghost.weight ?? 0.0)
-        : kilogramsFromDisplay(context, typedWeight);
+    final weight = _heldWeight(context, row, ghost, logged: logged);
+    // The time is what the row is about: large text stops here before it
+    // takes the time's room.
+    final result = MediaQuery.withClampedTextScaling(
+      maxScaleFactor: _maxOutcomeScale,
+      child: outcome,
+    );
     final caption = _holdCaption(
       context,
       row,
@@ -4355,7 +4325,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                   hint: row.repsHint,
                   size: size,
                   accent: accents.live,
-                  color: _onFill(context, colors.foreground, lit),
                   enabled: open,
                   onChanged: _onTyped,
                 );
@@ -4384,19 +4353,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                     _fold(
                       1 - t,
                       AlignmentDirectional.centerEnd,
-                      _leaving(
-                        open,
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(end: 12),
-                          child: _badge(
-                            context,
-                            row,
-                            badge,
-                            warmup,
-                            lit: motion.litAt(0.06),
-                          ),
-                        ),
-                      ),
+                      _leaving(open, _setName(context, row, badge, warmup)),
                     ),
                     if (shown) stepper(-1),
                     Expanded(
@@ -4416,34 +4373,34 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                     padding: const EdgeInsetsDirectional.only(
                                       start: 10,
                                     ),
-                                    child: Text(
-                                      addedWeightLabel(context, weight),
-                                      maxLines: 1,
-                                      style: quiet.copyWith(
-                                        color: _onFill(
-                                          context,
-                                          colors.mutedForeground,
-                                          lit,
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: fit.weight,
+                                      ),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          addedWeightLabel(context, weight),
+                                          maxLines: 1,
+                                          style: quiet,
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            if (lit > 0 && best != null)
+                            if (fit.under == null && ending.isNotEmpty)
                               _fold(
-                                lit,
+                                1 - t,
                                 AlignmentDirectional.centerStart,
-                                Padding(
-                                  padding: const EdgeInsetsDirectional.only(
-                                    start: 10,
-                                  ),
-                                  child: Text(
-                                    'was ${personalBestLabel(context, best)}',
-                                    maxLines: 1,
-                                    style: quiet.copyWith(
-                                      color: accents.liveForeground,
-                                    ),
+                                _leaving(
+                                  open,
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      const SizedBox(width: 10),
+                                      ...ending,
+                                    ],
                                   ),
                                 ),
                               ),
@@ -4452,43 +4409,36 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                       ),
                     ),
                     if (shown) stepper(1),
-                    _fold(
-                      1 - t,
-                      AlignmentDirectional.centerStart,
-                      _leaving(
-                        open,
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            if (logged || rpe != null)
-                              _effortCell(
-                                context,
-                                row,
-                                rpe: rpe,
-                                badge: badge,
-                                logged: logged,
-                                lit: motion.litAt(0.77),
-                              ),
-                            const SizedBox(width: 8),
-                            if (logged)
-                              SizedBox(
-                                width: 40,
-                                height: 40,
-                                child: _tick(context, row, badge, motion),
-                              )
-                            else if (hasInstructions)
-                              SizedBox(
-                                width: 40,
-                                height: 40,
-                                child: _instructionsMark(context),
-                              ),
-                          ],
+                    if (fit.under == null)
+                      _fold(
+                        1 - t,
+                        AlignmentDirectional.centerStart,
+                        _leaving(
+                          open,
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 8),
+                            child: result,
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
+              if (fit.under case final start? when t < 1)
+                _opening(
+                  1 - t,
+                  gone: open,
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(start: start),
+                    child: Row(
+                      children: <Widget>[
+                        ...ending,
+                        const SizedBox(width: 8),
+                        Expanded(child: result),
+                      ],
+                    ),
+                  ),
+                ),
               if (shown && h < 1)
                 _opening(
                   t * (1 - h),
@@ -4646,13 +4596,20 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// How the open row at [index] compares with the same set last time, from
   /// what is typed or prefilled, or with the best ever once it is more than
   /// that. Null when there is no such set, when it was of the other kind
-  /// (warm-up against working), or nothing differs.
+  /// (warm-up against working), when nothing differs, or while a value is
+  /// wrong: nobody lifts that.
   SetComparison? _comparison(
     _Lane lane,
     int index,
     SetGhost ghost, {
     required bool warmup,
   }) {
+    final row = lane.rows[index];
+    if (row.hasError ||
+        _cannotLog(row, _Kind.weight) ||
+        _cannotLog(row, _Kind.reps)) {
+      return null;
+    }
     final (:weight, :reps) = _valuesAt(lane, index, ghost);
     if (weight == null || reps == null) return null;
     if (!warmup) {
@@ -4685,31 +4642,138 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
-  /// A label sitting on the open row's outline.
-  Widget _legend(Widget child) => Builder(
-    builder: (context) => Container(
-      height: SetFrame.labelHeight(context),
-      color: context.theme.colors.background,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      // As wide as its words, however much room there is.
-      child: Center(widthFactor: 1, child: child),
-    ),
-  );
-
-  /// [color] on a row filled in for a PR, [lit] of the way.
-  Color _onFill(BuildContext context, Color color, double lit) =>
-      Color.lerp(color, TrackerAccents.of(context).liveForeground, lit)!;
-
-  Widget _times(BuildContext context, {double lit = 0}) => SizedBox(
+  Widget _times(BuildContext context) => SizedBox(
     width: 18,
     child: Text(
       '×',
       textAlign: TextAlign.center,
       style: context.theme.typography.body.xs.copyWith(
-        color: _onFill(context, context.theme.colors.mutedForeground, lit),
+        color: context.theme.colors.mutedForeground,
       ),
     ),
   );
+
+  /// The unit after a folded row's weight. Without a weight to show, its place
+  /// already reads as the unit.
+  Widget _unitMark(BuildContext context, _Row row) {
+    final unit = weightUnitOf(context).symbol;
+    final style = context.theme.typography.body.xs.copyWith(
+      color: context.theme.colors.mutedForeground,
+    );
+    return RepaintBoundary(
+      child: ListenableBuilder(
+        listenable: Listenable.merge([row.weight, row.weightHint]),
+        builder: (context, _) =>
+            row.weight.text.isEmpty && row.weightHint.value == unit
+            ? const SizedBox.shrink()
+            : Padding(
+                // A typed number brings the room its cursor takes.
+                padding: EdgeInsetsDirectional.only(
+                  start: row.weight.text.isEmpty ? 4 : 1,
+                ),
+                child: Text(unit, maxLines: 1, style: style),
+              ),
+      ),
+    );
+  }
+
+  /// How the open set compares, under its numbers.
+  Widget _comparisonLine(BuildContext context, _Row row) {
+    final theme = context.theme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: ValueListenableBuilder(
+        valueListenable: row.comparison,
+        builder: (context, comparison, _) => Text(
+          comparison?.text ?? '',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.typography.body.xs.copyWith(
+            fontWeight: FontWeight.w600,
+            color: comparison?.isAhead ?? false
+                ? TrackerAccents.of(context).live
+                : theme.colors.mutedForeground,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// How the logged set at [index] went against last time, or what a PR beat.
+  /// Null for a warm-up, without a last time, and against a previous block
+  /// scaled for this one, which nobody lifted.
+  SetResult? _resultAt(
+    _Lane lane,
+    int index,
+    List<ActiveSet> sets, {
+    required bool record,
+  }) {
+    if (index >= sets.length || sets[index].isWarmup) return null;
+    final best = lane.bestAt(index);
+    if (record && best != null) {
+      final was = personalBestLabel(context, best);
+      return (
+        text: 'was $was',
+        spoken: 'a PR, your best was $was',
+        isAhead: true,
+      );
+    }
+    final last = lane.lastAt(index);
+    if (last == null ||
+        last.isWarmup ||
+        lane.previous?.carryOverPercent != null) {
+      return null;
+    }
+    final weight = displayWeightOf(context, sets[index].weight);
+    final lastWeight = displayWeightOf(context, last.weight);
+    final unit = weightUnitOf(context).symbol;
+    final short = resultAgainstLast(
+      weight: weight,
+      reps: sets[index].reps,
+      lastWeight: lastWeight,
+      lastReps: last.reps,
+      unit: unit,
+      timed: lane.timed,
+      about: lane.atGym?.converted ?? false,
+    );
+    final spoken = compareWithLast(
+      weight: weight,
+      reps: sets[index].reps,
+      lastWeight: lastWeight,
+      lastReps: last.reps,
+      unit: unit,
+      timed: lane.timed,
+    );
+    return (
+      text: short.text,
+      spoken: spoken?.text ?? 'same as last time',
+      isAhead: short.isAhead,
+    );
+  }
+
+  /// What a waiting [row] says of last time: that its values are last time's,
+  /// or what those were.
+  String? _lastTimeOf(_Row row, List<ActiveSet> sets, SetGhost ghost) {
+    final lane = row.lane;
+    final index = row.index;
+    if (index < sets.length ||
+        lane.lastAt(index) == null ||
+        lane.previous?.carryOverPercent != null) {
+      return null;
+    }
+    final weight = _lastValue(lane, index, _Kind.weight);
+    final reps = _lastValue(lane, index, _Kind.reps);
+    if (!row.hasText &&
+        _lastValue(lane, index, _Kind.weight, ghost: ghost) == null &&
+        _lastValue(lane, index, _Kind.reps, ghost: ghost) == null) {
+      return 'last time';
+    }
+    return weight == null
+        ? 'last $reps'
+        : lane.timed
+        ? 'last $reps, $weight ${weightUnitOf(context).symbol}'
+        : 'last $weight × $reps';
+  }
 
   /// [child] at [factor] of its width, clipped and faded with it: the parts
   /// of a row that come and go as it opens or folds.
@@ -4732,8 +4796,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   );
 
   /// The [kind] value of the row at [index], [motion] of the way from its folded
-  /// look (the number alone, last time's under a waiting one when the
-  /// placeholder is not it already) to its open one (outlined and bigger, last time's value
+  /// look (the number alone) to its open one (outlined and bigger, last time's value
   /// or the unit under it, and with the phone keyboard, steppers on either
   /// side). It is one field throughout, so the number moves into place
   /// instead of being swapped, and keeps its focus.
@@ -4760,7 +4823,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final large = looks.open;
 
     final style = _lastStyle(context);
-    Widget line(String text, [Color? color]) => kept.part(
+    Widget line(String text) => kept.part(
       ('caption', kind, text),
       const [],
       () => RepaintBoundary(
@@ -4768,18 +4831,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           text,
           textAlign: TextAlign.center,
           maxLines: 1,
-          style: color == null ? style : style.copyWith(color: color),
+          style: style,
         ),
       ),
     );
-    // A logged set is done with last time's values, and a waiting row's
-    // placeholder usually shows them already.
-    final folded = logged ? null : _lastValue(lane, index, kind, ghost: ghost);
     final last = _lastValue(lane, index, kind);
     final opened = last == null
         ? (kind == _Kind.weight ? weightUnitOf(context).symbol : 'reps')
         : 'last $last';
-    final best = lane.bestAt(index);
 
     Widget? stepper(int direction) => bare || !large
         ? null
@@ -4805,44 +4864,23 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             : bare && row.focusOf(kind).hasFocus
             ? accents.live
             : colors.border,
-        lit: kind == _Kind.weight ? 0.26 : 0.56,
         field: kept.part(
           ('field', kind),
           [large],
           () => RepaintBoundary(
-            child: SetMotionPart(
-              motion: motion,
-              from: (motion) => [
-                motion.litAt(kind == _Kind.weight ? 0.26 : 0.56),
-              ],
-              builder: (context) => _valueField(
-                context,
-                row,
-                kind,
-                large: large,
-                lit: motion.litAt(kind == _Kind.weight ? 0.26 : 0.56),
-              ),
-            ),
+            child: _valueField(context, row, kind, large: large),
           ),
         ),
         less: stepper(-1),
         more: stepper(1),
-        folded: folded != null && looks.folded ? line(folded) : null,
         opened: large ? line(opened) : null,
-        // A PR names the weight it beat, where last time's stood.
-        record: kind == _Kind.weight && best != null && looks.record
-            ? line(
-                'was ${personalBestLabel(context, best, symbol: false)}',
-                accents.liveForeground,
-              )
-            : null,
         error: _errorLine(context, error),
       ),
     );
   }
 
   /// How big a set's numbers are, in the folded row and in the open one.
-  double get _foldedSize => context.theme.typography.body.sm.fontSize ?? 14;
+  double get _foldedSize => context.theme.typography.body.md.fontSize ?? 16;
   static const _openSize = 22.0;
 
   Widget _stepButton(_Row row, _Kind kind, int direction) => StepButton(
@@ -4865,7 +4903,6 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     _Row row,
     _Kind kind, {
     required bool large,
-    required double lit,
   }) {
     final theme = context.theme;
     final accents = TrackerAccents.of(context);
@@ -4881,11 +4918,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final textStyle =
         (large
                 ? theme.typography.body.xl.copyWith(fontSize: openSize)
-                : theme.typography.body.sm)
+                : theme.typography.body.md)
             .copyWith(
               fontWeight: large ? FontWeight.w700 : FontWeight.w600,
               height: 1.15,
-              color: _onFill(context, theme.colors.foreground, lit),
+              color: theme.colors.foreground,
               fontFeatures: const [FontFeature.tabularFigures()],
             );
     // On the Material style the field puts its own text on.
@@ -4905,10 +4942,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
     final entryMode = _entryModeOf(row.lane);
     final keypad = entryMode.usesKeypad;
-    final hint = ValueListenableBuilder(
-      valueListenable: row.hintOf(kind),
-      builder: (context, hint, _) =>
-          Text(hint, textAlign: TextAlign.center, style: hintStyle),
+    // Nothing under a number: the folded row is as wide as what it holds.
+    final hint = ListenableBuilder(
+      listenable: Listenable.merge([row.hintOf(kind), controller]),
+      builder: (context, _) => Text(
+        controller.text.isEmpty ? row.hintOf(kind).value : '',
+        textAlign: TextAlign.center,
+        style: hintStyle,
+      ),
     );
     final field = FieldRoom(
       keypad: keypad
@@ -4972,99 +5013,40 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
-  Widget _badge(
-    BuildContext context,
-    _Row row,
-    String label,
-    bool warmup, {
-    double lit = 0,
-  }) {
+  /// The room a folded row's name takes, the same in every row.
+  double _nameWidth(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(56) + 8;
+
+  /// What a folded row's set is called: "Set 2", "Warm-up". A tap switches it.
+  Widget _setName(BuildContext context, _Row row, String badge, bool warmup) {
     final theme = context.theme;
-    final onFill = TrackerAccents.of(context).liveForeground;
     return Semantics(
       button: true,
       label: _spoken(
         row,
         warmup
             ? 'Warm-up set, tap for a working set'
-            : 'Set $label, tap for a warm-up',
+            : 'Set $badge, tap for a warm-up',
       ),
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => _toggleWarmup(row),
         child: SizedBox(
-          width: 28,
+          width: _nameWidth(context),
           height: 40,
-          child: Center(
-            child: Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Color.lerp(
-                  theme.colors.muted,
-                  onFill.withValues(alpha: 0.18),
-                  lit,
-                ),
-              ),
-              child: Text(
-                label,
-                style: theme.typography.body.xs.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: _onFill(
-                    context,
-                    warmup
-                        ? theme.colors.mutedForeground
-                        : theme.colors.foreground,
-                    lit,
-                  ),
-                ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              warmup ? 'Warm-up' : 'Set $badge',
+              maxLines: 1,
+              style: theme.typography.body.xs.copyWith(
+                color: theme.colors.mutedForeground,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  /// The mark of a logged set, which grows in as it is logged.
-  Widget _tick(
-    BuildContext context,
-    _Row row,
-    String badge,
-    SetMotion motion,
-  ) => SetTick(
-    motion: motion,
-    child: SetMotionPart(
-      motion: motion,
-      from: (motion) => [motion.litAt(0.9)],
-      builder: (context) =>
-          _loggedMark(context, row, badge, lit: motion.litAt(0.9)),
-    ),
-  );
-
-  /// A logged set's tick, or PR. Only the dock logs, so a stray tap on a
-  /// waiting row never saves it.
-  Widget _loggedMark(
-    BuildContext context,
-    _Row row,
-    String label, {
-    required double lit,
-  }) {
-    final best = row.lane.bestAt(row.index);
-    final logged = _spoken(
-      row,
-      label == 'W' ? 'Warm-up logged' : 'Set $label logged',
-    );
-    return Semantics(
-      label: lit == 0 || best == null
-          ? logged
-          : '$logged, a PR, your best was ${personalBestLabel(context, best)}',
-      excludeSemantics: true,
-      child: Center(
-        child: LoggedMark(size: 28, record: lit, lit: lit),
       ),
     );
   }
@@ -5273,94 +5255,3 @@ bool _sameKg(double stored, double committed) =>
     (stored - committed).abs() < 1e-9;
 
 double _lerp(double a, double b, double t) => a + (b - a) * t;
-
-/// How far from a set row's leading edge the middle of its badge is: the
-/// thread through a superset's round runs there.
-const _threadX = 23.0;
-
-void _paintThread(Canvas canvas, Color color, double from, double to) {
-  if (to <= from) return;
-  canvas.drawRect(
-    Rect.fromLTRB(_threadX - 1, from, _threadX + 1, to),
-    Paint()..color = color,
-  );
-}
-
-/// The thread through a superset's round on one of its rows: from the top
-/// edge to the badge, and from the badge on down. On an open row, which has
-/// no badge, it meets the outline.
-class _ThreadPainter extends CustomPainter {
-  _ThreadPainter({
-    required this.motion,
-    required this.color,
-    required this.lit,
-    required this.labelRoom,
-    required this.above,
-    required this.below,
-  }) : super(repaint: motion);
-
-  final SetMotion motion;
-
-  /// How far an open row's labels stand out over its outline.
-  final double labelRoom;
-
-  /// On the page, and on a row filled in for a PR.
-  final Color color;
-  final Color lit;
-  final bool above;
-  final bool below;
-
-  /// Where a folded row's badge starts and ends.
-  static const _badgeTop = 14.0;
-  static const _badgeBottom = 42.0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final open = motion.open;
-    final color = Color.lerp(this.color, lit, motion.litAt(0.06))!;
-    if (above) {
-      _paintThread(canvas, color, 0, _lerp(_badgeTop, labelRoom, open));
-    }
-    if (below) {
-      _paintThread(
-        canvas,
-        color,
-        // The outline ends above the comparison's midline.
-        _lerp(
-          _badgeBottom,
-          size.height - labelRoom * open * motion.compare,
-          open,
-        ),
-        size.height,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ThreadPainter old) =>
-      !identical(motion, old.motion) ||
-      color != old.color ||
-      lit != old.lit ||
-      labelRoom != old.labelRoom ||
-      above != old.above ||
-      below != old.below;
-}
-
-/// The thread through the gap under a row: behind the row, so a swipe slides
-/// the row and not the gap.
-class _ThreadGapPainter extends CustomPainter {
-  const _ThreadGapPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) => _paintThread(
-    canvas,
-    color,
-    size.height - _ExerciseBodyState._rowGap,
-    size.height,
-  );
-
-  @override
-  bool shouldRepaint(_ThreadGapPainter old) => color != old.color;
-}

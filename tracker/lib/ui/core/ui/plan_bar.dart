@@ -48,18 +48,24 @@ class PlanBar extends StatelessWidget {
   /// How thick it is drawn: thicker where the bar is what the screen shows.
   final double height;
 
+  /// How strongly a segment's track shows: waiting, and being done.
+  static const waiting = 0.12;
+  static const current = 0.4;
+
+  /// The track of a segment, [strength] of the way to the muted ink. Stronger
+  /// than the muted fill: before a workout the whole bar is empty, and its
+  /// shape is the point.
+  static Color track(FColors colors, double strength) => Color.alphaBlend(
+    colors.mutedForeground.withValues(alpha: strength),
+    colors.muted,
+  );
+
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final fill = ink
         ? colors.foreground.withValues(alpha: 0.8)
         : TrackerAccents.of(context).live;
-    // Stronger than the muted fill: before a workout the whole bar is
-    // empty, and its shape is the point.
-    Color track(double strength) => Color.alphaBlend(
-      colors.mutedForeground.withValues(alpha: strength),
-      colors.muted,
-    );
     final changes = Motion.of(context, Motion.state);
     final round = Radius.circular(height / 2);
     BorderRadius cornersOf(int i) => BorderRadius.horizontal(
@@ -82,11 +88,15 @@ class PlanBar extends StatelessWidget {
                   // A live bar fills as a set is logged, on the same clock
                   // as the set's tick; a finished one is drawn as it is.
                   child: TweenAnimationBuilder<double>(
-                    tween: Tween<double>(end: segment.isCurrent ? 0.4 : 0.12),
+                    tween: Tween<double>(
+                      end: segment.isCurrent ? current : waiting,
+                    ),
                     duration: ink ? Duration.zero : changes,
                     curve: Motion.enter,
-                    builder: (context, strength, child) =>
-                        ColoredBox(color: track(strength), child: child),
+                    builder: (context, strength, child) => ColoredBox(
+                      color: track(colors, strength),
+                      child: child,
+                    ),
                     child: TweenAnimationBuilder<double>(
                       tween: Tween<double>(
                         end: segment.progress.clamp(0.0, 1.0),
