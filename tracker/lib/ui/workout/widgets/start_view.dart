@@ -1105,18 +1105,18 @@ class _GymLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final style = theme.typography.body.xs.copyWith(
+    final style = theme.typography.body.sm.copyWith(
       fontWeight: FontWeight.w600,
     );
     return FTappable(
       semanticsLabel: 'Gym: $name. Change gym',
       onPress: onPress,
-      child: SizedBox(
-        height: 40,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           children: <Widget>[
-            const Icon(FLucideIcons.mapPin, size: 15),
-            const SizedBox(width: 6),
+            const Icon(FLucideIcons.mapPin, size: 18),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(
                 name,
