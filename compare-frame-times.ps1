@@ -49,12 +49,23 @@ param(
     # Processors the emulator may use while measuring. Windows otherwise moves
     # it to the slow cores of a hybrid CPU as it likes, which changes every
     # number several times over. The default is the fast cores of an i7-13700K.
+    # macOS chooses the cores itself, so this does nothing there.
     [long]$Cores = 0xFFFF
 )
 
 $ErrorActionPreference = 'Stop'
 # A native command that fails is read from its exit code, below.
 $PSNativeCommandUseErrorActionPreference = $false
+
+# Android Studio installs adb without putting it on the PATH.
+if (-not (Get-Command adb -ErrorAction Ignore)) {
+    $sdk = $env:ANDROID_HOME ? $env:ANDROID_HOME :
+    $IsMacOS ? "$HOME/Library/Android/sdk" :
+    $IsWindows ? "$env:LOCALAPPDATA/Android/Sdk" : "$HOME/Android/Sdk"
+    $tools = Join-Path $sdk 'platform-tools'
+    if (-not (Test-Path $tools)) { throw "adb is not on the PATH, and there is no $tools" }
+    $env:PATH += [IO.Path]::PathSeparator + $tools
+}
 
 $root = $PSScriptRoot
 $out = Join-Path $root 'tracker/build/frame_times'
@@ -152,6 +163,8 @@ function Build-Copy([string]$Name, [string]$Tree) {
 }
 
 function Set-EmulatorCores([long]$Mask) {
+    # .NET throws on macOS, which has no way to pin a process.
+    if ($IsMacOS) { return }
     foreach ($process in Get-Process 'qemu-system-*' -ErrorAction Ignore) {
         $process.ProcessorAffinity = [IntPtr]$Mask
     }
