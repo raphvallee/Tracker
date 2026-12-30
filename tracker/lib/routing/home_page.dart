@@ -291,8 +291,8 @@ class _TabBar extends StatelessWidget {
                 const FBottomNavigationBarItem(
                   key: ValueKey('feed-tab'),
                   icon: TabGlowIcon(index: 0, child: Icon(FLucideIcons.house)),
-                  label: _TabLabel(Text('Feed')),
-                  semanticsLabel: 'Feed',
+                  label: _TabLabel(Text('Home')),
+                  semanticsLabel: 'Home',
                 ),
                 const FBottomNavigationBarItem(
                   key: ValueKey('history-tab'),

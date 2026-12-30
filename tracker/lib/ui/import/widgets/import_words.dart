@@ -21,11 +21,6 @@ IconData iconOf(ImportKind kind) => switch (kind) {
   ImportKind.workout => FLucideIcons.calendarDays,
 };
 
-/// "a", "a and b", "a, b and c".
-String listed(List<String> items) => items.length < 2
-    ? items.join()
-    : '${items.sublist(0, items.length - 1).join(', ')} and ${items.last}';
-
 /// The file's side in a table's head.
 String theirSide({required bool shared}) => shared ? 'Shared' : 'Backup';
 

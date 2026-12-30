@@ -33,7 +33,7 @@ String dayLabel(DateTime date, DateTimeFormat format, {DateTime? now}) {
   final days = calendarDaysBetween(date, today);
   if (days <= 0) return 'today';
   if (days == 1) return 'yesterday';
-  if (days < 7) return _weekdays[date.weekday - 1];
+  if (days < 7) return weekdayName(date);
   return dayMonthYearLabel(date, format, now: today);
 }
 
@@ -75,6 +75,9 @@ const _monthNames = [
 ];
 
 String _twoDigits(int value) => value.toString().padLeft(2, '0');
+
+/// "Monday".
+String weekdayName(DateTime date) => _weekdays[date.weekday - 1];
 
 /// "Mon".
 String weekdayLabel(DateTime date) => _shortWeekdays[date.weekday - 1];

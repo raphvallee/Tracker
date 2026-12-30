@@ -132,7 +132,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
       title: 'Delete graph?',
       message:
           '${_data.nameOf(config)} · '
-          '${graphMetricLabel(shown.metric, assisted: _data.isAssisted(shown.exerciseId, shown.variantId))} leaves the Feed. You can add it '
+          '${graphMetricLabel(shown.metric, assisted: _data.isAssisted(shown.exerciseId, shown.variantId))} leaves Home. You can add it '
           'again with Add graph.',
       confirmLabel: 'Delete graph',
       cancelLabel: 'Keep graph',

@@ -122,3 +122,8 @@ String formatDecimal(double value) {
 }
 
 String plural(String noun, int n) => n == 1 ? '1 $noun' : '$n ${noun}s';
+
+/// "a", "a and b", "a, b and c", with [last] for the "and".
+String listed(List<String> items, {String last = 'and'}) => items.length < 2
+    ? items.join()
+    : '${items.sublist(0, items.length - 1).join(', ')} $last ${items.last}';

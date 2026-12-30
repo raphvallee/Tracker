@@ -35,3 +35,4 @@ After each launch the script reads a control, a box sliding on an empty page, an
 | The PC was busy | Run it again when nothing else runs |
 | Something shows or records the emulator's screen. T3 Code's Device panel does, and took the control from 2 to 5 ms | Measure on another emulator, with `-Device` |
 | The emulator has run for hours | Restart it |
+| The emulator runs without a window (`-no-window`): single frames took up to 15 ms on an idle PC | Start it with its window, and leave that open |

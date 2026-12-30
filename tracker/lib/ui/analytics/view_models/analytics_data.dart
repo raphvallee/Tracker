@@ -57,15 +57,16 @@ class AnalyticsData {
     for (final gym in gyms) gym.id: gym.name,
   };
 
-  late final Map<int, Exercise> _exercises = {
+  /// [exercises] by id.
+  late final Map<int, Exercise> byId = {
     for (final exercise in exercises) exercise.id: exercise,
   };
 
-  String exerciseName(int id) => _exercises[id]?.title ?? unknownExerciseName;
+  String exerciseName(int id) => byId[id]?.title ?? unknownExerciseName;
 
   /// The name of the variant [config] shows, when its exercise has several.
   String? variantName(GraphConfig config) =>
-      (_exercises[config.exerciseId]?.variants.length ?? 0) < 2
+      (byId[config.exerciseId]?.variants.length ?? 0) < 2
       ? null
       : _variantOf(config)?.name;
 
@@ -76,7 +77,7 @@ class AnalyticsData {
   /// The variant [config] shows: its own, else the one done most, as weights
   /// of two never share a line. Null for an exercise without any.
   ExerciseVariant? _variantOf(GraphConfig config) {
-    final exercise = _exercises[config.exerciseId];
+    final exercise = byId[config.exerciseId];
     if (exercise == null || !convertsAcrossGyms(exercise)) return null;
     return variantById(exercise, config.variantId) ??
         variantById(
@@ -91,7 +92,7 @@ class AnalyticsData {
 
   /// The sessions a graph of [exerciseId]'s [variantId] is drawn from.
   List<WorkoutSession> _sessionsOf(int? exerciseId, int? variantId) {
-    final exercise = _exercises[exerciseId];
+    final exercise = byId[exerciseId];
     return exercise == null || variantId == null
         ? sessions
         : _variantSessions[(exercise.id, variantId)] ??= sessionsOfVariant(
@@ -118,7 +119,7 @@ class AnalyticsData {
           ))
           .contains(exerciseId);
 
-  bool hasExercise(int id) => _exercises.containsKey(id);
+  bool hasExercise(int id) => byId.containsKey(id);
 
   /// [config] with a measure its exercise can show, on the variant it does.
   GraphConfig fitting(GraphConfig config) {
