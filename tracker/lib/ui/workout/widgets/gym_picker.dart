@@ -5,6 +5,7 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
@@ -346,13 +347,11 @@ class _EditGymSheetState extends State<EditGymSheet> {
                       for (final exercise in missing)
                         FItem(
                           title: Text(exercise.title),
-                          suffix: FButton(
-                            variant: .outline,
-                            size: .sm,
-                            mainAxisSize: .min,
+                          suffix: AppButton.secondary(
+                            small: true,
+                            label: 'Put back',
                             onPress: () =>
                                 setState(() => _putBack.add(exercise.id)),
-                            child: const Text('Put back'),
                           ),
                         ),
                     ],

@@ -26,6 +26,7 @@ import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
@@ -1796,7 +1797,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                     () => CustomAppBar(
                       context,
                       title: 'Edit workout',
-                      trailing: _menu(),
+                      actions: [_menu()],
                     ),
                   ),
                   SliverToBoxAdapter(
@@ -1834,7 +1835,9 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                               child: _kept.part(
                                 'add exercise',
                                 const [],
-                                () => _AddButton(
+                                () => AppButton.quiet(
+                                  small: true,
+                                  prefix: FLucideIcons.plus,
                                   label: 'Add exercise',
                                   onPress: _addExercise,
                                 ),
@@ -1883,7 +1886,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     );
   }
 
-  Widget _menu() => AppMenu(
+  TitleBarAction _menu() => .menu(
     tooltip: 'Workout options',
     actions: [
       MenuAction.destructive(label: 'Delete workout', onPress: _delete),
@@ -2019,7 +2022,9 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           child: _kept.part(
             ('add set', exerciseId),
             const [],
-            () => _AddButton(
+            () => AppButton.quiet(
+              small: true,
+              prefix: FLucideIcons.plus,
               label: 'Add set',
               onPress: () {
                 _closeRow();
@@ -2712,24 +2717,6 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   }
 }
 
-/// A quiet button that adds something: a set, an exercise.
-class _AddButton extends StatelessWidget {
-  const _AddButton({required this.label, required this.onPress});
-
-  final String label;
-  final VoidCallback onPress;
-
-  @override
-  Widget build(BuildContext context) => FButton(
-    variant: .ghost,
-    size: .sm,
-    mainAxisSize: .min,
-    onPress: onPress,
-    prefix: const Icon(FLucideIcons.plus),
-    child: Text(label),
-  );
-}
-
 /// The unsaved edits: how many, Undo for the last one, and Discard or Save,
 /// in the unsaved accent.
 class _SaveBar extends StatelessWidget {
@@ -2785,12 +2772,10 @@ class _SaveBar extends StatelessWidget {
                         size: .sm,
                         onPress: busy ? null : onUndo,
                       )
-                    : FButton(
-                        variant: .outline,
-                        size: .sm,
-                        mainAxisSize: .min,
+                    : AppButton.secondary(
+                        small: true,
+                        label: 'Undo',
                         onPress: busy ? null : onUndo,
-                        child: const Text('Undo'),
                       ),
               ),
               DestructiveButton.quiet(
@@ -2800,11 +2785,10 @@ class _SaveBar extends StatelessWidget {
                 onPress: busy ? null : onDiscard,
               ),
               const SizedBox(width: 6),
-              FButton(
-                size: .sm,
-                mainAxisSize: .min,
+              AppButton(
+                small: true,
+                label: 'Save',
                 onPress: busy ? null : onSave,
-                child: const Text('Save'),
               ),
             ],
           ),

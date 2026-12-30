@@ -371,6 +371,8 @@ class _BackToThisMonth extends StatelessWidget {
                     excludeSemantics: true,
                     label: 'This month',
                     onTap: onPress,
+                    // Two icons and no word, which AppButton does not draw.
+                    // ignore: tracker_lints/raw_button
                     child: FButton(
                       variant: .outline,
                       size: .sm,

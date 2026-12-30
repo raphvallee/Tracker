@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/services/history_filter.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/day_sheet.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
@@ -205,15 +206,13 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
       child: SheetSurface(
         scrollable: true,
         controller: _scroll,
-        footer: FButton(
+        footer: AppButton(
+          label: _count == 0
+              ? 'No workouts match'
+              : 'Show ${_count == 1 ? '1 workout' : '$_count workouts'}',
           onPress: _count == 0
               ? null
               : () => Navigator.of(context).pop(_filter),
-          child: Text(
-            _count == 0
-                ? 'No workouts match'
-                : 'Show ${_count == 1 ? '1 workout' : '$_count workouts'}',
-          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -228,14 +227,12 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                     ),
                   ),
                 ),
-                FButton(
-                  variant: .ghost,
-                  size: .sm,
-                  mainAxisSize: .min,
+                AppButton.quiet(
+                  small: true,
+                  label: 'Reset',
                   onPress: _filter.isEmpty
                       ? null
                       : () => _set(HistoryFilter.none),
-                  child: const Text('Reset'),
                 ),
               ],
             ),
@@ -504,17 +501,13 @@ class _HistoryFilterSheetState extends State<HistoryFilterSheet> {
                             ),
                           ),
                         if (hidden > 0 || _allExercises)
-                          FButton(
-                            variant: .ghost,
-                            size: .sm,
-                            mainAxisSize: .min,
+                          AppButton.quiet(
+                            small: true,
+                            label: _allExercises
+                                ? 'Show fewer'
+                                : 'Show $hidden more',
                             onPress: () =>
                                 setState(() => _allExercises = !_allExercises),
-                            child: Text(
-                              _allExercises
-                                  ? 'Show fewer'
-                                  : 'Show $hidden more',
-                            ),
                           ),
                       ],
                     ),

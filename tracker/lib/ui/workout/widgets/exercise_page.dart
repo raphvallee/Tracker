@@ -27,6 +27,7 @@ import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
@@ -37,7 +38,6 @@ import 'package:tracker/ui/core/ui/effort_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_strip.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/hold_entry.dart';
-import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/notice_strip.dart';
@@ -2619,13 +2619,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       context,
       title: _isSuperset ? 'Superset' : lane.name,
       scrollTitle: true,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (lane.canSwap) _swapButton(context, lane),
-          _menu(lane),
-        ],
-      ),
+      actions: [if (lane.canSwap) _swapAction(lane), _menu(lane)],
     ),
   );
 
@@ -2675,12 +2669,10 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         alignment: Alignment.centerLeft,
         child: Padding(
           padding: const EdgeInsets.only(left: 8),
-          child: FButton(
-            variant: .ghost,
-            mainAxisSize: .min,
+          child: AppButton.quiet(
+            prefix: FLucideIcons.plus,
+            label: 'Add set',
             onPress: () => _addRow(lane),
-            prefix: const Icon(FLucideIcons.plus),
-            child: const Text('Add set'),
           ),
         ),
       ),
@@ -2771,7 +2763,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
 
   /// Swaps the exercise. Where the workout's gym is known, a small menu
   /// first asks why: it is taken, or this gym does not have it.
-  Widget _swapButton(BuildContext context, _Lane lane) {
+  TitleBarAction _swapAction(_Lane lane) {
     final gym = lane.atGym?.gym;
     final once = lane.entry.exercise.pattern != null
         ? 'Choose another exercise'
@@ -2779,13 +2771,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     // Two exercises on the page: say which one.
     final which = _isSuperset ? 'Swap ${lane.name}' : once;
     if (gym == null || lane.missing) {
-      return AppIconButton(
-        icon: swapIcon,
-        tooltip: which,
-        onPress: () => _swap(lane),
-      );
+      return .icon(swapIcon, tooltip: which, onPress: () => _swap(lane));
     }
-    return AppMenu(
+    return .menu(
       icon: swapIcon,
       tooltip: 'Swap exercise',
       maxWidth: _isSuperset ? _namingMenuWidth : null,
@@ -2800,9 +2788,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     );
   }
 
-  Widget _menu(_Lane lane) {
+  TitleBarAction _menu(_Lane lane) {
     final gym = lane.atGym?.gym;
-    return AppMenu(
+    return .menu(
       tooltip: 'Exercise options',
       maxWidth: _isSuperset ? _namingMenuWidth : null,
       actions: [

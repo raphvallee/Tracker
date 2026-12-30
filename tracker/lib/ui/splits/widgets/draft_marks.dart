@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/draft_tag.dart';
 import 'package:tracker/ui/core/ui/draft_undo.dart';
 
@@ -143,13 +144,7 @@ class RemovedRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          FButton(
-            variant: .ghost,
-            size: .sm,
-            mainAxisSize: .min,
-            onPress: onRestore,
-            child: const Text('Restore'),
-          ),
+          AppButton.quiet(small: true, label: 'Restore', onPress: onRestore),
         ],
       ),
     );

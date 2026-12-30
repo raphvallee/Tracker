@@ -299,7 +299,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
         CustomAppBar(
           context,
           title: exercise.title,
-          actionButton: (title: 'Edit', onPressed: _edit),
+          actions: [.text('Edit', onPress: _edit)],
         ),
         SliverToBoxAdapter(
           child: Padding(

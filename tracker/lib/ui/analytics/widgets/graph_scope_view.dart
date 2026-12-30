@@ -6,6 +6,7 @@ import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -75,13 +76,11 @@ class GraphScopeMenu extends StatelessWidget {
     ],
     builder: (_, controller, _) => Semantics(
       label: 'Workouts shown',
-      child: FButton(
-        variant: .outline,
-        size: .sm,
-        mainAxisSize: MainAxisSize.min,
-        suffix: const Icon(FLucideIcons.chevronDown),
+      child: AppButton.secondary(
+        small: true,
+        suffix: FLucideIcons.chevronDown,
+        label: graphScopeLabel(value),
         onPress: controller.toggle,
-        child: Text(graphScopeLabel(value)),
       ),
     ),
   );

@@ -69,6 +69,7 @@ class _DestructiveLabelVisitor extends SimpleAstVisitor<void> {
   static const _pressed = {
     'MenuAction': {'label'},
     'AccentButton': {'label'},
+    'AppButton': {'label'},
     'FButton': {'child'},
     'FItem': {'title'},
     'FTile': {'title'},

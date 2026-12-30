@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
@@ -219,28 +220,16 @@ class MissingExerciseRow extends StatelessWidget {
           if (onReplace case final replace?)
             Padding(
               padding: const EdgeInsets.only(left: 8),
-              child: _RowButton(label: 'Swap', onPress: replace),
+              child: AppButton.secondary(
+                small: true,
+                label: 'Swap',
+                onPress: replace,
+              ),
             ),
         ],
       ),
     );
   }
-}
-
-class _RowButton extends StatelessWidget {
-  const _RowButton({required this.label, required this.onPress});
-
-  final String label;
-  final VoidCallback onPress;
-
-  @override
-  Widget build(BuildContext context) => FButton(
-    variant: .outline,
-    size: .sm,
-    mainAxisSize: .min,
-    onPress: onPress,
-    child: Text(label),
-  );
 }
 
 class _Dashed extends StatelessWidget {

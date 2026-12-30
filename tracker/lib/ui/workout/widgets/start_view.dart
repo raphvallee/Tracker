@@ -18,6 +18,7 @@ import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
@@ -1166,10 +1167,9 @@ class _NoDays extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            FButton(
-              variant: .outline,
+            AppButton.secondary(
+              label: 'Add days in Splits',
               onPress: () => HomePageSingleton().changeTab(TabName.splits),
-              child: const Text('Add days in Splits'),
             ),
           ],
         ),
@@ -1222,13 +1222,12 @@ class _FirstRun extends StatelessWidget {
                   style: theme.typography.body.xs.copyWith(color: muted),
                 ),
                 const SizedBox(height: 14),
-                FButton(
-                  variant: .outline,
+                AppButton.secondary(
+                  label: 'Plan a split',
                   onPress: () {
                     HomePageSingleton().changeTab(TabName.splits);
                     showNewSplitSheet(context);
                   },
-                  child: const Text('Plan a split'),
                 ),
               ],
             ),

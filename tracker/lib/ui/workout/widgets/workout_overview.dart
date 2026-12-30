@@ -14,6 +14,7 @@ import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
+import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -350,12 +351,10 @@ class _Header extends StatelessWidget {
                     ),
                     // Used once per workout: quiet here, and the dock turns
                     // into Finish when the plan is done.
-                    FButton(
-                      variant: .outline,
-                      size: .sm,
-                      mainAxisSize: .min,
+                    AppButton.secondary(
+                      small: true,
+                      label: 'Finish',
                       onPress: () => _finish(context),
-                      child: const Text('Finish'),
                     ),
                     _menu(context),
                   ],
@@ -1138,12 +1137,10 @@ class _AddExerciseRow extends StatelessWidget {
       padding: const EdgeInsets.only(top: 8),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: FButton(
-          variant: .ghost,
-          mainAxisSize: .min,
+        child: AppButton.quiet(
+          prefix: FLucideIcons.plus,
+          label: 'Add exercise',
           onPress: onPress,
-          prefix: const Icon(FLucideIcons.plus),
-          child: const Flexible(child: ShrinkingText('Add exercise')),
         ),
       ),
     );

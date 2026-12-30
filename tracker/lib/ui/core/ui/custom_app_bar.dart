@@ -1,7 +1,82 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/app_menu.dart';
+import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/swipeable_text.dart';
+
+/// Something to do in a page's title bar. A page says what it is and the bar
+/// draws it, so no page can have a button there that looks its own way.
+sealed class TitleBarAction {
+  const TitleBarAction();
+
+  /// The page's action in words, like "Edit" or "New".
+  const factory TitleBarAction.text(
+    String label, {
+    required VoidCallback onPress,
+  }) = _TextAction;
+
+  const factory TitleBarAction.icon(
+    IconData icon, {
+    required String tooltip,
+    required VoidCallback onPress,
+  }) = _IconAction;
+
+  /// An options menu, drawn as an [AppMenu].
+  const factory TitleBarAction.menu({
+    required String tooltip,
+    required List<MenuAction> actions,
+    IconData icon,
+    double? maxWidth,
+  }) = _MenuAction;
+
+  Widget _build();
+}
+
+class _TextAction extends TitleBarAction {
+  const _TextAction(this.label, {required this.onPress});
+
+  final String label;
+  final VoidCallback onPress;
+
+  @override
+  Widget _build() =>
+      FButton(variant: .ghost, onPress: onPress, child: Text(label));
+}
+
+class _IconAction extends TitleBarAction {
+  const _IconAction(this.icon, {required this.tooltip, required this.onPress});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPress;
+
+  @override
+  Widget _build() =>
+      AppIconButton(icon: icon, tooltip: tooltip, onPress: onPress);
+}
+
+class _MenuAction extends TitleBarAction {
+  const _MenuAction({
+    required this.tooltip,
+    required this.actions,
+    this.icon = FLucideIcons.ellipsis,
+    this.maxWidth,
+  });
+
+  final String tooltip;
+  final List<MenuAction> actions;
+  final IconData icon;
+  final double? maxWidth;
+
+  @override
+  Widget _build() => AppMenu(
+    tooltip: tooltip,
+    actions: actions,
+    icon: icon,
+    maxWidth: maxWidth,
+  );
+}
 
 class CustomAppBar extends StatelessWidget {
   const CustomAppBar(
@@ -9,8 +84,7 @@ class CustomAppBar extends StatelessWidget {
     super.key,
     required this.title,
     this.scrollTitle = false,
-    this.actionButton,
-    this.trailing,
+    this.actions = const [],
   });
 
   final String title;
@@ -19,12 +93,7 @@ class CustomAppBar extends StatelessWidget {
   /// cut short.
   final bool scrollTitle;
 
-  /// The page's action in words, like "Edit" or "New".
-  final ({String title, VoidCallback onPressed})? actionButton;
-
-  /// Shown after [actionButton]: an `AppIconButton`, an `AppMenu`, or a row of
-  /// them. A button in words is an [actionButton], never one built here.
-  final Widget? trailing;
+  final List<TitleBarAction> actions;
 
   @override
   Widget build(BuildContext context) {
@@ -48,15 +117,7 @@ class CustomAppBar extends StatelessWidget {
                   child: const Icon(FLucideIcons.chevronLeft),
                 ),
             ],
-            suffixes: [
-              if (actionButton != null)
-                FButton(
-                  variant: .ghost,
-                  onPress: actionButton!.onPressed,
-                  child: Text(actionButton!.title),
-                ),
-              ?trailing,
-            ],
+            suffixes: [for (final action in actions) action._build()],
           ),
         ),
       ),

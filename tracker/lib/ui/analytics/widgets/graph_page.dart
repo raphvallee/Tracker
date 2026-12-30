@@ -210,7 +210,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
         CustomAppBar(
           context,
           title: _data.exerciseName(config.exerciseId),
-          trailing: _menu(config),
+          actions: [_menu(config)],
         ),
         SliverToBoxAdapter(
           child: Padding(
@@ -451,7 +451,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
     );
   }
 
-  Widget _menu(GraphConfig config) => AppMenu(
+  TitleBarAction _menu(GraphConfig config) => .menu(
     tooltip: 'Graph options',
     actions: [
       MenuAction(

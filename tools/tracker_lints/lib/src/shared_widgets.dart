@@ -1,7 +1,6 @@
 import 'package:analyzer/analysis_rule/rule_visitor_registry.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
-import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/error/error.dart';
 import 'package:tracker_lints/src/ui_rule.dart';
 
@@ -36,86 +35,49 @@ class _PopoverMenuVisitor extends SimpleAstVisitor<void> {
   }
 }
 
-/// Every button in a page's title bar looks the same: the bar draws the one in
-/// words, and icons are an `AppIconButton` or an `AppMenu`.
-class RawTitleBarButton extends UiRule {
-  RawTitleBarButton()
+/// How a button looks follows from what it is for, which only the shared ones
+/// know: picked by hand, the same action looked different from page to page.
+class RawButton extends UiRule {
+  RawButton()
     : super(
         const LintCode(
-          'raw_title_bar_button',
-          'A title bar has no FButton of its own.',
+          'raw_button',
+          'Buttons are shared widgets, not {0}.',
           correctionMessage:
-              "Use CustomAppBar's actionButton for words, and AppIconButton or "
-              'AppMenu in trailing for icons (ui/core/ui/custom_app_bar.dart).',
+              'Use AppButton, .secondary or .quiet for words '
+              '(ui/core/ui/app_button.dart), AppIconButton for an icon, '
+              'DestructiveButton for what deletes, AccentButton for what '
+              'starts or advances a workout.',
         ),
+        folder: 'lib/',
+        homes: const ['ui/core/ui/'],
       );
 
   @override
   void register(RuleVisitorRegistry registry) =>
-      registry.addInstanceCreationExpression(this, _TitleBarVisitor(this));
+      registry.addNamedType(this, _ButtonVisitor(this));
 }
 
-class _TitleBarVisitor extends SimpleAstVisitor<void> {
-  _TitleBarVisitor(this.rule);
+class _ButtonVisitor extends SimpleAstVisitor<void> {
+  _ButtonVisitor(this.rule);
+
+  static const _material = {
+    'ElevatedButton',
+    'FilledButton',
+    'FloatingActionButton',
+    'IconButton',
+    'OutlinedButton',
+    'TextButton',
+  };
 
   final UiRule rule;
 
   @override
-  void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    if (node.constructorName.type.name.lexeme != 'CustomAppBar') return;
-    namedArgument(
-      node.argumentList,
-      'trailing',
-    )?.accept(_TrailingButtons(rule));
-  }
-}
-
-/// Reports the buttons built in `trailing`, and in the methods of the same file
-/// it calls (`trailing: _menu()`).
-class _TrailingButtons extends RecursiveAstVisitor<void> {
-  _TrailingButtons(this.rule);
-
-  final UiRule rule;
-  final Set<Element> _followed = {};
-
-  @override
-  void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    final type = node.constructorName.type;
-    if (type.name.lexeme == 'FButton' && isFrom(type.element, 'forui')) {
-      rule.reportAtNode(type);
-    }
-    super.visitInstanceCreationExpression(node);
-  }
-
-  @override
-  void visitMethodInvocation(MethodInvocation node) {
-    super.visitMethodInvocation(node);
-    final element = node.methodName.element;
-    if (element == null || !_followed.add(element)) return;
-    node.root.accept(_BodyOf(element, this));
-  }
-
-  // What a press does is not in the bar: it may open a sheet with buttons.
-  @override
-  void visitFunctionExpression(FunctionExpression node) {}
-}
-
-/// Hands the body of the method or function [element] to [visitor].
-class _BodyOf extends RecursiveAstVisitor<void> {
-  _BodyOf(this.element, this.visitor);
-
-  final Element element;
-  final AstVisitor<void> visitor;
-
-  @override
-  void visitMethodDeclaration(MethodDeclaration node) {
-    if (node.declaredFragment?.element == element) node.body.accept(visitor);
-  }
-
-  @override
-  void visitFunctionDeclaration(FunctionDeclaration node) {
-    if (node.declaredFragment?.element == element) {
-      node.functionExpression.body.accept(visitor);
+  void visitNamedType(NamedType node) {
+    final name = node.name.lexeme;
+    if (name == 'FButton' && isFrom(node.element, 'forui') ||
+        _material.contains(name) && isFrom(node.element, 'material_ui')) {
+      rule.reportAtNode(node, arguments: [name]);
     }
   }
 }

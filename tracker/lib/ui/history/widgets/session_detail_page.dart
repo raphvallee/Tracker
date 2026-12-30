@@ -190,12 +190,7 @@ class _SessionDetailPageState extends State<SessionDetailPage>
     final frames = _framesOf(groups, MediaQuery.sizeOf(context).height);
     return CustomScrollView(
       slivers: <Widget>[
-        CustomAppBar(
-          context,
-          title: session.title,
-          actionButton: (title: 'Edit', onPressed: _edit),
-          trailing: _menu(context),
-        ),
+        _titleBar(context),
         SliverToBoxAdapter(
           child: MaxWidth(
             child: Padding(
@@ -285,34 +280,39 @@ class _SessionDetailPageState extends State<SessionDetailPage>
     ];
   }
 
-  /// Restore, only while the cubit can bring this workout back.
-  Widget _menu(BuildContext context) {
+  /// Restore is there only while the cubit can bring this workout back.
+  Widget _titleBar(BuildContext context) {
+    Widget bar({required bool canRestore}) => CustomAppBar(
+      context,
+      title: _session.title,
+      actions: [
+        .text('Edit', onPress: _edit),
+        if (canRestore)
+          .menu(
+            tooltip: 'Workout options',
+            actions: [
+              MenuAction(
+                icon: FLucideIcons.rotateCcw,
+                iconColor: TrackerAccents.of(context).live,
+                label: 'Restore workout',
+                onPress: _restore,
+              ),
+            ],
+          ),
+      ],
+    );
     WorkoutCubit? cubit;
     try {
       cubit = context.read<WorkoutCubit>();
     } on ProviderNotFoundException {
-      return const SizedBox.shrink();
+      return bar(canRestore: false);
     }
     return BlocBuilder<WorkoutCubit, WorkoutState>(
       bloc: cubit,
       buildWhen: (a, b) =>
           a.isInProgress != b.isInProgress ||
           a.savedSessionId != b.savedSessionId,
-      builder: (context, state) {
-        if (!_canRestore(state)) return const SizedBox.shrink();
-        final live = TrackerAccents.of(context).live;
-        return AppMenu(
-          tooltip: 'Workout options',
-          actions: [
-            MenuAction(
-              icon: FLucideIcons.rotateCcw,
-              iconColor: live,
-              label: 'Restore workout',
-              onPress: _restore,
-            ),
-          ],
-        );
-      },
+      builder: (_, state) => bar(canRestore: _canRestore(state)),
     );
   }
 }

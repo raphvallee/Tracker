@@ -137,10 +137,7 @@ class _ExercisesPageState extends State<ExercisesPage>
         CustomAppBar(
           context,
           title: 'Exercises',
-          actionButton: (
-            title: 'New',
-            onPressed: () => openNewExercise(context),
-          ),
+          actions: [.text('New', onPress: () => openNewExercise(context))],
         ),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
