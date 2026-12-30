@@ -13,8 +13,6 @@ class SetNoteLine extends StatelessWidget {
     required this.note,
     this.who = '',
     this.onTap,
-    this.accent,
-    this.ink,
     this.showsNextTime = true,
     this.padding = EdgeInsets.zero,
   });
@@ -26,12 +24,6 @@ class SetNoteLine extends StatelessWidget {
   final String who;
   final VoidCallback? onTap;
 
-  /// Draws the offer to add a note; grey without.
-  final Color? accent;
-
-  /// Draws all of it, on a row filled in; the theme's colors without.
-  final Color? ink;
-
   /// Whether a note kept for next time says so.
   final bool showsNextTime;
 
@@ -42,9 +34,8 @@ class SetNoteLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final note = this.note;
-    final muted = ink ?? theme.colors.mutedForeground;
-    final color =
-        ink ?? (note == null ? accent ?? muted : theme.colors.foreground);
+    final muted = theme.colors.mutedForeground;
+    final color = note == null ? muted : theme.colors.foreground;
     final style = theme.typography.body.xs.copyWith(color: color, height: 1.35);
     final nextTime = showsNextTime && (note?.nextTime ?? false);
     final line = Padding(
@@ -54,21 +45,10 @@ class SetNoteLine extends StatelessWidget {
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Icon(
-              FLucideIcons.messageSquare,
-              size: 14,
-              color: note == null ? color : muted,
-            ),
+            child: Icon(FLucideIcons.messageSquare, size: 14, color: muted),
           ),
           const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              note?.text ?? 'Add note',
-              style: accent == null || note != null
-                  ? style
-                  : style.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ),
+          Expanded(child: Text(note?.text ?? 'Add note', style: style)),
           if (nextTime) ...[
             const SizedBox(width: 8),
             Text(
