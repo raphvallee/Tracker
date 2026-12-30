@@ -18,6 +18,10 @@ class SetComparison {
   int get hashCode => Object.hash(text, isAhead);
 }
 
+/// How a logged set went, for the end of its row, and as a screen reader says
+/// it. [isAhead] when it went up and nothing went down.
+typedef SetResult = ({String text, String spoken, bool isAhead});
+
 /// How far a set goes past the best ever: "2.5 kg over your best", "15 s over
 /// your best" held. Weights are in the displayed unit, named by [unit].
 /// [about] is a best carried over from another gym's machine.
@@ -89,4 +93,40 @@ SetComparison? compareWithLast({
         '$repsPart ${byReps > 0 ? more : fewer} than $reference';
   }
   return SetComparison(text, isAhead: byWeight >= 0 && byReps >= 0);
+}
+
+/// How a logged set went against its place last time, short enough for the end
+/// of its row: "+2.5 kg", "−1 rep", one of each on a line of its own, or
+/// "Same". Weights are in the displayed unit, named by [unit]. [about] is a
+/// last time carried over from another gym's machine.
+SetComparison resultAgainstLast({
+  required double weight,
+  required double reps,
+  required double lastWeight,
+  required double lastReps,
+  required String unit,
+  bool timed = false,
+  bool about = false,
+}) {
+  double diff(double now, double last) =>
+      ((now - last) * 100).roundToDouble() / 100;
+  String sign(double by) => by > 0 ? '+' : '\u2212';
+  final byWeight = diff(weight, lastWeight);
+  final byReps = diff(reps, lastReps);
+  final count = byReps.abs();
+  return SetComparison(
+    [
+      if (byWeight != 0)
+        '${about ? '≈ ' : ''}${sign(byWeight)}'
+            '${formatDecimal(byWeight.abs())} $unit',
+      if (byReps != 0)
+        '${sign(byReps)}${!timed
+            ? '${formatDecimal(count)} ${count == 1 ? 'rep' : 'reps'}'
+            : count < 60
+            ? '${formatDecimal(count)} s'
+            : formatDuration(count)}',
+      if (byWeight == 0 && byReps == 0) 'Same',
+    ].join('\n'),
+    isAhead: byWeight >= 0 && byReps >= 0 && (byWeight != 0 || byReps != 0),
+  );
 }

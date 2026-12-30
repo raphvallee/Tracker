@@ -34,26 +34,20 @@ class SetMotion implements Listenable {
   final Animation<double> _compare;
   final Animation<double> _record;
 
-  /// 0 folded, 1 open: the frame, the numbers and the room the row takes.
+  /// 0 folded, 1 open: the numbers and the room the row takes.
   double get open => _open.value;
 
-  /// How far the labels on the open row's outline have faded in.
+  /// How far the labels over the open row's numbers have faded in.
   double get labels => _labels.value;
 
-  /// 0 waiting, 1 logged: the tint and the tick.
+  /// 0 waiting, 1 logged: how much of the row's edge is filled.
   double get logged => _logged.value;
 
-  /// How much of the comparison under the outline is there.
+  /// How much of the comparison under the numbers is there.
   double get compare => _compare.value;
 
-  /// 0 a set like any other, 1 the workout's PR: how far the row is filled.
+  /// 0 a set like any other, 1 the workout's PR: how far its mark is there.
   double get record => _record.value;
-
-  /// How far what stands at [x], from 0 to 1 across the row, is drawn for the
-  /// fill: it turns as the fill's edge passes it. An open PR row is not
-  /// filled: it opens as any other.
-  double litAt(double x) =>
-      ((record - x) / 0.08 + 0.5).clamp(0.0, 1.0) * (1 - open);
 
   /// The same, all the way open.
   SetMotion get opened => SetMotion._(
@@ -81,10 +75,9 @@ typedef SetLooks = ({bool open, bool folded, bool comparing, bool record});
 /// one row gives up the other takes at every frame and the rows below stay
 /// put. The open row's labels go in the first 30 % of its folding and come
 /// in over the last 60 % of its opening, so it reads as one set closing,
-/// then the next opening. Logging tints the row and grows its tick in over
-/// 220 ms. A PR then fills its row; when a heavier set takes it over, one
-/// row drains as the other fills. With reduced motion every change is
-/// immediate.
+/// then the next opening. Logging fills the row's edge over 220 ms. A PR's
+/// mark then grows in; when a heavier set takes it over, one goes as the
+/// other comes. With reduced motion every change is immediate.
 ///
 /// [builder] only builds when a look comes or goes, not on the frames between:
 /// what moves reads the [SetMotion] itself.
@@ -503,8 +496,14 @@ class SetRoom extends SingleChildRenderObjectWidget {
     : share = _folded,
       super(child: RepaintBoundary(child: child));
 
+  /// The room of the open row's comparison.
+  SetRoom.comparison({super.key, required this.motion, required Widget child})
+    : share = _compared,
+      super(child: RepaintBoundary(child: child));
+
   static double _open(SetMotion motion) => motion.open;
   static double _folded(SetMotion motion) => 1 - motion.open;
+  static double _compared(SetMotion motion) => motion.open * motion.compare;
 
   final SetMotion motion;
   final SetRoomShare share;
@@ -585,24 +584,24 @@ class RenderSetRoom extends RenderBox
   }
 }
 
-/// The tick of a logged set: it grows in as the set is logged.
-class SetTick extends SingleChildRenderObjectWidget {
-  SetTick({super.key, required this.motion, required Widget child})
+/// The mark of a PR: it grows in once the set is logged.
+class SetMark extends SingleChildRenderObjectWidget {
+  SetMark({super.key, required this.motion, required Widget child})
     : super(child: RepaintBoundary(child: child));
 
   final SetMotion motion;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      RenderSetTick(motion);
+      RenderSetMark(motion);
 
   @override
-  void updateRenderObject(BuildContext context, RenderSetTick renderObject) =>
+  void updateRenderObject(BuildContext context, RenderSetMark renderObject) =>
       renderObject.motion = motion;
 }
 
-class RenderSetTick extends RenderProxyBox with _Moves {
-  RenderSetTick(SetMotion motion) {
+class RenderSetMark extends RenderProxyBox with _Moves {
+  RenderSetMark(SetMotion motion) {
     _motion = motion;
   }
 
@@ -610,19 +609,19 @@ class RenderSetTick extends RenderProxyBox with _Moves {
 
   @override
   void moved() {
-    if (motion.logged != _painted) markNeedsPaint();
+    if (motion.record != _painted) markNeedsPaint();
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final logged = _painted = motion.logged;
-    final alpha = (logged * 255).round();
+    final record = _painted = motion.record;
+    final alpha = (record * 255).round();
     if (alpha == 0) return;
-    if (logged == 1) {
+    if (record == 1) {
       context.paintChild(child!, offset);
       return;
     }
-    final scale = 0.6 + 0.4 * logged;
+    final scale = 0.6 + 0.4 * record;
     final middle = size.center(Offset.zero);
     final transform = Matrix4.identity()
       ..translateByDouble(middle.dx, middle.dy, 0, 1)
@@ -642,26 +641,25 @@ class RenderSetTick extends RenderProxyBox with _Moves {
   }
 }
 
-/// The colors of a set row's frame.
-typedef SetFrameColors = ({
-  /// A waiting row's, and the page's.
-  Color background,
-
-  /// A logged row's.
-  Color done,
-
-  /// The open row's outline, and what a PR is filled with.
-  Color live,
-
-  /// A waiting row's outline.
+/// The colors of a set row's edge.
+typedef SetEdgeColors = ({
+  /// A waiting row's.
   Color rest,
+
+  /// The open row's.
+  Color current,
+
+  /// What logging fills it with.
+  Color live,
 });
 
-enum SetFrameSlot { content, labels, comparison }
+enum SetFrameSlot { content, labels }
 
-/// A set row's frame around [content]: a waiting set is outlined in grey, the
-/// one being done in blue with [labels] on its top edge and [comparison] on
-/// its bottom one, and a logged one is filled in.
+/// A set row: [content], with [labels] over it while it is open, beside its
+/// edge. The edges of an exercise's rows are the plan bar on its side, a
+/// piece per set: it fills from the top as the set is logged. Sets done
+/// without a rest in between ([joinsAbove], [joinsBelow]) have square ends
+/// towards each other, as a superset has on the plan bar.
 class SetFrame
     extends SlottedMultiChildRenderObjectWidget<SetFrameSlot, RenderBox> {
   const SetFrame({
@@ -669,22 +667,34 @@ class SetFrame
     required this.motion,
     required this.colors,
     required this.content,
+    this.joinsAbove = false,
+    this.joinsBelow = false,
     this.labels,
-    this.comparison,
   });
 
   final SetMotion motion;
-  final SetFrameColors colors;
+  final SetEdgeColors colors;
+  final bool joinsAbove;
+  final bool joinsBelow;
   final Widget content;
   final Widget? labels;
-  final Widget? comparison;
 
-  /// The room between the row's side edges and what is in it.
-  static const inset = 9.0;
+  /// How wide the edge is.
+  static const edge = 5.0;
 
-  /// How tall the labels on the outline are: a line of their text.
+  /// Where the content starts, past the edge.
+  static const start = 17.0;
+
+  /// The room over the open row's labels, and between them and its numbers.
+  static const _labelGap = 8.0;
+
+  /// How tall the labels are: a line of their text.
   static double labelHeight(BuildContext context) =>
       math.max(16, MediaQuery.textScalerOf(context).scale(16));
+
+  /// Where the open row's content starts, under its labels.
+  static double openTop(BuildContext context) =>
+      labelHeight(context) + 2 * _labelGap;
 
   @override
   Iterable<SetFrameSlot> get slots => SetFrameSlot.values;
@@ -693,82 +703,92 @@ class SetFrame
   Widget? childForSlot(SetFrameSlot slot) => switch (slot) {
     SetFrameSlot.content => content,
     SetFrameSlot.labels => labels,
-    SetFrameSlot.comparison => comparison,
   };
 
   @override
-  RenderSetFrame createRenderObject(BuildContext context) =>
-      RenderSetFrame(motion, colors, labelHeight(context) / 2);
+  RenderSetFrame createRenderObject(BuildContext context) => RenderSetFrame(
+    motion,
+    colors,
+    openTop(context),
+    joinsAbove: joinsAbove,
+    joinsBelow: joinsBelow,
+  );
 
   @override
   void updateRenderObject(BuildContext context, RenderSetFrame renderObject) =>
       renderObject
         ..motion = motion
         ..colors = colors
-        ..labelRoom = labelHeight(context) / 2;
+        ..openTop = openTop(context)
+        ..joinsAbove = joinsAbove
+        ..joinsBelow = joinsBelow;
 }
 
 class RenderSetFrame extends RenderBox
     with SlottedContainerRenderObjectMixin<SetFrameSlot, RenderBox>, _Moves {
-  RenderSetFrame(SetMotion motion, this._colors, this._labelRoom) {
+  RenderSetFrame(
+    SetMotion motion,
+    this._colors,
+    this._openTop, {
+    required this._joinsAbove,
+    required this._joinsBelow,
+  }) {
     _motion = motion;
   }
 
-  SetFrameColors _colors;
-  set colors(SetFrameColors value) {
+  SetEdgeColors _colors;
+  set colors(SetEdgeColors value) {
     if (value == _colors) return;
     _colors = value;
     markNeedsPaint();
   }
 
-  RenderBox get _content => childForSlot(SetFrameSlot.content)!;
-
-  /// How far the labels stand out over the outline, half their height.
-  double _labelRoom;
-  set labelRoom(double value) {
-    if (value == _labelRoom) return;
-    _labelRoom = value;
+  double _openTop;
+  set openTop(double value) {
+    if (value == _openTop) return;
+    _openTop = value;
     markNeedsLayout();
   }
 
-  double get _outline => _lerp(1, 2, motion.open);
+  bool _joinsAbove;
+  set joinsAbove(bool value) {
+    if (value == _joinsAbove) return;
+    _joinsAbove = value;
+    markNeedsPaint();
+  }
+
+  bool _joinsBelow;
+  set joinsBelow(bool value) {
+    if (value == _joinsBelow) return;
+    _joinsBelow = value;
+    markNeedsPaint();
+  }
+
+  /// The least a row takes: a finger's height.
+  static const _minHeight = 44.0;
+
+  RenderBox get _content => childForSlot(SetFrameSlot.content)!;
 
   @override
   void performLayout() {
     final t = motion.open;
-    final compare = motion.compare;
     final width = constraints.maxWidth;
-    final content = _content
-      ..layout(
-        BoxConstraints.tightFor(width: width - 2 * SetFrame.inset),
-        parentUsesSize: true,
-      );
-    // The labels reach as far into the row as they stand out.
-    final top = _outline + _lerp(7, 8 + _labelRoom, t);
-    final bottom = _outline + _lerp(7, 8 + (_labelRoom - 4) * compare, t);
-    // The outline starts below the labels' midline, and ends above the
-    // comparison's.
-    final over = _labelRoom * t;
-    final under = _labelRoom * t * compare;
-    final box = math.max(54.0, top + content.size.height + bottom);
-    _place(content, Offset(SetFrame.inset, over + top));
-    size = constraints.constrain(Size(width, over + box + under));
-    // The labels ride on the outline as it moves, and rise the last 4px into
-    // place as they fade in.
-    final rise = 4 * (1 - motion.labels);
-    final line = BoxConstraints.tightFor(width: math.max(0, width - 24));
+    final room = BoxConstraints.tightFor(
+      width: math.max(0, width - SetFrame.start),
+    );
+    final content = _content..layout(room, parentUsesSize: true);
+    final top = _lerp(2, _openTop, t);
+    final bottom = _lerp(2, 6, t);
+    _place(content, Offset(SetFrame.start, top));
+    size = constraints.constrain(
+      Size(width, math.max(_minHeight, top + content.size.height + bottom)),
+    );
     if (childForSlot(SetFrameSlot.labels) case final labels?) {
-      labels.layout(line, parentUsesSize: true);
-      _place(labels, Offset(12, over - _labelRoom + rise));
-    }
-    if (childForSlot(SetFrameSlot.comparison) case final comparison?) {
-      comparison.layout(line, parentUsesSize: true);
+      labels.layout(room, parentUsesSize: true);
+      // They rise the last 4px into place as they fade in.
       _place(
-        comparison,
-        Offset(
-          12,
-          size.height - under + _labelRoom + rise - comparison.size.height,
-        ),
+        labels,
+        Offset(SetFrame.start, SetFrame._labelGap + 4 * (1 - motion.labels)),
       );
     }
   }
@@ -802,45 +822,29 @@ class RenderSetFrame extends RenderBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final t = motion.open;
-    final (:background, :done, :live, :rest) = _colors;
-    final tint = Color.lerp(background, done, motion.logged)!;
-    final fill = Color.lerp(tint, live, 1 - t)!;
-    final filled = motion.record;
-    final over = _labelRoom * t;
-    final box = Rect.fromLTRB(
-      offset.dx,
-      offset.dy + over,
-      offset.dx + size.width,
-      offset.dy + size.height - _labelRoom * t * motion.compare,
-    );
-    final painter = BoxDecoration(
-      color: tint,
-      // A PR fills its row from the start, as the plan bar fills.
-      gradient: filled == 0
-          ? null
-          : LinearGradient(
-              begin: AlignmentDirectional.centerStart,
-              end: AlignmentDirectional.centerEnd,
-              colors: [fill, fill, tint, tint],
-              stops: [0, filled, filled, 1],
-            ),
-      borderRadius: BorderRadius.circular(_lerp(12, 14, t)),
-      border: Border.all(
-        color: Color.lerp(
-          rest.withValues(alpha: rest.a * (1 - motion.logged)),
-          live,
-          t,
-        )!,
-        width: _outline,
-      ),
-    ).createBoxPainter();
-    painter.paint(
-      context.canvas,
-      box.topLeft,
-      ImageConfiguration(size: box.size, textDirection: TextDirection.ltr),
-    );
-    painter.dispose();
+    final (:rest, :current, :live) = _colors;
+    const round = Radius.circular(SetFrame.edge / 2);
+    RRect piece(double height, {required bool whole}) =>
+        RRect.fromRectAndCorners(
+          offset & Size(SetFrame.edge, height),
+          topLeft: _joinsAbove ? Radius.zero : round,
+          topRight: _joinsAbove ? Radius.zero : round,
+          bottomLeft: whole && _joinsBelow ? Radius.zero : round,
+          bottomRight: whole && _joinsBelow ? Radius.zero : round,
+        );
+    final logged = motion.logged;
+    if (logged < 1) {
+      context.canvas.drawRRect(
+        piece(size.height, whole: true),
+        Paint()..color = Color.lerp(rest, current, motion.open)!,
+      );
+    }
+    if (logged > 0) {
+      context.canvas.drawRRect(
+        piece(size.height * logged, whole: logged == 1),
+        Paint()..color = live,
+      );
+    }
     context.paintChild(_content, offset + _offsetOf(_content));
     if (childForSlot(SetFrameSlot.labels) case final labels?) {
       _paintPart(
@@ -851,42 +855,36 @@ class RenderSetFrame extends RenderBox
         opacity: motion.labels,
       );
     }
-    if (childForSlot(SetFrameSlot.comparison) case final comparison?) {
-      _paintPart(
-        context,
-        comparison,
-        offset + _offsetOf(comparison),
-        SetFrameSlot.comparison,
-        opacity: motion.labels * motion.compare,
-      );
-    }
   }
 }
 
-enum SetLineSlot { badge, weight, times, reps, end }
+enum SetLineSlot { name, weight, unit, times, reps, end }
 
-/// A set's line: its badge, weight × reps, then its rating and tick. The
-/// badge and the end fold away to the sides as the row opens, and the numbers
-/// glide into the room they leave. Without an [end] the numbers already stand
-/// where the open row has them.
+/// A set's line: its name, weight × reps as one phrase, then what there is to
+/// say about it. The name, the unit and the end fold away as the row opens,
+/// and the numbers glide into the room they leave.
 ///
 /// [weight] and [reps] are [SetNumber]s, told their width now and the one
-/// they have once the row is open.
+/// they have once the row is open. Folded they are as wide as their number.
+/// An [end] too wide for what the phrase leaves, on a narrow phone in large
+/// text, goes under it.
 class SetLine
     extends SlottedMultiChildRenderObjectWidget<SetLineSlot, RenderBox> {
   const SetLine({
     super.key,
     required this.motion,
-    this.badge,
+    this.name,
     required this.weight,
+    this.unit,
     required this.times,
     required this.reps,
     this.end,
   });
 
   final SetMotion motion;
-  final Widget? badge;
+  final Widget? name;
   final Widget weight;
+  final Widget? unit;
   final Widget times;
   final Widget reps;
   final Widget? end;
@@ -896,8 +894,9 @@ class SetLine
 
   @override
   Widget? childForSlot(SetLineSlot slot) => switch (slot) {
-    SetLineSlot.badge => badge,
+    SetLineSlot.name => name,
     SetLineSlot.weight => weight,
+    SetLineSlot.unit => unit,
     SetLineSlot.times => times,
     SetLineSlot.reps => reps,
     SetLineSlot.end => end,
@@ -929,10 +928,10 @@ class RenderSetLine extends RenderBox
 
   static const _timesWidth = 18.0;
 
-  /// The space the badge ends with, which the weight may use.
-  static const _badgeGap = 8.0;
+  /// The least room between the phrase and the end beside it.
+  static const _endGap = 10.0;
 
-  /// The room the badge and the end have now, which cuts them.
+  /// The room the parts that fold away have now, which cuts them.
   final Map<SetLineSlot, Rect> _rooms = {};
 
   @override
@@ -942,42 +941,61 @@ class RenderSetLine extends RenderBox
     RenderBox? laidOut(SetLineSlot slot, [BoxConstraints? own]) =>
         childForSlot(slot)
           ?..layout(own ?? const BoxConstraints(), parentUsesSize: true);
-    final badge = laidOut(SetLineSlot.badge);
-    final end = laidOut(SetLineSlot.end);
-    // Inside the outline, which grows by one.
-    final inset = t;
-    final badgeRoom = (badge?.size.width ?? 0) * (1 - t);
-    final endRoom = (end?.size.width ?? 0) * (1 - t);
-    final cell = math.max(
+    final name = laidOut(SetLineSlot.name);
+    final unit = laidOut(SetLineSlot.unit);
+    final times = laidOut(SetLineSlot.times)!;
+    final nameWidth = name?.size.width ?? 0;
+    final unitWidth = unit?.size.width ?? 0;
+    final opened = math.max(0.0, (width - _timesWidth) / 2);
+    // Two numbers never need more than there is.
+    final most = math.max(
       0.0,
-      (width - 2 * inset - badgeRoom - endRoom - _timesWidth) / 2,
+      (width - nameWidth - unitWidth - _timesWidth) / 2,
     );
-    final opened = math.max(cell, (width - 2 - _timesWidth) / 2);
-    // With nothing at its end, the numbers stand where the open row has them:
-    // the reps have their open cell, and the weight's starts at the badge and
-    // is cut as much on its other side, so that its middle is the same.
-    final centered = end == null;
-    final repsCell = centered
-        ? math.max(0.0, (width - 2 * inset - _timesWidth) / 2)
-        : cell;
-    final weightCut = centered
-        ? math.min(math.max(0.0, badgeRoom - _badgeGap), repsCell / 2)
-        : 0.0;
-    final weightCell = centered ? repsCell - 2 * weightCut : cell;
+    double foldedWidth(SetLineSlot slot) => math.min(
+      childForSlot(slot)!.getMaxIntrinsicWidth(double.infinity),
+      most,
+    );
+    final foldedWeight = foldedWidth(SetLineSlot.weight);
+    final foldedReps = foldedWidth(SetLineSlot.reps);
     BoxConstraints cellOf(double room) =>
         BoxConstraints(minWidth: room, maxWidth: math.max(room, opened));
+    final weightCell = _lerp(foldedWeight, opened, t);
+    final repsCell = _lerp(foldedReps, opened, t);
     final weight = laidOut(SetLineSlot.weight, cellOf(weightCell))!;
     final reps = laidOut(SetLineSlot.reps, cellOf(repsCell))!;
-    final times = laidOut(SetLineSlot.times)!;
+
+    // Laid out for the folded row, whatever the motion.
+    final beside =
+        width -
+        nameWidth -
+        foldedWeight -
+        unitWidth -
+        _timesWidth -
+        foldedReps -
+        _endGap;
+    var end = childForSlot(SetLineSlot.end);
+    final needs = end?.getMaxIntrinsicWidth(double.infinity) ?? 0;
+    final under = end != null && needs > beside;
+    // Under the phrase, or as far under the name as it takes to fit.
+    final underStart = math.max(0.0, math.min(nameWidth, width - needs));
+    end = laidOut(
+      SetLineSlot.end,
+      BoxConstraints.tightFor(
+        width: math.max(0, under ? width - underStart : beside),
+      ),
+    );
+
     final timesRoom = _lerp(40, 52, t);
-    final height = [
+    final line = [
       weight.size.height,
       reps.size.height,
       timesRoom,
-      if (badge != null && t < 1) badge.size.height,
-      if (end != null && t < 1) end.size.height,
+      if (name != null && t < 1) name.size.height,
+      if (end != null && !under && t < 1) end.size.height,
     ].reduce(math.max);
-    size = constraints.constrain(Size(width, height));
+    final underRoom = under ? end!.size.height * (1 - t) : 0.0;
+    size = constraints.constrain(Size(width, line + underRoom));
 
     final ltr = _direction == TextDirection.ltr;
     void place(RenderBox child, double start, double room, double top) {
@@ -985,39 +1003,55 @@ class RenderSetLine extends RenderBox
       (child.parentData! as BoxParentData).offset = Offset(left, top);
     }
 
-    var x = inset;
-    if (badge != null) {
-      final own = badge.size.width;
+    void cut(
+      SetLineSlot slot,
+      double start,
+      double room,
+      double top,
+      double h,
+    ) => _rooms[slot] = Rect.fromLTWH(
+      ltr ? start : width - start - room,
+      top,
+      math.max(0, room),
+      h,
+    );
+
+    double middle(RenderBox child) => (timesRoom - child.size.height) / 2;
+
+    var x = 0.0;
+    if (name != null) {
+      final room = nameWidth * (1 - t);
       // Its end stays with the number beside it.
-      place(badge, x + badgeRoom - own, own, 0);
-      _rooms[SetLineSlot.badge] = Rect.fromLTWH(
-        ltr ? x : width - x - badgeRoom,
-        0,
-        badgeRoom,
-        height,
-      );
-      x += badgeRoom;
+      place(name, x + room - nameWidth, nameWidth, 0);
+      cut(SetLineSlot.name, x, room, 0, line);
+      x += room;
     }
-    if (centered) x = inset + weightCut;
     place(weight, x, weightCell, 0);
-    x += weightCell + weightCut;
+    x += weightCell;
+    if (unit != null) {
+      final room = unitWidth * (1 - t);
+      place(unit, x, unitWidth, middle(unit));
+      cut(SetLineSlot.unit, x, room, 0, line);
+      x += room;
+    }
     place(
       times,
       x + (_timesWidth - times.size.width) / 2,
       times.size.width,
-      (timesRoom - times.size.height) / 2,
+      middle(times),
     );
     x += _timesWidth;
     place(reps, x, repsCell, 0);
     x += repsCell;
     if (end != null) {
-      place(end, x, end.size.width, 0);
-      _rooms[SetLineSlot.end] = Rect.fromLTWH(
-        ltr ? x : width - x - endRoom,
-        0,
-        endRoom,
-        height,
-      );
+      if (under) {
+        place(end, underStart, end.size.width, line);
+        cut(SetLineSlot.end, underStart, end.size.width, line, underRoom);
+      } else {
+        // It leaves to the side as the reps grow towards it.
+        place(end, x + _endGap, end.size.width, 0);
+        cut(SetLineSlot.end, x, width - x, 0, line);
+      }
     }
   }
 
@@ -1051,7 +1085,7 @@ class RenderSetLine extends RenderBox
       if (child == null) continue;
       final at = offset + _offsetOf(child);
       switch (slot) {
-        case SetLineSlot.badge || SetLineSlot.end:
+        case SetLineSlot.name || SetLineSlot.unit || SetLineSlot.end:
           _paintPart(
             context,
             child,
@@ -1067,7 +1101,7 @@ class RenderSetLine extends RenderBox
   }
 }
 
-enum SetNumberSlot { less, field, more, folded, opened, record, error }
+enum SetNumberSlot { less, field, more, opened, error }
 
 /// A set's weight or reps: the number alone while the row is folded, and as
 /// it opens bigger, in a box, with its steppers beside it.
@@ -1086,13 +1120,10 @@ class SetNumber
     required this.smallScale,
     required this.background,
     required this.outline,
-    required this.lit,
     required this.field,
     this.less,
     this.more,
-    this.folded,
     this.opened,
-    this.record,
     this.error,
   });
 
@@ -1111,17 +1142,12 @@ class SetNumber
   final Color background;
   final Color outline;
 
-  /// Where on the row it stands, for a PR's fill ([SetMotion.litAt]).
-  final double lit;
   final Widget field;
   final Widget? less;
   final Widget? more;
 
-  /// What stands under the number: in the folded row, in the open one, and
-  /// for a PR, whose fill it comes in with.
-  final Widget? folded;
+  /// What stands under the number in the open row.
   final Widget? opened;
-  final Widget? record;
 
   /// What is wrong with it, under its box.
   final Widget? error;
@@ -1134,9 +1160,7 @@ class SetNumber
     SetNumberSlot.less => less,
     SetNumberSlot.field => field,
     SetNumberSlot.more => more,
-    SetNumberSlot.folded => folded,
     SetNumberSlot.opened => opened,
-    SetNumberSlot.record => record,
     SetNumberSlot.error => error,
   };
 
@@ -1148,7 +1172,6 @@ class SetNumber
     smallScale: smallScale,
     background: background,
     outline: outline,
-    lit: lit,
   );
 
   @override
@@ -1159,8 +1182,7 @@ class SetNumber
         ..smallHeight = smallHeight
         ..smallScale = smallScale
         ..background = background
-        ..outline = outline
-        ..lit = lit;
+        ..outline = outline;
 }
 
 class RenderSetNumber extends RenderBox
@@ -1172,7 +1194,6 @@ class RenderSetNumber extends RenderBox
     required this._smallScale,
     required this._background,
     required this._outline,
-    required this.lit,
   }) {
     _motion = motion;
   }
@@ -1212,8 +1233,6 @@ class RenderSetNumber extends RenderBox
     markNeedsPaint();
   }
 
-  double lit;
-
   /// The room around the number in the open box, its outline included.
   static const _openInset = 4.0;
 
@@ -1229,6 +1248,13 @@ class RenderSetNumber extends RenderBox
   final Map<SetNumberSlot, Rect> _rooms = {};
 
   RenderBox get _field => childForSlot(SetNumberSlot.field)!;
+
+  /// The folded row's width: its number's, as it is drawn there.
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _field.getMaxIntrinsicWidth(double.infinity) *
+          (_large ? _smallScale : 1) +
+      2 * _inset(0);
 
   @override
   void performLayout() {
@@ -1267,20 +1293,11 @@ class RenderSetNumber extends RenderBox
         : field.size.height;
 
     // The words under the number keep the open row's room too.
-    final words = BoxConstraints(maxWidth: math.max(room, openRoom));
-    final folded = laidOut(SetNumberSlot.folded, words);
-    final opened = laidOut(SetNumberSlot.opened, words);
-    final record = laidOut(SetNumberSlot.record, words);
-    final double captionHeight;
-    if (record != null) {
-      captionHeight =
-          math.max(record.size.height, opened?.size.height ?? 0) *
-          math.max(motion.record, t);
-    } else if (folded != null) {
-      captionHeight = math.max(folded.size.height, opened?.size.height ?? 0);
-    } else {
-      captionHeight = (opened?.size.height ?? 0) * t;
-    }
+    final opened = laidOut(
+      SetNumberSlot.opened,
+      BoxConstraints(maxWidth: math.max(room, openRoom)),
+    );
+    final captionHeight = (opened?.size.height ?? 0) * t;
 
     final content = numberHeight + captionHeight;
     final height = [
@@ -1296,10 +1313,9 @@ class RenderSetNumber extends RenderBox
       ..scaleByDouble(_scale, _scale, 1, 1)
       ..translateByDouble(-field.size.width / 2, -field.size.height / 2, 0, 1);
     final captionTop = top + numberHeight;
-    for (final caption in [folded, opened, record]) {
-      if (caption == null) continue;
-      (caption.parentData! as BoxParentData).offset = Offset(
-        middle - caption.size.width / 2,
+    if (opened != null) {
+      (opened.parentData! as BoxParentData).offset = Offset(
+        middle - opened.size.width / 2,
         captionTop,
       );
     }
@@ -1438,27 +1454,18 @@ class RenderSetNumber extends RenderBox
         oldLayer: handle.layer,
       );
     }
-    final folded = childForSlot(SetNumberSlot.folded);
-    final opened = childForSlot(SetNumberSlot.opened);
-    final record = childForSlot(SetNumberSlot.record);
-    void caption(RenderBox? child, SetNumberSlot slot, double opacity) {
-      if (child == null) return;
-      final at = _offsetOf(child);
+    if (childForSlot(SetNumberSlot.opened) case final opened?) {
       _paintPart(
         context,
-        child,
-        offset + at,
-        slot,
-        opacity: opacity,
-        clip: child.size.height <= _captionRoom.height
+        opened,
+        offset + _offsetOf(opened),
+        SetNumberSlot.opened,
+        opacity: t,
+        clip: opened.size.height <= _captionRoom.height
             ? null
             : _captionRoom.shift(offset),
       );
     }
-
-    if (record == null) caption(folded, SetNumberSlot.folded, 1 - t);
-    caption(record, SetNumberSlot.record, motion.litAt(lit));
-    caption(opened, SetNumberSlot.opened, t);
     for (final slot in const [SetNumberSlot.less, SetNumberSlot.more]) {
       final child = childForSlot(slot);
       if (child == null) continue;
