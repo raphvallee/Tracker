@@ -18,9 +18,12 @@ class CustomAppBar extends StatelessWidget {
   /// Whether a [title] too long for the bar scrolls sideways instead of being
   /// cut short.
   final bool scrollTitle;
+
+  /// The page's action in words, like "Edit" or "New".
   final ({String title, VoidCallback onPressed})? actionButton;
 
-  /// Shown after [actionButton], e.g. an icon button or a menu.
+  /// Shown after [actionButton]: an `AppIconButton`, an `AppMenu`, or a row of
+  /// them. A button in words is an [actionButton], never one built here.
   final Widget? trailing;
 
   @override

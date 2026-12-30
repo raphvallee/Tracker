@@ -193,19 +193,8 @@ class _SessionDetailPageState extends State<SessionDetailPage>
         CustomAppBar(
           context,
           title: session.title,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              FButton(
-                variant: .outline,
-                size: .sm,
-                mainAxisSize: .min,
-                onPress: _edit,
-                child: const Text('Edit'),
-              ),
-              _menu(context),
-            ],
-          ),
+          actionButton: (title: 'Edit', onPressed: _edit),
+          trailing: _menu(context),
         ),
         SliverToBoxAdapter(
           child: MaxWidth(

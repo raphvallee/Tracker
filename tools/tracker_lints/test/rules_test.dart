@@ -16,6 +16,7 @@ import 'package:tracker_lints/src/wording.dart';
 void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(RawPopoverMenuTest);
+    defineReflectiveTests(RawTitleBarButtonTest);
     defineReflectiveTests(RawDestructiveStyleTest);
     defineReflectiveTests(DestructiveNotRedTest);
     defineReflectiveTests(RawRetryTest);
@@ -93,6 +94,15 @@ class MenuAction {
   const MenuAction({String? label});
   const MenuAction.destructive({String? label});
 }
+class CustomAppBar {
+  const CustomAppBar({Object? actionButton, Object? trailing});
+}
+class Row {
+  const Row({List<Object>? children});
+}
+class AppIconButton {
+  const AppIconButton({void Function()? onPress});
+}
 class WorkoutSet {
   double weight = 0;
   double reps = 0;
@@ -138,6 +148,37 @@ class RawPopoverMenuTest extends UiRuleTest {
   Future<void> test_home() => check(_menu, file: 'ui/core/ui/app_menu.dart');
 
   Future<void> test_outsideUi() => check(_menu, file: 'data/menu.dart');
+}
+
+@reflectiveTest
+class RawTitleBarButtonTest extends UiRuleTest {
+  @override
+  UiRule createRule() => RawTitleBarButton();
+
+  Future<void> test_inTrailing() => check(
+    "const bar = CustomAppBar(trailing: Row(children: [FButton()]));",
+    marked: ['FButton'],
+  );
+
+  Future<void> test_inMethod() => check(
+    '''
+class Page {
+  Object bar() => CustomAppBar(trailing: _edit());
+  Object _edit() => FButton();
+}
+''',
+    marked: ['FButton'],
+  );
+
+  Future<void> test_shared() => check('''
+void _ask() => _sheet();
+Object _sheet() => FButton();
+final bar = CustomAppBar(
+  actionButton: (title: 'Edit', onPressed: _ask),
+  trailing: AppIconButton(onPress: () => _sheet()),
+);
+const body = FButton();
+''');
 }
 
 @reflectiveTest
