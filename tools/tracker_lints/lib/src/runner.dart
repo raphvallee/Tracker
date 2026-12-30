@@ -21,6 +21,7 @@ import 'package:tracker_lints/src/wording.dart';
 /// Every rule of the app. One that is not listed here does not run.
 List<UiRule> allRules() => [
   RawPopoverMenu(),
+  RawTitleBarButton(),
   RawDestructiveStyle(),
   DestructiveNotRed(),
   RawRetry(),

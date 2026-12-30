@@ -1,6 +1,7 @@
 import 'package:analyzer/analysis_rule/rule_visitor_registry.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/error/error.dart';
 import 'package:tracker_lints/src/ui_rule.dart';
 
@@ -31,6 +32,90 @@ class _PopoverMenuVisitor extends SimpleAstVisitor<void> {
   void visitNamedType(NamedType node) {
     if (node.name.lexeme == 'FPopoverMenu' && isFrom(node.element, 'forui')) {
       rule.reportAtNode(node);
+    }
+  }
+}
+
+/// Every button in a page's title bar looks the same: the bar draws the one in
+/// words, and icons are an `AppIconButton` or an `AppMenu`.
+class RawTitleBarButton extends UiRule {
+  RawTitleBarButton()
+    : super(
+        const LintCode(
+          'raw_title_bar_button',
+          'A title bar has no FButton of its own.',
+          correctionMessage:
+              "Use CustomAppBar's actionButton for words, and AppIconButton or "
+              'AppMenu in trailing for icons (ui/core/ui/custom_app_bar.dart).',
+        ),
+      );
+
+  @override
+  void register(RuleVisitorRegistry registry) =>
+      registry.addInstanceCreationExpression(this, _TitleBarVisitor(this));
+}
+
+class _TitleBarVisitor extends SimpleAstVisitor<void> {
+  _TitleBarVisitor(this.rule);
+
+  final UiRule rule;
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    if (node.constructorName.type.name.lexeme != 'CustomAppBar') return;
+    namedArgument(
+      node.argumentList,
+      'trailing',
+    )?.accept(_TrailingButtons(rule));
+  }
+}
+
+/// Reports the buttons built in `trailing`, and in the methods of the same file
+/// it calls (`trailing: _menu()`).
+class _TrailingButtons extends RecursiveAstVisitor<void> {
+  _TrailingButtons(this.rule);
+
+  final UiRule rule;
+  final Set<Element> _followed = {};
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    final type = node.constructorName.type;
+    if (type.name.lexeme == 'FButton' && isFrom(type.element, 'forui')) {
+      rule.reportAtNode(type);
+    }
+    super.visitInstanceCreationExpression(node);
+  }
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    super.visitMethodInvocation(node);
+    final element = node.methodName.element;
+    if (element == null || !_followed.add(element)) return;
+    node.root.accept(_BodyOf(element, this));
+  }
+
+  // What a press does is not in the bar: it may open a sheet with buttons.
+  @override
+  void visitFunctionExpression(FunctionExpression node) {}
+}
+
+/// Hands the body of the method or function [element] to [visitor].
+class _BodyOf extends RecursiveAstVisitor<void> {
+  _BodyOf(this.element, this.visitor);
+
+  final Element element;
+  final AstVisitor<void> visitor;
+
+  @override
+  void visitMethodDeclaration(MethodDeclaration node) {
+    if (node.declaredFragment?.element == element) node.body.accept(visitor);
+  }
+
+  @override
+  void visitFunctionDeclaration(FunctionDeclaration node) {
+    if (node.declaredFragment?.element == element) {
+      node.functionExpression.body.accept(visitor);
     }
   }
 }
