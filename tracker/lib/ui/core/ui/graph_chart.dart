@@ -197,7 +197,7 @@ class _GraphChartState extends State<GraphChart>
   Widget build(BuildContext context) {
     final theme = context.theme;
     final tickStyle = theme.typography.body.xs.copyWith(
-      fontSize: 10.5,
+      fontSize: 11,
       height: 1,
       color: theme.colors.mutedForeground,
       fontFeatures: const [ui.FontFeature.tabularFigures()],

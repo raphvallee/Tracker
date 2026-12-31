@@ -26,7 +26,7 @@ import 'package:tracker/routing/app_session.dart';
 import 'package:tracker/routing/full_device_gate.dart';
 import 'package:tracker/routing/home_page.dart';
 import 'package:tracker/routing/welcome_gate.dart';
-import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
+import 'package:tracker/ui/core/themes/app_themes.dart';
 import 'package:tracker/ui/core/ui/bounce_scroll.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
@@ -185,7 +185,7 @@ Future<TrackerRepository> _openRepository() async =>
 /// which its frames would otherwise do: together that takes longer than all the
 /// rest of them.
 void warmUpLaunch() {
-  final text = _platformThemes.light.typography.body.md;
+  final text = AppThemes.platform.light.typography.body.md;
   const icon = FLucideIcons.house;
   for (final (text, style) in [
     ('Feed', text),
@@ -235,46 +235,6 @@ Future<void> _seedExercises(
   }
 }
 
-/// The app's light and dark look: Forui's theme and the Material one made from
-/// it. Made once: making them takes longer than a frame has.
-typedef _Themes = ({
-  FThemeData light,
-  FThemeData dark,
-  ThemeData materialLight,
-  ThemeData materialDark,
-});
-
-_Themes _themesOf(FThemeData light, FThemeData dark) {
-  final (navLight, navDark) = (
-    strengthenNavLabels(light),
-    strengthenNavLabels(dark),
-  );
-  return (
-    light: navLight,
-    dark: navDark,
-    materialLight: navLight.toCustomMaterialTheme(),
-    materialDark: navDark.toCustomMaterialTheme(),
-  );
-}
-
-final _touchThemes = _themesOf(
-  FTheme.neutral.light.touch,
-  FTheme.neutral.dark.touch,
-);
-final _desktopThemes = _themesOf(
-  FTheme.neutral.light.desktop,
-  FTheme.neutral.dark.desktop,
-);
-
-_Themes get _platformThemes =>
-    const <TargetPlatform>{
-      .android,
-      .iOS,
-      .fuchsia,
-    }.contains(defaultTargetPlatform)
-    ? _touchThemes
-    : _desktopThemes;
-
 class MyApp extends StatelessWidget {
   const MyApp({super.key, this.space, this.welcome});
 
@@ -288,7 +248,7 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final themes = _platformThemes;
+    final themes = AppThemes.platform;
     final theme = context.select<SettingsCubit, AppTheme>(
       (cubit) => cubit.state.theme,
     );
@@ -339,9 +299,7 @@ class MyApp extends StatelessWidget {
             child: LookFade(
               look: Theme.brightnessOf(context),
               child: FBasicTheme(
-                data: Theme.brightnessOf(context) == Brightness.light
-                    ? themes.light
-                    : themes.dark,
+                data: themes.of(Theme.brightnessOf(context)),
                 child: TestModeBanner(
                   child: KeyboardDismiss(
                     child: KeyboardReveal(
@@ -382,14 +340,12 @@ class StartupError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    theme: _platformThemes.materialLight,
-    darkTheme: _platformThemes.materialDark,
+    theme: AppThemes.platform.materialLight,
+    darkTheme: AppThemes.platform.materialDark,
     debugShowCheckedModeBanner: false,
     home: Builder(
       builder: (context) {
-        final theme = Theme.brightnessOf(context) == Brightness.light
-            ? _platformThemes.light
-            : _platformThemes.dark;
+        final theme = AppThemes.platform.of(Theme.brightnessOf(context));
         return FTheme(
           data: theme,
           child: full

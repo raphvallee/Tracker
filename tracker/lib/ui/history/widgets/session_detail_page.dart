@@ -544,7 +544,7 @@ class _ExerciseBlock extends StatelessWidget {
                                   const SizedBox(width: 8),
                                   Opacity(
                                     opacity: 1 - motion.open,
-                                    child: const RecordMark(size: 18),
+                                    child: const RecordMark(size: 20),
                                   ),
                                 ],
                               ],

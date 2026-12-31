@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -157,7 +158,7 @@ class RecordWord extends StatelessWidget {
     // Part of the mark, like the tick it stands in for.
     textScaler: TextScaler.noScaling,
     style: context.theme.typography.body.xs3.copyWith(
-      fontSize: size * 0.42,
+      fontSize: math.max(11, size * 0.42),
       height: 1,
       fontWeight: FontWeight.w800,
       color: color,
@@ -228,7 +229,7 @@ class NameWithRecords extends StatelessWidget {
             plural('PR', count),
             maxLines: 1,
             style: theme.typography.body.xs3.copyWith(
-              fontSize: 10,
+              fontSize: 11,
               height: 1.2,
               fontWeight: FontWeight.w800,
               color: theme.colors.background,

@@ -1603,7 +1603,7 @@ class _FilterButton extends StatelessWidget {
                     child: Text(
                       '$count',
                       style: context.theme.typography.body.xs.copyWith(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                         height: 1,
                         color: colors.foreground,
