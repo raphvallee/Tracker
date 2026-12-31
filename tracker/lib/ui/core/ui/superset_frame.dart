@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app_icon.dart';
 import 'motion.dart';
 
 /// A superset's card: one outline around its exercises, with its name on the
@@ -37,8 +38,10 @@ class SupersetFrame extends StatelessWidget {
   /// on the page.
   final bool appear;
 
-  /// The room over the card, which the name and [end] stand in by half.
-  static const labelRoom = 8.0;
+  /// The room over the card, which the name and [end] stand in by half. It
+  /// grows with the phone's text as far as an icon does, so "Superset" stays
+  /// readable on the outline.
+  static double labelRoomOf(BuildContext context) => AppIcon.sizeOf(context, 8);
 
   static const radius = 12.0;
 
@@ -47,6 +50,7 @@ class SupersetFrame extends StatelessWidget {
     final theme = context.theme;
     final border = outline ?? theme.colors.border;
     final accent = this.accent ?? theme.colors.foreground;
+    final labelRoom = labelRoomOf(context);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(end: current ? 1 : 0),
       duration: Motion.of(context, Motion.state),
@@ -54,7 +58,7 @@ class SupersetFrame extends StatelessWidget {
       builder: (context, t, child) => Stack(
         children: <Widget>[
           Container(
-            margin: const EdgeInsets.only(top: labelRoom),
+            margin: EdgeInsets.only(top: labelRoom),
             padding: const EdgeInsets.all(1),
             // Over the rows: a swiped one never covers it.
             foregroundDecoration: BoxDecoration(

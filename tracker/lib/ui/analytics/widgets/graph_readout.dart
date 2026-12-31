@@ -5,9 +5,11 @@ import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/volume.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/graph_series.dart';
-import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 
 /// The ranges in the order the range control offers them.
@@ -396,6 +398,18 @@ class GraphHeadlineView extends StatelessWidget {
     // Without a value the note ends the sentence "No workouts" starts. Only
     // a tile is too narrow to hold it on one line.
     final joined = value == null && size != GraphHeadlineSize.tile;
+    Widget trend(double change) => AppIcon(
+      change > 0
+          ? FLucideIcons.trendingUp
+          : change < 0
+          ? FLucideIcons.trendingDown
+          : FLucideIcons.moveRight,
+      size: size == GraphHeadlineSize.tile ? 13 : 15,
+      color: theme.colors.foreground,
+    );
+    String changeLabel(double change) => headline.hold
+        ? '${formatDuration(change.abs())} '
+        : '${formatDecimal((change.abs() * 10).round() / 10)}$unit ';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -458,37 +472,62 @@ class GraphHeadlineView extends StatelessWidget {
           GraphStepSwap(
             step: step,
             words: (change, joined ? '' : headline.note),
-            child: Row(
-              children: <Widget>[
-                if (change != null) ...[
-                  Icon(
-                    change > 0
-                        ? FLucideIcons.trendingUp
-                        : change < 0
-                        ? FLucideIcons.trendingDown
-                        : FLucideIcons.moveRight,
-                    size: size == GraphHeadlineSize.tile ? 13 : 15,
-                    color: theme.colors.foreground,
+            child: isTightOf(context)
+                // Large text: the line wraps as one sentence, and the page
+                // keeps room for both lines.
+                ? Stack(
+                    children: <Widget>[
+                      if (size == GraphHeadlineSize.page)
+                        ExcludeSemantics(child: Text('\n', style: noteStyle)),
+                      Text.rich(
+                        TextSpan(
+                          children: <InlineSpan>[
+                            if (change != null) ...[
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 4),
+                                  child: trend(change),
+                                ),
+                              ),
+                              TextSpan(
+                                text: changeLabel(change),
+                                style: TextStyle(
+                                  color: theme.colors.foreground,
+                                ),
+                              ),
+                            ],
+                            TextSpan(text: joined ? '' : headline.note),
+                          ],
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: noteStyle.copyWith(color: muted),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: <Widget>[
+                      if (change != null) ...[
+                        trend(change),
+                        const SizedBox(width: 4),
+                        Text(
+                          changeLabel(change),
+                          style: noteStyle.copyWith(
+                            color: theme.colors.foreground,
+                          ),
+                        ),
+                      ],
+                      Expanded(
+                        child: Text(
+                          joined ? '' : headline.note,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: noteStyle.copyWith(color: muted),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 4),
-                  Text(
-                    headline.hold
-                        ? '${formatDuration(change.abs())} '
-                        : '${formatDecimal((change.abs() * 10).round() / 10)}'
-                              '$unit ',
-                    style: noteStyle.copyWith(color: theme.colors.foreground),
-                  ),
-                ],
-                Expanded(
-                  child: Text(
-                    joined ? '' : headline.note,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: noteStyle.copyWith(color: muted),
-                  ),
-                ),
-              ],
-            ),
           ),
         ],
       ],
@@ -570,8 +609,9 @@ class RecordTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final scaler = tagTextScalerOf(context);
     return Container(
-      height: 18,
+      height: scaler.scale(18),
       padding: const EdgeInsets.symmetric(horizontal: 5),
       alignment: Alignment.center,
       decoration: BoxDecoration(
@@ -580,6 +620,7 @@ class RecordTag extends StatelessWidget {
       ),
       child: Text(
         record == GraphRecord.block ? 'Block PR' : 'PR',
+        textScaler: scaler,
         style: theme.typography.body.xs.copyWith(
           fontSize: 10.5,
           height: 1,

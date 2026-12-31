@@ -1,5 +1,6 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/shrinking_text.dart';
@@ -103,24 +104,59 @@ class CustomAppBar extends StatelessWidget {
       child: RepaintBoundary(
         child: ColoredBox(
           color: context.theme.colors.background,
-          child: FHeader.nested(
-            titleAlignment: .centerLeft,
-            title: scrollTitle
-                ? SwipeableText(title, key: ValueKey(title))
-                : ShrinkingText(title),
-            prefixes: [
-              if (ModalRoute.isFirstOf(context) == false)
-                FButton(
-                  variant: .ghost,
-                  semanticsLabel: 'Back',
-                  onPress: () => Navigator.maybePop(context),
-                  child: const Icon(FLucideIcons.chevronLeft),
-                ),
-            ],
-            suffixes: [for (final action in actions) action._build()],
+          child: PinnedTextScale(
+            child: FHeader.nested(
+              titleAlignment: .centerLeft,
+              // Large text: a long title takes more lines at its size. Shrunk
+              // to one line it is the smallest words on the page.
+              title: _WholePixels(
+                child: isTightOf(context)
+                    ? Text(
+                        title,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(height: 1.15),
+                      )
+                    : scrollTitle
+                    ? SwipeableText(title, key: ValueKey(title))
+                    : ShrinkingText(title),
+              ),
+              prefixes: [
+                if (ModalRoute.isFirstOf(context) == false)
+                  FButton(
+                    variant: .ghost,
+                    semanticsLabel: 'Back',
+                    onPress: () => Navigator.maybePop(context),
+                    child: const AppIcon(FLucideIcons.chevronLeft),
+                  ),
+              ],
+              suffixes: [for (final action in actions) action._build()],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// [child] in a whole number of pixels across.
+///
+/// The header places its title between the buttons by subtracting their
+/// widths from its own. Icons grow with the text, so those widths are
+/// fractions, and a title that fills its room exactly then lands a rounding
+/// error past it, which the header's layout throws on.
+class _WholePixels extends StatelessWidget {
+  const _WholePixels({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: constraints.maxWidth.floorToDouble(),
+      ),
+      child: child,
+    ),
+  );
 }

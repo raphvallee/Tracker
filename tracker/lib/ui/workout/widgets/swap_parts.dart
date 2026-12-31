@@ -2,6 +2,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
@@ -78,7 +79,7 @@ class ExerciseOption extends StatelessWidget {
             ),
             if (selected == null && !taken) ...[
               const SizedBox(width: 8),
-              Icon(
+              AppIcon(
                 FLucideIcons.chevronRight,
                 size: 18,
                 color: theme.colors.mutedForeground,
@@ -165,7 +166,7 @@ class MissingExerciseRow extends StatelessWidget {
         children: <Widget>[
           SizedBox(
             width: leadingWidth,
-            child: Icon(
+            child: AppIcon(
               missingIcon,
               size: 18,
               color: theme.colors.mutedForeground,
@@ -262,7 +263,7 @@ class SwapNotice extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 36),
         child: Row(
           children: <Widget>[
-            Icon(icon, size: 15, color: theme.colors.mutedForeground),
+            AppIcon(icon, size: 15, color: theme.colors.mutedForeground),
             const SizedBox(width: 8),
             Expanded(child: Text(text, style: theme.typography.body.xs)),
             if (action case final action? when onPress != null) ...[

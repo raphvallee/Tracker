@@ -333,14 +333,10 @@ Future<void> _runCaptureScenario(
   required TrackerRepository Function(Isar isar) openRepository,
 }) async {
   await tester.runAsync(loadTestFonts);
-  debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-  addTearDown(() => debugDefaultTargetPlatformOverride = null);
-  tester.view.physicalSize = Size(
-    config.width.toDouble(),
-    config.height.toDouble(),
+  setCaptureView(
+    tester,
+    Size(config.width.toDouble(), config.height.toDouble()),
   );
-  tester.view.devicePixelRatio = 1.0;
-  addTearDown(tester.view.reset);
 
   final recorder = ScreenshotRecorder(tester);
   recorder.beginRun(

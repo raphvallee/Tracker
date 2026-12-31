@@ -1,5 +1,6 @@
 // Visual screenshot sweep - 375x667 iPhone SE (2nd generation) logical size.
-// This is the one overflow sweep CI runs; the other sizes are manual.
+// CI runs this overflow sweep and its large-text twin; the other sizes are
+// manual.
 // One size per file: each *_test.dart runs in its own flutter_tester process,
 // giving the sweep a fresh libisar native worker pool (see
 // visual_screenshot_sweep.dart).

@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,6 +51,71 @@ Directory captureDir() {
   );
   out.createSync(recursive: true);
   return out;
+}
+
+/// `<packageRoot>/build/test_screenshots_large_text`, next to
+/// [screenshotDir]: what the large-text guard sweep draws.
+Directory largeTextScreenshotDir() {
+  final out = Directory('${screenshotDir().path}_large_text');
+  out.createSync(recursive: true);
+  return out;
+}
+
+/// The room an iPhone keeps for its island or status bar and its home bar, by
+/// screen size: at large text the height is what runs out, so a capture has to
+/// lose it too.
+///
+/// 375x667 is an iPhone SE only when [largeText] is asked for. Without it the
+/// size is one of the everyday four, which run as a desktop window.
+FakeViewPadding? _phonePadding(
+  Size size, {
+  required bool largeText,
+}) => switch (size) {
+  Size(width: 440, height: 956) => const FakeViewPadding(top: 62, bottom: 34),
+  Size(width: 393, height: 852) => const FakeViewPadding(top: 59, bottom: 34),
+  Size(width: 375, height: 667) when largeText => const FakeViewPadding(
+    top: 20,
+  ),
+  _ => null,
+};
+
+/// Sets the window to [size] and turns on what `-TextScale` and `-Bold` of the
+/// capture scripts ask for, the way the phone's accessibility settings would.
+/// From the environment, as `--dart-define` compiles the app again per value.
+/// A test that is about large text names [textScale] and [bold] itself.
+///
+/// A phone's size runs as iOS and every other size as Windows: the app draws
+/// a phone in larger type than a desktop, so a phone captured as Windows shows
+/// text about a sixth smaller than the phone does.
+void setCaptureView(
+  WidgetTester tester,
+  Size size, {
+  double? textScale,
+  bool bold = false,
+}) {
+  final env = Platform.environment;
+  final scale = textScale ?? double.tryParse(env['CAPTURE_TEXT_SCALE'] ?? '');
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  final padding = _phonePadding(size, largeText: scale != null);
+  if (padding != null) {
+    tester.view.padding = padding;
+    tester.view.viewPadding = padding;
+  }
+  addTearDown(tester.view.reset);
+  debugDefaultTargetPlatformOverride = padding != null
+      ? TargetPlatform.iOS
+      : TargetPlatform.windows;
+  addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+  if (scale != null) {
+    tester.platformDispatcher.textScaleFactorTestValue = scale;
+  }
+  if (bold || env['CAPTURE_BOLD'] == '1') {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(boldText: true);
+  }
+  addTearDown(tester.platformDispatcher.clearAllTestValues);
 }
 
 class ScreenshotRecorder {

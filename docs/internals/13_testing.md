@@ -49,4 +49,4 @@ Look up the constructors and methods you call before the first run. A wrong gues
 
 ## The screenshot sweep
 
-The sweep opens every page and sheet with real fonts, and fails on any render exception, overflow included. CI runs it at 375x667 only; the other sizes are run by hand. A new page or sheet gets a `visit()` line in it. [Screenshots and video](../operations/01_screenshots-and-video.md) explains how to run and read it.
+The sweep opens every page and sheet with real fonts, and fails on any render exception, overflow included. CI runs it at 375x667 only, once as it is and once at twice the text size with Bold Text, where a page runs out of room first; the other sizes are run by hand. A new page or sheet gets a `visit()` line in it. [Screenshots and video](../operations/01_screenshots-and-video.md) explains how to run and read it.

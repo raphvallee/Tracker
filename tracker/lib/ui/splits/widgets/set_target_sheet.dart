@@ -3,19 +3,21 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/domain/models/hold_time.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
+import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
-import 'package:tracker/domain/models/hold_time.dart';
-import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/utils/duration_input.dart';
 import 'package:tracker/utils/form_validators.dart';
 import 'package:tracker/utils/text_limit_formatter.dart';
@@ -343,8 +345,48 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
         ? _Bound.max
         : null;
     final keypadOpen = _entry.usesKeypad && focused != null;
+    // In large text the fields are taller than the sheet: Done stays under
+    // them instead of ending the scroll out of view, and what deletes the
+    // set ends the scroll.
+    final pinned = isTightOf(context);
+    final delete = widget.sets.length > 1
+        ? DestructiveButton.quiet(
+            icon: FLucideIcons.trash2,
+            label: 'Delete set',
+            onPress: () =>
+                Navigator.of(context).pop(const SetTargetResult.delete()),
+          )
+        : null;
+    final actions = SlideUpRoom(
+      onDismiss: () => FocusScope.of(context).unfocus(),
+      panel: !keypadOpen
+          ? null
+          : NumberKeypad(
+              semanticsLabel: focused == _Bound.min
+                  ? (widget.timed
+                        ? (_range ? 'Shortest hold' : 'Time')
+                        : (_range ? 'Min reps' : 'Reps'))
+                  : (widget.timed ? 'Longest hold' : 'Max reps'),
+              allowSign: false,
+              // A plan stores whole reps.
+              allowDecimal: false,
+              live: false,
+              logLabel: 'Done',
+              onLog: _done,
+              onKey: (key, digit) => _onKey(focused, key, digit),
+              steps: _keypadSteps(focused),
+            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          AppButton(label: 'Done', onPress: _done),
+          if (!pinned && delete != null) ...[const SizedBox(height: 6), delete],
+        ],
+      ),
+    );
     final sheet = SheetSurface(
       scrollable: true,
+      footer: pinned ? actions : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -378,7 +420,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
               Expanded(child: _group(context, _Bound.min)),
               if (_range) ...[
                 SizedBox(
-                  width: 28,
+                  width: isTightOf(context) ? 44 : 28,
                   child: Text(
                     'to',
                     textAlign: TextAlign.center,
@@ -409,7 +451,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
                 label: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Icon(FLucideIcons.clipboardList, size: 16),
+                    AppIcon(FLucideIcons.clipboardList, size: 16),
                     SizedBox(width: 7),
                     Flexible(child: Text('Instructions (optional)')),
                   ],
@@ -495,43 +537,7 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
                 ),
               ),
             ),
-          const SizedBox(height: 12),
-          SlideUpRoom(
-            onDismiss: () => FocusScope.of(context).unfocus(),
-            panel: !keypadOpen
-                ? null
-                : NumberKeypad(
-                    semanticsLabel: focused == _Bound.min
-                        ? (widget.timed
-                              ? (_range ? 'Shortest hold' : 'Time')
-                              : (_range ? 'Min reps' : 'Reps'))
-                        : (widget.timed ? 'Longest hold' : 'Max reps'),
-                    allowSign: false,
-                    // A plan stores whole reps.
-                    allowDecimal: false,
-                    live: false,
-                    logLabel: 'Done',
-                    onLog: _done,
-                    onKey: (key, digit) => _onKey(focused, key, digit),
-                    steps: _keypadSteps(focused),
-                  ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                AppButton(label: 'Done', onPress: _done),
-                if (widget.sets.length > 1) ...[
-                  const SizedBox(height: 6),
-                  DestructiveButton.quiet(
-                    icon: FLucideIcons.trash2,
-                    label: 'Delete set',
-                    onPress: () =>
-                        Navigator.of(context)
-                            .pop(const SetTargetResult.delete()),
-                  ),
-                ],
-              ],
-            ),
-          ),
+          if (pinned) ?delete else ...[const SizedBox(height: 12), actions],
         ],
       ),
     );
@@ -581,7 +587,14 @@ class _SetTargetSheetState extends State<_SetTargetSheet> {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        SizedBox(height: 34, child: value),
+        // As tall as the number at this text size, or it covers its label.
+        SizedBox(
+          height: math.max(
+            34,
+            MediaQuery.textScalerOf(context).scale(26) * 1.15 + 4,
+          ),
+          child: value,
+        ),
         Text(
           label,
           style: theme.typography.body.xs3.copyWith(

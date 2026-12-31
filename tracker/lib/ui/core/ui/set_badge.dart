@@ -1,5 +1,6 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 
 /// A set's mark at the start of its row: its number among the working sets,
@@ -23,6 +24,9 @@ class SetBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    // It grows as an icon does, and its number with it.
+    final scale = AppIcon.scaleOf(context);
+    final size = this.size * scale;
     final muted = onInk
         ? theme.colors.background
         : theme.colors.mutedForeground;
@@ -30,6 +34,7 @@ class SetBadge extends StatelessWidget {
       child: Text(
         label,
         maxLines: 1,
+        textScaler: TextScaler.linear(scale),
         style: theme.typography.body.xs3.copyWith(
           fontSize: 11,
           height: 1,

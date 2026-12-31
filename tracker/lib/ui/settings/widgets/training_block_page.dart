@@ -8,12 +8,13 @@ import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
-import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
-import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
+import 'package:tracker/ui/core/ui/edit_sheet.dart';
+import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/settings/widgets/new_block_sheet.dart';
 import 'package:tracker/ui/settings/widgets/settings_list.dart';
@@ -132,6 +133,17 @@ class _TrainingBlockPageState extends State<TrainingBlockPage> with NewDay {
             ),
         ];
 
+        final what = Text(
+          "Graphs, PRs and suggested weights count from a block's "
+          'start. Nothing is deleted.',
+          style: context.theme.typography.body.xs.copyWith(
+            color: context.theme.colors.mutedForeground,
+            height: 1.35,
+          ),
+        );
+        // In large text the sentence ends the page: pinned with the button
+        // it covers the blocks it is about.
+        final tight = isTightOf(context);
         return SettingsScaffold(
           title: 'Training block',
           sections: <Widget>[
@@ -140,6 +152,8 @@ class _TrainingBlockPageState extends State<TrainingBlockPage> with NewDay {
               children: <Widget>[
                 for (final (i, entry) in entries.indexed)
                   _TimelineRow(entry: entry, last: i == entries.length - 1),
+                if (tight)
+                  Padding(padding: const EdgeInsets.only(top: 16), child: what),
               ],
             ),
           ],
@@ -147,15 +161,7 @@ class _TrainingBlockPageState extends State<TrainingBlockPage> with NewDay {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Text(
-                "Graphs, PRs and suggested weights count from a block's "
-                'start. Nothing is deleted.',
-                style: context.theme.typography.body.xs.copyWith(
-                  color: context.theme.colors.mutedForeground,
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 10),
+              if (!tight) ...[what, const SizedBox(height: 10)],
               AppButton(
                 label: 'Start new block',
                 onPress: () => unawaited(showNewBlockSheet(context)),

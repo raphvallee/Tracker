@@ -2,6 +2,8 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
+import 'package:tracker/ui/core/ui/draft_tag.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 
 /// How many edits are unsaved and, under it, the last one while it can be
@@ -54,7 +56,11 @@ class DraftSummary extends StatelessWidget {
                   width: double.infinity,
                   child: Text(
                     note,
-                    maxLines: last == null ? null : 1,
+                    maxLines: last == null
+                        ? null
+                        : isTightOf(context)
+                        ? 2
+                        : 1,
                     overflow: last == null ? null : TextOverflow.ellipsis,
                     style: theme.typography.body.xs3.copyWith(
                       color: color ?? theme.colors.mutedForeground,
@@ -62,6 +68,35 @@ class DraftSummary extends StatelessWidget {
                   ),
                 ),
         ),
+      ],
+    );
+  }
+}
+
+/// The words and buttons of a bar of unsaved edits: the dot, [summary] and
+/// then [actions] on one line. With little room ([isTightOf]) the buttons go
+/// under the words, so that neither a count nor a button is cut short.
+class DraftBarRow extends StatelessWidget {
+  const DraftBarRow({super.key, required this.summary, required this.actions});
+
+  final Widget summary;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = <Widget>[
+      const DraftDot(),
+      const SizedBox(width: 10),
+      Expanded(child: summary),
+    ];
+    if (!isTightOf(context)) return Row(children: [...words, ...actions]);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(children: words),
+        const SizedBox(height: 6),
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
       ],
     );
   }

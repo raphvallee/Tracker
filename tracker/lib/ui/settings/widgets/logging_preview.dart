@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/effort_strip.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
@@ -280,7 +281,11 @@ class _PhoneKeys extends StatelessWidget {
               digit('.', plain: true),
               digit('0'),
               key(
-                Icon(FLucideIcons.delete, size: 20, color: colors.foreground),
+                AppIcon(
+                  FLucideIcons.delete,
+                  size: 20,
+                  color: colors.foreground,
+                ),
                 plain: true,
               ),
             ],

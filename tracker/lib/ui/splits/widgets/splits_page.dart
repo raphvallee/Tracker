@@ -1,24 +1,25 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:tracker/domain/services/split_share.dart';
-import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
+import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
+import 'package:tracker/domain/services/split_share.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
@@ -28,16 +29,18 @@ import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/peek.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
-import 'package:tracker/ui/core/ui/toasts.dart';
-import 'package:tracker/ui/core/ui/training_block_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/sliding_column.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
+import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/when_seen.dart';
@@ -51,8 +54,6 @@ import 'new_split_sheet.dart';
 import 'review_changes_sheet.dart';
 import 'share_split_sheet.dart';
 import 'split_day_editor_page.dart';
-
-import 'package:tracker/ui/core/ui/motion.dart';
 
 /// The Splits tab: plans only, edited in place. Every edit lands in a draft
 /// that survives the app closing; nothing here starts a workout.
@@ -863,7 +864,7 @@ class _DayList extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(
                 children: <Widget>[
-                  Icon(
+                  AppIcon(
                     FLucideIcons.plus,
                     size: 18,
                     color: theme.colors.mutedForeground,
@@ -976,6 +977,7 @@ class _SplitHeaderState extends State<_SplitHeader>
       letterSpacing: base.letterSpacing ?? 0,
       wordSpacing: base.wordSpacing ?? 0,
       color: theme.colors.foreground,
+      height: isTightOf(context) ? 1.2 : null,
     );
     final name = widget.title.isEmpty ? 'Untitled split' : widget.title;
     return Row(
@@ -1041,7 +1043,7 @@ class _SplitHeaderState extends State<_SplitHeader>
               else
                 Text(
                   name,
-                  maxLines: 2,
+                  maxLines: isTightOf(context) ? 3 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: style,
                 ),
@@ -1234,7 +1236,7 @@ class _DayRowState extends State<_DayRow> {
                             ],
                           ),
                         ),
-                        Icon(
+                        AppIcon(
                           FLucideIcons.chevronRight,
                           size: 18,
                           color: theme.colors.mutedForeground,

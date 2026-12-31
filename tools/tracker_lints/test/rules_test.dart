@@ -17,6 +17,7 @@ void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(RawPopoverMenuTest);
     defineReflectiveTests(RawButtonTest);
+    defineReflectiveTests(RawIconTest);
     defineReflectiveTests(RawDestructiveStyleTest);
     defineReflectiveTests(DestructiveNotRedTest);
     defineReflectiveTests(RawRetryTest);
@@ -61,6 +62,9 @@ class TextButton {
     newPackage('flutter').addFile('lib/services.dart', '''
 class HapticFeedback {
   static void vibrate() {}
+}
+class Icon {
+  const Icon(Object? icon);
 }
 ''');
     super.setUp();
@@ -272,6 +276,21 @@ class RawToastTest extends UiRuleTest {
   Future<void> test_page() => check(_toast, marked: ['showFToast']);
 
   Future<void> test_home() => check(_toast, file: 'ui/core/ui/toasts.dart');
+}
+
+@reflectiveTest
+class RawIconTest extends UiRuleTest {
+  @override
+  UiRule createRule() => RawIcon();
+
+  static const _icon = 'Object mark() => const Icon(null);';
+
+  Future<void> test_page() => check(_icon, marked: ['Icon']);
+
+  Future<void> test_routing() =>
+      check(_icon, marked: ['Icon'], file: 'routing/home_page.dart');
+
+  Future<void> test_home() => check(_icon, file: 'ui/core/ui/app_icon.dart');
 }
 
 @reflectiveTest

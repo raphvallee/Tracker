@@ -17,6 +17,7 @@ import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -29,13 +30,14 @@ import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/movement_picker_page.dart';
 import 'package:tracker/ui/core/ui/movement_tile.dart';
+import 'package:tracker/ui/core/ui/muscle_map.dart';
 import 'package:tracker/ui/core/ui/name_field.dart';
 import 'package:tracker/ui/core/ui/option_chip.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
-import 'package:tracker/ui/core/ui/muscle_map.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
@@ -805,26 +807,28 @@ class _NewExercisePageState extends State<NewExercisePage> {
         ? (_Row.equipment, 'Choose equipment')
         : (null, _isNew ? 'Create exercise' : 'Save changes');
     final ready = named && _taken == null && (_isNew || _asks);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.colors.background,
-        border: Border(top: BorderSide(color: theme.colors.border)),
-      ),
-      child: MaxWidth(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          child: AccentButton(
-            large: true,
-            fill: theme.colors.primary,
-            ink: theme.colors.primaryForeground,
-            label: label,
-            labelKey: missing ?? 'save',
-            // With the row it asks for open, it only says what to do.
-            onPress: !ready || missing != null && missing == _open
-                ? null
-                : missing == null
-                ? _save
-                : () => _toggle(missing),
+    return PinnedTextScale(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colors.background,
+          border: Border(top: BorderSide(color: theme.colors.border)),
+        ),
+        child: MaxWidth(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: AccentButton(
+              large: true,
+              fill: theme.colors.primary,
+              ink: theme.colors.primaryForeground,
+              label: label,
+              labelKey: missing ?? 'save',
+              // With the row it asks for open, it only says what to do.
+              onPress: !ready || missing != null && missing == _open
+                  ? null
+                  : missing == null
+                  ? _save
+                  : () => _toggle(missing),
+            ),
           ),
         ),
       ),
@@ -1118,7 +1122,7 @@ class _RowOf extends StatelessWidget {
                   turns: open ? 0.5 : 0,
                   duration: Motion.of(context, Motion.state),
                   curve: Motion.enter,
-                  child: Icon(
+                  child: AppIcon(
                     FLucideIcons.chevronDown,
                     size: 18,
                     color: colors.mutedForeground,
@@ -1187,8 +1191,7 @@ class _MovementStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Large text needs wider tiles for the same words.
-    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
-    final least = _least * scale.clamp(1, 1.6);
+    final least = MediaQuery.textScalerOf(context).scale(_least);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -1367,7 +1370,7 @@ class _ExistingExercise extends StatelessWidget {
     divider: .full,
     children: <FItem>[
       FItem(
-        prefix: const Icon(FLucideIcons.dumbbell),
+        prefix: const AppIcon(FLucideIcons.dumbbell),
         title: wrappingText(
           isSame
               ? 'You already have this exercise'
@@ -1376,12 +1379,12 @@ class _ExistingExercise extends StatelessWidget {
         subtitle: wrappingText(
           '${exercise.title}: ${exerciseSubtitle(exercise)}',
         ),
-        suffix: const Icon(FLucideIcons.chevronRight),
+        suffix: const AppIcon(FLucideIcons.chevronRight),
         onPress: onOpen,
       ),
       if (onAddMachine != null)
         FItem(
-          prefix: const Icon(FLucideIcons.plus),
+          prefix: const AppIcon(FLucideIcons.plus),
           title: wrappingText('Add a machine to it'),
           subtitle: wrappingText(
             'On a different machine? Each keeps its own weights, and they '

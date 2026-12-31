@@ -6,6 +6,8 @@ import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
+import 'package:tracker/ui/core/ui/button_pair.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
@@ -147,22 +149,16 @@ class _FinishSheet extends StatelessWidget {
           scrollable: true,
           // Docked: a long plan scrolls, the two answers stay in view.
           footerLine: false,
-          footer: Row(
-            children: <Widget>[
-              Expanded(
-                flex: 2,
-                child: _KeepGoingButton(onPress: () => close(null)),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 3,
-                child: AccentButton(
-                  large: true,
-                  label: 'Finish workout',
-                  onPress: () => close(const _Save()),
-                ),
-              ),
-            ],
+          footer: ButtonPair(
+            startFlex: 2,
+            endFlex: 3,
+            gap: 10,
+            start: _KeepGoingButton(onPress: () => close(null)),
+            end: AccentButton(
+              large: true,
+              label: 'Finish workout',
+              onPress: () => close(const _Save()),
+            ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -186,8 +182,7 @@ class _FinishSheet extends StatelessWidget {
               const SizedBox(height: 18),
               PlanBar(height: 10, segments: _segments(entries)),
               if (records.isNotEmpty) const SizedBox(height: 12),
-              MediaQuery.withClampedTextScaling(
-                maxScaleFactor: maxRowTextScale,
+              RowTextScale(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
@@ -302,7 +297,7 @@ class _RecordRow extends StatelessWidget {
             Expanded(
               child: Text(
                 name,
-                maxLines: 2,
+                maxLines: isTightOf(context) ? 3 : 2,
                 overflow: TextOverflow.ellipsis,
                 style: theme.typography.body.sm.copyWith(
                   fontWeight: FontWeight.w600,
@@ -361,6 +356,17 @@ class _OpenRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final colors = theme.colors;
+    final tight = isTightOf(context);
+    final name = Text(
+      entry.exercise.name,
+      maxLines: tight ? 3 : 2,
+      overflow: TextOverflow.ellipsis,
+      style: theme.typography.body.sm.copyWith(fontWeight: FontWeight.w600),
+    );
+    final left = Text(
+      _openLabel(entry),
+      style: theme.typography.body.sm.copyWith(color: colors.mutedForeground),
+    );
     return FTappable(
       onPress: onPress,
       builder: (context, states, child) => AnimatedOpacity(
@@ -379,25 +385,19 @@ class _OpenRow extends StatelessWidget {
             : null,
         child: Row(
           children: <Widget>[
+            // With little room what is left goes under the name, as in
+            // every other row.
             Expanded(
-              child: Text(
-                entry.exercise.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.typography.body.sm.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              child: tight
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[name, left],
+                    )
+                  : name,
             ),
-            const SizedBox(width: 12),
-            Text(
-              _openLabel(entry),
-              style: theme.typography.body.sm.copyWith(
-                color: colors.mutedForeground,
-              ),
-            ),
+            if (!tight) ...[const SizedBox(width: 12), left],
             const SizedBox(width: 8),
-            Icon(
+            AppIcon(
               FLucideIcons.chevronRight,
               size: 18,
               color: colors.mutedForeground,

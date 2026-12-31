@@ -22,6 +22,7 @@ import 'package:tracker_lints/src/wording.dart';
 List<UiRule> allRules() => [
   RawPopoverMenu(),
   RawButton(),
+  RawIcon(),
   RawDestructiveStyle(),
   DestructiveNotRed(),
   RawRetry(),

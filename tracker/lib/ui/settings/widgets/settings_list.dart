@@ -1,11 +1,13 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/held_look.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 
 // The building blocks every settings page is made of: a page of
@@ -55,7 +57,7 @@ class SettingsScaffold extends StatelessWidget {
                     constraints: const BoxConstraints(
                       maxWidth: MaxWidth.defaultMaxWidth,
                     ),
-                    child: dock,
+                    child: PinnedTextScale(child: dock),
                   ),
                 ),
               ],
@@ -183,10 +185,10 @@ class SettingsLinkItem extends StatelessWidget with FItemMixin {
 
   @override
   Widget build(BuildContext context) => FItem(
-    prefix: Icon(icon),
+    prefix: AppIcon(icon),
     title: _title(title),
     subtitle: summary == null ? null : wrappingText(summary!),
-    suffix: const Icon(FLucideIcons.chevronRight),
+    suffix: const AppIcon(FLucideIcons.chevronRight),
     onPress: onPress,
   );
 }
@@ -237,40 +239,46 @@ class SettingsSegmentItem<T> extends StatelessWidget with FItemMixin {
   final double width;
 
   @override
-  Widget build(BuildContext context) => FItem.raw(
-    child: Row(
+  Widget build(BuildContext context) {
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              _title(title),
-              if (description case final description?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    description,
-                    softWrap: true,
-                    overflow: TextOverflow.visible,
-                    style: _note(context),
-                  ),
-                ),
-            ],
+        _title(title),
+        if (description case final description?)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              description,
+              softWrap: true,
+              overflow: TextOverflow.visible,
+              style: _note(context),
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        SizedBox(
-          width: width,
-          child: SegmentedControl<T>(
-            height: 36,
-            segments: segments,
-            value: value,
-            onChange: onChanged,
-          ),
-        ),
       ],
-    ),
-  );
+    );
+    final options = SegmentedControl<T>(
+      height: 36,
+      segments: segments,
+      value: value,
+      onChange: onChanged,
+    );
+    return FItem.raw(
+      // Large text: the options take the row's width under its words, where
+      // their labels are as large as the rest.
+      child: isTightOf(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[words, const SizedBox(height: 8), options],
+            )
+          : Row(
+              children: <Widget>[
+                Expanded(child: words),
+                const SizedBox(width: 12),
+                SizedBox(width: width, child: options),
+              ],
+            ),
+    );
+  }
 }
 
 /// A row showing a value that [onPress] edits, e.g. in a sheet of its own.
@@ -333,7 +341,7 @@ FItem _valueRow(
               ),
             ),
             const SizedBox(width: 4),
-            Icon(
+            AppIcon(
               FLucideIcons.chevronRight,
               color: muted,
               size: theme.typography.body.md.fontSize,

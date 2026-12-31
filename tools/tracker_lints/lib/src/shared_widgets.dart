@@ -82,6 +82,41 @@ class _ButtonVisitor extends SimpleAstVisitor<void> {
   }
 }
 
+/// An icon grows with the phone's text, which only `AppIcon` does: a plain
+/// one beside a word twice its size reads as a speck. Looks at all of `lib/`:
+/// the tab bar lives in `routing/`.
+class RawIcon extends UiRule {
+  RawIcon()
+    : super(
+        const LintCode(
+          'raw_icon',
+          'Icons go through AppIcon, not Icon.',
+          correctionMessage:
+              'Use AppIcon, which takes the same arguments '
+              '(ui/core/ui/app_icon.dart).',
+        ),
+        folder: 'lib/',
+        homes: const ['ui/core/ui/app_icon.dart'],
+      );
+
+  @override
+  void register(RuleVisitorRegistry registry) =>
+      registry.addNamedType(this, _IconVisitor(this));
+}
+
+class _IconVisitor extends SimpleAstVisitor<void> {
+  _IconVisitor(this.rule);
+
+  final UiRule rule;
+
+  @override
+  void visitNamedType(NamedType node) {
+    if (node.name.lexeme == 'Icon' && isFrom(node.element, 'flutter')) {
+      rule.reportAtNode(node);
+    }
+  }
+}
+
 /// A part of a page that could not be read is a `LoadError`, so Retry looks
 /// the same everywhere.
 class RawRetry extends UiRule {

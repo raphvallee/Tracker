@@ -13,6 +13,7 @@ import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/split_share.dart' show normalizedName;
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
@@ -22,8 +23,9 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
-import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
+import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/form_validators.dart';
 import 'package:tracker/utils/text_limit_formatter.dart';
@@ -95,7 +97,7 @@ Future<VariantOption?> showVariantSheet(
                   key: ValueKey(
                     'variant-${option.variantId}-${option.machineId}',
                   ),
-                  prefix: Icon(
+                  prefix: AppIcon(
                     identical(option, selected)
                         ? FLucideIcons.circleCheck
                         : FLucideIcons.circle,
@@ -103,7 +105,7 @@ Future<VariantOption?> showVariantSheet(
                         ? TrackerAccents.of(sheetContext).live
                         : null,
                   ),
-                  title: Text(option.title, overflow: TextOverflow.ellipsis),
+                  title: NameText(option.title),
                   subtitle: switch (option.detail) {
                     final detail? => wrappingText(detail),
                     null => null,
@@ -123,8 +125,8 @@ Future<VariantOption?> showVariantSheet(
                 ),
               if (adds)
                 FItem(
-                  prefix: const Icon(FLucideIcons.plus),
-                  title: const Text('New variant'),
+                  prefix: const AppIcon(FLucideIcons.plus),
+                  title: const NameText('New variant'),
                   onPress: () async {
                     final id = await showNewVariantSheet(
                       sheetContext,
@@ -138,8 +140,8 @@ Future<VariantOption?> showVariantSheet(
                 ),
               if (more != null)
                 FItem(
-                  prefix: Icon(more.icon),
-                  title: Text(more.title, overflow: TextOverflow.ellipsis),
+                  prefix: AppIcon(more.icon),
+                  title: NameText(more.title),
                   onPress: () {
                     more.onPress();
                     Navigator.of(sheetContext).pop();

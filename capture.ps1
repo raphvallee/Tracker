@@ -25,7 +25,13 @@ param(
 
     [ValidateSet('still', 'video')][string]$Mode = 'still',
 
-    [ValidateSet('375x667', '320x568', '800x600', '1280x720')][string]$Size = '375x667',
+    [ValidateSet('375x667', '320x568', '800x600', '1280x720', '440x956', '393x852')][string]$Size = '375x667',
+
+    # The phone's text size setting: 2 is 200%. Empty leaves text as it is.
+    [string]$TextScale = '',
+
+    # The phone's Bold Text setting.
+    [switch]$Bold,
 
     # Still/video resolution multiplier: 2 = retina (750x1334 at 375x667).
     [double]$Dpr = 2,
@@ -133,6 +139,8 @@ foreach ($side in $sides) { Initialize-Package $side.Package }
 
 $env:CAPTURE_MODE = $Mode
 $env:CAPTURE_SIZE = $Size
+$env:CAPTURE_TEXT_SCALE = $TextScale
+$env:CAPTURE_BOLD = $Bold ? '1' : ''
 $env:CAPTURE_DPR = $Dpr.ToString([cultureinfo]::InvariantCulture)
 $env:CAPTURE_FPS = $Fps
 $entries = @($names | ForEach-Object { Get-Entry $_ })

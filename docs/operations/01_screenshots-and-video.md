@@ -48,7 +48,9 @@ pwsh ./capture.ps1 -Scenario settings -Size 800x600 -Out tracker/build/captures/
 |---|---|---|
 | `-Scenario` | required | One name or several, with commas. An unknown name fails listing the known ones. |
 | `-Mode` | `still` | `video` renders every pumped frame at `-Fps`. |
-| `-Size` | `375x667` | One of `375x667`, `320x568`, `800x600`, `1280x720`. |
+| `-Size` | `375x667` | One of `375x667`, `320x568`, `800x600`, `1280x720`, `440x956` or `393x852`: an iPhone Pro Max and an iPhone 14 Pro with their safe areas and a phone's type, which is larger than the type of the other sizes. |
+| `-TextScale` | `1` | The phone's text size: `2` is the largest the app follows. |
+| `-Bold` | off | The phone's Bold Text setting. |
 | `-Dpr` | `2` | Resolution multiplier. `1` is faster and smaller (and odd sizes are floored to even for video). |
 | `-Fps` | `30` | Video frame rate; also the pump step, so holds need no `-Seconds` guessing. |
 | `-Out` | `build/captures/<scenario>@<size>.<ext>` | For one scenario, without `-Ref`. |
@@ -169,9 +171,20 @@ whether you did.
 375x667 (iPhone SE, 2nd gen), 320x568, 800x600 and 1280x720 with the locked
 Inter/Lucide/Material fonts: ~71 PNGs per size plus `manifest.json`
 (file -> label/size mapping) in `tracker/build/test_screenshots/`. It
-fails on any render exception, overflow included. CI runs only 375x667;
+fails on any render exception, overflow included. CI runs only 375x667,
+once as it is and once at the largest text size with Bold Text;
 `-Size <size>` runs one size by hand. Add `-NoClean` to keep previous
 captures across runs.
+
+Large text: `pwsh ./run-visual-tests.ps1 -Size 375x667 -TextScale 2 -Bold`
+renders every page as an iPhone SE at the largest text size with Bold Text,
+the tightest case there is. `-Size 393x852` does it as an iPhone 14 Pro and
+`-Size 440x956` as an iPhone Pro Max; those two sizes run only when named.
+`-TextScale` and `-Bold` work with every size, and with `-TextScale` 375x667
+is drawn as the phone it is, with its status bar and a phone's type, instead
+of as a window of that size. CI runs that case from a test file of its own,
+`visual_screenshots_375x667_large_text_test.dart`, which sets the text size
+itself and writes to `tracker/build/test_screenshots_large_text/`.
 
 Use it when every page matters: releases, theme or shared-widget changes,
 overflow hunting. For one page, `capture.ps1` is the same render without

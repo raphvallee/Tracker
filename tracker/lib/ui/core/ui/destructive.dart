@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 
 // What deletes, removes or discards is red, everywhere: these two on a page
@@ -45,7 +46,7 @@ class DestructiveButton extends StatelessWidget {
       size: size,
       mainAxisSize: mainAxisSize,
       onPress: onPress,
-      prefix: icon == null ? null : Icon(icon, color: color),
+      prefix: icon == null ? null : AppIcon(icon, color: color),
       child: Text(label, style: TextStyle(color: color)),
     );
   }
@@ -76,7 +77,7 @@ class DestructiveItem extends StatelessWidget with FItemMixin {
     return FItem(
       variant: enabled ? .destructive : .primary,
       enabled: enabled,
-      prefix: Icon(icon),
+      prefix: AppIcon(icon),
       title: Text(title),
       subtitle: subtitle == null
           ? null

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/personal_best.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -176,6 +177,7 @@ class RecordMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
+    final size = AppIcon.sizeOf(context, this.size);
     final (disc, word) = inverted
         ? (colors.background, colors.foreground)
         : (colors.foreground, colors.background);
@@ -197,18 +199,20 @@ class NameWithRecords extends StatelessWidget {
     required this.name,
     required this.sessionId,
     this.style,
+    this.maxLines = 1,
   });
 
   final String name;
   final int sessionId;
   final TextStyle? style;
+  final int maxLines;
 
   @override
   Widget build(BuildContext context) {
     final count = personalRecordsOf(context).inSession(sessionId).length;
     final text = Text(
       name,
-      maxLines: 1,
+      maxLines: maxLines,
       overflow: TextOverflow.ellipsis,
       style: style,
     );

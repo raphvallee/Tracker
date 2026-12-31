@@ -446,6 +446,7 @@ class LibraryTilesState extends State<LibraryTiles>
     ExerciseGrouping grouping, {
     required bool arriving,
   }) => TileGrid(
+    oneAcrossWhenTight: true,
     frameOf: arriving ? _frameOf : null,
     rowHeight: 150,
     cells: [
@@ -582,13 +583,19 @@ class _GroupTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(
-                group.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.typography.body.md.copyWith(
-                  fontWeight: FontWeight.w600,
-                  height: 1.3,
+              // Large text shrinks a long name to the tile, not to half a
+              // word. Nothing here may need its width to build: the grid
+              // asks the tile's height before it is laid out.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  group.title,
+                  maxLines: 1,
+                  style: theme.typography.body.md.copyWith(
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
+                  ),
                 ),
               ),
               Text(exerciseCount(total), style: muted),
@@ -599,11 +606,10 @@ class _GroupTile extends StatelessWidget {
                   child: Row(
                     children: <Widget>[
                       Expanded(
-                        child: Text(
-                          part.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: muted,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(part.label, maxLines: 1, style: muted),
                         ),
                       ),
                       const SizedBox(width: 6),

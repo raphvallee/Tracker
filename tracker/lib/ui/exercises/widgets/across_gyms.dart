@@ -8,8 +8,10 @@ import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
 
@@ -104,9 +106,15 @@ class AcrossGyms extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   SizedBox(
-                    height: 140,
+                    // The plot keeps its height under larger dates.
+                    height:
+                        140 -
+                        _TrendPainter.bottom +
+                        MediaQuery.textScalerOf(context)
+                            .scale(_TrendPainter.bottom),
                     child: CustomPaint(
                       painter: _TrendPainter(
+                        scaler: MediaQuery.textScalerOf(context),
                         points: shown,
                         trend: _trendLine(points, shown),
                         unit: weightUnitOf(context),
@@ -134,10 +142,10 @@ class AcrossGyms extends StatelessWidget {
               for (final gym in unnamed)
                 FItem(
                   key: ValueKey('across-gyms-${gym.id}'),
-                  prefix: Icon(
+                  prefix: AppIcon(
                     gym.isPrimary ? FLucideIcons.house : FLucideIcons.dumbbell,
                   ),
-                  title: Text(gym.name, overflow: TextOverflow.ellipsis),
+                  title: NameText(gym.name),
                   subtitle: wrappingText(gymFactorLabel(_factorAt(gym), place)),
                   suffix: Text(
                     _factorAt(gym).isKnown
@@ -216,6 +224,7 @@ class _TrendPainter extends CustomPainter {
     required this.line,
     required this.paper,
     required this.label,
+    required this.scaler,
   });
 
   final List<GymTrendPoint> points;
@@ -227,8 +236,12 @@ class _TrendPainter extends CustomPainter {
   final Color paper;
   final TextStyle label;
 
-  static const _left = 30.0;
-  static const _bottom = 16.0;
+  /// The phone's text size: the room of the labels grows with them.
+  final TextScaler scaler;
+
+  /// The room of the weights and of the dates, at normal text.
+  static const _leftRoom = 30.0;
+  static const bottom = 16.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -252,10 +265,11 @@ class _TrendPainter extends CustomPainter {
       points.last.date.difference(first).inMinutes.toDouble(),
       1.0,
     );
-    final width = size.width - _left;
-    final height = size.height - _bottom;
+    final left = scaler.scale(_leftRoom);
+    final width = size.width - left;
+    final height = size.height - scaler.scale(bottom);
     double x(DateTime date) =>
-        _left + width * date.difference(first).inMinutes / span;
+        left + width * date.difference(first).inMinutes / span;
     double y(double value) => height * (1 - (value - low) / (high - low));
 
     final grid = Paint()
@@ -264,22 +278,22 @@ class _TrendPainter extends CustomPainter {
     for (final share in const [0.15, 0.5, 0.85]) {
       final value = low + (high - low) * share;
       final at = y(value);
-      canvas.drawLine(Offset(_left, at), Offset(size.width, at), grid);
+      canvas.drawLine(Offset(left, at), Offset(size.width, at), grid);
       _text(
         canvas,
         formatDecimal(unit.fromKilograms(value).roundToDouble()),
-        Offset(0, at - 6),
+        Offset(0, at - scaler.scale(6)),
       );
     }
     for (final share in const [0.0, 0.5, 1.0]) {
       final date = first.add(Duration(minutes: (span * share).round()));
       final text = shortMonthName(date.month);
       final painter = _layout(text);
-      final left = (x(date) - painter.width * share).clamp(
-        _left,
-        size.width - painter.width,
+      final start = (x(date) - painter.width * share).clamp(
+        left,
+        math.max<double>(left, size.width - painter.width),
       );
-      painter.paint(canvas, Offset(left, height + 3));
+      painter.paint(canvas, Offset(start, height + 3));
     }
 
     final trendPaint = Paint()
@@ -329,6 +343,7 @@ class _TrendPainter extends CustomPainter {
   TextPainter _layout(String text) => TextPainter(
     text: TextSpan(text: text, style: label),
     textDirection: TextDirection.ltr,
+    textScaler: scaler,
   )..layout();
 
   void _text(Canvas canvas, String text, Offset at) =>
@@ -367,6 +382,7 @@ class _TrendPainter extends CustomPainter {
       old.points != points ||
       old.trend != trend ||
       old.unit != unit ||
+      old.scaler != scaler ||
       old.ink != ink ||
       old.paper != paper;
 }

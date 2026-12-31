@@ -6,10 +6,12 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 
 /// An exercise's planned sets as equal tiles in even columns that fill the
@@ -46,9 +48,11 @@ class SetGrid extends StatefulWidget {
   /// From the exercise block's padding to its menu icon's right edge.
   static const endInset = 16.0;
 
-  static const tileHeight = 42.0;
+  /// A tile's height: it grows with the text, as far as a row's does.
+  static double tileHeightOf(BuildContext context) =>
+      rowTextScalerOf(context).scale(42);
+
   static const _gap = 6.0;
-  static const _minTile = 48.0;
 
   @override
   State<SetGrid> createState() => _SetGridState();
@@ -72,7 +76,9 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
   bool _shown = false;
 
   int _columns = 1;
-  double _tileWidth = SetGrid._minTile;
+  double _tileHeight = 42;
+  double _minTile = 48;
+  late double _tileWidth = _minTile;
 
   /// The set off the grid, from its lift until it has landed.
   int? _held;
@@ -166,7 +172,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
 
   Offset _placeOf(int index) => Offset(
     (index % _columns) * (_tileWidth + SetGrid._gap),
-    (index ~/ _columns) * (SetGrid.tileHeight + SetGrid._gap),
+    (index ~/ _columns) * (_tileHeight + SetGrid._gap),
   );
 
   void _run(AnimationController controller, {required bool forward}) {
@@ -222,9 +228,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
     final view = page?.context.findRenderObject();
     if (position == null || view is! RenderBox) return;
     final bottom = _box
-        .localToGlobal(
-          _placeOf(_ids.length) + const Offset(0, SetGrid.tileHeight),
-        )
+        .localToGlobal(_placeOf(_ids.length) + Offset(0, _tileHeight))
         .dy;
     final edge = view.localToGlobal(Offset(0, view.size.height)).dy - _dock;
     final target = math.min(
@@ -250,13 +254,13 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
     final at =
         _box.globalToLocal(details.globalPosition) -
         _grip +
-        Offset(_tileWidth / 2, SetGrid.tileHeight / 2);
+        Offset(_tileWidth / 2, _tileHeight / 2);
     final bin = _placeOf(_ids.length);
     final overBin = Rect.fromLTRB(
       bin.dx - SetGrid._gap / 2,
       bin.dy - SetGrid._gap / 2,
       bin.dx + _tileWidth + 16,
-      bin.dy + SetGrid.tileHeight + 24,
+      bin.dy + _tileHeight + 24,
     ).contains(at);
     final to = overBin ? _to : _placeUnder(at, from: _ids.indexOf(id));
     if (overBin && !_overBin) {
@@ -274,12 +278,9 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
 
   /// The place among the sets under [at], or [from] well away from the grid.
   int _placeUnder(Offset at, {required int from}) {
-    final height = _placeOf(_ids.length).dy + SetGrid.tileHeight;
+    final height = _placeOf(_ids.length).dy + _tileHeight;
     if (at.dy < -_leave || at.dy > height + _leave) return from;
-    final row = math.max(
-      0,
-      (at.dy / (SetGrid.tileHeight + SetGrid._gap)).floor(),
-    );
+    final row = math.max(0, (at.dy / (_tileHeight + SetGrid._gap)).floor());
     final column = (at.dx / (_tileWidth + SetGrid._gap)).floor().clamp(
       0,
       _columns - 1,
@@ -334,12 +335,14 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final duration = Motion.of(context, Motion.state);
     final colors = context.theme.colors;
+    // Large text gets fewer, larger tiles, not smaller figures.
+    _tileHeight = SetGrid.tileHeightOf(context);
+    _minTile = rowTextScalerOf(context).scale(48);
     return LayoutBuilder(
       builder: (context, constraints) {
         _columns = math.max(
           1,
-          ((constraints.maxWidth + SetGrid._gap) /
-                  (SetGrid._minTile + SetGrid._gap))
+          ((constraints.maxWidth + SetGrid._gap) / (_minTile + SetGrid._gap))
               .floor(),
         );
         _tileWidth =
@@ -354,7 +357,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
             left: at.dx,
             top: at.dy,
             width: _tileWidth,
-            height: SetGrid.tileHeight,
+            height: _tileHeight,
             child: child,
           );
         }
@@ -365,7 +368,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
           child: AnimatedContainer(
             duration: duration,
             curve: Motion.enter,
-            height: _placeOf(_ids.length).dy + SetGrid.tileHeight,
+            height: _placeOf(_ids.length).dy + _tileHeight,
             child: Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
@@ -475,7 +478,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
       left: 0,
       top: 0,
       width: _tileWidth,
-      height: SetGrid.tileHeight,
+      height: _tileHeight,
       child: IgnorePointer(
         child: ExcludeSemantics(
           child: AnimatedBuilder(
@@ -569,7 +572,7 @@ class _SetTile extends StatelessWidget {
     // A warm-up is a lighter chip with a dashed edge, in either theme; an
     // edited set's edge is amber, dashed or solid by type.
     final Widget chip = Container(
-      height: 42,
+      height: SetGrid.tileHeightOf(context),
       padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
         color: changed
@@ -616,7 +619,7 @@ class _SetTile extends StatelessWidget {
                 ),
                 if (target.instructions.isNotEmpty) ...[
                   const SizedBox(width: 3),
-                  Icon(FLucideIcons.clipboardList, size: 11, color: quiet),
+                  AppIcon(FLucideIcons.clipboardList, size: 11, color: quiet),
                 ],
               ],
             ),
@@ -676,7 +679,7 @@ class _EndTile extends StatelessWidget {
       child: AnimatedContainer(
         duration: Motion.of(context, Motion.press),
         curve: Motion.enter,
-        height: SetGrid.tileHeight,
+        height: SetGrid.tileHeightOf(context),
         decoration: BoxDecoration(
           color: binColor.withValues(alpha: red),
           borderRadius: BorderRadius.circular(8),
@@ -684,7 +687,7 @@ class _EndTile extends StatelessWidget {
         ),
         child: AnimatedSwitcher(
           duration: Motion.of(context, Motion.label),
-          child: Icon(
+          child: AppIcon(
             bin ? FLucideIcons.trash2 : FLucideIcons.plus,
             key: ValueKey((bin, over)),
             size: 16,

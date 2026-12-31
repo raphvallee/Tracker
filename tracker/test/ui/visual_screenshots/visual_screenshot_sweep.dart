@@ -85,24 +85,32 @@ import '../../../testing/test_helpers.dart';
 /// Runs the whole capture sweep at one window size. Called by one
 /// `visual_screenshots_<size>_test.dart` per size - never register several
 /// sizes in one file.
+///
+/// With [textScale] the sweep is the large-text guard: the phone's text size
+/// and Bold Text are set whatever the environment says, and the captures go
+/// to a folder of their own, as their names are those of the everyday sweep
+/// at the same size and both run in CI.
 Future<void> captureScreensAt(
   WidgetTester tester,
   String label,
   double width,
-  double height,
-) async {
+  double height, {
+  double? textScale,
+}) async {
   await tester.runAsync(loadTestFonts);
-  debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-  addTearDown(() => debugDefaultTargetPlatformOverride = null);
-  tester.view.physicalSize = Size(width, height);
-  tester.view.devicePixelRatio = 1.0;
-  addTearDown(tester.view.reset);
+  setCaptureView(
+    tester,
+    Size(width, height),
+    textScale: textScale,
+    bold: textScale != null,
+  );
 
   final recorder = ScreenshotRecorder(tester);
   recorder.beginRun(
     sizeLabel: label,
     width: width.toInt(),
     height: height.toInt(),
+    outputDir: textScale == null ? null : largeTextScreenshotDir(),
   );
 
   // Isar calls are real async IO: they must run inside `runAsync` or
@@ -361,6 +369,8 @@ Future<void> captureScreensAt(
       () => tester.any(find.text('What do you want to import?')),
     );
     await recorder.capture('Import backup page');
+    await tester.ensureVisible(find.textContaining('new workouts'));
+    await settle();
     await tester.tap(find.textContaining('new workouts'));
     await settle();
     await recorder.capture('Import items page');
@@ -373,10 +383,22 @@ Future<void> captureScreensAt(
       ('Next', 'workout'),
       ('Skip all', 'ready'),
     ]) {
+      // In large text the answers end the page, under what they are about.
+      if (!tester.any(find.text(answer))) {
+        await tester.scrollUntilVisible(
+          find.text(answer),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+      }
+      await tester.ensureVisible(find.text(answer).last);
+      await settle();
       await tester.tap(find.text(answer).last);
       await settle();
       await recorder.capture('Import backup page ($next)');
     }
+    await tester.ensureVisible(find.text('Same name, other plan'));
+    await settle();
     await tester.tap(find.text('Same name, other plan'));
     await settle();
     await recorder.capture('Import answer sheet');
@@ -538,6 +560,9 @@ Future<void> captureScreensAt(
     // Open the working set and step its weight up with the keypad, then
     // close it: the row shows its rating, the Edited tag and the Was line,
     // and the save bar slides up.
+    // Large text puts the set under the fold.
+    await tester.ensureVisible(find.textContaining('82.5 kg × 8').last);
+    await settle();
     await tester.tap(find.textContaining('82.5 kg × 8').last);
     await settle();
     await tester.tap(
@@ -574,6 +599,9 @@ Future<void> captureScreensAt(
   });
   await guarded('Session edit page (keypad)', () async {
     await pushSettled(SessionEditPage(session: fixtures.session));
+    // Large text puts the set under the fold.
+    await tester.ensureVisible(find.textContaining('82.5 kg × 8').last);
+    await settle();
     await tester.tap(find.textContaining('82.5 kg × 8').last);
     await settle();
     await tester.tap(
@@ -694,12 +722,16 @@ Future<void> captureScreensAt(
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await settleForData(() => tester.any(find.text('82.5')));
-    // Open the logged set 1: it was lighter than last time's.
-    await tester.tap(
-      find.byWidgetPredicate(
-        (w) => w is Semantics && w.properties.label == 'Set 1 logged',
-      ),
+    // Open the logged set 1: it was lighter than last time's. In large text
+    // the page opens on the set to do, with set 1 scrolled past the bar.
+    final first = find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.label == 'Set 1 logged',
     );
+    if (first.hitTestable().evaluate().isEmpty) {
+      await tester.ensureVisible(first);
+      await settle();
+    }
+    await tester.tap(first);
     await settle();
     try {
       await recorder.capture('Exercise page (compared with last time)');

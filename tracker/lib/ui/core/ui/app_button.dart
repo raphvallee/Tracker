@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 
 /// A button in words, picked by what it is for: how it looks follows from
 /// that, so the same kind of action looks the same on every page.
@@ -65,8 +66,8 @@ class AppButton extends StatelessWidget {
     size: small ? .sm : .md,
     mainAxisSize: _wide ? .max : .min,
     onPress: onPress,
-    prefix: prefix == null ? null : Icon(prefix),
-    suffix: suffix == null ? null : Icon(suffix),
+    prefix: prefix == null ? null : AppIcon(prefix),
+    suffix: suffix == null ? null : AppIcon(suffix),
     // Not ShrinkingText: some pages measure their content before they lay it
     // out, which its LayoutBuilder cannot answer.
     child: Flexible(

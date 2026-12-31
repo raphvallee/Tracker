@@ -1,5 +1,6 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 
 class AppIconButton extends StatelessWidget {
   const AppIconButton({
@@ -31,7 +32,7 @@ class AppIconButton extends StatelessWidget {
       variant: .ghost,
       semanticsTooltip: tooltip,
       onPress: onPress,
-      child: Icon(icon, color: color),
+      child: AppIcon(icon, color: color),
     );
     return FTooltip(tipBuilder: (_, _) => Text(tooltip), child: button);
   }

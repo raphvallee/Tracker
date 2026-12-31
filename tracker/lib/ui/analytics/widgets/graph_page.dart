@@ -19,13 +19,14 @@ import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
-import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/history/widgets/session_detail_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -324,28 +325,39 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
                   ],
                   if (sessions.isNotEmpty) ...[
                     const SizedBox(height: 28),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            'Workouts',
-                            style: theme.typography.body.md.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                    () {
+                      final heading = Text(
+                        'Workouts',
+                        style: theme.typography.body.md.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
-                        Text(
-                          '${sessions.length} '
-                          '${series.metric == GraphMetric.volume && series.unlisted ? 'with volume ' : ''}'
-                          '${graphSpanWords(series)}',
-                          style: theme.typography.body.xs.copyWith(
-                            color: theme.colors.mutedForeground,
-                          ),
+                      );
+                      final count = Text(
+                        '${sessions.length} '
+                        '${series.metric == GraphMetric.volume && series.unlisted ? 'with volume ' : ''}'
+                        '${graphSpanWords(series)}',
+                        style: theme.typography.body.xs.copyWith(
+                          color: theme.colors.mutedForeground,
                         ),
-                      ],
-                    ),
+                      );
+                      // In large text the count goes under the heading when
+                      // the line has no room for both: beside it the heading
+                      // breaks inside the word.
+                      return isTightOf(context)
+                          ? Wrap(
+                              spacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.end,
+                              children: <Widget>[heading, count],
+                            )
+                          : Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: <Widget>[
+                                Expanded(child: heading),
+                                count,
+                              ],
+                            );
+                    }(),
                     const SizedBox(height: 8),
                   ],
                 ],
@@ -401,18 +413,63 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
     final theme = context.theme;
     final set = point.set;
     final volume = metric == GraphMetric.volume;
+    final record = volume ? null : point.record;
+    final tight = isTightOf(context);
+    final value = Text(
+      volume
+          ? formatVolume(context, Volume(point.value))
+          : graphValueLabel(context, metric, point.value),
+      style: theme.typography.body.sm.copyWith(
+        fontWeight: FontWeight.w600,
+        color: theme.colors.foreground,
+      ),
+    );
+    final detail = Text(
+      volume || set == null
+          ? plural('set', point.sets)
+          : setLabel(
+              context,
+              set.weight,
+              set.reps,
+              timed: metric == GraphMetric.longestHold,
+            ),
+      style: theme.typography.body.xs.copyWith(
+        color: theme.colors.mutedForeground,
+      ),
+    );
+    final date = shortDateLabel(point.date, dateFormatOf(context));
+    if (tight) {
+      // No room for a value beside the date: the row reads down, the date,
+      // the workout, then what it reached.
+      return FItem(
+        title: NameText(date),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            NameText(point.title),
+            const SizedBox(height: 2),
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                if (record != null) RecordTag(record: record),
+                value,
+                detail,
+              ],
+            ),
+          ],
+        ),
+        onPress: () => _openSession(point),
+      );
+    }
     return FItem(
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Flexible(
-            child: Text(
-              shortDateLabel(point.date, dateFormatOf(context)),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            child: Text(date, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
-          if (point.record case final record? when !volume) ...[
+          if (record != null) ...[
             const SizedBox(width: 6),
             RecordTag(record: record),
           ],
@@ -422,30 +479,7 @@ class _GraphPageState extends State<GraphPage> with DataRefresh {
       suffix: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
-        children: <Widget>[
-          Text(
-            volume
-                ? formatVolume(context, Volume(point.value))
-                : graphValueLabel(context, metric, point.value),
-            style: theme.typography.body.sm.copyWith(
-              fontWeight: FontWeight.w600,
-              color: theme.colors.foreground,
-            ),
-          ),
-          Text(
-            volume || set == null
-                ? plural('set', point.sets)
-                : setLabel(
-                    context,
-                    set.weight,
-                    set.reps,
-                    timed: metric == GraphMetric.longestHold,
-                  ),
-            style: theme.typography.body.xs.copyWith(
-              color: theme.colors.mutedForeground,
-            ),
-          ),
-        ],
+        children: <Widget>[value, detail],
       ),
       onPress: () => _openSession(point),
     );

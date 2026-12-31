@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
@@ -15,6 +16,7 @@ import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/no_exercises.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 import 'package:tracker/ui/exercises/widgets/library_tiles.dart';
 import 'package:tracker/ui/exercises/widgets/read_library.dart';
@@ -172,15 +174,18 @@ class _ExercisesPageState extends State<ExercisesPage>
                               controller: _query,
                               onChange: _onSearch,
                             ),
-                            hint:
-                                'Search ${library.exercises.length} exercises',
+                            // The count leaves large text half a hint.
+                            hint: isTightOf(context)
+                                ? 'Search exercises'
+                                : 'Search ${library.exercises.length} '
+                                      'exercises',
                             textInputAction: TextInputAction.search,
                             prefixBuilder: (context, style, variants) =>
                                 FTextField.prefixIconBuilder(
                                   context,
                                   style,
                                   variants,
-                                  const Icon(FLucideIcons.search),
+                                  const AppIcon(FLucideIcons.search),
                                 ),
                             clearable: (value) => value.text.isNotEmpty,
                           ),

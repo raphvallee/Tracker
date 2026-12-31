@@ -7,9 +7,11 @@ import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
-import 'package:tracker/ui/core/ui/graph_chart.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
+import 'package:tracker/ui/core/ui/graph_chart.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 
 String graphScopeLabel(GraphScope scope) => switch (scope) {
   GraphScope.block => 'This block',
@@ -63,9 +65,9 @@ class GraphScopeMenu extends StatelessWidget {
           for (final scope in GraphScope.values)
             .tile(
               selected: scope == value,
-              title: Text(graphScopeLabel(scope)),
+              title: NameText(graphScopeLabel(scope)),
               subtitle: Text(_about(scope, dateFormatOf(menuContext))),
-              suffix: scope == value ? const Icon(FLucideIcons.check) : null,
+              suffix: scope == value ? const AppIcon(FLucideIcons.check) : null,
               onPress: () {
                 controller.hide();
                 if (scope != value) onChange(scope);

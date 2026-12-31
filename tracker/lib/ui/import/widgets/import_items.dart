@@ -3,6 +3,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/services/import_choices.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
@@ -132,7 +133,7 @@ class _CheckRow extends StatelessWidget with FItemMixin {
           if (opens != null)
             Padding(
               padding: const EdgeInsets.only(right: 12),
-              child: Icon(
+              child: AppIcon(
                 open ?? false
                     ? FLucideIcons.chevronDown
                     : FLucideIcons.chevronRight,

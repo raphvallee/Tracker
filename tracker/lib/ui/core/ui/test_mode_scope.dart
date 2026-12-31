@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 
 /// Whether the app runs on test mode's sample data, and how to switch it
 /// or start the sample data over. Absent in tests and before startup.
@@ -50,7 +52,7 @@ class TestModeBanner extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                Icon(
+                AppIcon(
                   FLucideIcons.flaskConical,
                   size: 13,
                   color: theme.colors.background,
@@ -59,7 +61,7 @@ class TestModeBanner extends StatelessWidget {
                 Flexible(
                   child: Text(
                     'Test mode: sample data, reset on every launch',
-                    maxLines: 1,
+                    maxLines: isTightOf(context) ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.typography.body.xs.copyWith(
                       fontWeight: FontWeight.w600,

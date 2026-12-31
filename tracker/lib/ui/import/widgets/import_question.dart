@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +9,7 @@ import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/exercise_library.dart' show muscleLabel;
 import 'package:tracker/domain/services/import_choices.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
@@ -17,6 +20,7 @@ import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/import/view_models/import_cubit.dart';
 import 'package:tracker/ui/import/widgets/import_words.dart';
@@ -175,9 +179,13 @@ class ImportTable extends StatelessWidget {
       ],
     );
     final head = theme.typography.body.xs.copyWith(fontWeight: FontWeight.w600);
+    // Two columns leave large text a word per line: each side then takes
+    // the whole width, named in front instead of over its column.
+    final tight = isTightOf(context);
+    final named = tight ? _namesWidth(context, small) : null;
     return SliverMainAxisGroup(
       slivers: <Widget>[
-        if (lines.isNotEmpty)
+        if (lines.isNotEmpty && !tight)
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -199,10 +207,17 @@ class ImportTable extends StatelessWidget {
               spacing: 2,
               children: <Widget>[
                 Text(lines[i].label, style: small),
-                sides(
-                  _cell(context, lines[i], theirs: false),
-                  _cell(context, lines[i], theirs: true),
-                ),
+                if (named == null)
+                  sides(
+                    _cell(context, lines[i], theirs: false),
+                    _cell(context, lines[i], theirs: true),
+                  )
+                else ...[
+                  _cell(context, lines[i], theirs: false, named: named),
+                  if (onTake != null && lines[i].id != null)
+                    const SizedBox(height: 4),
+                  _cell(context, lines[i], theirs: true, named: named),
+                ],
               ],
             ),
           ),
@@ -218,20 +233,72 @@ class ImportTable extends StatelessWidget {
     );
   }
 
-  Widget _cell(BuildContext context, _Line line, {required bool theirs}) {
+  /// How wide the names of the two sides are, the wider one.
+  double _namesWidth(BuildContext context, TextStyle style) {
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    );
+    var widest = 0.0;
+    for (final name in ['Mine', theirSide(shared: shared)]) {
+      painter
+        ..text = TextSpan(
+          text: name,
+          style: MediaQuery.boldTextOf(context)
+              ? style.copyWith(fontWeight: FontWeight.bold)
+              : style,
+        )
+        ..layout();
+      widest = math.max(widest, painter.width);
+    }
+    painter.dispose();
+    return widest.ceilToDouble() + 12;
+  }
+
+  /// One side's value. With [named] it says in front whose it is, in that
+  /// much room.
+  Widget _cell(
+    BuildContext context,
+    _Line line, {
+    required bool theirs,
+    double? named,
+  }) {
     final theme = context.theme;
     final colors = theme.colors;
     final value = theirs ? line.theirs : line.mine;
     final take = onTake;
     final id = line.id;
+    Widget withName(Widget value) => named == null
+        ? value
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: <Widget>[
+              SizedBox(
+                width: named,
+                child: Text(
+                  theirs ? theirSide(shared: shared) : 'Mine',
+                  maxLines: 1,
+                  style: theme.typography.body.xs.copyWith(
+                    color: colors.mutedForeground,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+              Expanded(child: value),
+            ],
+          );
     if (take == null || id == null) {
       final same = line.mine == line.theirs;
-      return Text(
-        value,
-        style: theme.typography.body.sm.copyWith(
-          fontWeight: FontWeight.w500,
-          color: same ? colors.mutedForeground : null,
-          height: 1.35,
+      return withName(
+        Text(
+          value,
+          style: theme.typography.body.sm.copyWith(
+            fontWeight: FontWeight.w500,
+            color: same ? colors.mutedForeground : null,
+            height: 1.35,
+          ),
         ),
       );
     }
@@ -261,13 +328,15 @@ class ImportTable extends StatelessWidget {
             width: 1.5,
           ),
         ),
-        child: Text(
-          value,
-          textAlign: TextAlign.center,
-          style: theme.typography.body.sm.copyWith(
-            fontWeight: chosen ? FontWeight.w600 : FontWeight.w400,
-            color: chosen ? null : colors.mutedForeground,
-            height: 1.35,
+        child: withName(
+          Text(
+            value,
+            textAlign: named == null ? TextAlign.center : TextAlign.start,
+            style: theme.typography.body.sm.copyWith(
+              fontWeight: chosen ? FontWeight.w600 : FontWeight.w400,
+              color: chosen ? null : colors.mutedForeground,
+              height: 1.35,
+            ),
           ),
         ),
       ),
@@ -321,7 +390,7 @@ class ImportOptions<T> extends StatelessWidget {
               ),
             ),
             suffix: option.chosen
-                ? const Icon(FLucideIcons.check)
+                ? const AppIcon(FLucideIcons.check)
                 : const SizedBox(width: 16),
             onPress: () {
               Haptics.tick();
@@ -421,7 +490,7 @@ class ImportRow extends StatelessWidget with FItemMixin {
       onPress: onPress,
       child: Row(
         children: <Widget>[
-          Icon(icon, size: size, color: muted),
+          AppIcon(icon, size: size, color: muted),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -442,7 +511,7 @@ class ImportRow extends StatelessWidget with FItemMixin {
                   Row(
                     spacing: 4,
                     children: <Widget>[
-                      if (answered) Icon(FLucideIcons.check, size: size),
+                      if (answered) AppIcon(FLucideIcons.check, size: size),
                       Expanded(
                         child: Text(
                           value,
@@ -459,7 +528,7 @@ class ImportRow extends StatelessWidget with FItemMixin {
             ),
           ),
           const SizedBox(width: 8),
-          Icon(FLucideIcons.chevronRight, size: size, color: muted),
+          AppIcon(FLucideIcons.chevronRight, size: size, color: muted),
         ],
       ),
     );

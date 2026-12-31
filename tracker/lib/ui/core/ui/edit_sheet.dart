@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 
 // Values are edited in bottom sheets, never in dialogs: dialogs only ask to
 // confirm. A sheet keeps the page in view, lifts above the keyboard and
@@ -43,11 +44,17 @@ class EditSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final action = FButton(onPress: onAction, child: Text(actionLabel));
+    // In large text the fields are often taller than the sheet. The button
+    // then stays under them, whole and in reach, instead of ending the
+    // scroll half in view.
+    final pinned = isTightOf(context);
     // The fields are Material text fields; the sheet paints its own surface.
     return Material(
       type: MaterialType.transparency,
       child: SheetSurface(
         scrollable: true,
+        footer: pinned ? action : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -68,8 +75,7 @@ class EditSheet extends StatelessWidget {
             ],
             const SizedBox(height: 16),
             child,
-            const SizedBox(height: 20),
-            FButton(onPress: onAction, child: Text(actionLabel)),
+            if (!pinned) ...[const SizedBox(height: 20), action],
           ],
         ),
       ),

@@ -3,11 +3,12 @@ import 'package:forui/forui.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/analytics/widgets/graph_scope_view.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/graph_chart.dart';
-import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
+import 'package:tracker/ui/core/ui/weight_format.dart';
 
 /// The Feed's graphs, half a screen wide each on a phone (more across on a
 /// wide window), then a dashed tile that adds one. Tiles in a row share
@@ -223,7 +224,7 @@ class _AddGraphTile extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              const Icon(FLucideIcons.plus, size: 20),
+              const AppIcon(FLucideIcons.plus, size: 20),
               const SizedBox(height: 6),
               Text(
                 'Add graph',

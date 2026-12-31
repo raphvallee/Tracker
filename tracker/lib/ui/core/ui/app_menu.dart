@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/icon_button.dart';
 
 /// One row of an [AppMenu].
@@ -62,33 +65,46 @@ class AppMenu extends StatelessWidget {
   /// Called when the menu opens (true) or closes.
   final ValueChanged<bool>? onChange;
 
+  /// The theme's width.
+  static const double _width = 250;
+
   @override
-  Widget build(BuildContext context) => FPopoverMenu.tiles(
-    control: .managed(onChange: onChange),
-    style: maxWidth == null ? const .context() : .delta(maxWidth: maxWidth),
-    menuAnchor: .topRight,
-    childAnchor: .bottomRight,
-    // Over the tab bar: the menu finds its room on the whole screen, so in the
-    // tab's own overlay one opened low on a page would run under the bar.
-    overlayLocation: .rootOverlay,
-    menuBuilder: (_, controller, _) => [
-      .group(
-        children: [
-          for (final action in actions)
-            .tile(
-              variant: action.destructive ? .destructive : .primary,
-              prefix: Icon(action.icon, color: action.iconColor),
-              title: Text(action.label, key: action.labelKey),
-              onPress: () async {
-                final closed = controller.hide();
-                if (action.afterClose) await closed;
-                action.onPress();
-              },
-            ),
-        ],
+  Widget build(BuildContext context) {
+    // As wide as its text asks, up to the screen: large text cut a row short.
+    final width = math.min(
+      MediaQuery.textScalerOf(context).scale(maxWidth ?? _width),
+      math.max(_width, MediaQuery.sizeOf(context).width - 32),
+    );
+    return FPopoverMenu.tiles(
+      control: .managed(onChange: onChange),
+      style: width == _width ? const .context() : .delta(maxWidth: width),
+      menuAnchor: .topRight,
+      childAnchor: .bottomRight,
+      // Over the tab bar: the menu finds its room on the whole screen, so in the
+      // tab's own overlay one opened low on a page would run under the bar.
+      overlayLocation: .rootOverlay,
+      menuBuilder: (_, controller, _) => [
+        .group(
+          children: [
+            for (final action in actions)
+              .tile(
+                variant: action.destructive ? .destructive : .primary,
+                prefix: AppIcon(action.icon, color: action.iconColor),
+                title: Text(action.label, key: action.labelKey),
+                onPress: () async {
+                  final closed = controller.hide();
+                  if (action.afterClose) await closed;
+                  action.onPress();
+                },
+              ),
+          ],
+        ),
+      ],
+      builder: (_, controller, _) => AppIconButton(
+        icon: icon,
+        tooltip: tooltip,
+        onPress: controller.toggle,
       ),
-    ],
-    builder: (_, controller, _) =>
-        AppIconButton(icon: icon, tooltip: tooltip, onPress: controller.toggle),
-  );
+    );
+  }
 }

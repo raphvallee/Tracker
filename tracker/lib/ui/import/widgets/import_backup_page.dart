@@ -2,6 +2,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/services/backup.dart';
 import 'package:tracker/domain/services/import_choices.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
@@ -76,7 +77,7 @@ class ImportBackupPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 8,
             children: <Widget>[
-              Icon(FLucideIcons.check, size: 16, color: muted),
+              AppIcon(FLucideIcons.check, size: 16, color: muted),
               Expanded(
                 child: Text(
                   '${listed([for (final (kind, n) in already) countOf(kind, n)])} '

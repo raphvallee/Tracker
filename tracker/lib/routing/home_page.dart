@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show SystemNavigator;
@@ -7,8 +8,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/routing/tab_glow.dart';
 import 'package:tracker/routing/tab_navigation.dart';
-import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
-
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/held_look.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
@@ -16,6 +16,7 @@ import 'package:tracker/ui/exercises/widgets/exercises_page.dart';
 import 'package:tracker/ui/feed/widgets/feed_page.dart';
 import 'package:tracker/ui/history/widgets/history_page.dart';
 import 'package:tracker/ui/splits/widgets/splits_page.dart';
+import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/workout/widgets/elapsed_clock.dart';
 import 'package:tracker/ui/workout/widgets/workout_page.dart';
 
@@ -283,79 +284,90 @@ class _TabBar extends StatelessWidget {
             onPick: onPick,
             decoration: decoration,
             raised: const {2: workoutIconRise},
-            child: FBottomNavigationBar(
-              style: const .delta(decoration: .value(BoxDecoration())),
-              index: index,
-              onChange: onChange,
-              children: <Widget>[
-                const FBottomNavigationBarItem(
-                  key: ValueKey('feed-tab'),
-                  icon: TabGlowIcon(index: 0, child: Icon(FLucideIcons.house)),
-                  label: _TabLabel(Text('Home')),
-                  semanticsLabel: 'Home',
-                ),
-                const FBottomNavigationBarItem(
-                  key: ValueKey('history-tab'),
-                  icon: TabGlowIcon(
-                    index: 1,
-                    child: Icon(FLucideIcons.history),
+            // One size for the five labels: each shrunk to its own fit, the
+            // longest reads as the least.
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: math.max(
+                1,
+                (MediaQuery.sizeOf(context).width / 5 - 12) / _longestLabel,
+              ),
+              child: FBottomNavigationBar(
+                style: const .delta(decoration: .value(BoxDecoration())),
+                index: index,
+                onChange: onChange,
+                children: <Widget>[
+                  const FBottomNavigationBarItem(
+                    key: ValueKey('feed-tab'),
+                    icon: TabGlowIcon(
+                      index: 0,
+                      child: AppIcon(FLucideIcons.house),
+                    ),
+                    label: _TabLabel(Text('Home')),
+                    semanticsLabel: 'Home',
                   ),
-                  label: _TabLabel(Text('History')),
-                  semanticsLabel: 'History',
-                ),
-                BlocBuilder<WorkoutCubit, WorkoutState>(
-                  buildWhen: (previous, current) =>
-                      previous.isInProgress != current.isInProgress ||
-                      previous.startTime != current.startTime ||
-                      previous.endTime != current.endTime ||
-                      previous.keepsEndTime != current.keepsEndTime,
-                  builder: (context, state) {
-                    // While a workout runs the tab shows its live time, from
-                    // every tab; like any tab it is colored only when selected.
-                    final start = state.isInProgress ? state.startTime : null;
-                    return FBottomNavigationBarItem(
-                      key: const ValueKey('workout-tab'),
-                      icon: Transform.translate(
-                        offset: const Offset(0, -workoutIconRise),
-                        child: const TabGlowIcon(
-                          index: 2,
-                          child: Icon(FLucideIcons.dumbbell),
+                  const FBottomNavigationBarItem(
+                    key: ValueKey('history-tab'),
+                    icon: TabGlowIcon(
+                      index: 1,
+                      child: AppIcon(FLucideIcons.history),
+                    ),
+                    label: _TabLabel(Text('History')),
+                    semanticsLabel: 'History',
+                  ),
+                  BlocBuilder<WorkoutCubit, WorkoutState>(
+                    buildWhen: (previous, current) =>
+                        previous.isInProgress != current.isInProgress ||
+                        previous.startTime != current.startTime ||
+                        previous.endTime != current.endTime ||
+                        previous.keepsEndTime != current.keepsEndTime,
+                    builder: (context, state) {
+                      // While a workout runs the tab shows its live time, from
+                      // every tab; like any tab it is colored only when selected.
+                      final start = state.isInProgress ? state.startTime : null;
+                      return FBottomNavigationBarItem(
+                        key: const ValueKey('workout-tab'),
+                        icon: Transform.translate(
+                          offset: const Offset(0, -workoutIconRise),
+                          child: const TabGlowIcon(
+                            index: 2,
+                            child: AppIcon(FLucideIcons.dumbbell),
+                          ),
                         ),
-                      ),
-                      label: _TabLabel(
-                        start == null
-                            ? const Text('Workout')
-                            : ElapsedClock(
-                                start: start,
-                                keepsEnd: state.keepsEndTime,
-                                end: state.endTime,
-                              ),
-                      ),
-                      semanticsLabel: start == null
-                          ? 'Workout'
-                          : 'Workout running',
-                    );
-                  },
-                ),
-                const FBottomNavigationBarItem(
-                  key: ValueKey('splits-tab'),
-                  icon: TabGlowIcon(
-                    index: 3,
-                    child: Icon(FLucideIcons.notebookText),
+                        label: _TabLabel(
+                          start == null
+                              ? const Text('Workout')
+                              : ElapsedClock(
+                                  start: start,
+                                  keepsEnd: state.keepsEndTime,
+                                  end: state.endTime,
+                                ),
+                        ),
+                        semanticsLabel: start == null
+                            ? 'Workout'
+                            : 'Workout running',
+                      );
+                    },
                   ),
-                  label: _TabLabel(Text('Splits')),
-                  semanticsLabel: 'Splits',
-                ),
-                const FBottomNavigationBarItem(
-                  key: ValueKey('exercises-tab'),
-                  icon: TabGlowIcon(
-                    index: 4,
-                    child: Icon(FLucideIcons.personStanding),
+                  const FBottomNavigationBarItem(
+                    key: ValueKey('splits-tab'),
+                    icon: TabGlowIcon(
+                      index: 3,
+                      child: AppIcon(FLucideIcons.notebookText),
+                    ),
+                    label: _TabLabel(Text('Splits')),
+                    semanticsLabel: 'Splits',
                   ),
-                  label: _TabLabel(Text('Exercises')),
-                  semanticsLabel: 'Exercises',
-                ),
-              ],
+                  const FBottomNavigationBarItem(
+                    key: ValueKey('exercises-tab'),
+                    icon: TabGlowIcon(
+                      index: 4,
+                      child: AppIcon(FLucideIcons.personStanding),
+                    ),
+                    label: _TabLabel(Text('Exercises')),
+                    semanticsLabel: 'Exercises',
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -365,6 +377,10 @@ class _TabBar extends StatelessWidget {
 }
 
 /// A tab's name. Large text shrinks to the tab's fifth of the bar.
+/// About how wide "Exercises", the longest label, is at the normal text
+/// size.
+const double _longestLabel = 52;
+
 class _TabLabel extends StatelessWidget {
   const _TabLabel(this.label);
 

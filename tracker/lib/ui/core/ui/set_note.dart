@@ -2,7 +2,9 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/set_note.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/utils/text_limit_formatter.dart';
 
 /// A set's note on one line of its row, or the offer to add one. Without
@@ -38,6 +40,18 @@ class SetNoteLine extends StatelessWidget {
     final color = note == null ? muted : theme.colors.foreground;
     final style = theme.typography.body.xs.copyWith(color: color, height: 1.35);
     final nextTime = showsNextTime && (note?.nextTime ?? false);
+    final text = Text(note?.text ?? 'Add note', style: style);
+    final kept = Text(
+      'Shows next time',
+      style: theme.typography.body.xs3.copyWith(
+        color: muted,
+        fontWeight: FontWeight.w600,
+        height: 1.8,
+      ),
+    );
+    // Beside the note, or under it where large text would leave the note a
+    // column of two words.
+    final under = nextTime && isTightOf(context);
     final line = Padding(
       padding: padding,
       child: Row(
@@ -45,21 +59,18 @@ class SetNoteLine extends StatelessWidget {
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Icon(FLucideIcons.messageSquare, size: 14, color: muted),
+            child: AppIcon(FLucideIcons.messageSquare, size: 14, color: muted),
           ),
           const SizedBox(width: 7),
-          Expanded(child: Text(note?.text ?? 'Add note', style: style)),
-          if (nextTime) ...[
-            const SizedBox(width: 8),
-            Text(
-              'Shows next time',
-              style: theme.typography.body.xs3.copyWith(
-                color: muted,
-                fontWeight: FontWeight.w600,
-                height: 1.8,
-              ),
-            ),
-          ],
+          Expanded(
+            child: under
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[text, kept],
+                  )
+                : text,
+          ),
+          if (nextTime && !under) ...[const SizedBox(width: 8), kept],
         ],
       ),
     );
@@ -101,7 +112,7 @@ class LastNote extends StatelessWidget {
         children: <Widget>[
           const Padding(
             padding: EdgeInsets.only(top: 2),
-            child: Icon(FLucideIcons.messageSquare, size: 14),
+            child: AppIcon(FLucideIcons.messageSquare, size: 14),
           ),
           const SizedBox(width: 7),
           Expanded(

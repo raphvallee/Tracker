@@ -6,6 +6,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
@@ -183,7 +184,7 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
                               context,
                               style,
                               variants,
-                              const Icon(FLucideIcons.search),
+                              const AppIcon(FLucideIcons.search),
                             ),
                         clearable: (value) => value.text.isNotEmpty,
                       ),
@@ -258,7 +259,7 @@ class _ExercisePickerPageState extends State<ExercisePickerPage>
         key: ValueKey<int>(exercise.id),
         child: FItem(
           prefix: exercise.id == widget.selectedId
-              ? const Icon(FLucideIcons.check, size: 18)
+              ? const AppIcon(FLucideIcons.check, size: 18)
               : null,
           title: Text(
             exercise.title,

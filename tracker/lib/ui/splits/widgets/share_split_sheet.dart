@@ -11,6 +11,7 @@ import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/domain/services/split_share.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/file_export.dart';
@@ -18,6 +19,7 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
 
 import 'split_qr_code.dart';
@@ -233,8 +235,8 @@ class _ShareSheet extends StatelessWidget {
             children: <FItem>[
               FItem(
                 enabled: fits,
-                prefix: const Icon(FLucideIcons.share),
-                title: Text(canShareFiles ? 'Send' : 'Save as a file'),
+                prefix: const AppIcon(FLucideIcons.share),
+                title: NameText(canShareFiles ? 'Send' : 'Save as a file'),
                 subtitle: wrappingText(
                   canShareFiles
                       // Quick Share is a product name.
@@ -247,8 +249,8 @@ class _ShareSheet extends StatelessWidget {
               ),
               FItem(
                 enabled: fitsQrCode,
-                prefix: const Icon(FLucideIcons.qrCode),
-                title: const Text('Show QR code'),
+                prefix: const AppIcon(FLucideIcons.qrCode),
+                title: const NameText('Show QR code'),
                 // The reason stays readable while the row is greyed out.
                 subtitle: fitsQrCode
                     ? wrappingText('Their phone scans it, no network needed')
@@ -268,8 +270,8 @@ class _ShareSheet extends StatelessWidget {
               ),
               FItem(
                 enabled: fits,
-                prefix: const Icon(FLucideIcons.copy),
-                title: const Text('Copy as text'),
+                prefix: const AppIcon(FLucideIcons.copy),
+                title: const NameText('Copy as text'),
                 subtitle: fits
                     ? wrappingText(
                         'Paste it in any chat, they paste it in Tracker',

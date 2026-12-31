@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show RenderMetaData;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
@@ -517,7 +518,7 @@ class DeleteAction extends StatelessWidget {
       theme.style.borderRadius.md.topLeft.x,
       revealed / 2,
     );
-    final icon = Icon(FLucideIcons.trash2, size: 18, color: foreground);
+    final icon = AppIcon(FLucideIcons.trash2, size: 18, color: foreground);
     final shaking = shake;
     Widget action = SizedBox(
       width: revealed,

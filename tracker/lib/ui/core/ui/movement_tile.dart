@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 
@@ -112,7 +113,7 @@ class MovementTile extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: theme.colors.primary,
                 ),
-                child: Icon(
+                child: AppIcon(
                   FLucideIcons.check,
                   size: 12,
                   color: theme.colors.primaryForeground,

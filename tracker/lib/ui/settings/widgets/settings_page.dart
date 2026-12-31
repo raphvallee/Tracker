@@ -12,13 +12,15 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
-import 'package:tracker/ui/core/ui/new_day.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
-import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/test_mode_scope.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -129,38 +131,47 @@ class _SettingsPageState extends State<SettingsPage> with NewDay {
   Widget _tiles(TrainingBlock? block) {
     final home = startGymOf(_gyms, null);
     final others = _gyms.length - 1;
+    final blockTile = _Tile(
+      label: 'Training block',
+      icon: FLucideIcons.flag,
+      value: block == null
+          ? 'All workouts'
+          : 'Week ${weeksIntoBlock(block.start, DateTime.now())}',
+      detail: block == null
+          ? 'No block started'
+          : block.name ?? 'Current block',
+      onPress: () => pushTo(context, const TrainingBlockPage()),
+    );
+    final gymTile = _Tile(
+      label: home == null ? 'Gyms' : 'Home gym',
+      icon: FLucideIcons.house,
+      value: home?.name ?? 'None yet',
+      detail: switch (others) {
+        < 0 => 'Add where you train',
+        0 => 'Your only gym',
+        1 => 'and 1 other gym',
+        _ => 'and $others other gyms',
+      },
+      onPress: () => pushTo(context, const GymsPage()),
+    );
+    // Half the width cuts "All workouts" in large text: one over the other.
+    if (isTightOf(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          IntrinsicHeight(child: blockTile),
+          const SizedBox(height: 10),
+          IntrinsicHeight(child: gymTile),
+        ],
+      );
+    }
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Expanded(
-            child: _Tile(
-              label: 'Training block',
-              icon: FLucideIcons.flag,
-              value: block == null
-                  ? 'All workouts'
-                  : 'Week ${weeksIntoBlock(block.start, DateTime.now())}',
-              detail: block == null
-                  ? 'No block started'
-                  : block.name ?? 'Current block',
-              onPress: () => pushTo(context, const TrainingBlockPage()),
-            ),
-          ),
+          Expanded(child: blockTile),
           const SizedBox(width: 10),
-          Expanded(
-            child: _Tile(
-              label: home == null ? 'Gyms' : 'Home gym',
-              icon: FLucideIcons.house,
-              value: home?.name ?? 'None yet',
-              detail: switch (others) {
-                < 0 => 'Add where you train',
-                0 => 'Your only gym',
-                1 => 'and 1 other gym',
-                _ => 'and $others other gyms',
-              },
-              onPress: () => pushTo(context, const GymsPage()),
-            ),
-          ),
+          Expanded(child: gymTile),
         ],
       ),
     );
@@ -277,8 +288,8 @@ class _SettingsPageState extends State<SettingsPage> with NewDay {
               ),
               if (testMode.enabled)
                 FItem(
-                  prefix: const Icon(FLucideIcons.rotateCcw),
-                  title: const Text('Reset sample data'),
+                  prefix: const AppIcon(FLucideIcons.rotateCcw),
+                  title: const NameText('Reset sample data'),
                   enabled: !testMode.busy,
                   onPress: () => unawaited(testMode.reset()),
                 ),
@@ -411,7 +422,7 @@ class _Tile extends StatelessWidget {
                     style: muted,
                   ),
                 ),
-                Icon(icon, size: 16, color: theme.colors.foreground),
+                AppIcon(icon, size: 16, color: theme.colors.foreground),
               ],
             ),
             const SizedBox(height: 20),

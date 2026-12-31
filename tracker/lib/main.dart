@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,6 +26,7 @@ import 'package:tracker/routing/app_session.dart';
 import 'package:tracker/routing/full_device_gate.dart';
 import 'package:tracker/routing/home_page.dart';
 import 'package:tracker/routing/welcome_gate.dart';
+import 'package:tracker/ui/core/themes/large_text_theme.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
 import 'package:tracker/ui/core/ui/bounce_scroll.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -37,6 +38,7 @@ import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/second_tap_guard.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/test_mode_scope.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -242,9 +244,10 @@ typedef _Themes = ({
   FThemeData dark,
   ThemeData materialLight,
   ThemeData materialDark,
+  bool touch,
 });
 
-_Themes _themesOf(FThemeData light, FThemeData dark) {
+_Themes _themesOf(FThemeData light, FThemeData dark, {required bool touch}) {
   final (navLight, navDark) = (
     strengthenNavLabels(light),
     strengthenNavLabels(dark),
@@ -254,17 +257,34 @@ _Themes _themesOf(FThemeData light, FThemeData dark) {
     dark: navDark,
     materialLight: navLight.toCustomMaterialTheme(),
     materialDark: navDark.toCustomMaterialTheme(),
+    touch: touch,
   );
 }
 
 final _touchThemes = _themesOf(
   FTheme.neutral.light.touch,
   FTheme.neutral.dark.touch,
+  touch: true,
 );
 final _desktopThemes = _themesOf(
   FTheme.neutral.light.desktop,
   FTheme.neutral.dark.desktop,
+  touch: false,
 );
+
+/// The looks of large text, made the first time it is on.
+final Map<(bool, Brightness), FThemeData> _largeTextThemes = {};
+
+/// The look of the app here: [themes] in the phone's brightness, with lines
+/// set closer in large text.
+FThemeData _themeOf(BuildContext context, _Themes themes) {
+  final brightness = Theme.brightnessOf(context);
+  final data = brightness == Brightness.light ? themes.light : themes.dark;
+  if (!isTightOf(context)) return data;
+  return _largeTextThemes[(themes.touch, brightness)] ??= strengthenNavLabels(
+    largeTextTheme(data, touch: themes.touch),
+  );
+}
 
 _Themes get _platformThemes =>
     const <TargetPlatform>{
@@ -334,21 +354,24 @@ class MyApp extends StatelessWidget {
               : null,
           theme: themes.materialLight,
           darkTheme: themes.materialDark,
-          builder: (context, child) => GestureDetector(
-            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-            child: LookFade(
-              look: Theme.brightnessOf(context),
-              child: FBasicTheme(
-                data: Theme.brightnessOf(context) == Brightness.light
-                    ? themes.light
-                    : themes.dark,
-                child: TestModeBanner(
-                  child: KeyboardDismiss(
-                    child: KeyboardReveal(
-                      child: FToaster(
-                        style: const .delta(padding: .value(toastRoom)),
-                        child: FTooltipGroup(
-                          child: SecondTapGuard(sheets: _sheets, child: child!),
+          builder: (context, child) => _CappedText(
+            child: GestureDetector(
+              onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+              child: LookFade(
+                look: Theme.brightnessOf(context),
+                child: FBasicTheme(
+                  data: _themeOf(context, themes),
+                  child: TestModeBanner(
+                    child: KeyboardDismiss(
+                      child: KeyboardReveal(
+                        child: FToaster(
+                          style: const .delta(padding: .value(toastRoom)),
+                          child: FTooltipGroup(
+                            child: SecondTapGuard(
+                              sheets: _sheets,
+                              child: child!,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -371,6 +394,19 @@ class MyApp extends StatelessWidget {
   }
 }
 
+/// Stops the phone's text size at [maxTextScale] for all of [child].
+class _CappedText extends StatelessWidget {
+  const _CappedText({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: maxTextScale,
+    child: child,
+  );
+}
+
 /// Shown in place of the app when its data cannot be opened.
 class StartupError extends StatelessWidget {
   const StartupError({super.key, required this.onRetry, this.full = false});
@@ -385,11 +421,10 @@ class StartupError extends StatelessWidget {
     theme: _platformThemes.materialLight,
     darkTheme: _platformThemes.materialDark,
     debugShowCheckedModeBanner: false,
+    builder: (context, child) => _CappedText(child: child!),
     home: Builder(
       builder: (context) {
-        final theme = Theme.brightnessOf(context) == Brightness.light
-            ? _platformThemes.light
-            : _platformThemes.dark;
+        final theme = _themeOf(context, _platformThemes);
         return FTheme(
           data: theme,
           child: full

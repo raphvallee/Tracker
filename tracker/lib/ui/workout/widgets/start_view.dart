@@ -19,19 +19,21 @@ import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
-import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/notice_strip.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/superset_frame.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/when_seen.dart';
@@ -424,6 +426,14 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     );
   }
 
+  /// What the dock says for the day [title]. With little room a long name
+  /// would shrink to the smallest words on the page: the day is named right
+  /// above, so the button says what it does.
+  static String _startLabel(BuildContext context, String title) {
+    final label = 'Start $title';
+    return isTightOf(context) && label.length > 20 ? 'Start workout' : label;
+  }
+
   /// The one next step: start the day that is open, or with no day to
   /// start, a free workout. The gym it starts at sits right above.
   Widget _dock(BuildContext context, UpNext? shown, int? dayIndex) {
@@ -446,7 +456,10 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
               : AccentButton(
                   large: true,
                   prefix: FLucideIcons.play,
-                  label: 'Start ${shown.split.splitDays[dayIndex].title}',
+                  label: _startLabel(
+                    context,
+                    shown.split.splitDays[dayIndex].title,
+                  ),
                   labelKey: ('start', shown.split.id, dayIndex),
                   onPress: () => startSplitDay(
                     context,
@@ -504,7 +517,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
             fontWeight: FontWeight.w700,
             height: 1.15,
           ),
-          maxLines: 2,
+          maxLines: isTightOf(context) ? 3 : 2,
           overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 4),
@@ -630,6 +643,9 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
     final here = top == null || conversion == null || !conversion.isKnown
         ? null
         : convertedLoad(conversion, top.weight, weightUnitOf(context));
+    // Beside a name in large text the plan leaves it a word per line.
+    final under = isTightOf(context);
+    final sets = Text(_compactSets(exercise, timed: timed), style: muted);
     return Container(
       constraints: const BoxConstraints(minHeight: 46),
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -655,14 +671,13 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
+                NameText(
                   exercise.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: theme.typography.body.sm.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (under) sets,
                 if (exercise.isOpen)
                   Text('You choose the exercise', style: muted)
                 else if (top != null && here != null) ...[
@@ -702,8 +717,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          Text(_compactSets(exercise, timed: timed), style: muted),
+          if (!under) ...[const SizedBox(width: 12), sets],
         ],
       ),
     );
@@ -752,7 +766,7 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
                   for (final split in splits)
                     FItem(
                       key: ValueKey('train-from-${split.id}'),
-                      title: Text(split.title, overflow: TextOverflow.ellipsis),
+                      title: NameText(split.title),
                       subtitle: Text(
                         split.id == currentId
                             ? 'Current split, '
@@ -760,15 +774,15 @@ class _StartViewState extends State<StartView> with BuildsWhenSeen, NewDay {
                             : plural('day', split.splitDays.length),
                       ),
                       suffix: split.id == shownId
-                          ? Icon(FLucideIcons.check, color: accents.live)
+                          ? AppIcon(FLucideIcons.check, color: accents.live)
                           : null,
                       selected: split.id == shownId,
                       onPress: () => Navigator.of(sheetContext).pop(split.id),
                     ),
                   FItem(
                     key: const ValueKey('train-from-empty'),
-                    title: const Text(freeWorkoutName),
-                    subtitle: const Text('Choose exercises as you go'),
+                    title: const NameText(freeWorkoutName),
+                    subtitle: const NameText('Choose exercises as you go'),
                     onPress: () async {
                       Navigator.of(sheetContext).pop();
                       // A slow Start may have begun its workout meanwhile.
@@ -812,7 +826,7 @@ class _ConvertedNote extends StatelessWidget {
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.only(top: 1),
-            child: Icon(
+            child: AppIcon(
               FLucideIcons.arrowRightLeft,
               size: 14,
               color: theme.colors.mutedForeground,
@@ -857,25 +871,33 @@ class _SplitName extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final name = Text(
+    final name = NameText(
       title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: theme.typography.body.xs.copyWith(fontWeight: FontWeight.w600),
+      style: theme.typography.body.xs.copyWith(
+        fontWeight: FontWeight.w600,
+        // Two lines of it stand closer together.
+        height: isTightOf(context) ? 1.2 : null,
+      ),
     );
     return Align(
       alignment: Alignment.centerLeft,
       child: FTappable(
         semanticsLabel: 'Split: $title. Choose what to train from',
         onPress: onPress,
-        child: SizedBox(
-          height: 36,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 36),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Flexible(child: name),
+              Flexible(
+                // Clear of the days under it when the name takes two lines.
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: name,
+                ),
+              ),
               const SizedBox(width: 4),
-              Icon(
+              AppIcon(
                 FLucideIcons.chevronDown,
                 size: 14,
                 color: theme.colors.mutedForeground,
@@ -1116,7 +1138,7 @@ class _GymLine extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           children: <Widget>[
-            const Icon(FLucideIcons.mapPin, size: 18),
+            const AppIcon(FLucideIcons.mapPin, size: 18),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

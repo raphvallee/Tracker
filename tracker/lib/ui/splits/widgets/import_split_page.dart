@@ -13,6 +13,7 @@ import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/import/view_models/import_cubit.dart';
@@ -503,37 +504,59 @@ class _SetLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final muted = theme.colors.mutedForeground;
+    final badge = line.warmup
+        ? const SetBadge(label: 'W', warmup: true, size: 18)
+        : const SizedBox(width: 18);
+    final kind = Text(
+      line.warmup ? 'Warm-up' : 'Working set',
+      style: theme.typography.body.xs.copyWith(color: muted, height: 1.4),
+    );
+    final target = Text(
+      '${line.count} × '
+      '${timed ? line.target.timeLabel : line.target.label}',
+      style: theme.typography.body.sm.copyWith(
+        fontWeight: FontWeight.w600,
+        height: 1.4,
+        color: line.warmup ? muted : theme.colors.foreground,
+      ),
+    );
     return Semantics(
       label:
           '${line.count} ${line.warmup ? 'warm-up' : 'working'} '
           '${line.count == 1 ? 'set' : 'sets'} of '
           '${line.target.describe(timed: timed)}',
       excludeSemantics: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: <Widget>[
-          if (line.warmup)
-            const SetBadge(label: 'W', warmup: true, size: 18)
-          else
-            const SizedBox(width: 18),
-          const SizedBox(width: 6),
-          Text(
-            line.warmup ? 'Warm-up' : 'Working set',
-            style: theme.typography.body.xs.copyWith(color: muted, height: 1.4),
-          ),
-          const Spacer(),
-          Text(
-            '${line.count} × '
-            '${timed ? line.target.timeLabel : line.target.label}',
-            style: theme.typography.body.sm.copyWith(
-              fontWeight: FontWeight.w600,
-              height: 1.4,
-              color: line.warmup ? muted : theme.colors.foreground,
+      // In large text a long target has no room beside its kind: it goes
+      // under it, whole.
+      child: isTightOf(context)
+          ? Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: 8,
+              children: <Widget>[
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: <Widget>[badge, const SizedBox(width: 6), kind],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 24),
+                  child: target,
+                ),
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: <Widget>[
+                badge,
+                const SizedBox(width: 6),
+                kind,
+                const Spacer(),
+                target,
+              ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -575,7 +598,7 @@ class _Summary extends StatelessWidget {
           ),
           if (current != null)
             FItem(
-              title: const Text('Make it my current split'),
+              title: const NameText('Make it my current split'),
               subtitle: wrappingText(
                 'Up next in the Workout tab trains from it',
               ),

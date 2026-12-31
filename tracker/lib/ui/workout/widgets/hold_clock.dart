@@ -9,6 +9,7 @@ import 'package:tracker/domain/models/active_hold.dart';
 import 'package:tracker/domain/models/hold_time.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
@@ -486,7 +487,7 @@ class HoldSizeButton extends StatelessWidget {
     child: SizedBox(
       width: 44,
       height: 44,
-      child: Icon(icon, size: 20, color: color),
+      child: AppIcon(icon, size: 20, color: color),
     ),
   );
 }

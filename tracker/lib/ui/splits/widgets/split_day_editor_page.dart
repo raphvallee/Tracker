@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/domain/models/exercise.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/domain/models/superset.dart';
 import 'package:tracker/domain/models/workout_split.dart';
@@ -18,7 +18,9 @@ import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/app_menu.dart';
+import 'package:tracker/ui/core/ui/button_pair.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -34,6 +36,7 @@ import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/rest_sheet.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/slide_scope.dart';
 import 'package:tracker/ui/core/ui/superset_frame.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
@@ -795,26 +798,20 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
         ),
       ),
       const SizedBox(height: 20),
-      Row(
-        children: <Widget>[
-          Expanded(
-            child: AppButton.secondary(
-              small: true,
-              prefix: FLucideIcons.plus,
-              label: 'Movement',
-              onPress: _addMovements,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: AppButton.secondary(
-              small: true,
-              prefix: FLucideIcons.plus,
-              label: 'Exercise',
-              onPress: _addExercise,
-            ),
-          ),
-        ],
+      ButtonPair(
+        endFirst: false,
+        start: AppButton.secondary(
+          small: true,
+          prefix: FLucideIcons.plus,
+          label: 'Movement',
+          onPress: _addMovements,
+        ),
+        end: AppButton.secondary(
+          small: true,
+          prefix: FLucideIcons.plus,
+          label: 'Exercise',
+          onPress: _addExercise,
+        ),
       ),
       const SizedBox(height: 8),
     ],
@@ -844,9 +841,9 @@ class _SplitDayEditorPageState extends State<SplitDayEditorPage> {
       child: ReorderList(
         // The save bar, docked over the page.
         bottomCover: diff.isEmpty ? 0 : _saveBarRoom,
-        topRoom: SupersetFrame.labelRoom,
+        topRoom: SupersetFrame.labelRoomOf(context),
         cardRoom: (index) => EdgeInsets.only(
-          top: runs[index].isSuperset ? SupersetFrame.labelRoom : 0,
+          top: runs[index].isSuperset ? SupersetFrame.labelRoomOf(context) : 0,
           bottom: _cardGap,
         ),
         onReorderItem: (oldIndex, newIndex) {
@@ -1142,7 +1139,7 @@ class _SupersetBlock extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: _cardGap),
     child: _Liftable(
       index: index,
-      top: SupersetFrame.labelRoom,
+      top: SupersetFrame.labelRoomOf(context),
       child: SupersetFrame(
         outline: _outline(context, isEdited: isEdited),
         labelInset: _labelInset,
@@ -1312,7 +1309,7 @@ class _ExercisePlan extends StatelessWidget {
           child: LaterFrame(
             arriving: setsLater,
             frames: setsLater ? 1 : 0,
-            height: SetGrid.tileHeight,
+            height: SetGrid.tileHeightOf(context),
             child: SetGrid(
               sets: exercise.sets,
               timed: timed,
@@ -1379,7 +1376,7 @@ class _VariantBadge extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(
+              AppIcon(
                 machineIcon,
                 size: _RestBadge._iconSize,
                 color: colors.mutedForeground,
@@ -1388,7 +1385,7 @@ class _VariantBadge extends StatelessWidget {
               Flexible(
                 child: Text(
                   _label,
-                  maxLines: 1,
+                  maxLines: under && isTightOf(context) ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: _style(context).copyWith(
                     color: variant == null
@@ -1617,7 +1614,7 @@ class _RestBadge extends StatelessWidget {
             // The timer alone stays beside the menu.
             mainAxisAlignment: MainAxisAlignment.end,
             children: <Widget>[
-              Icon(FLucideIcons.timer, size: _iconSize, color: iconColor),
+              AppIcon(FLucideIcons.timer, size: _iconSize, color: iconColor),
               // The time folds away beside a name that needs the room.
               AnimatedReveal(
                 axis: Axis.horizontal,
@@ -1681,13 +1678,13 @@ class _EdgeRest extends StatelessWidget {
         padding: const EdgeInsets.only(left: 24, right: 14),
         alignment: Alignment.topRight,
         child: Container(
-          height: SupersetFrame.labelRoom * 2,
+          height: SupersetFrame.labelRoomOf(context) * 2,
           color: theme.colors.background,
           padding: const EdgeInsets.symmetric(horizontal: 6),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(
+              AppIcon(
                 FLucideIcons.timer,
                 size: 13,
                 color: edited ? accents.draft : theme.colors.mutedForeground,
@@ -1727,36 +1724,34 @@ class _SaveBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.colors.background,
-        border: Border(top: BorderSide(color: theme.colors.border)),
-      ),
-      child: MaxWidth(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-          child: Row(
-            children: <Widget>[
-              const DraftDot(),
-              const SizedBox(width: 10),
-              Expanded(
-                child: DraftSummary(
-                  count: count,
-                  last: last,
-                  idle: 'Kept even if the app closes',
-                ),
+    return PinnedTextScale(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colors.background,
+          border: Border(top: BorderSide(color: theme.colors.border)),
+        ),
+        child: MaxWidth(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+            child: DraftBarRow(
+              summary: DraftSummary(
+                count: count,
+                last: last,
+                idle: 'Kept even if the app closes',
               ),
-              UndoReveal(
-                shown: last != null,
-                button: AppIconButton(
-                  icon: FLucideIcons.undo2,
-                  tooltip: 'Undo',
-                  size: .sm,
-                  onPress: onUndo,
+              actions: <Widget>[
+                UndoReveal(
+                  shown: last != null,
+                  button: AppIconButton(
+                    icon: FLucideIcons.undo2,
+                    tooltip: 'Undo',
+                    size: .sm,
+                    onPress: onUndo,
+                  ),
                 ),
-              ),
-              AppButton(small: true, label: 'Save', onPress: onSave),
-            ],
+                AppButton(small: true, label: 'Save', onPress: onSave),
+              ],
+            ),
           ),
         ),
       ),
