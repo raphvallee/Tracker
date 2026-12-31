@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/data/services/device_space.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/full_device_page.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -166,6 +167,7 @@ class _Strip extends StatelessWidget {
                     // On the ink of the other theme.
                     color: TrackerAccents.forBrightness(
                       dark ? Brightness.light : Brightness.dark,
+                      highContrast: theme.colors.highContrast,
                     ).live,
                   ),
                 ),

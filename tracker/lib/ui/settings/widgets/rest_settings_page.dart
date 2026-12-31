@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/services/rest_alerts.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
@@ -81,7 +82,75 @@ class RestSettingsPage extends StatelessWidget {
                 : null,
           ),
         ),
+        SettingsPart(
+          select: (state) => state.restClock,
+          builder: (_, clock) =>
+              _RestNotification(shown: clock == RestClock.timer),
+        ),
       ],
+    );
+  }
+}
+
+/// Whether the phone may say that a rest is over while it is locked. The phone
+/// keeps this setting, so the row shows it and leads there: a second one in the
+/// app could say On while nothing comes.
+class _RestNotification extends StatefulWidget {
+  const _RestNotification({required this.shown});
+
+  final bool shown;
+
+  @override
+  State<_RestNotification> createState() => _RestNotificationState();
+}
+
+class _RestNotificationState extends State<_RestNotification> {
+  static const _alerts = RestAlerts();
+
+  late final AppLifecycleListener _resume;
+
+  /// Null until read, and where there are no such notifications.
+  RestAlertAccess? _access;
+
+  @override
+  void initState() {
+    super.initState();
+    // Back from the phone's settings.
+    _resume = AppLifecycleListener(onResume: () => _read(_alerts.access()));
+    _read(_alerts.access());
+  }
+
+  @override
+  void dispose() {
+    _resume.dispose();
+    super.dispose();
+  }
+
+  Future<void> _read(Future<RestAlertAccess?> reading) async {
+    final access = await reading;
+    if (mounted) setState(() => _access = access);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final access = _access;
+    return AnimatedReveal(
+      child: widget.shown && access != null
+          ? SettingsSection(
+              footer:
+                  'Says that your rest is over while the phone is locked or '
+                  'shows another app.',
+              children: [
+                SettingsValueItem(
+                  title: 'Notification',
+                  value: access == .allowed ? 'On' : 'Off',
+                  onPress: () => access == .unasked
+                      ? _read(_alerts.ask())
+                      : _alerts.openSettings(),
+                ),
+              ],
+            )
+          : null,
     );
   }
 }

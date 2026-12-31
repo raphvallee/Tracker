@@ -54,6 +54,15 @@ A number means seconds or reps only by its exercise's flag, so an exercise with 
 
 The rest clock counts from the last logged set (`lastSetAt`), so deleting that set ends the rest, and undoing that brings it back. Its two alarms (rest over, hold at its target) sit around `WorkoutPage`, which lives as long as the app does, so they work on any screen. A rest that ran out while the app slept does not buzz late.
 
+A locked phone does not run the app, so there the system says that the rest is over, with a notification made on the phone ([`RestAlarm`](../../tracker/lib/ui/workout/widgets/rest_time.dart), [`rest_alerts.dart`](../../tracker/lib/data/services/rest_alerts.dart)):
+
+- **The system holds one only while the app is out of sight.** It is set as the app goes, and taken back as it returns or starts. So nothing done in the app can leave a stale one behind, logging a set costs no call to the system, and there is never one on top of the buzz.
+- **It says only that the rest is over.** Others can read a lock screen: no exercise, weight or workout.
+- **The phone keeps the setting.** The app has one kind of notification, so the phone's own switch for the app is the switch for it. The Rest page shows it and leads there. A setting of our own could say On while nothing comes.
+- **It asks once, as the first timed rest begins**, over a set that is logged already. Refused, everything works as before.
+- **Android gets no exact-alarm permission.** Android 14 gives it to no new app by itself, and Google Play keeps the other one for clocks and calendars. How it is on time without is in [`RestAlerts.kt`](../../tracker/android/app/src/main/kotlin/me/raph/tracker/RestAlerts.kt). It is not with Battery Saver on, after a few rests in an hour with the app out of sight.
+- **Windows, macOS and Linux have none.**
+
 ## PRs
 
 The rules are in [`personal_best.dart`](../../tracker/lib/domain/services/personal_best.dart), and every screen uses them:

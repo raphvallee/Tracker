@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_split_templates.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/option_chip.dart';
@@ -21,7 +22,7 @@ import 'package:tracker/ui/core/ui/weight_format.dart';
 Color faintOf(BuildContext context) {
   final colors = context.theme.colors;
   return Color.alphaBlend(
-    colors.mutedForeground.withValues(alpha: 0.35),
+    colors.tint(colors.mutedForeground, 0.35),
     colors.background,
   );
 }

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/data/services/rest_alerts.dart';
 import 'package:tracker/routing/tab_glow.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -147,6 +148,11 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     HomePageSingleton().indexSetState = indexSetState;
     HomePageSingleton().navigatorOf = _navigatorOf;
+    unawaited(
+      const RestAlerts().listen(
+        () => HomePageSingleton().changeTab(TabName.currentWorkout),
+      ),
+    );
     // Build the other tabs offstage shortly after launch, so their first open
     // is a visibility flip instead of a cold build. A one-shot timer, not an
     // idle-priority scheduler task: while any animation runs the scheduler

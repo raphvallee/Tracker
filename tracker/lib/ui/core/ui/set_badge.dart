@@ -1,5 +1,6 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 
 /// A set's mark at the start of its row: its number among the working sets,
@@ -54,7 +55,7 @@ class SetBadge extends StatelessWidget {
           : DecoratedBox(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: onInk ? muted.withValues(alpha: 0.18) : null,
+                color: onInk ? theme.colors.tint(muted, 0.18) : null,
                 border: onInk ? null : Border.all(color: theme.colors.border),
               ),
               child: text,

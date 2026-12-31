@@ -518,11 +518,16 @@ class _SetLine extends StatelessWidget {
           else
             const SizedBox(width: 18),
           const SizedBox(width: 6),
-          Text(
-            line.warmup ? 'Warm-up' : 'Working set',
-            style: theme.typography.body.xs.copyWith(color: muted, height: 1.4),
+          Expanded(
+            child: Text(
+              line.warmup ? 'Warm-up' : 'Working set',
+              style: theme.typography.body.xs.copyWith(
+                color: muted,
+                height: 1.4,
+              ),
+            ),
           ),
-          const Spacer(),
+          const SizedBox(width: 6),
           Text(
             '${line.count} × '
             '${timed ? line.target.timeLabel : line.target.label}',

@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/number_entry.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
+import 'package:tracker/ui/core/ui/drawn_text.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
@@ -692,7 +694,7 @@ class _GrabHandle extends StatelessWidget {
       decoration: BoxDecoration(
         color: dragged
             ? colors.foreground
-            : colors.mutedForeground.withValues(alpha: 0.5),
+            : colors.tint(colors.mutedForeground, 0.5),
         borderRadius: BorderRadius.circular(2),
       ),
     );
@@ -1243,10 +1245,13 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
     final steps = widget.steps;
     final mark = widget.live ? accents.live : colors.foreground;
     final onMark = widget.live ? accents.liveForeground : colors.background;
-    final labelStyle = theme.typography.body.xs3.copyWith(
-      color: colors.mutedForeground,
-      fontWeight: FontWeight.w500,
-      fontFeatures: const [FontFeature.tabularFigures()],
+    final labelStyle = drawnTextStyle(
+      context,
+      theme.typography.body.xs3.copyWith(
+        color: colors.mutedForeground,
+        fontWeight: FontWeight.w500,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
     );
 
     // Drawn smaller than the room it takes taps in.

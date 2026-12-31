@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
@@ -217,7 +218,7 @@ class _Dashed extends StatelessWidget {
       padding: MissingExerciseRow.room,
       child: CustomPaint(
         foregroundPainter: DashedOutline(
-          color: colors.mutedForeground.withValues(alpha: 0.6),
+          color: colors.tint(colors.mutedForeground, 0.6),
           radius: 12,
           width: 1.5,
         ),

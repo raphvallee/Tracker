@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
 /// The ring beside one of several choices, thick once it is chosen. It only
@@ -25,7 +26,7 @@ class RadioDot extends StatelessWidget {
         border: Border.all(
           color: on
               ? colors.primary
-              : colors.mutedForeground.withValues(alpha: off ? 0.3 : 0.7),
+              : colors.tint(colors.mutedForeground, off ? 0.3 : 0.7),
           width: on ? 6 : 1.5,
         ),
       ),

@@ -115,7 +115,7 @@ class GraphComparisonRow extends StatelessWidget {
               dashed: leadsWithBlock,
               color: leadsWithBlock
                   ? theme.colors.mutedForeground
-                  : graphBlockShade(theme.colors.foreground),
+                  : graphBlockShade(theme.colors),
             ),
           ),
           const SizedBox(width: 6),
