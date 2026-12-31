@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/movement_pattern.dart';
 import 'package:tracker/ui/core/ui/app_icon.dart';
+import 'package:tracker/ui/core/ui/drawn_text.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 
@@ -42,7 +43,10 @@ class MovementTile extends StatelessWidget {
     List<MovementPattern> patterns,
     double width,
   ) {
-    final style = DefaultTextStyle.of(context).style.merge(_nameStyle(context));
+    final style = drawnTextStyle(
+      context,
+      DefaultTextStyle.of(context).style.merge(_nameStyle(context)),
+    );
     final painter = TextPainter(
       textAlign: TextAlign.center,
       textDirection: Directionality.of(context),

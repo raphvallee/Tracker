@@ -107,6 +107,46 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        restChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tracker/rest").also {
+            it.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "schedule" -> result.success(
+                        RestAlerts.schedule(applicationContext, call.arguments<Number>()!!.toLong()))
+                    "clear" -> {
+                        RestAlerts.clear(applicationContext)
+                        result.success(null)
+                    }
+                    "access" -> result.success(RestAlerts.access(this))
+                    "ask" ->
+                        if (RestAlerts.ask(this)) {
+                            restAnswer = result
+                        } else {
+                            result.success(RestAlerts.access(this))
+                        }
+                    "settings" -> {
+                        RestAlerts.openSettings(this)
+                        result.success(null)
+                    }
+                    "takeOpened" -> {
+                        result.success(restOpened)
+                        restOpened = false
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    /** Waits for the person to answer whether the app may send notifications. */
+    private var restAnswer: MethodChannel.Result? = null
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != RestAlerts.PERMISSION_REQUEST) return
+        restAnswer?.success(RestAlerts.access(this))
+        restAnswer = null
     }
 
     /**
@@ -137,6 +177,11 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun receive(intent: Intent?) {
+        if (intent?.action == RestAlerts.OPEN) {
+            restOpened = true
+            restChannel?.invokeMethod("opened", null)
+            return
+        }
         if (intent?.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
         val resolver = applicationContext.contentResolver
@@ -181,6 +226,8 @@ class MainActivity : FlutterActivity() {
     companion object {
         private val pending = mutableListOf<ByteArray?>()
         private var channel: MethodChannel? = null
+        private var restOpened = false
+        private var restChannel: MethodChannel? = null
         private val reader = Executors.newSingleThreadExecutor()
         private val main = Handler(Looper.getMainLooper())
         private const val MAX_BYTES = 12 * 1024 * 1024 // maxSharedFileBytes

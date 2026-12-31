@@ -309,7 +309,7 @@ class InSplitTag extends StatelessWidget {
         maxLines: 1,
         textScaler: scaler,
         style: theme.typography.body.xs.copyWith(
-          fontSize: 10.5,
+          fontSize: 11,
           height: 1,
           fontWeight: FontWeight.w600,
           color: theme.colors.mutedForeground,

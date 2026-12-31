@@ -87,9 +87,11 @@ FakeViewPadding? _phonePadding(
 /// A phone's size runs as iOS and every other size as Windows: the app draws
 /// a phone in larger type than a desktop, so a phone captured as Windows shows
 /// text about a sixth smaller than the phone does.
+/// [platform] names another one.
 void setCaptureView(
   WidgetTester tester,
   Size size, {
+  TargetPlatform? platform,
   double? textScale,
   bool bold = false,
 }) {
@@ -103,9 +105,9 @@ void setCaptureView(
     tester.view.viewPadding = padding;
   }
   addTearDown(tester.view.reset);
-  debugDefaultTargetPlatformOverride = padding != null
-      ? TargetPlatform.iOS
-      : TargetPlatform.windows;
+  debugDefaultTargetPlatformOverride =
+      platform ??
+      (padding != null ? TargetPlatform.iOS : TargetPlatform.windows);
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
   if (scale != null) {

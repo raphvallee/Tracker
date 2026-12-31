@@ -26,8 +26,7 @@ import 'package:tracker/routing/app_session.dart';
 import 'package:tracker/routing/full_device_gate.dart';
 import 'package:tracker/routing/home_page.dart';
 import 'package:tracker/routing/welcome_gate.dart';
-import 'package:tracker/ui/core/themes/large_text_theme.dart';
-import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
+import 'package:tracker/ui/core/themes/app_themes.dart';
 import 'package:tracker/ui/core/ui/bounce_scroll.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
@@ -187,7 +186,10 @@ Future<TrackerRepository> _openRepository() async =>
 /// which its frames would otherwise do: together that takes longer than all the
 /// rest of them.
 void warmUpLaunch() {
-  final text = _platformThemes.light.typography.body.md;
+  final text = AppThemes.platform(
+    highContrast:
+        PlatformDispatcher.instance.accessibilityFeatures.highContrast,
+  ).light.typography.body.md;
   const icon = FLucideIcons.house;
   for (final (text, style) in [
     ('Feed', text),
@@ -237,64 +239,6 @@ Future<void> _seedExercises(
   }
 }
 
-/// The app's light and dark look: Forui's theme and the Material one made from
-/// it. Made once: making them takes longer than a frame has.
-typedef _Themes = ({
-  FThemeData light,
-  FThemeData dark,
-  ThemeData materialLight,
-  ThemeData materialDark,
-  bool touch,
-});
-
-_Themes _themesOf(FThemeData light, FThemeData dark, {required bool touch}) {
-  final (navLight, navDark) = (
-    strengthenNavLabels(light),
-    strengthenNavLabels(dark),
-  );
-  return (
-    light: navLight,
-    dark: navDark,
-    materialLight: navLight.toCustomMaterialTheme(),
-    materialDark: navDark.toCustomMaterialTheme(),
-    touch: touch,
-  );
-}
-
-final _touchThemes = _themesOf(
-  FTheme.neutral.light.touch,
-  FTheme.neutral.dark.touch,
-  touch: true,
-);
-final _desktopThemes = _themesOf(
-  FTheme.neutral.light.desktop,
-  FTheme.neutral.dark.desktop,
-  touch: false,
-);
-
-/// The looks of large text, made the first time it is on.
-final Map<(bool, Brightness), FThemeData> _largeTextThemes = {};
-
-/// The look of the app here: [themes] in the phone's brightness, with lines
-/// set closer in large text.
-FThemeData _themeOf(BuildContext context, _Themes themes) {
-  final brightness = Theme.brightnessOf(context);
-  final data = brightness == Brightness.light ? themes.light : themes.dark;
-  if (!isTightOf(context)) return data;
-  return _largeTextThemes[(themes.touch, brightness)] ??= strengthenNavLabels(
-    largeTextTheme(data, touch: themes.touch),
-  );
-}
-
-_Themes get _platformThemes =>
-    const <TargetPlatform>{
-      .android,
-      .iOS,
-      .fuchsia,
-    }.contains(defaultTargetPlatform)
-    ? _touchThemes
-    : _desktopThemes;
-
 class MyApp extends StatelessWidget {
   const MyApp({super.key, this.space, this.welcome});
 
@@ -308,7 +252,7 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final themes = _platformThemes;
+    final themes = AppThemes.platformOf(context);
     final theme = context.select<SettingsCubit, AppTheme>(
       (cubit) => cubit.state.theme,
     );
@@ -358,9 +302,12 @@ class MyApp extends StatelessWidget {
             child: GestureDetector(
               onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
               child: LookFade(
-                look: Theme.brightnessOf(context),
+                look: themes.of(Theme.brightnessOf(context)),
                 child: FBasicTheme(
-                  data: _themeOf(context, themes),
+                  data: themes.of(
+                    Theme.brightnessOf(context),
+                    largeText: isTightOf(context),
+                  ),
                   child: TestModeBanner(
                     child: KeyboardDismiss(
                       child: KeyboardReveal(
@@ -418,13 +365,14 @@ class StartupError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    theme: _platformThemes.materialLight,
-    darkTheme: _platformThemes.materialDark,
+    theme: AppThemes.platformOf(context).materialLight,
+    darkTheme: AppThemes.platformOf(context).materialDark,
     debugShowCheckedModeBanner: false,
     builder: (context, child) => _CappedText(child: child!),
     home: Builder(
       builder: (context) {
-        final theme = _themeOf(context, _platformThemes);
+        final theme = AppThemes.platformOf(context)
+            .of(Theme.brightnessOf(context), largeText: isTightOf(context));
         return FTheme(
           data: theme,
           child: full
@@ -474,6 +422,7 @@ class _ErrorFallback extends StatelessWidget {
       // Above the app there is none, and the text would throw in turn.
       textDirection: TextDirection.ltr,
       child: ColoredBox(
+        // ignore: hig_lints/hardcoded_color, no theme reaches this page.
         color: Color(0xFF1B1B1F),
         child: Center(child: Text('Something went wrong.')),
       ),

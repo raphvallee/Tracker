@@ -622,7 +622,7 @@ class RecordTag extends StatelessWidget {
         record == GraphRecord.block ? 'Block PR' : 'PR',
         textScaler: scaler,
         style: theme.typography.body.xs.copyWith(
-          fontSize: 10.5,
+          fontSize: 11,
           height: 1,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.4,

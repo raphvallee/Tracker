@@ -9,6 +9,7 @@ import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/ui/app_icon.dart';
+import 'package:tracker/ui/core/ui/drawn_text.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/shrinking_text.dart';
@@ -122,8 +123,11 @@ class AcrossGyms extends StatelessWidget {
                         faint: theme.colors.mutedForeground,
                         line: theme.colors.border,
                         paper: theme.colors.background,
-                        label: theme.typography.body.xs3.copyWith(
-                          color: theme.colors.mutedForeground,
+                        label: drawnTextStyle(
+                          context,
+                          theme.typography.body.xs3.copyWith(
+                            color: theme.colors.mutedForeground,
+                          ),
                         ),
                       ),
                     ),
@@ -384,7 +388,8 @@ class _TrendPainter extends CustomPainter {
       old.unit != unit ||
       old.scaler != scaler ||
       old.ink != ink ||
-      old.paper != paper;
+      old.paper != paper ||
+      old.label != label;
 }
 
 class _Legend extends StatelessWidget {

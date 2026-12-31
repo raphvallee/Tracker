@@ -552,8 +552,8 @@ class _SetLine extends StatelessWidget {
               children: <Widget>[
                 badge,
                 const SizedBox(width: 6),
-                kind,
-                const Spacer(),
+                Expanded(child: kind),
+                const SizedBox(width: 6),
                 target,
               ],
             ),

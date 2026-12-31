@@ -6,6 +6,7 @@ import 'package:flutter/services.dart'
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/full_device_figure.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
@@ -32,8 +33,12 @@ class FullDevicePage extends StatefulWidget {
 
 class _FullDevicePageState extends State<FullDevicePage>
     with SingleTickerProviderStateMixin {
-  static const _colors = FColors.neutralDark;
-  static final _primary = TrackerAccents.forBrightness(Brightness.dark).live;
+  FColors get _colors =>
+      MediaQuery.highContrastOf(context) ? darkContrastColors : darkColors;
+  Color get _primary => TrackerAccents.forBrightness(
+    Brightness.dark,
+    highContrast: _colors.highContrast,
+  ).live;
 
   /// Long, as nothing else on the page can be done before it is read.
   late final AnimationController _motion = AnimationController(
@@ -221,7 +226,7 @@ class _FullDevicePageState extends State<FullDevicePage>
                               : ((size.height - 340) * 0.5).clamp(96, 240),
                           ink: _colors.foreground,
                           faint: Color.alphaBlend(
-                            _colors.mutedForeground.withValues(alpha: 0.35),
+                            _colors.tint(_colors.mutedForeground, 0.35),
                             _colors.background,
                           ),
                           lost: _primary,

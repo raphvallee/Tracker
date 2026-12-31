@@ -86,6 +86,8 @@ import '../../../testing/test_helpers.dart';
 /// `visual_screenshots_<size>_test.dart` per size - never register several
 /// sizes in one file.
 ///
+/// Takes a picture of every page, or shows it to [checks] instead.
+///
 /// With [textScale] the sweep is the large-text guard: the phone's text size
 /// and Bold Text are set whatever the environment says, and the captures go
 /// to a folder of their own, as their names are those of the everyday sweep
@@ -95,17 +97,20 @@ Future<void> captureScreensAt(
   String label,
   double width,
   double height, {
+  TargetPlatform? platform,
+  ScreenshotRecorder? checks,
   double? textScale,
 }) async {
   await tester.runAsync(loadTestFonts);
   setCaptureView(
     tester,
     Size(width, height),
+    platform: platform,
     textScale: textScale,
     bold: textScale != null,
   );
 
-  final recorder = ScreenshotRecorder(tester);
+  final recorder = checks ?? ScreenshotRecorder(tester);
   recorder.beginRun(
     sizeLabel: label,
     width: width.toInt(),
@@ -397,9 +402,12 @@ Future<void> captureScreensAt(
       await settle();
       await recorder.capture('Import backup page ($next)');
     }
-    await tester.ensureVisible(find.text('Same name, other plan'));
-    await settle();
-    await tester.tap(find.text('Same name, other plan'));
+    final otherPlan = find.text('Same name, other plan');
+    if (otherPlan.hitTestable().evaluate().isEmpty) {
+      await tester.ensureVisible(otherPlan);
+      await settle();
+    }
+    await tester.tap(otherPlan);
     await settle();
     await recorder.capture('Import answer sheet');
     await tester.tap(find.text('Done'));

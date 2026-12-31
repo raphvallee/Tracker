@@ -1,5 +1,6 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 
 extension FThemeMaterialBridge on FThemeData {
   ThemeData toCustomMaterialTheme() {
@@ -422,7 +423,9 @@ extension FThemeMaterialBridge on FThemeData {
 /// Bottom nav labels readable at rest. The selected tab has the same color
 /// here: its blue comes from the glow that slides over the bar (`TabGlow`).
 FThemeData strengthenNavLabels(FThemeData data) {
-  final inactive = data.colors.brightness == Brightness.light
+  final inactive = data.colors.highContrast
+      ? data.colors.foreground
+      : data.colors.brightness == Brightness.light
       ? const Color(0xFF525252)
       : const Color(0xFFD4D4D4);
   final itemStyle = data.bottomNavigationBarStyle.itemStyle;

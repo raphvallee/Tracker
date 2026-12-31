@@ -10,6 +10,9 @@
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
 
+    <!-- That a rest is over, while the app is out of sight: RestAlerts. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
@@ -73,6 +76,9 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+        <receiver
+            android:name=".RestAlerts"
+            android:exported="false" />
         <!-- What sends ML Kit's reports. Without it they are dropped. -->
         <service
             android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"

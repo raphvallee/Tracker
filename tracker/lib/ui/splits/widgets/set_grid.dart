@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
@@ -447,7 +448,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
               // Held, the place it would land in.
               decoration: BoxDecoration(
                 color: held
-                    ? context.theme.colors.muted.withValues(alpha: 0.5)
+                    ? context.theme.colors.tint(context.theme.colors.muted, 0.5)
                     : null,
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -578,7 +579,7 @@ class _SetTile extends StatelessWidget {
         color: changed
             ? accents.draftSoft
             : warmup
-            ? theme.colors.muted.withValues(alpha: 0.4)
+            ? theme.colors.tint(theme.colors.muted, 0.4)
             : theme.colors.muted,
         borderRadius: BorderRadius.circular(8),
       ),
@@ -593,35 +594,40 @@ class _SetTile extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
+        // Large text shrinks to the tile's height.
         children: <Widget>[
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              timed ? target.timeLabel : target.label,
-              style: theme.typography.body.xs.copyWith(
-                fontWeight: FontWeight.w600,
-                height: 1.1,
-                color: changed ? accents.draftInk : theme.colors.foreground,
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                timed ? target.timeLabel : target.label,
+                style: theme.typography.body.xs.copyWith(
+                  fontWeight: FontWeight.w600,
+                  height: 1.1,
+                  color: changed ? accents.draftInk : theme.colors.foreground,
+                ),
               ),
             ),
           ),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  warmup ? 'warmup' : (timed ? 'hold' : target.unit),
-                  style: theme.typography.body.xs3.copyWith(
-                    height: 1.1,
-                    color: quiet,
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    warmup ? 'warmup' : (timed ? 'hold' : target.unit),
+                    style: theme.typography.body.xs3.copyWith(
+                      height: 1.1,
+                      color: quiet,
+                    ),
                   ),
-                ),
-                if (target.instructions.isNotEmpty) ...[
-                  const SizedBox(width: 3),
-                  AppIcon(FLucideIcons.clipboardList, size: 11, color: quiet),
+                  if (target.instructions.isNotEmpty) ...[
+                    const SizedBox(width: 3),
+                    AppIcon(FLucideIcons.clipboardList, size: 11, color: quiet),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ],

@@ -92,37 +92,16 @@ class _DestructiveLabelVisitor extends SimpleAstVisitor<void> {
     final text = shownText(node);
     if (text == null || !_verb.hasMatch(text)) return;
 
-    // Up to the argument the words are given to, through a Text and through
-    // the branches of a condition.
-    AstNode child = node;
-    var parent = node.parent;
-    while (true) {
-      if (parent is ParenthesizedExpression ||
-          parent is ConditionalExpression && parent.condition != child ||
-          parent is SwitchExpressionCase && parent.expression == child ||
-          parent is SwitchExpression && parent.expression != child) {
-        child = parent!;
-        parent = child.parent;
-      } else if (parent is ArgumentList &&
-          _calls(parent.parent).name == 'Text') {
-        child = parent.parent!;
-        parent = child.parent;
-      } else {
-        break;
-      }
-    }
-    if (parent is! NamedArgument) return;
-    final arguments = parent.parent;
-    if (arguments is! ArgumentList) return;
-    final call = _calls(arguments.parent);
-    final argument = parent.name.lexeme;
+    final spot = wordedArgument(node);
+    if (spot == null) return;
+    final (:widget, :constructor, :argument, :arguments) = spot;
 
     final bool red;
-    if (_questions.contains(call.name) && argument == 'confirmLabel') {
+    if (_questions.contains(widget) && argument == 'confirmLabel') {
       red = _isDestructive(namedArgument(arguments, 'tone'));
-    } else if (_pressed[call.name]?.contains(argument) ?? false) {
+    } else if (_pressed[widget]?.contains(argument) ?? false) {
       red =
-          call.constructor == 'destructive' ||
+          constructor == 'destructive' ||
           _isDestructive(namedArgument(arguments, 'variant'));
     } else {
       return;
@@ -135,21 +114,4 @@ class _DestructiveLabelVisitor extends SimpleAstVisitor<void> {
   /// Read from the source, so a tone picked by a condition counts too.
   static bool _isDestructive(Expression? value) =>
       value?.toSource().contains('destructive') ?? false;
-
-  static ({String? name, String? constructor}) _calls(AstNode? call) =>
-      switch (call) {
-        InstanceCreationExpression(:final constructorName) => (
-          name: constructorName.type.name.lexeme,
-          constructor: constructorName.name?.name,
-        ),
-        DotShorthandConstructorInvocation(:final constructorName) => (
-          name: constructorName.element?.enclosingElement?.name,
-          constructor: constructorName.name,
-        ),
-        MethodInvocation(:final methodName) => (
-          name: methodName.name,
-          constructor: null,
-        ),
-        _ => (name: null, constructor: null),
-      };
 }

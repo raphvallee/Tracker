@@ -24,6 +24,7 @@ import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
+import 'package:tracker/ui/core/ui/drawn_text.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
@@ -1106,7 +1107,10 @@ class _Metrics {
         math.min(MediaQuery.sizeOf(context).width, MaxWidth.defaultMaxWidth) -
         32;
     final dividerText = TextPainter(
-      text: TextSpan(text: divider, style: _dividerStyle(theme)),
+      text: TextSpan(
+        text: divider,
+        style: drawnTextStyle(context, _dividerStyle(theme)),
+      ),
       textDirection: Directionality.of(context),
       textScaler: scaler,
     )..layout(maxWidth: math.max(1, listWidth - 2 - _dividerRule));
@@ -1641,7 +1645,7 @@ class _FilterButton extends StatelessWidget {
                     child: Text(
                       '$count',
                       style: context.theme.typography.body.xs.copyWith(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                         height: 1,
                         color: colors.foreground,

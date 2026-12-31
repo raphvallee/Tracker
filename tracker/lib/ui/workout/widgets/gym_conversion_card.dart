@@ -4,6 +4,7 @@ import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
@@ -235,7 +236,7 @@ class _RangeBar extends StatelessWidget {
                 height: 4,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: accents.live.withValues(alpha: 0.18),
+                    color: theme.colors.tint(accents.live, 0.18),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -247,7 +248,7 @@ class _RangeBar extends StatelessWidget {
                 height: 8,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: accents.live.withValues(alpha: 0.45),
+                    color: theme.colors.tint(accents.live, 0.45),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),

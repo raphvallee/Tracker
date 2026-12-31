@@ -16,6 +16,7 @@ import 'package:tracker/domain/services/set_prefill.dart';
 import 'package:tracker/domain/services/split_rotation.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
@@ -1280,7 +1281,7 @@ class _DayTile extends StatelessWidget {
     final theme = context.theme;
     return CustomPaint(
       painter: DashedOutline(
-        color: theme.colors.mutedForeground.withValues(alpha: 0.6),
+        color: theme.colors.tint(theme.colors.mutedForeground, 0.6),
       ),
       child: SizedBox(
         height: 52,

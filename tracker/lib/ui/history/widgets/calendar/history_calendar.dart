@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/services/workout_dates.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
@@ -333,7 +334,7 @@ class _HistoryCalendarState extends State<HistoryCalendar> with NewDay {
           top: 0,
           bottom: 0,
           width: 1,
-          child: ColoredBox(color: muted.withValues(alpha: 0.35)),
+          child: ColoredBox(color: theme.colors.tint(muted, 0.35)),
         ),
       ],
     );
@@ -514,7 +515,7 @@ class _DayCell extends StatelessWidget {
     if (hasWorkout) {
       text = colors.background;
     } else if (isFuture) {
-      text = colors.mutedForeground.withValues(alpha: 0.45);
+      text = colors.mutedForeground;
     } else {
       text = colors.foreground;
     }

@@ -363,6 +363,7 @@ class _SplitQrPageState extends State<SplitQrPage> {
                                     'or copy it as text instead.',
                                     textAlign: TextAlign.center,
                                     style: theme.typography.body.sm.copyWith(
+                                      // ignore: hig_lints/hardcoded_color, the card is white in both looks.
                                       color: const Color(0xFF404040),
                                     ),
                                   ),

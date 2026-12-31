@@ -83,7 +83,7 @@ class HoldTimeField extends StatelessWidget {
           final zeros = !focused || text.isEmpty
               ? 0
               : text.indexOf(RegExp('[1-9]')).clamp(0, text.length);
-          final grey = TextStyle(color: muted.withValues(alpha: 0.7));
+          final grey = TextStyle(color: muted);
           return DecoratedBox(
             decoration: BoxDecoration(
               border: Border(
