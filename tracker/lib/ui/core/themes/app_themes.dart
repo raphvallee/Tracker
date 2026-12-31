@@ -3,6 +3,16 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
 
+/// Forui's neutral colors. In light mode its grey for quiet text and its red
+/// have too little contrast on anything but white, where text this small needs
+/// 4.5:1. The grey had 4.35:1 on the muted fill and 4.16:1 on the blue one, the
+/// red 3.99:1 on its own tint, which is what a delete button is.
+final _lightColors = FColors.neutralLight.copyWith(
+  mutedForeground: const Color(0xFF666666),
+  destructive: const Color(0xFFCC0009),
+  error: const Color(0xFFCC0009),
+);
+
 /// The app's light and dark look: Forui's theme and the Material one made from
 /// it. Made once: making them takes longer than a frame has.
 class AppThemes {
@@ -11,7 +21,7 @@ class AppThemes {
       materialDark = dark.toCustomMaterialTheme();
 
   factory AppThemes._made({required bool touch}) => AppThemes._(
-    _theme(FColors.neutralLight, touch: touch),
+    _theme(_lightColors, touch: touch),
     _theme(FColors.neutralDark, touch: touch),
   );
 

@@ -496,7 +496,7 @@ class _DayCell extends StatelessWidget {
     if (hasWorkout) {
       text = colors.background;
     } else if (isFuture) {
-      text = colors.mutedForeground.withValues(alpha: 0.45);
+      text = colors.mutedForeground;
     } else {
       text = colors.foreground;
     }
