@@ -34,6 +34,9 @@ class TextButton {
 class HapticFeedback {
   static void vibrate() {}
 }
+class Icon {
+  const Icon(Object? icon);
+}
 ''');
     super.setUp();
     // The stub dart:core has neither class's numbers.

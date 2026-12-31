@@ -7,6 +7,7 @@ import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/domain/services/exercise_name.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
@@ -15,6 +16,7 @@ import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/stepped_rows.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_detail_page.dart';
@@ -140,43 +142,48 @@ FItem exerciseItem(
     color: theme.colors.mutedForeground,
   );
   final tagged = library.inSplit(exercise);
+  // Large text gives the name the row's width, and what it did goes under.
+  final tight = isTightOf(context);
+  final about = Text(
+    foundBy == null ? exerciseSubtitle(exercise) : 'Has $foundBy',
+    maxLines: tight ? 2 : 1,
+    overflow: TextOverflow.ellipsis,
+  );
+  final did = activity == null
+      ? <Widget>[Text('Not trained yet', style: quiet)]
+      : <Widget>[
+          Text(
+            topSetLabel(context, activity.topSet, timed: exercise.timed),
+            style: theme.typography.body.sm.copyWith(
+              color: theme.colors.foreground,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          Text(
+            lastTrainedLabel(activity.lastTrained, library.now),
+            style: quiet,
+          ),
+        ];
   return FItem(
     key: ValueKey<String>('exercise-${exercise.id}'),
     title: Row(
       children: <Widget>[
-        Flexible(
-          child: Text(
-            exercise.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
+        Flexible(child: NameText(exercise.title)),
         if (tagged) ...[const SizedBox(width: 6), const InSplitTag()],
       ],
     ),
-    subtitle: Text(
-      foundBy == null ? exerciseSubtitle(exercise) : 'Has $foundBy',
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    ),
-    suffix: activity == null
-        ? Text('Not trained yet', style: quiet)
+    subtitle: !tight
+        ? about
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[about, ...did],
+          ),
+    suffix: tight
+        ? null
         : Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              Text(
-                topSetLabel(context, activity.topSet, timed: exercise.timed),
-                style: theme.typography.body.sm.copyWith(
-                  color: theme.colors.foreground,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              Text(
-                lastTrainedLabel(activity.lastTrained, library.now),
-                style: quiet,
-              ),
-            ],
+            children: did,
           ),
     onPress: () => openExercise(context, exercise),
   );
@@ -288,8 +295,9 @@ class InSplitTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final scaler = tagTextScalerOf(context);
     return Container(
-      height: 18,
+      height: scaler.scale(18),
       padding: const EdgeInsets.symmetric(horizontal: 5),
       alignment: Alignment.center,
       decoration: BoxDecoration(
@@ -299,6 +307,7 @@ class InSplitTag extends StatelessWidget {
       child: Text(
         'In split',
         maxLines: 1,
+        textScaler: scaler,
         style: theme.typography.body.xs.copyWith(
           fontSize: 11,
           height: 1,
@@ -334,7 +343,7 @@ class NewExerciseTile extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                const Icon(FLucideIcons.plus, size: 20),
+                const AppIcon(FLucideIcons.plus, size: 20),
                 const SizedBox(height: 6),
                 Text(
                   'New exercise',
@@ -358,12 +367,18 @@ class TileGrid extends StatelessWidget {
     super.key,
     required this.cells,
     this.minCellWidth = 160,
+    this.oneAcrossWhenTight = false,
     this.frameOf,
     this.rowHeight = 112,
   });
 
   final List<Widget> cells;
   final double minCellWidth;
+
+  /// Whether the cells hold lines of text, which large text ([isTightOf])
+  /// reads one cell a row: half the page is not room for a label and its
+  /// number.
+  final bool oneAcrossWhenTight;
 
   /// The frame each row is built in, for tiles that fade in: nobody sees
   /// their first frames. Null for all of them at once.
@@ -380,10 +395,14 @@ class TileGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final columns = columnsFor(
-        constraints.maxWidth,
-        minCellWidth: minCellWidth,
-      );
+      // Large text gets fewer cells across, not words broken in two.
+      final columns = oneAcrossWhenTight && isTightOf(context)
+          ? 1
+          : columnsFor(
+              constraints.maxWidth,
+              minCellWidth: MediaQuery.textScalerOf(context)
+                  .scale(minCellWidth),
+            );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[

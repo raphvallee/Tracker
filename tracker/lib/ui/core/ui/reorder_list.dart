@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 
 import 'motion.dart';
@@ -662,7 +663,7 @@ class DragGrip extends StatelessWidget {
       child: SizedBox(
         width: size,
         height: size,
-        child: Icon(
+        child: AppIcon(
           FLucideIcons.gripVertical,
           size: 22,
           color: context.theme.colors.mutedForeground,

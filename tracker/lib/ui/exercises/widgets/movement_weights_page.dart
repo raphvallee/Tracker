@@ -8,6 +8,7 @@ import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/movement_weights.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
@@ -15,6 +16,7 @@ import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 
@@ -26,14 +28,14 @@ FItem convertWeightItem(
   MovementPattern movement, {
   ExerciseVariant? variant,
 }) => FItem(
-  prefix: const Icon(FLucideIcons.arrowRightLeft),
-  title: const Text('Convert a weight'),
+  prefix: const AppIcon(FLucideIcons.arrowRightLeft),
+  title: const NameText('Convert a weight'),
   subtitle: wrappingText(
     variant == null
         ? 'Between every ${movement.label.toLowerCase()} machine'
         : 'From ${variant.name} to the machines it compares with',
   ),
-  suffix: const Icon(FLucideIcons.chevronRight),
+  suffix: const AppIcon(FLucideIcons.chevronRight),
   onPress: () => pushTo<void>(
     context,
     MovementWeightsPage(
@@ -340,31 +342,39 @@ class _MovementWeightsPageState extends State<MovementWeightsPage>
         for (final machine in others)
           () {
             final there = weights.convert(kilograms, from: from, to: machine);
+            final weight = there == null
+                ? null
+                : Text(
+                    '≈ ${formatWeight(context, roundToLoad(there, unit))}',
+                    style: theme.typography.body.md.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: theme.colors.foreground,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  );
+            final detail = wrappingText(
+              [
+                _detailOf(weights, machine),
+                if (there == null)
+                  'Not measured yet'
+                else if (machine.exerciseId != from.exerciseId)
+                  'Another exercise, so a rougher estimate',
+              ].join('\n'),
+            );
+            // Beside the name in large text the weight leaves the machine a
+            // word a line: it goes under the name, before what the machine
+            // is.
+            final under = isTightOf(context) && weight != null;
             return FItem(
               key: ValueKey(machine),
-              title: Text(
-                _nameOf(weights, machine),
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: wrappingText(
-                [
-                  _detailOf(weights, machine),
-                  if (there == null)
-                    'Not measured yet'
-                  else if (machine.exerciseId != from.exerciseId)
-                    'Another exercise, so a rougher estimate',
-                ].join('\n'),
-              ),
-              suffix: there == null
-                  ? null
-                  : Text(
-                      '≈ ${formatWeight(context, roundToLoad(there, unit))}',
-                      style: theme.typography.body.md.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: theme.colors.foreground,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
+              title: NameText(_nameOf(weights, machine)),
+              subtitle: under
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[weight, detail],
+                    )
+                  : detail,
+              suffix: under ? null : weight,
               onPress: () => _convertFrom(machine, there),
             );
           }(),

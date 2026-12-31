@@ -11,6 +11,7 @@ import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/full_device_figure.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 
 /// Fills the screen when the device has no room left, in the dark look of the
 /// app whatever the theme is: nobody should log a workout that is not kept and
@@ -120,6 +121,21 @@ class _FullDevicePageState extends State<FullDevicePage>
     final size = MediaQuery.sizeOf(context);
     final (device, way) = _device(size);
     final onOpen = widget.onOpen;
+    // Large text needs the screen for the words: the figure is small, and
+    // what is safe is read with the rest instead of over the buttons.
+    final tight = isTightOf(context);
+    final safe = Semantics(
+      liveRegion: true,
+      child: Text(
+        _stillFull
+            ? 'Still full. Make more room.'
+            : 'Your past workouts are safe.',
+        style: _stillFull
+            ? quiet.copyWith(color: _primary, fontWeight: FontWeight.w600)
+            : quiet,
+        textAlign: tight ? TextAlign.start : TextAlign.center,
+      ),
+    );
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -144,25 +160,14 @@ class _FullDevicePageState extends State<FullDevicePage>
         ),
         Text(way, style: quiet),
         const SizedBox(height: 16),
+        if (tight) ...[safe, const SizedBox(height: 16)],
       ],
     );
     final actions = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            _stillFull
-                ? 'Still full. Make more room.'
-                : 'Your past workouts are safe.',
-            style: _stillFull
-                ? quiet.copyWith(color: _primary, fontWeight: FontWeight.w600)
-                : quiet,
-            textAlign: TextAlign.center,
-          ),
-        ),
-        const SizedBox(height: 12),
+        if (!tight) ...[safe, const SizedBox(height: 12)],
         AccentButton(
           large: true,
           label: 'I made room, check again',
@@ -216,7 +221,9 @@ class _FullDevicePageState extends State<FullDevicePage>
                         const SizedBox(height: 8),
                         FullDeviceFigure(
                           motion: _motion,
-                          height: ((size.height - 340) * 0.5).clamp(96, 240),
+                          height: tight
+                              ? 96
+                              : ((size.height - 340) * 0.5).clamp(96, 240),
                           ink: _colors.foreground,
                           faint: Color.alphaBlend(
                             _colors.tint(_colors.mutedForeground, 0.35),
@@ -233,7 +240,7 @@ class _FullDevicePageState extends State<FullDevicePage>
                 const SizedBox(height: 8),
                 // The buttons stay in view, and leave room to read the rest.
                 MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.3,
+                  maxScaleFactor: maxPinnedTextScaleOf(context),
                   child: column(actions),
                 ),
               ],

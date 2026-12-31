@@ -2,12 +2,14 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/services/workout_dates.dart';
 import 'package:tracker/ui/core/themes/app_colors.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/new_day.dart';
-import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 
 /// The History calendar in a sheet: a month at a time, its workout days
@@ -69,6 +71,11 @@ class _HistoryCalendarState extends State<HistoryCalendar> with NewDay {
 
   /// The rows of a page above its grid: the month's name, then the days of
   /// the week, each with the space under it.
+  /// The month's cells and the lines over them do not grow with the text:
+  /// this much larger still fits them.
+  static const double _maxTextScale = 1.5;
+  static const double _maxWeekdayScale = 1.3;
+
   static const double _titleHeight = 44;
   static const double _weekdaysHeight = 18;
   static const double _pageHeight =
@@ -188,6 +195,13 @@ class _HistoryCalendarState extends State<HistoryCalendar> with NewDay {
 
   @override
   Widget build(BuildContext context) {
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: _maxTextScale,
+      child: Builder(builder: _calendar),
+    );
+  }
+
+  Widget _calendar(BuildContext context) {
     final theme = context.theme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -258,7 +272,10 @@ class _HistoryCalendarState extends State<HistoryCalendar> with NewDay {
                     textBaseline: TextBaseline.alphabetic,
                     children: <Widget>[
                       Text(
-                        '${monthName(date.month)} ${date.year}',
+                        // Large text has no room for the month in full
+                        // beside its count.
+                        '${isTightOf(context) ? shortMonthName(date.month) : monthName(date.month)} '
+                        '${date.year}',
                         maxLines: 1,
                         style: theme.typography.body.lg.copyWith(
                           fontWeight: FontWeight.w700,
@@ -266,12 +283,10 @@ class _HistoryCalendarState extends State<HistoryCalendar> with NewDay {
                       ),
                       const SizedBox(width: 8),
                       Flexible(
-                        child: Text(
+                        child: ShrinkingText(
                           workoutDays == 0
                               ? 'No workout days'
                               : plural('workout day', workoutDays),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: theme.typography.body.xs.copyWith(
                             color: muted,
                           ),
@@ -283,21 +298,24 @@ class _HistoryCalendarState extends State<HistoryCalendar> with NewDay {
                 const SizedBox(height: 8),
                 SizedBox(
                   height: _weekdaysHeight,
-                  child: Row(
-                    children: <Widget>[
-                      for (final (i, label) in _weekdayLabels.indexed) ...[
-                        if (i > 0) const SizedBox(width: _DayGrid.gap),
-                        Expanded(
-                          child: Text(
-                            label,
-                            textAlign: TextAlign.center,
-                            style: theme.typography.body.xs.copyWith(
-                              color: muted,
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: _maxWeekdayScale,
+                    child: Row(
+                      children: <Widget>[
+                        for (final (i, label) in _weekdayLabels.indexed) ...[
+                          if (i > 0) const SizedBox(width: _DayGrid.gap),
+                          Expanded(
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              style: theme.typography.body.xs.copyWith(
+                                color: muted,
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -380,12 +398,12 @@ class _BackToThisMonth extends StatelessWidget {
                       mainAxisSize: .min,
                       onPress: onPress,
                       prefix: backLeft
-                          ? const Icon(FLucideIcons.chevronLeft)
+                          ? const AppIcon(FLucideIcons.chevronLeft)
                           : null,
                       suffix: backLeft
                           ? null
-                          : const Icon(FLucideIcons.chevronRight),
-                      child: const Icon(FLucideIcons.calendarCheck),
+                          : const AppIcon(FLucideIcons.chevronRight),
+                      child: const AppIcon(FLucideIcons.calendarCheck),
                     ),
                   ),
                 ),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
@@ -64,7 +65,7 @@ class MachineSetupLine extends StatelessWidget {
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.only(top: 1),
-                child: Icon(
+                child: AppIcon(
                   FLucideIcons.slidersHorizontal,
                   size: 15,
                   color: muted,
@@ -84,7 +85,7 @@ class MachineSetupLine extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Icon(
+              AppIcon(
                 note == null ? FLucideIcons.plus : FLucideIcons.pencil,
                 size: 14,
                 color: muted,

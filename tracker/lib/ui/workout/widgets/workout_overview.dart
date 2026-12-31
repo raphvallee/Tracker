@@ -15,12 +15,14 @@ import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
 import 'package:tracker/ui/core/ui/reorder_list.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -32,7 +34,6 @@ import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/when_seen.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
-import 'package:tracker/ui/core/ui/motion.dart';
 
 import 'block_previous.dart';
 import 'choose_exercise_page.dart';
@@ -40,8 +41,8 @@ import 'elapsed_clock.dart';
 import 'exercise_at_gym.dart';
 import 'exercise_page.dart';
 import 'finish_workout.dart';
-import 'hold_clock.dart';
 import 'gym_picker.dart';
+import 'hold_clock.dart';
 import 'personal_best.dart';
 import 'plan_bar.dart';
 import 'start_workout.dart';
@@ -199,7 +200,7 @@ class _WorkoutOverviewState extends State<WorkoutOverview> with DataRefresh {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _Header(overview: overview),
+        PinnedTextScale(child: _Header(overview: overview)),
         Expanded(
           child: MaxWidth(
             child: overview.entries.isEmpty
@@ -327,6 +328,16 @@ class _Header extends StatelessWidget {
     );
     final progress = overview.progress;
     final gymName = overview.gymName;
+    // Beside the title in large text, Finish leaves it a word a line: it
+    // goes beside the clock, where a line is mostly empty.
+    final tight = isTightOf(context);
+    // Used once per workout: quiet here, and the dock turns into Finish when
+    // the plan is done.
+    final finish = AppButton.secondary(
+      small: true,
+      label: 'Finish',
+      onPress: () => _finish(context),
+    );
     return ColoredBox(
       color: theme.colors.background,
       child: Padding(
@@ -342,20 +353,15 @@ class _Header extends StatelessWidget {
                     Expanded(
                       child: Text(
                         overview.title,
-                        maxLines: 1,
+                        maxLines: tight ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.typography.body.xl.copyWith(
                           fontWeight: FontWeight.w600,
+                          height: 1.15,
                         ),
                       ),
                     ),
-                    // Used once per workout: quiet here, and the dock turns
-                    // into Finish when the plan is done.
-                    AppButton.secondary(
-                      small: true,
-                      label: 'Finish',
-                      onPress: () => _finish(context),
-                    ),
+                    if (!tight) ...[const SizedBox(width: 8), finish],
                     _menu(context),
                   ],
                 ),
@@ -373,7 +379,7 @@ class _Header extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      if (progress.total == 0) ...[
+                      if (progress.total == 0 && !tight) ...[
                         const SizedBox(width: 12),
                         Flexible(
                           child: Text(
@@ -384,7 +390,12 @@ class _Header extends StatelessWidget {
                           ),
                         ),
                       ],
-                      if (gymName != null) ...[
+                      if (tight) ...[
+                        const Spacer(),
+                        const SizedBox(width: 8),
+                        finish,
+                      ],
+                      if (gymName != null && !tight) ...[
                         const SizedBox(width: 12),
                         Flexible(
                           child: _GymChip(
@@ -396,6 +407,26 @@ class _Header extends StatelessWidget {
                     ],
                   ),
                 ),
+                // With little room the gym gets a line of its own, at the
+                // size of everything else.
+                if (gymName != null && tight)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, right: 8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _GymChip(
+                        name: gymName,
+                        onPress: () => _changeGym(context),
+                      ),
+                    ),
+                  ),
+                // Where a plan's count is: beside the clock and Finish it
+                // has no room.
+                if (progress.total == 0 && tight)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, right: 8),
+                    child: Text(overview.setCounts, style: muted),
+                  ),
                 if (progress.total > 0) ...[
                   const SizedBox(height: 10),
                   Padding(
@@ -493,18 +524,28 @@ class _GymChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            const Icon(FLucideIcons.mapPin, size: 14),
+            const AppIcon(FLucideIcons.mapPin, size: 14),
             const SizedBox(width: 5),
             Flexible(
-              child: ShrinkingText(
-                name,
-                style: theme.typography.body.xs.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              child: isTightOf(context)
+                  ? Text(
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.typography.body.xs.copyWith(
+                        fontWeight: FontWeight.w600,
+                        height: 1.2,
+                      ),
+                    )
+                  : ShrinkingText(
+                      name,
+                      style: theme.typography.body.xs.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
             ),
             const SizedBox(width: 4),
-            Icon(
+            AppIcon(
               FLucideIcons.chevronDown,
               size: 14,
               color: theme.colors.mutedForeground,
@@ -546,7 +587,7 @@ class _ExerciseList extends StatelessWidget {
           final run = runs[index];
           if (run.isSuperset) {
             return _outlinedRoom +
-                const EdgeInsets.only(top: SupersetFrame.labelRoom);
+                EdgeInsets.only(top: SupersetFrame.labelRoomOf(context));
           }
           if (overview.isMissing(entries[run.start])) {
             return MissingExerciseRow.room;
@@ -678,8 +719,7 @@ class _ExerciseList extends StatelessWidget {
     WorkoutEntry entry, {
     required bool figures,
     required Widget tile,
-  }) => MediaQuery.withClampedTextScaling(
-    maxScaleFactor: maxRowTextScale,
+  }) => RowTextScale(
     child: _swappedRow(context, entry, figures: figures, tile: tile),
   );
 
@@ -776,7 +816,7 @@ class _EntryTile extends StatelessWidget {
     } else if (entry.exercise.typed.isNotEmpty) {
       subtitle = Text(
         _typedLabel(context, entry.exercise),
-        maxLines: 1,
+        maxLines: isTightOf(context) ? 2 : 1,
         overflow: TextOverflow.ellipsis,
         style: muted.copyWith(color: accents.live, fontWeight: FontWeight.w600),
       );
@@ -799,7 +839,7 @@ class _EntryTile extends StatelessWidget {
             ? 'Choose your exercise'
             : _upcomingDetail(entry, timed: false),
         style: muted,
-        maxLines: 1,
+        maxLines: isTightOf(context) ? 2 : 1,
         overflow: TextOverflow.ellipsis,
       );
     } else if (isCurrent) {
@@ -818,25 +858,34 @@ class _EntryTile extends StatelessWidget {
           // Converted from another gym's machine: about that much here.
           final about = atGym?.converted ?? false ? '≈ ' : '';
           final carried = carryOverLabel(atGym?.previous);
+          final last = top == null
+              ? null
+              : unbrokenOf(
+                  context,
+                  '$about'
+                  '${setLabel(context, top.weight, top.reps, timed: timed)}',
+                );
           return Text(
-            top == null
+            last == null
                 ? detail
                 : carried == null
-                ? '$detail, last $about'
-                      '${setLabel(context, top.weight, top.reps, timed: timed)}'
+                ? '$detail, last $last'
                 : '$detail, ${carried[0].toLowerCase()}${carried.substring(1)}: '
-                      '$about'
-                      '${setLabel(context, top.weight, top.reps, timed: timed)}',
+                      '$last',
             style: muted,
-            maxLines: 1,
+            // Large text takes more lines before it cuts a weight short.
+            maxLines: isTightOf(context) ? 3 : 1,
             overflow: TextOverflow.ellipsis,
           );
         },
       );
     }
+    // In large text the count goes under the rest: beside the name it leaves
+    // a word per line.
+    final under = isTightOf(context) && entry.planned > 0;
     final Widget trailing = entry.planned > 0
         ? Text(
-            '${entry.workingLogged} of ${entry.planned}',
+            '${entry.workingLogged} of ${entry.planned}${under ? ' sets' : ''}',
             style: isCurrent
                 ? theme.typography.body.xs.copyWith(
                     fontWeight: FontWeight.w700,
@@ -846,7 +895,7 @@ class _EntryTile extends StatelessWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
           )
-        : Icon(
+        : AppIcon(
             FLucideIcons.chevronRight,
             size: 18,
             color: theme.colors.mutedForeground,
@@ -881,16 +930,17 @@ class _EntryTile extends StatelessWidget {
                           fontWeight: isCurrent
                               ? FontWeight.w700
                               : FontWeight.w600,
+                          height: isTightOf(context) ? 1.2 : null,
                         ),
                 child: Text(entry.exercise.name),
               ),
               const SizedBox(height: 3),
               subtitle,
+              if (under) ...[const SizedBox(height: 3), trailing],
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        trailing,
+        if (!under) ...[const SizedBox(width: 8), trailing],
       ],
     );
     if (superset case final superset?) {
@@ -1105,10 +1155,14 @@ class _NextSet extends StatelessWidget {
         final weight = ghost.weight;
         final reps = ghost.reps;
         if (prefill && weight != null && reps != null) {
-          return Text(
-            'Next set ${setLabel(context, weight, reps, timed: loaded?.exercise?.timed ?? false)}',
-            style: style,
+          final set = setLabel(
+            context,
+            weight,
+            reps,
+            timed: loaded?.exercise?.timed ?? false,
           );
+          // A line that wraps in large text breaks before the set, not in it.
+          return Text('Next set ${unbrokenOf(context, set)}', style: style);
         }
         final planned = plannedForRow(index, entry.exercise.sets, lead: lead);
         final target = planned == null

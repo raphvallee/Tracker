@@ -5,10 +5,12 @@ import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/exercise_picker_page.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/exercises/widgets/variant_sheet.dart';
 
 /// The sheet that adds or edits a graph: which exercise, and what to
@@ -135,6 +137,30 @@ class _GraphSheetState extends State<_GraphSheet> {
     );
   }
 
+  /// What the graph is of: its name beside [label], and under it in large
+  /// text, which leaves half a name beside it.
+  FItem _choice(
+    String label,
+    String value, {
+    bool chosen = true,
+    required VoidCallback onPress,
+  }) {
+    final name = NameText(
+      value,
+      style: chosen
+          ? null
+          : TextStyle(color: context.theme.colors.mutedForeground),
+    );
+    final tight = isTightOf(context);
+    return FItem(
+      title: Text(label),
+      subtitle: tight ? name : null,
+      details: tight ? null : name,
+      suffix: const AppIcon(FLucideIcons.chevronRight),
+      onPress: onPress,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
@@ -149,25 +175,16 @@ class _GraphSheetState extends State<_GraphSheet> {
         children: <Widget>[
           ItemCard(
             children: <FItemMixin>[
-              FItem(
-                title: const Text('Exercise'),
-                details: Text(
-                  _exercise?.title ?? 'Choose one',
-                  style: _exercise == null
-                      ? TextStyle(color: theme.colors.mutedForeground)
-                      : null,
-                ),
-                suffix: const Icon(FLucideIcons.chevronRight),
+              _choice(
+                'Exercise',
+                _exercise?.title ?? 'Choose one',
+                chosen: _exercise != null,
                 onPress: _pickExercise,
               ),
               if (_exercise case final exercise? when _variantId != null)
-                FItem(
-                  title: const Text('Variant'),
-                  details: Text(
-                    variantById(exercise, _variantId)?.name ?? '',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  suffix: const Icon(FLucideIcons.chevronRight),
+                _choice(
+                  'Variant',
+                  variantById(exercise, _variantId)?.name ?? '',
                   onPress: () => _pickVariant(exercise),
                 ),
             ],
@@ -214,7 +231,7 @@ class _GraphSheetState extends State<_GraphSheet> {
                       style: const TextStyle(height: 1.35),
                     ),
                     suffix: metric == _metric
-                        ? const Icon(FLucideIcons.check)
+                        ? const AppIcon(FLucideIcons.check)
                         : const SizedBox(width: 16),
                     onPress: () => setState(() => _metric = metric),
                   ),

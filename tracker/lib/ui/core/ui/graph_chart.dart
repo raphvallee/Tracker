@@ -8,10 +8,10 @@ import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/graph_series.dart';
 import 'package:tracker/ui/core/themes/app_colors.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/drawn_text.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
-import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 
 /// The shade behind a training block's part of a chart.
@@ -462,7 +462,9 @@ class _Layout extends _View {
       gutter = math.max(24, gutter + 8);
     }
     final top = compact ? 4.0 : 6.0;
-    final bottom = compact ? 4.0 : 22.0;
+    // Under the plot the dates need their own height, which large text grows.
+    final tick = tickStyle.fontSize ?? 11;
+    final bottom = compact ? 4.0 : 22.0 + textScaler.scale(tick) - tick;
     final plot = Rect.fromLTRB(
       0,
       top,

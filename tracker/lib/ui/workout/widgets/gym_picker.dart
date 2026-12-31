@@ -6,12 +6,14 @@ import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
@@ -70,15 +72,15 @@ Future<Object?> showGymPicker(
               children: <FItem>[
                 for (final gym in gyms)
                   FItem(
-                    prefix: Icon(
+                    prefix: AppIcon(
                       gym.isPrimary
                           ? FLucideIcons.house
                           : FLucideIcons.dumbbell,
                     ),
-                    title: Text(gym.name, overflow: TextOverflow.ellipsis),
+                    title: NameText(gym.name),
                     subtitle: gym.isPrimary ? const Text('Home gym') : null,
                     suffix: gym.id == currentId
-                        ? Icon(
+                        ? AppIcon(
                             FLucideIcons.check,
                             color: live ? accents.live : null,
                           )
@@ -88,13 +90,13 @@ Future<Object?> showGymPicker(
                   ),
                 if (includeNoGym)
                   FItem(
-                    prefix: const Icon(FLucideIcons.ban),
-                    title: Text(noGymLabel),
+                    prefix: const AppIcon(FLucideIcons.ban),
+                    title: NameText(noGymLabel),
                     onPress: () => closeOwnRoute(sheetContext, const NoGym()),
                   ),
                 FItem(
-                  prefix: const Icon(FLucideIcons.plus),
-                  title: const Text('Add gym'),
+                  prefix: const AppIcon(FLucideIcons.plus),
+                  title: const NameText('Add gym'),
                   onPress: () async {
                     final added = await promptAddGym(sheetContext, gyms);
                     if (added != null && sheetContext.mounted) {
@@ -346,7 +348,7 @@ class _EditGymSheetState extends State<EditGymSheet> {
                     children: <FItem>[
                       for (final exercise in missing)
                         FItem(
-                          title: Text(exercise.title),
+                          title: NameText(exercise.title),
                           suffix: AppButton.secondary(
                             small: true,
                             label: 'Put back',
@@ -367,15 +369,15 @@ class _EditGymSheetState extends State<EditGymSheet> {
       children: <FItemMixin>[
         if (widget.actions.contains(GymAction.makeHome))
           FItem(
-            prefix: const Icon(FLucideIcons.house),
-            title: const Text('Make home gym'),
+            prefix: const AppIcon(FLucideIcons.house),
+            title: const NameText('Make home gym'),
             subtitle: wrappingText('Other gyms then compare to it'),
             onPress: () => _save(GymAction.makeHome),
           ),
         if (widget.actions.contains(GymAction.estimate))
           FItem(
-            prefix: const Icon(FLucideIcons.wandSparkles),
-            title: const Text('Estimate from my workouts'),
+            prefix: const AppIcon(FLucideIcons.wandSparkles),
+            title: const NameText('Estimate from my workouts'),
             onPress: () => _save(GymAction.estimate),
           ),
         if (widget.actions.contains(GymAction.delete))

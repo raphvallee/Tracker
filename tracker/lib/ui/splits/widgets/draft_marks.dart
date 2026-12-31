@@ -2,8 +2,10 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/draft_tag.dart';
 import 'package:tracker/ui/core/ui/draft_undo.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 
 export 'package:tracker/ui/core/ui/draft_tag.dart';
 
@@ -48,43 +50,58 @@ class DraftStrip extends StatelessWidget {
             child: child,
           ),
         );
+    final words = <Widget>[
+      const DraftDot(),
+      const SizedBox(width: 8),
+      Expanded(
+        child: DraftSummary(
+          count: count,
+          last: last,
+          color: accents.draftInk,
+          noun: last != null && isNarrowForUndo(context) && !isTightOf(context)
+              ? 'change'
+              : 'unsaved change',
+        ),
+      ),
+    ];
+    final actions = <Widget>[
+      UndoReveal(
+        shown: last != null,
+        button: SizedBox(
+          width: 40,
+          child: FTooltip(
+            tipBuilder: (_, _) => const Text('Undo'),
+            child: button(
+              AppIcon(FLucideIcons.undo2, size: 18, color: accents.draftInk),
+              onUndo,
+              tooltip: 'Undo',
+            ),
+          ),
+        ),
+      ),
+      button(Text('Review', style: text), onReview),
+    ];
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
       decoration: BoxDecoration(
         color: accents.draftSoft,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Row(
-        children: <Widget>[
-          const DraftDot(),
-          const SizedBox(width: 8),
-          Expanded(
-            child: DraftSummary(
-              count: count,
-              last: last,
-              color: accents.draftInk,
-              noun: last != null && isNarrowForUndo(context)
-                  ? 'change'
-                  : 'unsaved change',
-            ),
-          ),
-          UndoReveal(
-            shown: last != null,
-            button: SizedBox(
-              width: 40,
-              child: FTooltip(
-                tipBuilder: (_, _) => const Text('Undo'),
-                child: button(
-                  Icon(FLucideIcons.undo2, size: 18, color: accents.draftInk),
-                  onUndo,
-                  tooltip: 'Undo',
+      // In large text the buttons go under the words, as in every bar of
+      // unsaved edits: beside them the count is cut short.
+      child: isTightOf(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(children: words),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: actions,
                 ),
-              ),
-            ),
-          ),
-          button(Text('Review', style: text), onReview),
-        ],
-      ),
+              ],
+            )
+          : Row(children: [...words, ...actions]),
     );
   }
 }
@@ -124,7 +141,7 @@ class RemovedRow extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          Icon(FLucideIcons.minus, size: 16, color: muted),
+          AppIcon(FLucideIcons.minus, size: 16, color: muted),
           const SizedBox(width: 10),
           Expanded(
             child: Text.rich(

@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 
 /// One choice of a [SegmentedControl]: its value, what it is called and,
 /// when that is short for something, what a screen reader says.
@@ -27,6 +28,11 @@ class Segment<T> {
 /// Content a finger drags elsewhere can drive the raised one instead, with
 /// [position]: it follows that drag 1:1, settling onto [value] when the
 /// drag lands.
+///
+/// In large text the choices that no longer fit side by side at a size worth
+/// reading go on more rows: four as two by two, any others one under the
+/// other. There a tap chooses, as a slide down the track would scroll the
+/// page.
 class SegmentedControl<T> extends StatefulWidget {
   const SegmentedControl({
     super.key,
@@ -65,6 +71,9 @@ class SegmentedControl<T> extends StatefulWidget {
 class _SegmentedControlState<T> extends State<SegmentedControl<T>> {
   static const double _inset = 3;
 
+  /// The room a label keeps free on either side.
+  static const double _labelInset = 4;
+
   /// Where the raised one sits, as a segment index; it fades out in place
   /// when nothing is picked.
   double _at = 0;
@@ -100,8 +109,60 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>> {
     if (value != widget.value) widget.onChange(value);
   }
 
-  /// Large text shrinks to its segment.
-  Widget _label(Segment<T> segment) {
+  /// How far the labels of a row may shrink in large text before the
+  /// choices go on more rows instead.
+  static const double _leastFit = 0.85;
+
+  /// How wide the longest label is at the phone's text size.
+  double _widest(BuildContext context, TextStyle style) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final bold = MediaQuery.boldTextOf(context);
+    var widest = 0.0;
+    for (final segment in widget.segments) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: segment.label,
+          style: bold ? style.copyWith(fontWeight: FontWeight.bold) : style,
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    return widest;
+  }
+
+  /// How many choices a row holds: all of them, unless large text asks for
+  /// more rows.
+  int _columns(BuildContext context, double width, double widest) {
+    final count = widget.segments.length;
+    if (!isTightOf(context)) return count;
+    bool fits(int columns) =>
+        (width / columns - 2 * _labelInset) / widest >= _leastFit;
+    if (fits(count)) return count;
+    return count == 4 && fits(2) ? 2 : 1;
+  }
+
+  /// The text size every label gets: large text shrinks all of them to what
+  /// the longest one has room for. One size across the track, or a short
+  /// label reads as more important than a long one.
+  TextScaler _labelScaler(
+    BuildContext context,
+    TextStyle style,
+    double room,
+    double widest,
+  ) {
+    final scaler = MediaQuery.textScalerOf(context);
+    if (widest <= room) return scaler;
+    final size = style.fontSize ?? 13;
+    final fit = math.max(room / widest, widget.minLabelScale ?? 0);
+    return TextScaler.linear(scaler.scale(size) / size * fit);
+  }
+
+  /// A label that shrinks to its segment.
+  Widget _fittedLabel(Segment<T> segment) {
     final minScale = widget.minLabelScale;
     if (minScale == null) {
       return Padding(
@@ -132,113 +193,206 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>> {
     );
   }
 
+  /// A label past [SegmentedControl.minLabelScale] is cut; any other still
+  /// too long by a rounding shrinks the rest of the way.
+  Widget _label(BuildContext context, Segment<T> segment, TextScaler scaler) {
+    // With room to spare each label shrinks on its own, and only the one
+    // that is too long.
+    if (!isTightOf(context)) return _fittedLabel(segment);
+    final text = Text(
+      segment.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textScaler: scaler,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _labelInset),
+      child: widget.minLabelScale != null
+          ? text
+          : FittedBox(fit: BoxFit.scaleDown, child: text),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final segments = widget.segments;
+    final count = segments.length;
     final position = widget.position;
     final picked =
         _sliding ??
-        (position != null
-            ? position.round().clamp(0, segments.length - 1)
-            : _picked);
+        (position != null ? position.round().clamp(0, count - 1) : _picked);
     _at =
-        position?.clamp(0.0, (segments.length - 1).toDouble()) ??
+        position?.clamp(0.0, (count - 1).toDouble()) ??
         (picked >= 0 ? picked.toDouble() : _at);
     // Driven by a drag: no slide of its own, it is already following.
     final duration = position != null
         ? Duration.zero
         : Motion.of(context, Motion.state);
-    return GestureDetector(
-      onHorizontalDragStart: (details) => _slideTo(details.localPosition),
-      onHorizontalDragUpdate: (details) => _slideTo(details.localPosition),
-      onHorizontalDragEnd: (_) => _endSlide(),
-      onHorizontalDragCancel: () {
-        if (_sliding != null) setState(() => _sliding = null);
-      },
-      child: SizedBox(
-        height: math.max(widget.height, SegmentedControl.minTarget),
-        child: Stack(
-          alignment: Alignment.center,
-          children: <Widget>[
-            Container(
-              height: widget.height,
-              padding: const EdgeInsets.all(_inset),
-              decoration: BoxDecoration(
-                color: theme.colors.muted,
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: AnimatedAlign(
-                duration: duration,
-                curve: Motion.enter,
-                alignment: AlignmentDirectional(
-                  -1 + 2 * _at / (segments.length - 1),
-                  0,
-                ),
-                child: FractionallySizedBox(
-                  widthFactor: 1 / segments.length,
-                  heightFactor: 1,
-                  child: AnimatedOpacity(
-                    duration: duration,
-                    curve: Motion.enter,
-                    opacity: picked < 0 ? 0 : 1,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        // Raised: the page's white in light mode, a lighter step
-                        // of the track in dark mode (the page's black would sink).
-                        color: theme.colors.brightness == Brightness.dark
-                            ? Color.alphaBlend(
-                                theme.colors.tint(theme.colors.foreground, 0.1),
-                                theme.colors.muted,
-                              )
-                            : theme.colors.background,
-                        borderRadius: BorderRadius.circular(7),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x14000000),
-                            blurRadius: 2,
-                            offset: Offset(0, 1),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            // Over the track's full height and more, so each is easy to hit.
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: _inset),
-              child: Row(
-                children: <Widget>[
-                  for (final (i, segment) in segments.indexed)
-                    Expanded(
-                      child: FTappable(
-                        semanticsLabel: segment.semantics ?? segment.label,
-                        excludeSemantics: true,
-                        selected: i == picked,
-                        onPress: () => _press(segment.value),
-                        child: Center(
-                          child: AnimatedDefaultTextStyle(
-                            duration: duration,
-                            curve: Motion.enter,
-                            style: theme.typography.body.sm.copyWith(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              color: i == picked
-                                  ? theme.colors.foreground
-                                  : theme.colors.mutedForeground,
-                            ),
-                            child: _label(segment),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+    final style = theme.typography.body.sm.copyWith(
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+    );
+    final raised = AnimatedOpacity(
+      duration: duration,
+      curve: Motion.enter,
+      opacity: picked < 0 ? 0 : 1,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          // Raised: the page's white in light mode, a lighter step
+          // of the track in dark mode (the page's black would sink).
+          color: theme.colors.brightness == Brightness.dark
+              ? Color.alphaBlend(
+                  theme.colors.tint(theme.colors.foreground, 0.1),
+                  theme.colors.muted,
+                )
+              : theme.colors.background,
+          borderRadius: BorderRadius.circular(7),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x14000000),
+              blurRadius: 2,
+              offset: Offset(0, 1),
             ),
           ],
         ),
+      ),
+    );
+    Widget choice(int i, TextScaler scaler) => FTappable(
+      semanticsLabel: segments[i].semantics ?? segments[i].label,
+      excludeSemantics: true,
+      selected: i == picked,
+      onPress: () => _press(segments[i].value),
+      child: Center(
+        child: AnimatedDefaultTextStyle(
+          duration: duration,
+          curve: Motion.enter,
+          style: style.copyWith(
+            color: i == picked
+                ? theme.colors.foreground
+                : theme.colors.mutedForeground,
+          ),
+          child: _label(context, segments[i], scaler),
+        ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final inner = constraints.maxWidth - 2 * _inset;
+        final widest = _widest(context, style);
+        final columns = _columns(context, inner, widest);
+        final scaler = _labelScaler(
+          context,
+          style,
+          inner / columns - 2 * _labelInset,
+          widest,
+        );
+        if (columns < count) {
+          return _rows(context, columns, inner, scaler, raised, choice);
+        }
+        return GestureDetector(
+          onHorizontalDragStart: (details) => _slideTo(details.localPosition),
+          onHorizontalDragUpdate: (details) => _slideTo(details.localPosition),
+          onHorizontalDragEnd: (_) => _endSlide(),
+          onHorizontalDragCancel: () {
+            if (_sliding != null) setState(() => _sliding = null);
+          },
+          child: SizedBox(
+            height: math.max(widget.height, SegmentedControl.minTarget),
+            child: Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                Container(
+                  height: widget.height,
+                  padding: const EdgeInsets.all(_inset),
+                  decoration: BoxDecoration(
+                    color: theme.colors.muted,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: AnimatedAlign(
+                    duration: duration,
+                    curve: Motion.enter,
+                    alignment: AlignmentDirectional(
+                      -1 + 2 * _at / (count - 1),
+                      0,
+                    ),
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / count,
+                      heightFactor: 1,
+                      child: raised,
+                    ),
+                  ),
+                ),
+                // Over the track's full height and more, so each is easy to
+                // hit.
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: _inset),
+                  child: Row(
+                    children: <Widget>[
+                      for (var i = 0; i < count; i++)
+                        Expanded(child: choice(i, scaler)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// The choices on rows of [columns], for large text.
+  Widget _rows(
+    BuildContext context,
+    int columns,
+    double inner,
+    TextScaler scaler,
+    Widget raised,
+    Widget Function(int index, TextScaler scaler) choice,
+  ) {
+    final count = widget.segments.length;
+    final rows = (count / columns).ceil();
+    // A row is as tall as its text asks, and never less than a finger does.
+    final rowHeight = math.max(
+      SegmentedControl.minTarget,
+      scaler.scale(13) * 1.3 + 14,
+    );
+    final width = inner / columns;
+    Offset cell(int i) =>
+        Offset((i % columns) * width, (i ~/ columns) * rowHeight);
+    final from = _at.floor().clamp(0, count - 1);
+    final to = _at.ceil().clamp(0, count - 1);
+    final at = Offset.lerp(cell(from), cell(to), _at - from)!;
+    return Container(
+      height: rows * rowHeight + 2 * _inset,
+      padding: const EdgeInsets.all(_inset),
+      decoration: BoxDecoration(
+        color: context.theme.colors.muted,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Stack(
+        children: <Widget>[
+          AnimatedPositionedDirectional(
+            duration: widget.position != null
+                ? Duration.zero
+                : Motion.of(context, Motion.state),
+            curve: Motion.enter,
+            start: at.dx,
+            top: at.dy,
+            width: width,
+            height: rowHeight,
+            child: raised,
+          ),
+          for (var i = 0; i < count; i++)
+            PositionedDirectional(
+              start: cell(i).dx,
+              top: cell(i).dy,
+              width: width,
+              height: rowHeight,
+              child: choice(i, scaler),
+            ),
+        ],
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
@@ -183,7 +184,7 @@ class AddedWeightField extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 if (none && !focused && ghost == 0) ...[
-                  Icon(
+                  AppIcon(
                     FLucideIcons.plus,
                     size: 14,
                     color: colors.mutedForeground,

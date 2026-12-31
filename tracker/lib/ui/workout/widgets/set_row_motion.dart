@@ -670,6 +670,7 @@ class SetFrame
     this.joinsAbove = false,
     this.joinsBelow = false,
     this.labels,
+    this.labelLines = 1,
   });
 
   final SetMotion motion;
@@ -678,6 +679,10 @@ class SetFrame
   final bool joinsBelow;
   final Widget content;
   final Widget? labels;
+
+  /// How many lines [labels] take: two where large text has no room for
+  /// them side by side.
+  final int labelLines;
 
   /// How wide the edge is.
   static const edge = 5.0;
@@ -693,8 +698,8 @@ class SetFrame
       math.max(16, MediaQuery.textScalerOf(context).scale(16));
 
   /// Where the open row's content starts, under its labels.
-  static double openTop(BuildContext context) =>
-      labelHeight(context) + 2 * _labelGap;
+  static double openTop(BuildContext context, {int lines = 1}) =>
+      lines * labelHeight(context) + 2 * _labelGap;
 
   @override
   Iterable<SetFrameSlot> get slots => SetFrameSlot.values;
@@ -709,7 +714,7 @@ class SetFrame
   RenderSetFrame createRenderObject(BuildContext context) => RenderSetFrame(
     motion,
     colors,
-    openTop(context),
+    openTop(context, lines: labelLines),
     joinsAbove: joinsAbove,
     joinsBelow: joinsBelow,
   );
@@ -719,7 +724,7 @@ class SetFrame
       renderObject
         ..motion = motion
         ..colors = colors
-        ..openTop = openTop(context)
+        ..openTop = openTop(context, lines: labelLines)
         ..joinsAbove = joinsAbove
         ..joinsBelow = joinsBelow;
 }
@@ -926,8 +931,6 @@ class RenderSetLine extends RenderBox
     markNeedsLayout();
   }
 
-  static const _timesWidth = 18.0;
-
   /// The least room between the phrase and the end beside it.
   static const _endGap = 10.0;
 
@@ -941,23 +944,38 @@ class RenderSetLine extends RenderBox
     RenderBox? laidOut(SetLineSlot slot, [BoxConstraints? own]) =>
         childForSlot(slot)
           ?..layout(own ?? const BoxConstraints(), parentUsesSize: true);
-    final name = laidOut(SetLineSlot.name);
     final unit = laidOut(SetLineSlot.unit);
     final times = laidOut(SetLineSlot.times)!;
-    final nameWidth = name?.size.width ?? 0;
+    // As wide as its sign is drawn, which large text widens.
+    final timesWidth = times.size.width;
     final unitWidth = unit?.size.width ?? 0;
-    final opened = math.max(0.0, (width - _timesWidth) / 2);
-    // Two numbers never need more than there is.
-    final most = math.max(
-      0.0,
-      (width - nameWidth - unitWidth - _timesWidth) / 2,
+    final opened = math.max(0.0, (width - timesWidth) / 2);
+    double wanted(SetLineSlot slot) =>
+        childForSlot(slot)?.getMaxIntrinsicWidth(double.infinity) ?? 0;
+    // A number is never cut: where the phrase needs more than the name
+    // leaves, a long weight in large text, the name gives up to half of its
+    // room and draws smaller.
+    final nameRoom = wanted(SetLineSlot.name);
+    final phrase =
+        wanted(SetLineSlot.weight) +
+        unitWidth +
+        timesWidth +
+        wanted(SetLineSlot.reps);
+    final name = laidOut(
+      SetLineSlot.name,
+      BoxConstraints(
+        maxWidth: math.max(nameRoom / 2, math.min(nameRoom, width - phrase)),
+      ),
     );
-    double foldedWidth(SetLineSlot slot) => math.min(
-      childForSlot(slot)!.getMaxIntrinsicWidth(double.infinity),
-      most,
+    final nameWidth = name?.size.width ?? 0;
+    // Two numbers never need more than there is, and a short one leaves its
+    // half to a long one: "142.5" beside "8" in large text.
+    final room = math.max(0.0, width - nameWidth - unitWidth - timesWidth);
+    final foldedWeight = math.min(
+      wanted(SetLineSlot.weight),
+      math.max(room / 2, room - wanted(SetLineSlot.reps)),
     );
-    final foldedWeight = foldedWidth(SetLineSlot.weight);
-    final foldedReps = foldedWidth(SetLineSlot.reps);
+    final foldedReps = math.min(wanted(SetLineSlot.reps), room - foldedWeight);
     BoxConstraints cellOf(double room) =>
         BoxConstraints(minWidth: room, maxWidth: math.max(room, opened));
     final weightCell = _lerp(foldedWeight, opened, t);
@@ -971,18 +989,23 @@ class RenderSetLine extends RenderBox
         nameWidth -
         foldedWeight -
         unitWidth -
-        _timesWidth -
+        timesWidth -
         foldedReps -
         _endGap;
     var end = childForSlot(SetLineSlot.end);
     final needs = end?.getMaxIntrinsicWidth(double.infinity) ?? 0;
     final under = end != null && needs > beside;
-    // Under the phrase, or as far under the name as it takes to fit.
+    // Under the phrase, or as far under the name as it takes to fit. There
+    // it is as wide as what it says, so that it starts where the phrase does
+    // instead of ending at the far edge, away from its set.
     final underStart = math.max(0.0, math.min(nameWidth, width - needs));
     end = laidOut(
       SetLineSlot.end,
       BoxConstraints.tightFor(
-        width: math.max(0, under ? width - underStart : beside),
+        width: math.max(
+          0,
+          under ? math.min(needs, width - underStart) : beside,
+        ),
       ),
     );
 
@@ -1036,11 +1059,11 @@ class RenderSetLine extends RenderBox
     }
     place(
       times,
-      x + (_timesWidth - times.size.width) / 2,
+      x + (timesWidth - times.size.width) / 2,
       times.size.width,
       middle(times),
     );
-    x += _timesWidth;
+    x += timesWidth;
     place(reps, x, repsCell, 0);
     x += repsCell;
     if (end != null) {
@@ -1121,14 +1144,15 @@ class SetNumber
     required this.background,
     required this.outline,
     required this.field,
+    this.openHeight = 32,
     this.less,
     this.more,
     this.opened,
     this.error,
   });
 
-  /// How tall the open row's number is.
-  static const openHeight = 32.0;
+  /// How tall the open row's number is. Larger text makes it taller.
+  final double openHeight;
 
   final SetMotion motion;
   final bool large;
@@ -1168,6 +1192,7 @@ class SetNumber
   RenderSetNumber createRenderObject(BuildContext context) => RenderSetNumber(
     motion,
     large: large,
+    openHeight: openHeight,
     smallHeight: smallHeight,
     smallScale: smallScale,
     background: background,
@@ -1179,6 +1204,7 @@ class SetNumber
       renderObject
         ..motion = motion
         ..large = large
+        ..openHeight = openHeight
         ..smallHeight = smallHeight
         ..smallScale = smallScale
         ..background = background
@@ -1190,6 +1216,7 @@ class RenderSetNumber extends RenderBox
   RenderSetNumber(
     SetMotion motion, {
     required this._large,
+    required this._openHeight,
     required this._smallHeight,
     required this._smallScale,
     required this._background,
@@ -1202,6 +1229,13 @@ class RenderSetNumber extends RenderBox
   set large(bool value) {
     if (value == _large) return;
     _large = value;
+    markNeedsLayout();
+  }
+
+  double _openHeight;
+  set openHeight(double value) {
+    if (value == _openHeight) return;
+    _openHeight = value;
     markNeedsLayout();
   }
 
@@ -1280,16 +1314,13 @@ class RenderSetNumber extends RenderBox
     final field = _field
       ..layout(
         _large
-            ? BoxConstraints.tightFor(
-                width: openRoom,
-                height: SetNumber.openHeight,
-              )
+            ? BoxConstraints.tightFor(width: openRoom, height: _openHeight)
             : BoxConstraints.tightFor(width: room),
         parentUsesSize: true,
       );
     _scale = _large ? _lerp(_smallScale, 1, t) : 1;
     final numberHeight = _large
-        ? _lerp(_smallHeight, SetNumber.openHeight, t)
+        ? _lerp(_smallHeight, _openHeight, t)
         : field.size.height;
 
     // The words under the number keep the open row's room too.

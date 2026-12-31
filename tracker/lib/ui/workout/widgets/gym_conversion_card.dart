@@ -5,6 +5,7 @@ import 'package:tracker/domain/models/workout_set.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/themes/app_colors.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -99,7 +100,7 @@ class GymConversionCard extends StatelessWidget {
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(6, 18, 10, 0),
-                    child: Icon(
+                    child: AppIcon(
                       FLucideIcons.arrowRight,
                       size: 18,
                       color: theme.colors.mutedForeground,

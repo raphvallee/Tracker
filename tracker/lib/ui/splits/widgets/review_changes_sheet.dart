@@ -10,6 +10,7 @@ import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
@@ -249,7 +250,7 @@ FItem _changeItem(BuildContext context, SplitChange change) {
       width: 26,
       height: 26,
       decoration: BoxDecoration(shape: BoxShape.circle, color: background),
-      child: Icon(icon, size: 14, color: foreground),
+      child: AppIcon(icon, size: 14, color: foreground),
     ),
     title: _wrapping(change.title),
     subtitle: change.before != null && change.after != null
@@ -261,7 +262,7 @@ FItem _changeItem(BuildContext context, SplitChange change) {
                 change.before!,
                 style: small.copyWith(decoration: TextDecoration.lineThrough),
               ),
-              Icon(
+              AppIcon(
                 FLucideIcons.arrowRight,
                 size: 14,
                 color: colors.mutedForeground,

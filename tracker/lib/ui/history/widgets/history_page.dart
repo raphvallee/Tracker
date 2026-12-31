@@ -20,33 +20,33 @@ import 'package:tracker/domain/services/workout_dates.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/drawn_text.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
+import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
-import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/stepped_rows.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
-import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/history/view_models/history_search.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
+import 'package:tracker/ui/workout/widgets/workout_entries.dart';
 
 import 'calendar/history_calendar.dart';
 import 'restore_strip.dart';
 import 'search/filter_summary.dart';
 import 'search/history_filter_sheet.dart';
 import 'session_detail_page.dart';
-
-import 'package:tracker/ui/core/ui/motion.dart';
-import 'package:tracker/ui/workout/widgets/workout_entries.dart';
 
 /// Every finished workout, newest first, under its month. Rows are built
 /// and read lazily: the first frame reads the ids and start times only, and
@@ -901,7 +901,7 @@ class _HistoryPageState extends State<HistoryPage> {
                 ),
                 child: Row(
                   children: <Widget>[
-                    Icon(
+                    AppIcon(
                       FLucideIcons.chevronDown,
                       size: 18,
                       color: theme.colors.mutedForeground,
@@ -990,8 +990,7 @@ class _HistoryPageState extends State<HistoryPage> {
     ({String label, int count})? heading,
     _Metrics metrics,
     Widget? row,
-  ) => MediaQuery.withClampedTextScaling(
-    maxScaleFactor: maxRowTextScale,
+  ) => RowTextScale(
     child: MaxWidth(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1103,8 +1102,7 @@ class _Metrics {
   factory _Metrics.of(BuildContext context, {required String divider}) {
     final theme = context.theme;
     final type = theme.typography.body;
-    final scaler = MediaQuery.textScalerOf(context)
-        .clamp(maxScaleFactor: maxRowTextScale);
+    final scaler = rowTextScalerOf(context);
     final listWidth =
         math.min(MediaQuery.sizeOf(context).width, MaxWidth.defaultMaxWidth) -
         32;
@@ -1120,7 +1118,13 @@ class _Metrics {
     dividerText.dispose();
     double line(TextStyle style, double height) =>
         scaler.scale(style.fontSize ?? 14) * height;
-    final middle = line(type.sm, _rowLine) + 2 + line(type.xs, _rowLine);
+    // With little room the length and the sets get a line of their own, and
+    // the name a second one, see [_SessionRow].
+    final under = isTightOf(context)
+        ? 2 + line(type.xs, _rowLine) + line(type.sm, _rowLine)
+        : 0;
+    final middle =
+        line(type.sm, _rowLine) + 2 + line(type.xs, _rowLine) + under;
     final gutter = line(type.xs2, _rowLine) + line(type.md, _dayLine);
     return _Metrics(
       row: (math.max(math.max(middle, gutter), 40) + 2 * _rowPadding + 1)
@@ -1196,7 +1200,9 @@ class _MonthHeading extends StatelessWidget {
 }
 
 /// One finished workout: the day on the left, what was done in the middle,
-/// how long it took and its working sets on the right.
+/// how long it took and its working sets on the right. With little room
+/// ([isTightOf]) those two go under the exercises, so the name keeps the
+/// width.
 class _SessionRow extends StatelessWidget {
   const _SessionRow({
     required this.session,
@@ -1226,6 +1232,9 @@ class _SessionRow extends StatelessWidget {
     final start = session.startTime;
     final end = session.endTime;
     const tabular = [FontFeature.tabularFigures()];
+    final tight = isTightOf(context);
+    final length = sessionLength(start, end);
+    final sets = plural('set', workingSetCount(session.sets));
     return Semantics(
       button: true,
       child: GestureDetector(
@@ -1247,7 +1256,8 @@ class _SessionRow extends StatelessWidget {
           child: Row(
             children: <Widget>[
               SizedBox(
-                width: 36,
+                // As wide as "Wed" and "29" at this text size.
+                width: math.max(36, MediaQuery.textScalerOf(context).scale(30)),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
@@ -1277,6 +1287,7 @@ class _SessionRow extends StatelessWidget {
                     NameWithRecords(
                       name: session.title,
                       sessionId: session.id,
+                      maxLines: tight ? 2 : 1,
                       style: type.sm.copyWith(
                         fontWeight: FontWeight.w600,
                         height: _rowLine,
@@ -1289,36 +1300,63 @@ class _SessionRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: type.xs.copyWith(color: muted, height: _rowLine),
                     ),
+                    if (tight) ...[
+                      const SizedBox(height: 2),
+                      Text.rich(
+                        TextSpan(
+                          children: <InlineSpan>[
+                            if (length != null)
+                              TextSpan(
+                                text: '${lengthLabel(length)}, ',
+                                style: TextStyle(
+                                  color: theme.colors.foreground,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            TextSpan(text: sets),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: type.xs.copyWith(
+                          color: muted,
+                          height: _rowLine,
+                          fontFeatures: tabular,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: <Widget>[
-                  if (sessionLength(start, end) case final length?)
+              if (!tight) ...[
+                const SizedBox(width: 12),
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    if (length != null)
+                      Text(
+                        lengthLabel(length),
+                        maxLines: 1,
+                        style: type.xs.copyWith(
+                          fontWeight: FontWeight.w600,
+                          height: _rowLine,
+                          fontFeatures: tabular,
+                        ),
+                      ),
+                    const SizedBox(height: 2),
                     Text(
-                      lengthLabel(length),
+                      sets,
                       maxLines: 1,
                       style: type.xs.copyWith(
-                        fontWeight: FontWeight.w600,
+                        color: muted,
                         height: _rowLine,
                         fontFeatures: tabular,
                       ),
                     ),
-                  const SizedBox(height: 2),
-                  Text(
-                    plural('set', workingSetCount(session.sets)),
-                    maxLines: 1,
-                    style: type.xs.copyWith(
-                      color: muted,
-                      height: _rowLine,
-                      fontFeatures: tabular,
-                    ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -1431,7 +1469,7 @@ class _HistoryMessage extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          Icon(icon, size: 36, color: theme.colors.mutedForeground),
+          AppIcon(icon, size: 36, color: theme.colors.mutedForeground),
           const SizedBox(height: 12),
           Text(
             title,
@@ -1533,7 +1571,7 @@ class _SearchBar extends StatelessWidget {
                             context,
                             style,
                             variants,
-                            const Icon(FLucideIcons.search),
+                            const AppIcon(FLucideIcons.search),
                           ),
                       clearable: (value) => value.text.isNotEmpty,
                     ),
@@ -1583,7 +1621,7 @@ class _FilterButton extends StatelessWidget {
                       color: active ? colors.foreground : colors.border,
                     ),
                   ),
-                  child: Icon(
+                  child: AppIcon(
                     FLucideIcons.slidersHorizontal,
                     size: 18,
                     color: active ? colors.background : colors.foreground,

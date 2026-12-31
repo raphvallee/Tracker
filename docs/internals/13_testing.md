@@ -49,6 +49,6 @@ Look up the constructors and methods you call before the first run. A wrong gues
 
 ## The screenshot sweep
 
-The sweep opens every page and sheet with real fonts, and fails on any render exception, overflow included. CI runs it at 375x667 only; the other sizes are run by hand. A new page or sheet gets a `visit()` line in it. [Screenshots and video](../operations/01_screenshots-and-video.md) explains how to run and read it.
+The sweep opens every page and sheet with real fonts, and fails on any render exception, overflow included. CI runs it at 375x667 only, once as it is and once at twice the text size with Bold Text, where a page runs out of room first; the other sizes are run by hand. A new page or sheet gets a `visit()` line in it. [Screenshots and video](../operations/01_screenshots-and-video.md) explains how to run and read it.
 
 `test/ui/hig_pages_test.dart` opens the same pages and checks them against Apple's Human Interface Guidelines: text size, contrast in both looks, tap targets, names for a screen reader, and overflows with text at twice its size. Text that ends in an ellipsis at that size is no finding: a name in a list may, when a page shows the whole of it. It draws them as an iPhone, because the sweep forces Windows, where Forui's text is smaller. [`hig.yaml`](../../tools/tracker_lints/hig.yaml) decides whether a finding fails it.

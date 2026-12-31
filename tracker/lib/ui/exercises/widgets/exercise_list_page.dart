@@ -5,11 +5,13 @@ import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/muscle.dart';
 import 'package:tracker/domain/services/exercise_library.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_figure.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/exercises/widgets/library_parts.dart';
 import 'package:tracker/ui/exercises/widgets/movement_weights_page.dart';
 
@@ -61,12 +63,16 @@ class ExerciseListPage extends StatelessWidget {
                           child: ItemCard(
                             children: <FItem>[
                               FItem(
-                                prefix: const Icon(FLucideIcons.arrowRightLeft),
-                                title: const Text('Convert a weight'),
-                                subtitle: const Text(
+                                prefix: const AppIcon(
+                                  FLucideIcons.arrowRightLeft,
+                                ),
+                                title: const NameText('Convert a weight'),
+                                subtitle: const NameText(
                                   'From one machine to the others',
                                 ),
-                                suffix: const Icon(FLucideIcons.chevronRight),
+                                suffix: const AppIcon(
+                                  FLucideIcons.chevronRight,
+                                ),
                                 onPress: () => pushTo<void>(
                                   context,
                                   MovementWeightsPage(movement: movement),

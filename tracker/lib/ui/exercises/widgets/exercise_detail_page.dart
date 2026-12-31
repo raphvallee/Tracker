@@ -1,6 +1,5 @@
-import 'dart:math' as math;
-
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,19 +24,21 @@ import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
-import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
+import 'package:tracker/ui/core/ui/stat_tiles.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
-import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/exercises/widgets/across_gyms.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_machines.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_variants.dart';
 import 'package:tracker/ui/exercises/widgets/new_exercise_page.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 
 class ExerciseDetailPage extends StatefulWidget {
   const ExerciseDetailPage({super.key, required this.exercise});
@@ -383,71 +384,63 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage>
                   if (!unread && variant != null && !_variantDone)
                     _NeverDone(variant: variant)
                   else if (!unread) ...[
-                    IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          if (exercise.timed)
-                            _Stat(
-                              label: 'Longest hold',
-                              value: formatDuration(
-                                best1rm?.sessions
-                                        .map((session) => session.value)
-                                        .fold<double>(0, math.max) ??
-                                    0,
+                    StatTiles(
+                      stats: [
+                        if (exercise.timed)
+                          (
+                            label: 'Longest hold',
+                            value: formatDuration(
+                              best1rm?.sessions
+                                      .map((session) => session.value)
+                                      .fold<double>(0, math.max) ??
+                                  0,
+                            ),
+                          )
+                        else ...[
+                          (
+                            label: 'Best est. 1RM',
+                            value: switch (summary.best1rm) {
+                              final best? => graphValueLabel(
+                                context,
+                                GraphMetric.best1rm,
+                                best,
                               ),
-                            )
-                          else ...[
-                            _Stat(
-                              label: 'Best est. 1RM',
-                              value: switch (summary.best1rm) {
-                                final best? => graphValueLabel(
+                              null => '-',
+                            },
+                          ),
+                          if (variant != null)
+                            (
+                              label: 'Last time',
+                              value: switch (_last) {
+                                final last? => formatWeight(
                                   context,
-                                  GraphMetric.best1rm,
-                                  best,
+                                  last.weight,
                                 ),
                                 null => '-',
                               },
+                            )
+                          else if (assisted)
+                            (
+                              label: 'Least help',
+                              value: _snapshot.peakWeight.isEmpty
+                                  ? '-'
+                                  : formatWeight(
+                                      context,
+                                      _snapshot.peakWeight
+                                          .map((point) => point.value)
+                                          .reduce(math.max),
+                                    ),
+                            )
+                          else
+                            (
+                              label: 'Peak volume',
+                              value: summary.peakVolume != Volume.zero
+                                  ? formatVolume(context, summary.peakVolume)
+                                  : '-',
                             ),
-                            const SizedBox(width: 8),
-                            if (variant != null)
-                              _Stat(
-                                label: 'Last time',
-                                value: switch (_last) {
-                                  final last? => formatWeight(
-                                    context,
-                                    last.weight,
-                                  ),
-                                  null => '-',
-                                },
-                              )
-                            else if (assisted)
-                              _Stat(
-                                label: 'Least help',
-                                value: _snapshot.peakWeight.isEmpty
-                                    ? '-'
-                                    : formatWeight(
-                                        context,
-                                        _snapshot.peakWeight
-                                            .map((point) => point.value)
-                                            .reduce(math.max),
-                                      ),
-                              )
-                            else
-                              _Stat(
-                                label: 'Peak volume',
-                                value: summary.peakVolume != Volume.zero
-                                    ? formatVolume(context, summary.peakVolume)
-                                    : '-',
-                              ),
-                          ],
-                          const SizedBox(width: 8),
-                          _Stat(
-                            label: 'Workouts',
-                            value: '${summary.sessionCount}',
-                          ),
                         ],
-                      ),
+                        (label: 'Workouts', value: '${summary.sessionCount}'),
+                      ],
                     ),
                     if (best1rm?.converted ?? false) ...[
                       const SizedBox(height: 8),
@@ -712,43 +705,6 @@ class _RecordsState extends State<_Records> {
   );
 }
 
-class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    return Expanded(
-      child: FCard(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            children: <Widget>[
-              Text(
-                value,
-                style: theme.typography.body.md.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: theme.typography.body.xs.copyWith(
-                  color: theme.colors.mutedForeground,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _InfoRow extends StatelessWidget {
   const _InfoRow({required this.label, required this.value});
 
@@ -758,23 +714,28 @@ class _InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final name = Text(
+      label,
+      style: theme.typography.body.sm.copyWith(
+        color: theme.colors.mutedForeground,
+      ),
+    );
+    final shown = Text(value, style: theme.typography.body.sm);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SizedBox(
-            width: 175,
-            child: Text(
-              label,
-              style: theme.typography.body.sm.copyWith(
-                color: theme.colors.mutedForeground,
-              ),
+      // Large text: the value goes under its name. Beside it both wrap.
+      child: isTightOf(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[name, shown],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                SizedBox(width: 175, child: name),
+                Expanded(child: shown),
+              ],
             ),
-          ),
-          Expanded(child: Text(value, style: theme.typography.body.sm)),
-        ],
-      ),
     );
   }
 }

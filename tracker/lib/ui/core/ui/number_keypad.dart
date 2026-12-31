@@ -8,15 +8,19 @@ import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
 import 'package:tracker/ui/core/ui/drawn_text.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
-import 'package:tracker/ui/core/ui/shrinking_text.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
-import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/utils/duration_input.dart';
+
+/// The most the keys' text grows: their height is fixed, so that the set typed
+/// into still shows above them.
+const _maxKeyTextScale = 1.6;
 
 /// A key of [NumberKeypad]: a digit or '.', or one of the actions.
 enum KeypadKey { digit, backspace, clear, sign, next, hide }
@@ -360,7 +364,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
           ),
           alignment: Alignment.center,
           child: icon != null
-              ? Icon(icon, color: foreground, size: 20)
+              ? AppIcon(icon, color: foreground, size: 20)
               : Text(
                   label,
                   style:
@@ -524,7 +528,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
             child: SizedBox(
               width: 68,
               height: 44,
-              child: Icon(
+              child: AppIcon(
                 FLucideIcons.chevronDown,
                 size: 18,
                 color: colors.foreground,
@@ -641,7 +645,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
     );
     // The keys do not grow, and [heightOf] counts on it.
     return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: maxRowTextScale,
+      maxScaleFactor: _maxKeyTextScale,
       child: panel,
     );
   }
@@ -674,7 +678,7 @@ class _NumberKeypadState extends State<NumberKeypad> {
       : FButton(
           size: .lg,
           onPress: widget.onLog,
-          prefix: const Icon(FLucideIcons.check),
+          prefix: const AppIcon(FLucideIcons.check),
           child: Text(widget.logLabel),
         );
 }
@@ -936,7 +940,7 @@ class _StepperState extends State<_Stepper>
               duration: press,
               curve: Motion.enter,
               opacity: _dragging ? 0 : 1,
-              child: Icon(
+              child: AppIcon(
                 direction > 0 ? FLucideIcons.plus : FLucideIcons.minus,
                 size: 18,
                 color: pressed && widget.live
@@ -1275,7 +1279,7 @@ class _RulerState extends State<_Ruler> with SingleTickerProviderStateMixin {
               color: pressed ? colors.muted : colors.background,
               border: Border.all(color: colors.border),
             ),
-            child: Icon(
+            child: AppIcon(
               direction > 0 ? FLucideIcons.plus : FLucideIcons.minus,
               size: 18,
               color: colors.foreground,
@@ -1621,7 +1625,7 @@ class KeyboardToolbar extends StatelessWidget {
                   )
                 : FButton(
                     onPress: onLog,
-                    prefix: const Icon(FLucideIcons.check),
+                    prefix: const AppIcon(FLucideIcons.check),
                     child: Text(logLabel),
                   ),
           ),

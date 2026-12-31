@@ -9,15 +9,17 @@ import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/data_transfer.dart';
 import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/backup.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/file_export.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
-import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/sheet_surface.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/import/widgets/import_backup_page.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -194,8 +196,8 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
               divider: .full,
               children: <FItemMixin>[
                 FItem(
-                  prefix: const Icon(FLucideIcons.listPlus),
-                  title: const Text('Add to what is here'),
+                  prefix: const AppIcon(FLucideIcons.listPlus),
+                  title: const NameText('Add to what is here'),
                   subtitle: wrappingText(
                     'Keeps what is on this device. You choose what comes in '
                     'and what is merged.',
@@ -234,8 +236,8 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
               'this device unless you send the file somewhere.',
           children: [
             FItem(
-              prefix: const Icon(FLucideIcons.download),
-              title: const Text('Export all data'),
+              prefix: const AppIcon(FLucideIcons.download),
+              title: const NameText('Export all data'),
               subtitle: wrappingText(
                 'Workouts, splits, exercises, gyms and settings',
               ),
@@ -243,8 +245,8 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
               onPress: _export,
             ),
             FItem(
-              prefix: const Icon(FLucideIcons.upload),
-              title: const Text('Restore from backup'),
+              prefix: const AppIcon(FLucideIcons.upload),
+              title: const NameText('Restore from backup'),
               subtitle: wrappingText(
                 'Add it to what is here, or replace everything',
               ),
@@ -257,8 +259,8 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
           title: 'Use it elsewhere',
           children: [
             FItem(
-              prefix: const Icon(FLucideIcons.sheet),
-              title: const Text('Export sets as CSV'),
+              prefix: const AppIcon(FLucideIcons.sheet),
+              title: const NameText('Export sets as CSV'),
               subtitle: wrappingText(
                 'One row per set: date, exercise, weight, reps, RPE',
               ),
@@ -266,8 +268,8 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
               onPress: _exportCsv,
             ),
             FItem(
-              prefix: const Icon(FLucideIcons.share),
-              title: const Text('Share all splits'),
+              prefix: const AppIcon(FLucideIcons.share),
+              title: const NameText('Share all splits'),
               subtitle: wrappingText(
                 'Every split in one file, QR code or text',
               ),

@@ -5,7 +5,9 @@ import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/exercises/widgets/exercise_variants.dart';
 import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
@@ -51,8 +53,8 @@ class ExerciseMachines extends StatelessWidget {
             for (final machine in exercise.machines)
               FItem(
                 key: ValueKey('exercise-machine-${machine.id}'),
-                prefix: const Icon(machineIcon),
-                title: Text(machine.name, overflow: TextOverflow.ellipsis),
+                prefix: const AppIcon(machineIcon),
+                title: NameText(machine.name),
                 subtitle: wrappingText(
                   [
                     [
@@ -73,7 +75,7 @@ class ExerciseMachines extends StatelessWidget {
                     ),
                   ].where((line) => line.isNotEmpty).join('\n'),
                 ),
-                suffix: const Icon(FLucideIcons.chevronRight),
+                suffix: const AppIcon(FLucideIcons.chevronRight),
                 onPress: () => showEditMachineSheet(
                   context,
                   exercise: exercise,
@@ -81,8 +83,8 @@ class ExerciseMachines extends StatelessWidget {
                 ),
               ),
             FItem(
-              prefix: const Icon(FLucideIcons.plus),
-              title: const Text('Add machine'),
+              prefix: const AppIcon(FLucideIcons.plus),
+              title: const NameText('Add machine'),
               subtitle: exercise.machines.isEmpty
                   ? wrappingText(
                       'When you use more than one, each keeps its own weights',

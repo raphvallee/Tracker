@@ -7,9 +7,11 @@ import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -50,12 +52,9 @@ class VariantSwitch extends StatelessWidget {
     return ItemCard(
       children: <FItem>[
         FItem(
-          prefix: const Icon(machineIcon),
-          title: Text(
-            variantById(exercise, variantId)?.name ?? '',
-            overflow: TextOverflow.ellipsis,
-          ),
-          suffix: const Icon(FLucideIcons.chevronDown),
+          prefix: const AppIcon(machineIcon),
+          title: NameText(variantById(exercise, variantId)?.name ?? ''),
+          suffix: const AppIcon(FLucideIcons.chevronDown),
           onPress: () async {
             final options = await variantsWithLastTime(context, exercise);
             if (!context.mounted) return;
@@ -193,11 +192,8 @@ class VariantPlaces extends StatelessWidget {
             for (final machine in machines)
               FItem(
                 key: ValueKey('variant-place-${machine.id}'),
-                prefix: const Icon(FLucideIcons.mapPin),
-                title: Text(
-                  placeOf(machine.gymId),
-                  overflow: TextOverflow.ellipsis,
-                ),
+                prefix: const AppIcon(FLucideIcons.mapPin),
+                title: NameText(placeOf(machine.gymId)),
                 subtitle: wrappingText(
                   [
                     if (machine.name.isNotEmpty)
@@ -218,7 +214,7 @@ class VariantPlaces extends StatelessWidget {
                           ),
                   ].join('\n'),
                 ),
-                suffix: const Icon(FLucideIcons.chevronRight),
+                suffix: const AppIcon(FLucideIcons.chevronRight),
                 onPress: () => _move(
                   context,
                   name: placeOf(machine.gymId),
@@ -242,10 +238,10 @@ class VariantPlaces extends StatelessWidget {
             for (final gymId in unsaid)
               FItem(
                 key: ValueKey('variant-unsaid-$gymId'),
-                prefix: const Icon(FLucideIcons.mapPin),
-                title: Text(placeOf(gymId), overflow: TextOverflow.ellipsis),
+                prefix: const AppIcon(FLucideIcons.mapPin),
+                title: NameText(placeOf(gymId)),
                 subtitle: wrappingText('Which variant is this?'),
-                suffix: const Icon(FLucideIcons.chevronRight),
+                suffix: const AppIcon(FLucideIcons.chevronRight),
                 onPress: () => _move(
                   context,
                   name: placeOf(gymId),
@@ -256,11 +252,8 @@ class VariantPlaces extends StatelessWidget {
                 ),
               ),
             FItem(
-              prefix: const Icon(FLucideIcons.pencil),
-              title: Text(
-                'Rename ${variant.name}',
-                overflow: TextOverflow.ellipsis,
-              ),
+              prefix: const AppIcon(FLucideIcons.pencil),
+              title: NameText('Rename ${variant.name}'),
               onPress: () => showEditVariantSheet(
                 context,
                 exercise: exercise,
@@ -283,8 +276,8 @@ FItem newVariantItem(
   Exercise exercise, {
   required ValueChanged<int> onAdded,
 }) => FItem(
-  prefix: const Icon(FLucideIcons.plus),
-  title: const Text('New variant'),
+  prefix: const AppIcon(FLucideIcons.plus),
+  title: const NameText('New variant'),
   subtitle: exercise.variants.isEmpty
       ? wrappingText('For a machine that moves differently')
       : null,

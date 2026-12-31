@@ -7,6 +7,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/gym_factors.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
@@ -250,7 +251,7 @@ class _GymCard extends StatelessWidget {
       divider: .full,
       children: <FItem>[
         FItem(
-          prefix: Icon(
+          prefix: AppIcon(
             gym.isPrimary ? FLucideIcons.house : FLucideIcons.mapPin,
           ),
           title: Text(gym.name, softWrap: true, overflow: TextOverflow.visible),
@@ -264,7 +265,7 @@ class _GymCard extends StatelessWidget {
               if (missing > 0) '${plural('exercise', missing)} not here',
             ].join('. '),
           ),
-          suffix: const Icon(FLucideIcons.chevronRight),
+          suffix: const AppIcon(FLucideIcons.chevronRight),
           onPress: onPress,
         ),
       ],
@@ -300,7 +301,7 @@ class _AddGym extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              const Icon(FLucideIcons.plus, size: 18),
+              const AppIcon(FLucideIcons.plus, size: 18),
               const SizedBox(width: 8),
               Text(
                 'Add gym',

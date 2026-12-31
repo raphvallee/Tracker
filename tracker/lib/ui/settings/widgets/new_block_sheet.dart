@@ -6,12 +6,14 @@ import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/training_block.dart';
 import 'package:tracker/domain/services/training_blocks.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/day_sheet.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
-import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
@@ -185,11 +187,11 @@ class _NewBlockSheetState extends State<_NewBlockSheet> {
           ItemCard(
             children: <FItemMixin>[
               FItem(
-                title: const Text('Starts'),
+                title: const NameText('Starts'),
                 details: Text(
                   shortDateLabel(_start, dateFormatOf(context), now: _now),
                 ),
-                suffix: const Icon(FLucideIcons.chevronRight),
+                suffix: const AppIcon(FLucideIcons.chevronRight),
                 onPress: _pickDate,
               ),
             ],

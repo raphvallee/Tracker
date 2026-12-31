@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 
 /// The opaque, top-rounded surface a bottom sheet's content sits on, with a
 /// grab handle: showFSheet paints no surface of its own. [scrollable] lets
@@ -118,7 +119,7 @@ class SheetSurface extends StatelessWidget {
                     ),
                     child: _column(
                       EdgeInsets.fromLTRB(16, footerLine ? 12 : 4, 16, 16),
-                      footer,
+                      PinnedTextScale(child: footer),
                     ),
                   ),
               ],

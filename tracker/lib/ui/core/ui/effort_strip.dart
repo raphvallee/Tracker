@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
@@ -133,12 +135,18 @@ class EffortStrip extends StatelessWidget {
     return Row(
       children: <Widget>[
         SizedBox(
-          width: 34,
-          child: Text(
-            scale.label,
-            style: theme.typography.body.xs3.copyWith(
-              color: theme.colors.mutedForeground,
-              fontWeight: FontWeight.w600,
+          // Grows with the text, which stays on one line.
+          width: math.max(34, MediaQuery.textScalerOf(context).scale(24)),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              scale.label,
+              maxLines: 1,
+              style: theme.typography.body.xs3.copyWith(
+                color: theme.colors.mutedForeground,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ),

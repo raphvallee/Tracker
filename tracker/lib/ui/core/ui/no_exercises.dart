@@ -1,5 +1,6 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 
 /// Stands in for a list of exercises with nothing in it: why, and the ways
 /// on.
@@ -38,7 +39,7 @@ class NoExercises extends StatelessWidget {
     final theme = context.theme;
     return Column(
       children: <Widget>[
-        Icon(icon, size: 28, color: theme.colors.mutedForeground),
+        AppIcon(icon, size: 28, color: theme.colors.mutedForeground),
         const SizedBox(height: 10),
         Text(
           title,

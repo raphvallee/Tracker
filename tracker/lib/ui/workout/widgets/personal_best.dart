@@ -7,6 +7,7 @@ import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/personal_best.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
@@ -94,7 +95,7 @@ class LoggedMark extends StatelessWidget {
         alignment: Alignment.center,
         children: <Widget>[
           if (record < 1)
-            Icon(
+            AppIcon(
               FLucideIcons.check,
               size: size * 0.58,
               color: ink.withValues(alpha: ink.a * (1 - record)),

@@ -2,28 +2,37 @@ import 'package:flutter/foundation.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/themes/app_colors.dart';
+import 'package:tracker/ui/core/themes/large_text_theme.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
 
 /// The app's light and dark look: Forui's theme and the Material one made from
 /// it. Made once: making them takes longer than a frame has.
 class AppThemes {
-  AppThemes._(this.light, this.dark)
-    : materialLight = light.toCustomMaterialTheme(),
+  AppThemes._(this.light, this.dark, {required bool touch})
+    : _forTouch = touch,
+      materialLight = light.toCustomMaterialTheme(),
       materialDark = dark.toCustomMaterialTheme();
 
   final FThemeData light;
   final FThemeData dark;
   final ThemeData materialLight;
   final ThemeData materialDark;
+  final bool _forTouch;
+
+  // Large text is rare: its looks are made the first time it is on.
+  late final _largeLight = _large(light);
+  late final _largeDark = _large(dark);
 
   static AppThemes _normal({required bool touch}) => AppThemes._(
     _theme(lightColors, touch: touch),
     _theme(darkColors, touch: touch),
+    touch: touch,
   );
 
   static AppThemes _contrast({required bool touch}) => AppThemes._(
     _theme(lightContrastColors, touch: touch),
     _theme(darkContrastColors, touch: touch),
+    touch: touch,
   );
 
   // Each is only made when it is asked for.
@@ -72,6 +81,16 @@ class AppThemes {
     );
   }
 
-  FThemeData of(Brightness brightness) =>
-      brightness == Brightness.light ? light : dark;
+  FThemeData _large(FThemeData data) =>
+      strengthenNavLabels(largeTextTheme(data, touch: _forTouch));
+
+  /// The look in [brightness], with [largeText] the one whose lines are set
+  /// closer ([largeTextTheme]).
+  FThemeData of(Brightness brightness, {bool largeText = false}) =>
+      switch ((brightness, largeText)) {
+        (Brightness.light, false) => light,
+        (Brightness.dark, false) => dark,
+        (Brightness.light, true) => _largeLight,
+        (Brightness.dark, true) => _largeDark,
+      };
 }

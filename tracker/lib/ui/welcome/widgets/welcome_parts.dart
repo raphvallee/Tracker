@@ -262,8 +262,7 @@ class PracticeSet extends StatelessWidget {
           ),
         );
 
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: maxRowTextScale,
+    return RowTextScale(
       child: Stack(
         alignment: Alignment.topCenter,
         children: <Widget>[

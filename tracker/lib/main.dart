@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,6 +37,7 @@ import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/second_tap_guard.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/test_mode_scope.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -297,19 +298,27 @@ class MyApp extends StatelessWidget {
               : null,
           theme: themes.materialLight,
           darkTheme: themes.materialDark,
-          builder: (context, child) => GestureDetector(
-            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-            child: LookFade(
-              look: themes.of(Theme.brightnessOf(context)),
-              child: FBasicTheme(
-                data: themes.of(Theme.brightnessOf(context)),
-                child: TestModeBanner(
-                  child: KeyboardDismiss(
-                    child: KeyboardReveal(
-                      child: FToaster(
-                        style: const .delta(padding: .value(toastRoom)),
-                        child: FTooltipGroup(
-                          child: SecondTapGuard(sheets: _sheets, child: child!),
+          builder: (context, child) => _CappedText(
+            child: GestureDetector(
+              onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+              child: LookFade(
+                look: themes.of(Theme.brightnessOf(context)),
+                child: FBasicTheme(
+                  data: themes.of(
+                    Theme.brightnessOf(context),
+                    largeText: isTightOf(context),
+                  ),
+                  child: TestModeBanner(
+                    child: KeyboardDismiss(
+                      child: KeyboardReveal(
+                        child: FToaster(
+                          style: const .delta(padding: .value(toastRoom)),
+                          child: FTooltipGroup(
+                            child: SecondTapGuard(
+                              sheets: _sheets,
+                              child: child!,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -332,6 +341,19 @@ class MyApp extends StatelessWidget {
   }
 }
 
+/// Stops the phone's text size at [maxTextScale] for all of [child].
+class _CappedText extends StatelessWidget {
+  const _CappedText({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: maxTextScale,
+    child: child,
+  );
+}
+
 /// Shown in place of the app when its data cannot be opened.
 class StartupError extends StatelessWidget {
   const StartupError({super.key, required this.onRetry, this.full = false});
@@ -346,10 +368,11 @@ class StartupError extends StatelessWidget {
     theme: AppThemes.platformOf(context).materialLight,
     darkTheme: AppThemes.platformOf(context).materialDark,
     debugShowCheckedModeBanner: false,
+    builder: (context, child) => _CappedText(child: child!),
     home: Builder(
       builder: (context) {
         final theme = AppThemes.platformOf(context)
-            .of(Theme.brightnessOf(context));
+            .of(Theme.brightnessOf(context), largeText: isTightOf(context));
         return FTheme(
           data: theme,
           child: full

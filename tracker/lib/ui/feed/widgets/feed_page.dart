@@ -17,18 +17,20 @@ import 'package:tracker/ui/analytics/widgets/graph_scope_view.dart';
 import 'package:tracker/ui/analytics/widgets/graph_tile.dart';
 import 'package:tracker/ui/analytics/widgets/progression_page.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/new_day.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
-import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/settings_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/core/ui/when_seen.dart';
@@ -293,10 +295,10 @@ class _FeedPageState extends State<FeedPage>
     child: _column(
       const EdgeInsets.fromLTRB(16, 0, 16, 32),
       FItem(
-        prefix: const Icon(FLucideIcons.chartLine),
-        title: const Text('Progression'),
-        subtitle: const Text('Volume over time across all exercises'),
-        suffix: const Icon(FLucideIcons.chevronRight),
+        prefix: const AppIcon(FLucideIcons.chartLine),
+        title: const NameText('Progression'),
+        subtitle: const NameText('Volume over time across all exercises'),
+        suffix: const AppIcon(FLucideIcons.chevronRight),
         onPress: () => pushTo(context, const ProgressionPage()),
       ),
     ),

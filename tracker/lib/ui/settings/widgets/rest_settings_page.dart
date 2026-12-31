@@ -8,6 +8,7 @@ import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/rest_picker.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
@@ -218,7 +219,7 @@ class _RestPreviewState extends State<_RestPreview> {
                     color: accents.live,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(
+                  child: AppIcon(
                     FLucideIcons.check,
                     size: 15,
                     color: accents.liveForeground,

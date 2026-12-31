@@ -2,6 +2,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/shrinking_text.dart';
 
@@ -66,7 +67,7 @@ class AccentButton extends StatelessWidget {
         Flexible(child: ShrinkingText(label, style: text)),
         if (suffix != null) ...[
           const SizedBox(width: 8),
-          Icon(suffix, size: 18, color: foreground),
+          AppIcon(suffix, size: 18, color: foreground),
         ],
       ],
     );
@@ -79,7 +80,7 @@ class AccentButton extends StatelessWidget {
               ? null
               : Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: Icon(prefix, size: 18, color: foreground),
+                  child: AppIcon(prefix, size: 18, color: foreground),
                 ),
         ),
         Flexible(child: _label(context, words)),
@@ -130,8 +131,7 @@ class AccentButton extends StatelessWidget {
                         child: Text(
                           trailing!,
                           maxLines: 1,
-                          textScaler: MediaQuery.textScalerOf(context)
-                              .clamp(maxScaleFactor: maxRowTextScale),
+                          textScaler: rowTextScalerOf(context),
                           style: context.theme.typography.body.xs.copyWith(
                             color: foreground.withValues(alpha: 0.78),
                             fontWeight: FontWeight.w600,

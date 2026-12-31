@@ -7,6 +7,7 @@ import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/movement_tile.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 
 /// Every movement as a tile to tick, by muscle group. Pops with the ticked
 /// ones in the order they were ticked, or null when left.
@@ -91,36 +92,38 @@ class _MovementPickerPageState extends State<MovementPickerPage> {
             ],
           ),
         ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: theme.colors.background,
-            border: Border(top: BorderSide(color: theme.colors.border)),
-          ),
-          child: MaxWidth(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (note != null) ...[
-                    Text(
-                      note,
-                      textAlign: TextAlign.center,
-                      style: theme.typography.body.xs.copyWith(
-                        color: theme.colors.mutedForeground,
+        PinnedTextScale(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: theme.colors.background,
+              border: Border(top: BorderSide(color: theme.colors.border)),
+            ),
+            child: MaxWidth(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (note != null) ...[
+                      Text(
+                        note,
+                        textAlign: TextAlign.center,
+                        style: theme.typography.body.xs.copyWith(
+                          color: theme.colors.mutedForeground,
+                        ),
                       ),
+                      const SizedBox(height: 8),
+                    ],
+                    FButton(
+                      size: .lg,
+                      onPress: _ticked.isEmpty && !widget.allowNone
+                          ? null
+                          : () => closeOwnRoute(context, [..._ticked]),
+                      child: Text(widget.actionLabel(_ticked.length)),
                     ),
-                    const SizedBox(height: 8),
                   ],
-                  FButton(
-                    size: .lg,
-                    onPress: _ticked.isEmpty && !widget.allowNone
-                        ? null
-                        : () => closeOwnRoute(context, [..._ticked]),
-                    child: Text(widget.actionLabel(_ticked.length)),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -147,7 +150,9 @@ class _Tiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final columns = ((constraints.maxWidth + _gap) / (100 + _gap))
+      // Large text gets fewer tiles across, not words broken in two.
+      final least = MediaQuery.textScalerOf(context).scale(100);
+      final columns = ((constraints.maxWidth + _gap) / (least + _gap))
           .floor()
           .clamp(2, 5);
       return Column(

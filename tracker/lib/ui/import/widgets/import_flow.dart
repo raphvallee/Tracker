@@ -12,6 +12,8 @@ import 'package:tracker/domain/services/backup.dart';
 import 'package:tracker/domain/services/import_choices.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
+import 'package:tracker/ui/core/ui/button_pair.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -22,6 +24,7 @@ import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/import/view_models/import_cubit.dart';
 import 'package:tracker/ui/import/widgets/import_question.dart';
@@ -295,19 +298,18 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
                   ),
                 ),
               ),
-              SafeArea(
-                top: false,
-                child: MaxWidth(
-                  child: ConstrainedBox(
-                    // Large text leaves the question in view: the answers
-                    // scroll on their own.
-                    constraints: BoxConstraints(
-                      maxHeight: constraints.maxHeight * 0.6,
+              if (!_answersInPage(state))
+                SafeArea(
+                  top: false,
+                  child: MaxWidth(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: constraints.maxHeight * 0.6,
+                      ),
+                      child: _dock(cubit, state),
                     ),
-                    child: _dock(cubit, state),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -322,23 +324,83 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
       key: ValueKey(state.step),
       slivers: <Widget>[
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(side, 8, side, 24),
+          padding: EdgeInsets.fromLTRB(
+            side,
+            8,
+            side,
+            // No dock under it then, which keeps clear of the home bar.
+            24 +
+                (_answersInPage(state)
+                    ? MediaQuery.paddingOf(context).bottom
+                    : 0),
+          ),
           sliver: SliverMainAxisGroup(
             slivers: switch (state.step.type) {
-              ImportStepType.what ||
-              ImportStepType.ready => widget.overview(context, cubit, state),
+              ImportStepType.what || ImportStepType.ready => [
+                ...widget.overview(context, cubit, state),
+                // In large text the sentence would take the dock half the
+                // screen: it ends the list instead, and the button stays.
+                if (state.isLast && _saysWhat(state) && isTightOf(context))
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: _sentence(state),
+                    ),
+                  ),
+              ],
               ImportStepType.group => [
                 SliverToBoxAdapter(
                   child: _GroupBody(cubit: cubit, kind: state.step.kind!),
                 ),
+                if (_answersInPage(state))
+                  SliverToBoxAdapter(child: _dock(cubit, state)),
               ],
               ImportStepType.question => [
                 _QuestionBody(cubit: cubit, question: _question(state)),
+                if (_answersInPage(state))
+                  SliverToBoxAdapter(child: _dock(cubit, state)),
               ],
             },
           ),
         ),
       ],
+    );
+  }
+
+  /// Whether a question's answers end its page instead of being docked under
+  /// it. In large text the dock took most of the screen, and what the
+  /// question compares was read through a slit: question, what it compares
+  /// and answers then read as one page, top to bottom.
+  bool _answersInPage(ImportState state) =>
+      isTightOf(context) &&
+      switch (state.step.type) {
+        ImportStepType.group => true,
+        ImportStepType.question => !_lineByLine(state),
+        ImportStepType.what || ImportStepType.ready => false,
+      };
+
+  /// Some lines were chosen, so no answer is the only one left to give.
+  bool _lineByLine(ImportState state) {
+    final question = _question(state);
+    final item = question.item;
+    return state.isAnswered(item) &&
+        (question is SplitQuestion && question.pick == ImportPick.merge ||
+            (state.choices.sides[item]?.isNotEmpty ?? false));
+  }
+
+  /// Whether the last step says in words what the import does. A shared
+  /// split shows itself.
+  bool _saysWhat(ImportState state) => !_shared || !state.hasSomething;
+
+  Widget _sentence(ImportState state) {
+    final theme = context.theme;
+    return Text(
+      importSentence(state) ?? 'Nothing will be imported.',
+      textAlign: TextAlign.center,
+      style: theme.typography.body.sm.copyWith(
+        color: theme.colors.mutedForeground,
+        height: 1.35,
+      ),
     );
   }
 
@@ -358,6 +420,7 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
         );
         return _Dock(
           key: ValueKey(state.step),
+          inPage: _answersInPage(state),
           child: ImportOptions<ImportPick?>(
             options: [
               for (final (pick, result) in groupPicks(kind))
@@ -385,11 +448,7 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
         final question = _question(state);
         final item = question.item;
         final others = state.othersLike(question);
-        // Some lines were chosen, so no answer is the only one left to give.
-        final lineByLine =
-            state.isAnswered(item) &&
-            (question is SplitQuestion && question.pick == ImportPick.merge ||
-                (state.choices.sides[item]?.isNotEmpty ?? false));
+        final lineByLine = _lineByLine(state);
         if (lineByLine) {
           return _Dock(
             key: ValueKey((state.step, lineByLine)),
@@ -403,6 +462,7 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
         }
         return _Dock(
           key: ValueKey((state.step, lineByLine)),
+          inPage: _answersInPage(state),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -433,25 +493,16 @@ class _ImportFlowState extends State<ImportFlow> with DataRefresh {
             child: AppButton(label: 'Next', onPress: () => _go(cubit.next)),
           );
         }
-        final theme = context.theme;
         final something = state.hasSomething;
         return _Dock(
           key: ValueKey(state.step),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              // A shared split shows itself.
-              if (!_shared || !something)
+              if (_saysWhat(state) && !isTightOf(context))
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(
-                    importSentence(state) ?? 'Nothing will be imported.',
-                    textAlign: TextAlign.center,
-                    style: theme.typography.body.sm.copyWith(
-                      color: theme.colors.mutedForeground,
-                      height: 1.35,
-                    ),
-                  ),
+                  child: _sentence(state),
                 ),
               if (!something)
                 AppButton(label: 'Done', onPress: _leave)
@@ -529,15 +580,22 @@ class _Progress extends StatelessWidget {
 
 /// What a step offers in thumb reach, for the one before it.
 class _Dock extends StatelessWidget {
-  const _Dock({super.key, required this.child});
+  const _Dock({super.key, required this.child, this.inPage = false});
 
   final Widget child;
 
+  /// Whether it ends the page, which then scrolls it and gives it its sides.
+  final bool inPage;
+
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-    child: child,
-  );
+  Widget build(BuildContext context) => inPage
+      ? Padding(padding: const EdgeInsets.only(top: 20), child: child)
+      : PinnedTextScale(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: child,
+          ),
+        );
 }
 
 class _Buttons extends StatelessWidget {
@@ -557,17 +615,10 @@ class _Buttons extends StatelessWidget {
   final VoidCallback? onPrimary;
 
   @override
-  Widget build(BuildContext context) => Row(
-    spacing: 8,
-    children: <Widget>[
-      Expanded(
-        child: AppButton.secondary(label: secondary, onPress: onSecondary),
-      ),
-      Expanded(
-        flex: primaryFlex,
-        child: AppButton(label: primary, onPress: onPrimary),
-      ),
-    ],
+  Widget build(BuildContext context) => ButtonPair(
+    endFlex: primaryFlex,
+    start: AppButton.secondary(label: secondary, onPress: onSecondary),
+    end: AppButton(label: primary, onPress: onPrimary),
   );
 }
 
@@ -665,8 +716,8 @@ class _GroupBody extends StatelessWidget {
             for (final question in questions.take(_shown))
               ImportQuestionRow(cubit: cubit, question: question, asked: true),
             FItem(
-              title: Text('See all ${questions.length}'),
-              suffix: const Icon(FLucideIcons.chevronRight),
+              title: NameText('See all ${questions.length}'),
+              suffix: const AppIcon(FLucideIcons.chevronRight),
               onPress: () => openImportGroup(context, cubit, kind),
             ),
           ],

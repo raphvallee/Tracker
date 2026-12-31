@@ -24,6 +24,7 @@ import 'package:tracker/ui/core/ui/icon_button.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
@@ -446,7 +447,7 @@ class _WelcomePageState extends State<WelcomePage>
                 ),
                 // The buttons stay in view, and leave room to read the rest.
                 MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.3,
+                  maxScaleFactor: maxPinnedTextScaleOf(context),
                   child: _column(_actions()),
                 ),
               ],
@@ -512,7 +513,7 @@ class _WelcomePageState extends State<WelcomePage>
           left: 4,
           right: 4,
           child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.3,
+            maxScaleFactor: maxPinnedTextScaleOf(context),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[

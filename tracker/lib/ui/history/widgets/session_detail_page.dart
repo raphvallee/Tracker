@@ -5,8 +5,6 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/domain/models/exercise.dart';
-import 'package:tracker/ui/core/ui/toasts.dart';
-import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
@@ -17,22 +15,26 @@ import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/domain/services/session_summary.dart';
 import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
 import 'package:tracker/ui/core/ui/plan_bar.dart';
-import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/set_badge.dart';
 import 'package:tracker/ui/core/ui/set_note.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
+import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
+import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 
@@ -500,6 +502,14 @@ class _ExerciseBlock extends StatelessWidget {
   }) {
     final theme = context.theme;
     final muted = theme.colors.mutedForeground;
+    final tight = isTightOf(context);
+    final counts = Text(
+      timed && top != null
+          ? '${setCountsLabel(group.workingCount, group.warmupCount)}, '
+                'longest ${formatDuration(top.reps)}'
+          : setCountsLabel(group.workingCount, group.warmupCount),
+      style: theme.typography.body.xs.copyWith(color: muted),
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         border: first
@@ -529,10 +539,8 @@ class _ExerciseBlock extends StatelessWidget {
                             Row(
                               children: <Widget>[
                                 Flexible(
-                                  child: Text(
+                                  child: NameText(
                                     name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: theme.typography.body.sm.copyWith(
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -549,6 +557,9 @@ class _ExerciseBlock extends StatelessWidget {
                                 ],
                               ],
                             ),
+                            // Large text: beside the name the counts
+                            // leave it half a word a line.
+                            if (tight) counts,
                             if (machines case final machines?)
                               Text(
                                 machines,
@@ -561,22 +572,12 @@ class _ExerciseBlock extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        timed && top != null
-                            ? '${setCountsLabel(group.workingCount, group.warmupCount)}, '
-                                  'longest ${formatDuration(top.reps)}'
-                            : setCountsLabel(
-                                group.workingCount,
-                                group.warmupCount,
-                              ),
-                        style: theme.typography.body.xs.copyWith(color: muted),
-                      ),
+                      if (!tight) ...[const SizedBox(width: 8), counts],
                       const SizedBox(width: 6),
                       // Turns with the fold, on its clock.
                       Transform.rotate(
                         angle: math.pi * motion.open,
-                        child: Icon(
+                        child: AppIcon(
                           FLucideIcons.chevronDown,
                           size: 15,
                           color: muted,
@@ -673,121 +674,190 @@ class _SetLine extends StatelessWidget {
       color: muted,
       fontFeatures: tabular,
     );
+    // The columns grow with the text, or large text cuts the unit short.
+    final scaler = rowTextScalerOf(context);
     final rpe = set.rpe;
     final reps = Text(formatReps(set.reps), style: number);
-    final was = [
-      if (beaten != null) ...[
-        const SizedBox(width: 8),
-        const RecordMark(inverted: true),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
+    // What it beat follows on the line, or goes under it where large text
+    // leaves that no room: a weight is never cut short.
+    final tight = isTightOf(context);
+    final under = beaten != null && tight;
+    final beat = beaten == null
+        ? null
+        : Text(
             'was ${personalBestLabel(context, beaten)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: quiet,
-          ),
-        ),
+          );
+    final was = [
+      if (beat != null) ...[
+        const SizedBox(width: 8),
+        const RecordMark(inverted: true),
+        const SizedBox(width: 8),
+        if (!under) Flexible(child: beat),
       ],
     ];
-    final row = SizedBox(
-      height: 30,
-      child: Row(
-        children: <Widget>[
-          SizedBox(
-            width: 30,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: SetBadge(
-                label: label,
-                warmup: set.isWarmup,
-                size: 20,
-                onInk: isRecord,
-              ),
-            ),
-          ),
-          if (timed) ...[
-            const SizedBox(width: 6),
-            SizedBox(
-              width: isRecord ? null : 52,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(formatDuration(set.reps), style: number),
-              ),
-            ),
-            if (set.weight != 0) ...[
-              if (isRecord) const SizedBox(width: 8),
-              Text(addedWeightLabel(context, set.weight), style: quiet),
-            ],
-          ] else if (set.weight == 0) ...[
-            // Nothing to show for a weight: the reps keep their column.
-            const SizedBox(width: 56 + 28 + 16),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 72),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text.rich(
-                  TextSpan(
-                    children: <InlineSpan>[
-                      TextSpan(text: formatReps(set.reps), style: number),
+    final effort = Text(
+      rpe == null ? '' : effortLabel(effortScaleOf(context), rpe),
+      maxLines: 1,
+      style: quiet,
+    );
+    final badge = SizedBox(
+      width: AppIcon.sizeOf(context, 30),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: SetBadge(
+          label: label,
+          warmup: set.isWarmup,
+          size: 20,
+          onInk: isRecord,
+        ),
+      ),
+    );
+    // Large text has no room for columns: the set reads as one phrase, as
+    // Edit workout writes it.
+    final lead = tight
+        ? <Widget>[
+            badge,
+            Text.rich(
+              TextSpan(
+                style: number,
+                children: <InlineSpan>[
+                  if (timed) ...[
+                    TextSpan(text: formatDuration(set.reps)),
+                    if (set.weight != 0)
                       TextSpan(
-                        text: set.reps == 1 ? ' rep' : ' reps',
+                        text: ' ${addedWeightLabel(context, set.weight)}',
                         style: quiet,
                       ),
-                    ],
-                  ),
-                ),
+                  ] else if (set.weight == 0) ...[
+                    TextSpan(text: formatReps(set.reps)),
+                    TextSpan(
+                      text: set.reps == 1 ? ' rep' : ' reps',
+                      style: quiet,
+                    ),
+                  ] else ...[
+                    TextSpan(
+                      text: formatDecimal(displayWeightOf(context, set.weight)),
+                    ),
+                    TextSpan(
+                      text: ' ${weightUnitOf(context).symbol} × ',
+                      style: quiet,
+                    ),
+                    TextSpan(text: formatReps(set.reps)),
+                  ],
+                ],
               ),
+              maxLines: 1,
             ),
-          ] else ...[
-            SizedBox(
-              width: 56,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerEnd,
-                child: Text(
-                  formatDecimal(displayWeightOf(context, set.weight)),
-                  style: number,
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 28,
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(start: 4),
-                child: Text(weightUnitOf(context).symbol, style: quiet),
-              ),
-            ),
-            SizedBox(
-              width: 16,
-              child: Text('×', textAlign: TextAlign.center, style: quiet),
-            ),
-            // The mark follows the reps, so they take only their own width.
-            if (isRecord)
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 48),
-                child: FittedBox(fit: BoxFit.scaleDown, child: reps),
-              )
-            else
+          ]
+        : <Widget>[
+            badge,
+            if (timed) ...[
+              const SizedBox(width: 6),
               SizedBox(
-                width: 48,
+                width: isRecord ? null : scaler.scale(52),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: AlignmentDirectional.centerStart,
-                  child: reps,
+                  child: Text(formatDuration(set.reps), style: number),
                 ),
               ),
-          ],
-          Expanded(child: Row(children: was)),
-          if (isRecord) const SizedBox(width: 8),
-          Text(
-            rpe == null ? '' : effortLabel(effortScaleOf(context), rpe),
-            maxLines: 1,
-            style: quiet,
-          ),
-        ],
-      ),
+              if (set.weight != 0) ...[
+                if (isRecord) const SizedBox(width: 8),
+                Text(addedWeightLabel(context, set.weight), style: quiet),
+              ],
+            ] else if (set.weight == 0) ...[
+              // Nothing to show for a weight: the reps keep their column.
+              SizedBox(width: scaler.scale(56 + 28 + 16)),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: scaler.scale(72)),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text.rich(
+                    TextSpan(
+                      children: <InlineSpan>[
+                        TextSpan(text: formatReps(set.reps), style: number),
+                        TextSpan(
+                          text: set.reps == 1 ? ' rep' : ' reps',
+                          style: quiet,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ] else ...[
+              SizedBox(
+                width: scaler.scale(56),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Text(
+                    formatDecimal(displayWeightOf(context, set.weight)),
+                    style: number,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: scaler.scale(28),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 4),
+                  child: Text(weightUnitOf(context).symbol, style: quiet),
+                ),
+              ),
+              SizedBox(
+                width: scaler.scale(16),
+                child: Text('×', textAlign: TextAlign.center, style: quiet),
+              ),
+              // The mark follows the reps, so they take only their own width.
+              if (isRecord)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: scaler.scale(48)),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: reps),
+                )
+              else
+                SizedBox(
+                  width: scaler.scale(48),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: reps,
+                  ),
+                ),
+            ],
+          ];
+    final row = SizedBox(
+      height: scaler.scale(30),
+      child: !tight
+          ? Row(
+              children: <Widget>[
+                ...lead,
+                Expanded(child: Row(children: was)),
+                if (isRecord) const SizedBox(width: 8),
+                effort,
+              ],
+            )
+          // Large text: the rating keeps its size at the end of the line,
+          // and a long set gives a little back rather than run into it.
+          : Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[...lead, ...was],
+                    ),
+                  ),
+                ),
+                if (rpe != null) const SizedBox(width: 8),
+                effort,
+              ],
+            ),
     );
     final line = !isRecord
         ? row
@@ -806,21 +876,42 @@ class _SetLine extends StatelessWidget {
                   ),
                 ),
               ),
-              row,
+              if (!under)
+                row
+              else
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    row,
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: 30,
+                        bottom: 6,
+                      ),
+                      child: beat,
+                    ),
+                  ],
+                ),
             ],
           );
     final note = set.setNote;
-    if (note == null) return line;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        line,
-        SetNoteLine(
-          note: note,
-          showsNextTime: false,
-          padding: const EdgeInsetsDirectional.only(start: 30, bottom: 8),
-        ),
-      ],
+    return RowTextScale(
+      child: note == null
+          ? line
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                line,
+                SetNoteLine(
+                  note: note,
+                  showsNextTime: false,
+                  padding: const EdgeInsetsDirectional.only(
+                    start: 30,
+                    bottom: 8,
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

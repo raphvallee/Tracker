@@ -14,11 +14,13 @@ import 'package:tracker/ui/analytics/widgets/graph_panel.dart';
 import 'package:tracker/ui/analytics/widgets/graph_readout.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
-import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
+import 'package:tracker/ui/core/ui/stat_tiles.dart';
 import 'package:tracker/ui/core/ui/training_block_scope.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -168,6 +170,17 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
       (sum, point) => sum + point.value,
     );
     final volume = _volume;
+    final workouts = (label: 'Workouts', value: '${summary.sessionCount}');
+    final peak = (
+      label: 'Peak volume',
+      value: summary.peakVolume != Volume.zero
+          ? formatVolume(context, summary.peakVolume)
+          : '-',
+    );
+    final total = (
+      label: 'Total volume',
+      value: totalVolume > 0 ? formatVolume(context, Volume(totalVolume)) : '-',
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -186,32 +199,15 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
           ),
           const SizedBox(height: 12),
         ],
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              _Stat(label: 'Workouts', value: '${summary.sessionCount}'),
-              const SizedBox(width: 8),
-              _Stat(
-                label: 'Peak volume',
-                value: summary.peakVolume != Volume.zero
-                    ? formatVolume(context, summary.peakVolume)
-                    : '-',
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            _Stat(
-              label: 'Total volume',
-              value: totalVolume > 0
-                  ? formatVolume(context, Volume(totalVolume))
-                  : '-',
-            ),
-          ],
-        ),
+        // In large text the three are one group, which then reads as one
+        // card of lines where two tiles have no room side by side.
+        if (isTightOf(context))
+          StatTiles(stats: [workouts, peak, total])
+        else ...[
+          StatTiles(stats: [workouts, peak]),
+          const SizedBox(height: 8),
+          StatTiles(stats: [total]),
+        ],
         const SizedBox(height: 16),
         Text(
           'Working volume over time',
@@ -244,42 +240,6 @@ class _ProgressionPageState extends State<ProgressionPage> with DataRefresh {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    return Expanded(
-      child: FCard(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            children: <Widget>[
-              Text(
-                value,
-                style: theme.typography.body.md.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: theme.typography.body.xs.copyWith(
-                  color: theme.colors.mutedForeground,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

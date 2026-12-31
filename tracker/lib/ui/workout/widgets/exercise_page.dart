@@ -6,10 +6,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/active_hold.dart';
 import 'package:tracker/domain/models/effort_scale.dart';
 import 'package:tracker/domain/models/number_entry.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/rep_limits.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/split_draft.dart';
@@ -28,6 +28,7 @@ import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
@@ -40,7 +41,9 @@ import 'package:tracker/ui/core/ui/effort_strip.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/hold_entry.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
+import 'package:tracker/ui/core/ui/keyboard_inset.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
+import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/notice_strip.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
@@ -50,8 +53,6 @@ import 'package:tracker/ui/core/ui/row_motion.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
 import 'package:tracker/ui/core/ui/set_note.dart';
 import 'package:tracker/ui/core/ui/shrinking_text.dart';
-import 'package:tracker/ui/core/ui/keyboard_inset.dart';
-import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/slide_up_panel.dart';
 import 'package:tracker/ui/core/ui/step_button.dart';
 import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
@@ -59,8 +60,8 @@ import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/try_write.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
-import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/utils/decimal_input.dart';
 import 'package:tracker/utils/duration_input.dart';
@@ -154,8 +155,7 @@ class _ExercisePageState extends State<ExercisePage> {
         // Last time's sets come as they read at this workout's gym.
         Widget page(SettingsState settings) => KeyedSubtree(
           key: ValueKey(shown),
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: maxRowTextScale,
+          child: RowTextScale(
             child: _WithExercisesAtGym(
               entries: members,
               gymId: state.gymId,
@@ -736,11 +736,42 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     });
   }
 
+  double? _dockHeight;
+
+  /// The dock grew, as it does when the rest clock joins the button in large
+  /// text: the set to do goes up with it, if that is what covered its end.
+  /// A set left under the dock by a scroll stays where the scroll put it.
+  void _dockResized() {
+    if (!mounted) return;
+    final dock = _dockKey.currentContext?.findRenderObject();
+    if (dock is! RenderBox || !dock.hasSize) return;
+    final grew = dock.size.height - (_dockHeight ?? dock.size.height);
+    _dockHeight = dock.size.height;
+    final frame = _currentRow()?.frameKey.currentContext?.findRenderObject();
+    if (grew <= 0 || frame is! RenderBox || !frame.hasSize) return;
+    final hidden =
+        frame.localToGlobal(Offset(0, frame.size.height)).dy +
+        12 -
+        _visibleBottom();
+    if (hidden > 0.5 && hidden <= grew + 0.5) _followCurrent();
+  }
+
+  /// Brings the set to do clear of the dock, if it opened under it.
+  void _followCurrent() {
+    if (!mounted) return;
+    final dock = _dockKey.currentContext?.findRenderObject();
+    if (dock is RenderBox && dock.hasSize) _dockHeight = dock.size.height;
+    final frame = _currentRow()?.frameKey.currentContext;
+    if (frame != null) _followOpening(frame, 1);
+  }
+
   void _moreFields() {
     if (!mounted) return;
     final rows = _fieldRows.value! + 1;
     if (rows >= _allRows.length) {
       _fieldRows.value = null;
+      // The rows have their final height only now.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _followCurrent());
       return;
     }
     _fieldRows.value = rows;
@@ -846,16 +877,12 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     _lanes.forEach(_reconcile);
     _openOn(widget.openedOn);
     _lanes.forEach(_followHold);
-    // Back on a hold already running: its clock may open under the dock.
-    if (_holding case final row?) {
-      // The page is laid out whole from its second frame ([OpeningFrames]).
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          final frame = row.frameKey.currentContext;
-          if (mounted && frame != null) _followOpening(frame, 1);
-        });
-      });
-    }
+    // The set to do may open under the dock: a hold already running, with
+    // its clock, or in large text any set after a few logged ones.
+    // The page is laid out whole from its second frame ([OpeningFrames]).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _followCurrent());
+    });
   }
 
   /// Opens the page on an exercise of the superset: on its next set, when
@@ -885,6 +912,16 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _moreFields());
     }
     _lanes.forEach(_followHold);
+    // Last time's values are read just after the page opens, and make its
+    // rows taller: the set to do stays clear of the dock.
+    final old = oldWidget.lanes;
+    final lanes = widget.lanes;
+    for (var i = 0; i < lanes.length && i < old.length; i++) {
+      if (old[i].atGym?.previous == null && lanes[i].atGym?.previous != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _followCurrent());
+        break;
+      }
+    }
   }
 
   /// Settings switched units: the weights in the fields are the same weights
@@ -2599,25 +2636,36 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             left: 0,
             right: 0,
             bottom: 0,
-            child: KeyedSubtree(
-              key: _dockKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  // Rows scroll under it, and would show around the card.
-                  ColoredBox(
-                    color: context.theme.colors.background,
-                    child: _undoStrip(),
+            child: NotificationListener<SizeChangedLayoutNotification>(
+              onNotification: (_) {
+                // Sent while the dock is laid out: sizes are read after it.
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => _dockResized(),
+                );
+                return true;
+              },
+              child: SizeChangedLayoutNotifier(
+                child: KeyedSubtree(
+                  key: _dockKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      // Rows scroll under it, and would show around the card.
+                      ColoredBox(
+                        color: context.theme.colors.background,
+                        child: _undoStrip(),
+                      ),
+                      _justFolded != null && _logStep < 4 && _keptDock != null
+                          ? _keptDock!
+                          : _keptDock = _dock(
+                              context,
+                              current,
+                              views[_lanes[_at]]!,
+                            ),
+                    ],
                   ),
-                  _justFolded != null && _logStep < 4 && _keptDock != null
-                      ? _keptDock!
-                      : _keptDock = _dock(
-                          context,
-                          current,
-                          views[_lanes[_at]]!,
-                        ),
-                ],
+                ),
               ),
             ),
           ),
@@ -3186,7 +3234,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                   Expanded(
                     child: Text(
                       '${widget.title}, ${_place()}',
-                      maxLines: 1,
+                      maxLines: isTightOf(context) ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.typography.body.xs.copyWith(
                         color: theme.colors.mutedForeground,
@@ -3761,6 +3809,9 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final aimStyle = theme.typography.body.xs.copyWith(
       color: colors.mutedForeground,
     );
+    // A superset's row is named after its exercise: in large text that
+    // leaves what to aim for no room beside it, so it goes under.
+    final labelLines = named && aim != null && isTightOf(context) ? 2 : 1;
     final label = theme.typography.body.xs.copyWith(
       fontWeight: FontWeight.w700,
       color: accents.live,
@@ -3784,6 +3835,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             joinsAbove: tiedAbove,
             joinsBelow: tiedBelow,
             content: content,
+            labelLines: labelLines,
             labels: shown
                 ? _leaving(
                     !open,
@@ -3802,45 +3854,56 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
                                         _widthOf(context, aim!, aimStyle) +
                                         8 >
                                     room.maxWidth;
+                            final name = Semantics(
+                              button: true,
+                              label: _spoken(
+                                row,
+                                warmup
+                                    ? 'Warm-up set, tap for a working set'
+                                    : 'Set $badge, tap for a warm-up',
+                              ),
+                              excludeSemantics: true,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => _toggleWarmup(row),
+                                child: named
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          Flexible(
+                                            child: Text(
+                                              lane.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: label,
+                                            ),
+                                          ),
+                                          Text(', $set', style: label),
+                                        ],
+                                      )
+                                    : Text(
+                                        warmup ? 'Warm-up' : 'Set $badge',
+                                        style: label,
+                                      ),
+                              ),
+                            );
+                            if (labelLines == 2) {
+                              final line = SetFrame.labelHeight(context);
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  SizedBox(height: line, child: name),
+                                  SizedBox(
+                                    height: line,
+                                    child: ShrinkingText(aim!, style: aimStyle),
+                                  ),
+                                ],
+                              );
+                            }
                             return Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: <Widget>[
-                                Flexible(
-                                  child: Semantics(
-                                    button: true,
-                                    label: _spoken(
-                                      row,
-                                      warmup
-                                          ? 'Warm-up set, tap for a working set'
-                                          : 'Set $badge, tap for a warm-up',
-                                    ),
-                                    excludeSemantics: true,
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () => _toggleWarmup(row),
-                                      child: named
-                                          ? Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: <Widget>[
-                                                Flexible(
-                                                  child: Text(
-                                                    lane.name,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: label,
-                                                  ),
-                                                ),
-                                                Text(', $set', style: label),
-                                              ],
-                                            )
-                                          : Text(
-                                              warmup ? 'Warm-up' : 'Set $badge',
-                                              style: label,
-                                            ),
-                                    ),
-                                  ),
-                                ),
+                                Flexible(child: name),
                                 if (aim != null)
                                   Text(
                                     short ? goal : aim,
@@ -3858,7 +3921,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           ),
           if (identical(row, _holding))
             Positioned(
-              top: SetFrame.openTop(context),
+              top: SetFrame.openTop(context, lines: labelLines),
               right: 0,
               child: HoldSizeButton(
                 icon: FLucideIcons.maximize2,
@@ -3952,10 +4015,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Text(
+                NameText(
                   row.lane.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: theme.typography.body.xs.copyWith(
                     height: 1.25,
                     color: colors.mutedForeground,
@@ -4034,7 +4095,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(
+          AppIcon(
             FLucideIcons.clipboardList,
             size: 18,
             color: TrackerAccents.of(context).live,
@@ -4065,7 +4126,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   /// On a waiting set's folded row: it has instructions.
-  Widget _instructionsMark(BuildContext context) => Icon(
+  Widget _instructionsMark(BuildContext context) => AppIcon(
     FLucideIcons.clipboardList,
     size: 18,
     color: context.theme.colors.mutedForeground,
@@ -4644,7 +4705,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   }
 
   Widget _times(BuildContext context) => SizedBox(
-    width: 18,
+    // It keeps its distance from the numbers in large text.
+    width: MediaQuery.textScalerOf(context).scale(18),
     child: Text(
       '×',
       textAlign: TextAlign.center,
@@ -4670,7 +4732,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
             : Padding(
                 // A typed number brings the room its cursor takes.
                 padding: EdgeInsetsDirectional.only(
-                  start: row.weight.text.isEmpty ? 4 : 1,
+                  start: MediaQuery.textScalerOf(context)
+                      .scale(row.weight.text.isEmpty ? 4 : 1),
                 ),
                 child: Text(unit, maxLines: 1, style: style),
               ),
@@ -4857,8 +4920,11 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
       child: SetNumber(
         motion: motion,
         large: large,
+        openHeight: _openHeight(context, bare: bare),
         smallHeight: MediaQuery.textScalerOf(context).scale(_foldedSize) * 1.15,
-        smallScale: _foldedSize / _openSize,
+        smallScale:
+            MediaQuery.textScalerOf(context).scale(_foldedSize) /
+            (_openSize * _openGrowth(context, bare: bare)),
         background: colors.background,
         outline: error != null
             ? colors.error
@@ -4883,6 +4949,17 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
   /// How big a set's numbers are, in the folded row and in the open one.
   double get _foldedSize => context.theme.typography.body.md.fontSize ?? 16;
   static const _openSize = 22.0;
+
+  /// How far the open number grows with the phone's text: all the way when
+  /// the box is the number alone, and half as far between two steppers.
+  double _openGrowth(BuildContext context, {required bool bare}) =>
+      (MediaQuery.textScalerOf(context).scale(_openSize) / _openSize).clamp(
+        1.0,
+        bare ? maxTextScale : 1.5,
+      );
+
+  double _openHeight(BuildContext context, {required bool bare}) =>
+      math.max(32, _openSize * _openGrowth(context, bare: bare) * 1.15);
 
   Widget _stepButton(_Row row, _Kind kind, int direction) => StepButton(
     what: kind == _Kind.weight ? 'weight' : 'reps',
@@ -4909,13 +4986,14 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     final accents = TrackerAccents.of(context);
     final isWeight = kind == _Kind.weight;
     final controller = row.controllerOf(kind);
-    // Large text grows the open number only as far as its room is high.
-    final openSize = math.min(
-      _openSize,
-      _openSize *
-          SetNumber.openHeight /
-          (MediaQuery.textScalerOf(context).scale(_openSize) * 1.15),
-    );
+    final entryMode = _entryModeOf(row.lane);
+    final keypad = entryMode.usesKeypad;
+    // The field scales its text itself: this is the size that lands on what
+    // the open number may grow to.
+    final drawn = _openSize * _openGrowth(context, bare: keypad);
+    final openSize =
+        _openSize * drawn / MediaQuery.textScalerOf(context).scale(_openSize);
+    final openHeight = _openHeight(context, bare: keypad);
     final textStyle =
         (large
                 ? theme.typography.body.xl.copyWith(fontSize: openSize)
@@ -4932,17 +5010,8 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
         .copyWith(color: theme.colors.mutedForeground);
 
     // The open number stands in the middle of its room, which is taller.
-    final above = large
-        ? math.max(
-            0.0,
-            (SetNumber.openHeight -
-                    MediaQuery.textScalerOf(context).scale(_openSize) * 1.15) /
-                2,
-          )
-        : 0.0;
+    final above = large ? math.max(0.0, (openHeight - drawn * 1.15) / 2) : 0.0;
 
-    final entryMode = _entryModeOf(row.lane);
-    final keypad = entryMode.usesKeypad;
     // Nothing under a number: the folded row is as wide as what it holds.
     final hint = ListenableBuilder(
       listenable: Listenable.merge([row.hintOf(kind), controller]),
@@ -5038,12 +5107,21 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
           height: 40,
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              warmup ? 'Warm-up' : 'Set $badge',
-              maxLines: 1,
-              style: theme.typography.body.xs.copyWith(
-                color: theme.colors.mutedForeground,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            // Large text makes "Warm-up" wider than its room: it gives a
+            // little back rather than losing its end or touching the weight.
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  warmup ? 'Warm-up' : 'Set $badge',
+                  maxLines: 1,
+                  style: theme.typography.body.xs.copyWith(
+                    color: theme.colors.mutedForeground,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ),
             ),
           ),

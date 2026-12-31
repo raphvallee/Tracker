@@ -10,6 +10,7 @@ import 'package:tracker/domain/models/workout_split_templates.dart';
 import 'package:tracker/domain/services/split_share.dart';
 import 'package:tracker/ui/core/ui/accent_button.dart';
 import 'package:tracker/ui/core/ui/animated_swap.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/file_export.dart';
@@ -335,7 +336,7 @@ class _SectionRow extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(14, 8, _end, 8),
                   child: Row(
                     children: <Widget>[
-                      Icon(icon, size: 20, color: colors.foreground),
+                      AppIcon(icon, size: 20, color: colors.foreground),
                       const SizedBox(width: indent - 14 - 20),
                       Expanded(
                         child: AnimatedSwap(
@@ -416,7 +417,7 @@ class _SectionRow extends StatelessWidget {
                 turns: open ? 0.5 : 0,
                 duration: Motion.of(context, Motion.state),
                 curve: Motion.enter,
-                child: Icon(
+                child: AppIcon(
                   FLucideIcons.chevronDown,
                   size: 18,
                   color: colors.mutedForeground,
@@ -462,7 +463,7 @@ class _OptionRow extends StatelessWidget {
               child: Row(
                 children: <Widget>[
                   if (icon case final icon?) ...[
-                    Icon(icon, size: 20, color: colors.mutedForeground),
+                    AppIcon(icon, size: 20, color: colors.mutedForeground),
                     const SizedBox(width: 12),
                   ],
                   Expanded(

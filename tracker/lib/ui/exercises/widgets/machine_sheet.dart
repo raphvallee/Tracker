@@ -10,6 +10,7 @@ import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/split_share.dart' show normalizedName;
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
@@ -17,6 +18,7 @@ import 'package:tracker/ui/core/ui/edit_sheet.dart';
 import 'package:tracker/ui/core/ui/item_card.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/segmented_control.dart';
+import 'package:tracker/ui/core/ui/shrinking_text.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/workout/view_models/workout_cubit.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
@@ -294,10 +296,10 @@ class _MachineSheetState extends State<MachineSheet> {
               ItemCard(
                 children: <FItem>[
                   FItem(
-                    prefix: const Icon(FLucideIcons.mapPin),
-                    title: Text(gymName ?? 'Choose a gym'),
+                    prefix: const AppIcon(FLucideIcons.mapPin),
+                    title: NameText(gymName ?? 'Choose a gym'),
                     subtitle: const Text('Gym'),
-                    suffix: const Icon(FLucideIcons.chevronRight),
+                    suffix: const AppIcon(FLucideIcons.chevronRight),
                     onPress: _pickGym,
                   ),
                 ],

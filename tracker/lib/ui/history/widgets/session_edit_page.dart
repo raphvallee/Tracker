@@ -1,23 +1,24 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tracker/domain/models/date_time_format.dart';
-import 'package:tracker/domain/services/calendar_dates.dart';
-import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/data/repositories/tracker_repository.dart';
 import 'package:tracker/data/services/app_log.dart';
 import 'package:tracker/data/services/gym_factors.dart';
+import 'package:tracker/domain/models/date_time_format.dart';
 import 'package:tracker/domain/models/exercise.dart';
 import 'package:tracker/domain/models/gym.dart';
 import 'package:tracker/domain/models/number_entry.dart';
+import 'package:tracker/domain/models/plan_limits.dart';
 import 'package:tracker/domain/models/rep_limits.dart';
 import 'package:tracker/domain/models/session_draft.dart';
 import 'package:tracker/domain/models/set_note.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/models/workout_session.dart';
 import 'package:tracker/domain/models/workout_set.dart';
+import 'package:tracker/domain/services/calendar_dates.dart';
 import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/gym_equivalence.dart';
 import 'package:tracker/domain/services/personal_best.dart';
@@ -27,11 +28,13 @@ import 'package:tracker/routing/tab_navigation.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
 import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 import 'package:tracker/ui/core/ui/app_menu.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/data_refresh.dart';
+import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
 import 'package:tracker/ui/core/ui/destructive.dart';
 import 'package:tracker/ui/core/ui/draft_tag.dart';
@@ -52,7 +55,6 @@ import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/number_keypad.dart';
 import 'package:tracker/ui/core/ui/opening_frames.dart';
 import 'package:tracker/ui/core/ui/personal_records.dart';
-import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/repository_scope.dart';
 import 'package:tracker/ui/core/ui/row_motion.dart';
@@ -66,18 +68,18 @@ import 'package:tracker/ui/core/ui/swipe_to_delete.dart';
 import 'package:tracker/ui/core/ui/toasts.dart';
 import 'package:tracker/ui/core/ui/weight_confirmation.dart';
 import 'package:tracker/ui/core/ui/weight_format.dart';
-import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/exercises/widgets/machine_sheet.dart';
+import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
 import 'package:tracker/ui/workout/widgets/block_previous.dart';
-import 'package:tracker/ui/workout/widgets/machine_picker.dart';
-import 'package:tracker/ui/workout/widgets/variant_picker.dart';
-import 'package:tracker/ui/workout/widgets/swap_parts.dart';
 import 'package:tracker/ui/workout/widgets/gym_picker.dart';
+import 'package:tracker/ui/workout/widgets/machine_picker.dart';
 import 'package:tracker/ui/workout/widgets/past_workouts_gym.dart';
+import 'package:tracker/ui/workout/widgets/swap_parts.dart';
+import 'package:tracker/ui/workout/widgets/variant_picker.dart';
 import 'package:tracker/utils/decimal_input.dart';
-import 'package:tracker/utils/text_limit_formatter.dart';
 import 'package:tracker/utils/duration_input.dart';
 import 'package:tracker/utils/form_validators.dart';
+import 'package:tracker/utils/text_limit_formatter.dart';
 
 /// What the edit page hands back when it closes on purpose.
 sealed class SessionEditResult {
@@ -1476,9 +1478,18 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         NumberKeypad.heightOf(_entry, screen: media.size.height) -
         media.padding.bottom;
     final rowBottom = box.localToGlobal(Offset(0, box.size.height)).dy + 12;
-    final overlap = rowBottom - keypadTop;
-    if (overlap <= 0) return;
     final position = scrollable.position;
+    var overlap = rowBottom - keypadTop;
+    if (isTightOf(rowContext)) {
+      // In large text the row is taller than the room over the keypad. It
+      // stops with its top under the title bar: its numbers are what is
+      // typed.
+      final toTop =
+          RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset -
+          position.pixels;
+      overlap = math.min(overlap, toTop);
+    }
+    if (overlap <= 0) return;
     final target = (position.pixels + overlap).clamp(
       position.minScrollExtent,
       position.maxScrollExtent,
@@ -1783,8 +1794,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
         }
       },
       // The value fields are Material text fields; the page paints nothing.
-      child: MediaQuery.withClampedTextScaling(
-        maxScaleFactor: maxRowTextScale,
+      child: RowTextScale(
         child: Material(
           type: MaterialType.transparency,
           child: Stack(
@@ -1944,24 +1954,40 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
   }) {
     final theme = context.theme;
     final muted = theme.colors.mutedForeground;
+    // Large text: the value goes under its name, where a date has a line.
+    final tight = isTightOf(context);
+    final name = <Widget>[
+      Text(title),
+      if (changed) ...[const SizedBox(width: 8), const DraftDot()],
+    ];
+    final shown = Text(
+      value,
+      maxLines: tight ? 3 : maxLines,
+      overflow: TextOverflow.ellipsis,
+      textAlign: tight ? TextAlign.start : TextAlign.end,
+      style: TextStyle(color: muted),
+    );
     return FItem.raw(
       onPress: onPress,
       child: Row(
         children: <Widget>[
-          Text(title),
-          if (changed) ...[const SizedBox(width: 8), const DraftDot()],
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              value,
-              maxLines: maxLines,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
-              style: TextStyle(color: muted),
-            ),
-          ),
+          if (tight)
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(mainAxisSize: MainAxisSize.min, children: name),
+                  shown,
+                ],
+              ),
+            )
+          else ...[
+            ...name,
+            const SizedBox(width: 12),
+            Expanded(child: shown),
+          ],
           const SizedBox(width: 4),
-          Icon(
+          AppIcon(
             FLucideIcons.chevronRight,
             color: muted,
             size: theme.typography.body.md.fontSize,
@@ -1970,6 +1996,25 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       ),
     );
   }
+
+  /// An exercise's name with its set counts beside it. In large text the
+  /// counts go under it, as beside it they leave a name half a word a line.
+  static Widget _groupHeader(
+    BuildContext context, {
+    required Widget name,
+    required Widget counts,
+  }) => isTightOf(context)
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[name, counts],
+        )
+      : Row(
+          children: <Widget>[
+            Expanded(child: name),
+            const SizedBox(width: 8),
+            counts,
+          ],
+        );
 
   List<Widget> _exercises(BuildContext context) {
     final theme = context.theme;
@@ -1985,29 +2030,23 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
           in groups.entries) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(2, 18, 2, 8),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  _nameOf(exerciseId),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.typography.body.sm.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+          child: _groupHeader(
+            context,
+            name: NameText(
+              _nameOf(exerciseId),
+              style: theme.typography.body.sm.copyWith(
+                fontWeight: FontWeight.w600,
               ),
-              const SizedBox(width: 8),
-              Text(
-                setCountsLabel(
-                  indices.where((i) => !_draft.sets[i].warmup).length,
-                  indices.where((i) => _draft.sets[i].warmup).length,
-                ),
-                style: theme.typography.body.xs.copyWith(
-                  color: theme.colors.mutedForeground,
-                ),
+            ),
+            counts: Text(
+              setCountsLabel(
+                indices.where((i) => !_draft.sets[i].warmup).length,
+                indices.where((i) => _draft.sets[i].warmup).length,
               ),
-            ],
+              style: theme.typography.body.xs.copyWith(
+                color: theme.colors.mutedForeground,
+              ),
+            ),
           ),
         ),
         ?_machineLine(exerciseId, indices),
@@ -2164,9 +2203,8 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _toggleWarmup(rowId),
-      child: SizedBox(
-        width: 32,
-        height: 32,
+      child: SizedBox.square(
+        dimension: AppIcon.sizeOf(context, 32),
         child: Center(
           child: SetBadge(label: label, warmup: warmup),
         ),
@@ -2278,7 +2316,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
               behavior: HitTestBehavior.opaque,
               onTap: open ? _closeRow : null,
               child: SizedBox(
-                height: 32,
+                height: math.max(
+                  32,
+                  MediaQuery.textScalerOf(context).scale(22),
+                ),
                 child: Stack(
                   alignment: AlignmentDirectional.centerStart,
                   children: <Widget>[
@@ -2355,7 +2396,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
                               ),
                               SizedBox(
                                 width: 18,
-                                height: 52,
+                                height: 22 + _valueHeight(context),
                                 child: Center(
                                   child: Text(
                                     '×',
@@ -2609,7 +2650,7 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         SizedBox(
-          height: 30,
+          height: _valueHeight(context),
           child: live
               ? _valueField(context, field)
               : Center(
@@ -2660,6 +2701,10 @@ class _SessionEditPageState extends State<SessionEditPage> with DataRefresh {
       child: group,
     );
   }
+
+  /// As tall as a value at this text size, or it covers what is under it.
+  double _valueHeight(BuildContext context) =>
+      math.max(30, MediaQuery.textScalerOf(context).scale(20) * 1.15 + 7);
 
   TextStyle _valueStyle(BuildContext context) =>
       context.theme.typography.body.xl.copyWith(
@@ -2743,54 +2788,54 @@ class _SaveBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final accents = TrackerAccents.of(context);
     final narrow = isNarrowForUndo(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: accents.draftSoft,
-        border: Border(top: BorderSide(color: accents.draftLine)),
-      ),
-      child: MaxWidth(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-          child: Row(
-            children: <Widget>[
-              const DraftDot(),
-              const SizedBox(width: 10),
-              Expanded(
-                child: DraftSummary(
-                  count: count,
-                  last: last,
-                  color: accents.draftInk,
-                  noun: narrow && last != null ? 'change' : 'unsaved change',
+    return PinnedTextScale(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: accents.draftSoft,
+          border: Border(top: BorderSide(color: accents.draftLine)),
+        ),
+        child: MaxWidth(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+            child: DraftBarRow(
+              summary: DraftSummary(
+                count: count,
+                last: last,
+                color: accents.draftInk,
+                noun: narrow && last != null && !isTightOf(context)
+                    ? 'change'
+                    : 'unsaved change',
+              ),
+              actions: <Widget>[
+                UndoReveal(
+                  shown: last != null,
+                  button: narrow
+                      ? AppIconButton(
+                          icon: FLucideIcons.undo2,
+                          tooltip: 'Undo',
+                          size: .sm,
+                          onPress: busy ? null : onUndo,
+                        )
+                      : AppButton.secondary(
+                          small: true,
+                          label: 'Undo',
+                          onPress: busy ? null : onUndo,
+                        ),
                 ),
-              ),
-              UndoReveal(
-                shown: last != null,
-                button: narrow
-                    ? AppIconButton(
-                        icon: FLucideIcons.undo2,
-                        tooltip: 'Undo',
-                        size: .sm,
-                        onPress: busy ? null : onUndo,
-                      )
-                    : AppButton.secondary(
-                        small: true,
-                        label: 'Undo',
-                        onPress: busy ? null : onUndo,
-                      ),
-              ),
-              DestructiveButton.quiet(
-                label: 'Discard',
-                size: .sm,
-                mainAxisSize: .min,
-                onPress: busy ? null : onDiscard,
-              ),
-              const SizedBox(width: 6),
-              AppButton(
-                small: true,
-                label: 'Save',
-                onPress: busy ? null : onSave,
-              ),
-            ],
+                DestructiveButton.quiet(
+                  label: 'Discard',
+                  size: .sm,
+                  mainAxisSize: .min,
+                  onPress: busy ? null : onDiscard,
+                ),
+                const SizedBox(width: 6),
+                AppButton(
+                  small: true,
+                  label: 'Save',
+                  onPress: busy ? null : onSave,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -2901,17 +2946,27 @@ class _TimeSheetState extends State<_TimeSheet> {
         children: <Widget>[
           SizedBox(
             height: 200,
-            child: DateFormatLocale(
-              format: format,
-              child: FDateTimePicker(
-                hour24: format.hour24,
-                dateBuilder: (_, date, _) => Text(_dayOf(date, format)),
-                control: .managed(
-                  initial: widget.initial,
-                  onChange: (value) => setState(() {
-                    _picked = value;
-                    _error = null;
-                  }),
+            // The wheels do not grow, so their text stops where a day and
+            // its time still fit side by side.
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: DateFormatLocale(
+                format: format,
+                child: FDateTimePicker(
+                  hour24: format.hour24,
+                  // The day's column is half the wheel whatever it says: a
+                  // day too long for it shrinks instead of losing its number.
+                  dateBuilder: (_, date, _) => FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(_dayOf(date, format)),
+                  ),
+                  control: .managed(
+                    initial: widget.initial,
+                    onChange: (value) => setState(() {
+                      _picked = value;
+                      _error = null;
+                    }),
+                  ),
                 ),
               ),
             ),

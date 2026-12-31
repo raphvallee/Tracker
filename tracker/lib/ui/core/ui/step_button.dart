@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/ui/app_icon.dart';
 
 /// The press every step control shares: a tap steps once, a hold repeats
 /// until it ends or is cancelled. [builder] draws it.
@@ -153,7 +154,7 @@ class StepButton extends StatelessWidget {
             color: colors.muted,
             borderRadius: BorderRadius.circular(7),
           ),
-          child: Icon(
+          child: AppIcon(
             more ? FLucideIcons.plus : FLucideIcons.minus,
             size: 18,
             color: colors.foreground,
