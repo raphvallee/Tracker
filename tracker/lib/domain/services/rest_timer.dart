@@ -24,6 +24,19 @@ int clampRest(int seconds) {
   return stepped.clamp(minRestSeconds, maxRestSeconds);
 }
 
+/// When a rest of [rest] after the last set ([lastSetAt]) is over, to say so;
+/// null when there is nothing to say. That is without a workout, a set or a
+/// timer ([rest] is null for a stopwatch), and while a set is held: a buzz then
+/// would read as its target.
+DateTime? restOverAt({
+  required bool inProgress,
+  required DateTime? lastSetAt,
+  required Duration? rest,
+  required bool holding,
+}) => !inProgress || holding || lastSetAt == null || rest == null
+    ? null
+    : lastSetAt.add(rest);
+
 /// "2:00", "0:45", "10:00"; "1:02:13" past an hour.
 String restLabel(int seconds) {
   final total = seconds < 0 ? 0 : seconds;

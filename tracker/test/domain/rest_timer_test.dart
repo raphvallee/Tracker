@@ -23,6 +23,26 @@ void main() {
     });
   });
 
+  test('a rest is over once, and only for a set that is still resting', () {
+    final set = DateTime(2026, 11, 9, 18);
+    DateTime? over({
+      bool inProgress = true,
+      bool logged = true,
+      Duration? rest = const Duration(minutes: 2),
+      bool holding = false,
+    }) => restOverAt(
+      inProgress: inProgress,
+      lastSetAt: logged ? set : null,
+      rest: rest,
+      holding: holding,
+    );
+    expect(over(), DateTime(2026, 11, 9, 18, 2));
+    expect(over(inProgress: false), isNull, reason: 'saved or discarded');
+    expect(over(logged: false), isNull, reason: 'the set was deleted');
+    expect(over(rest: null), isNull, reason: 'the stopwatch');
+    expect(over(holding: true), isNull, reason: 'the next set has begun');
+  });
+
   test('a rest of 0 or none follows the default', () {
     expect(ownRest(null), isNull);
     expect(ownRest(0), isNull);
