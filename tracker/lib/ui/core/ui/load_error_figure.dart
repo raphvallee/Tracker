@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 
 /// The barbell of a `LoadError`: it goes up and slows while [attempt] runs,
 /// then is dropped as [failure] does, and a plate comes off. Two thirds as
@@ -30,7 +31,7 @@ class LoadErrorFigure extends StatelessWidget {
           failure: failure,
           ink: colors.foreground,
           faint: Color.alphaBlend(
-            colors.mutedForeground.withValues(alpha: 0.35),
+            colors.tint(colors.mutedForeground, 0.35),
             colors.card,
           ),
         ),

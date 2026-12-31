@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 
 /// The two accents layered on the neutral Forui theme, each with one job:
 /// blue marks a live workout, the actions that start one and the selected
@@ -56,9 +57,39 @@ class TrackerAccents {
     draftLine: Color(0xFF6B4E16),
   );
 
-  static TrackerAccents of(BuildContext context) =>
-      forBrightness(context.theme.colors.brightness);
+  /// [_light] and [_dark] while the phone asks for more contrast.
+  static const _lightContrast = TrackerAccents._(
+    live: Color(0xFF153CA8),
+    liveForeground: Color(0xFFFFFFFF),
+    liveSoft: Color(0xFFC9D8FB),
+    draft: Color(0xFFA85B00),
+    draftSoft: Color(0xFFFDE68A),
+    draftInk: Color(0xFF6B2D08),
+    draftLine: Color(0xFFA85B00),
+  );
 
-  static TrackerAccents forBrightness(Brightness brightness) =>
-      brightness == Brightness.dark ? _dark : _light;
+  static const _darkContrast = TrackerAccents._(
+    live: Color(0xFFA3BCFF),
+    liveForeground: Color(0xFF000000),
+    liveSoft: Color(0xFF24407F),
+    draft: Color(0xFFFBBF24),
+    draftSoft: Color(0xFF5C4210),
+    draftInk: Color(0xFFFDE68A),
+    draftLine: Color(0xFFFBBF24),
+  );
+
+  static TrackerAccents of(BuildContext context) {
+    final colors = context.theme.colors;
+    return forBrightness(colors.brightness, highContrast: colors.highContrast);
+  }
+
+  static TrackerAccents forBrightness(
+    Brightness brightness, {
+    bool highContrast = false,
+  }) => switch ((brightness, highContrast)) {
+    (Brightness.light, false) => _light,
+    (Brightness.light, true) => _lightContrast,
+    (Brightness.dark, false) => _dark,
+    (Brightness.dark, true) => _darkContrast,
+  };
 }

@@ -185,7 +185,10 @@ Future<TrackerRepository> _openRepository() async =>
 /// which its frames would otherwise do: together that takes longer than all the
 /// rest of them.
 void warmUpLaunch() {
-  final text = AppThemes.platform.light.typography.body.md;
+  final text = AppThemes.platform(
+    highContrast:
+        PlatformDispatcher.instance.accessibilityFeatures.highContrast,
+  ).light.typography.body.md;
   const icon = FLucideIcons.house;
   for (final (text, style) in [
     ('Feed', text),
@@ -248,7 +251,7 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final themes = AppThemes.platform;
+    final themes = AppThemes.platformOf(context);
     final theme = context.select<SettingsCubit, AppTheme>(
       (cubit) => cubit.state.theme,
     );
@@ -297,7 +300,7 @@ class MyApp extends StatelessWidget {
           builder: (context, child) => GestureDetector(
             onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
             child: LookFade(
-              look: Theme.brightnessOf(context),
+              look: themes.of(Theme.brightnessOf(context)),
               child: FBasicTheme(
                 data: themes.of(Theme.brightnessOf(context)),
                 child: TestModeBanner(
@@ -340,12 +343,13 @@ class StartupError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    theme: AppThemes.platform.materialLight,
-    darkTheme: AppThemes.platform.materialDark,
+    theme: AppThemes.platformOf(context).materialLight,
+    darkTheme: AppThemes.platformOf(context).materialDark,
     debugShowCheckedModeBanner: false,
     home: Builder(
       builder: (context) {
-        final theme = AppThemes.platform.of(Theme.brightnessOf(context));
+        final theme = AppThemes.platformOf(context)
+            .of(Theme.brightnessOf(context));
         return FTheme(
           data: theme,
           child: full

@@ -7,13 +7,15 @@ import 'package:tracker/domain/models/date_time_format.dart';
 import 'package:tracker/domain/models/graph_config.dart';
 import 'package:tracker/domain/models/weight_unit.dart';
 import 'package:tracker/domain/services/graph_series.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
+import 'package:tracker/ui/core/ui/drawn_text.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 
-/// The shade behind a training block's part of a chart drawn in [ink].
-Color graphBlockShade(Color ink) => ink.withValues(alpha: 0.08);
+/// The shade behind a training block's part of a chart.
+Color graphBlockShade(FColors colors) => colors.tint(colors.foreground, 0.08);
 
 /// The dashed line charts compare against, and its key beside them.
 void paintDashedLine(
@@ -196,11 +198,14 @@ class _GraphChartState extends State<GraphChart>
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final tickStyle = theme.typography.body.xs.copyWith(
-      fontSize: 11,
-      height: 1,
-      color: theme.colors.mutedForeground,
-      fontFeatures: const [ui.FontFeature.tabularFigures()],
+    final tickStyle = drawnTextStyle(
+      context,
+      theme.typography.body.xs.copyWith(
+        fontSize: 11,
+        height: 1,
+        color: theme.colors.mutedForeground,
+        fontFeatures: const [ui.FontFeature.tabularFigures()],
+      ),
     );
     final textScaler = MediaQuery.textScalerOf(context);
     final dates = dateFormatOf(context);
@@ -241,6 +246,7 @@ class _GraphChartState extends State<GraphChart>
           surface: widget.surface ?? theme.colors.background,
           grid: theme.colors.border,
           muted: theme.colors.mutedForeground,
+          colors: theme.colors,
         ),
       ),
     );
@@ -943,6 +949,7 @@ class _GraphPainter extends CustomPainter {
     required this.surface,
     required this.grid,
     required this.muted,
+    required this.colors,
   }) : super(repaint: motion);
 
   final _Plan plan;
@@ -956,6 +963,9 @@ class _GraphPainter extends CustomPainter {
   final Color surface;
   final Color grid;
   final Color muted;
+
+  /// For the tints.
+  final FColors colors;
 
   /// Each series laid out once per size, not once per frame of a move.
   final Map<GraphSeries, _Layout> _layouts = {};
@@ -1035,7 +1045,7 @@ class _GraphPainter extends CustomPainter {
     final left = view.x(
       period == null ? start : graphPeriodStart(start, period),
     );
-    final shade = graphBlockShade(ink);
+    final shade = graphBlockShade(colors);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTRB(
@@ -1350,13 +1360,13 @@ class _GraphPainter extends CustomPainter {
     path.lineTo(view.xEnd, view.y(best));
     pieces.add((path, alpha));
 
-    final faint = dim ? 0.14 : (compact ? 0.25 : 0.22);
+    final faint = colors.tint(ink, dim ? 0.14 : (compact ? 0.25 : 0.22));
     for (var i = 0; i < sessions.length; i++) {
       if (sessions[i].isRecord || shown[i] <= 0) continue;
       canvas.drawCircle(
         Offset(xs[i], view.y(show(sessions[i].value))),
         compact ? 1.6 : 2.4,
-        Paint()..color = ink.withValues(alpha: faint * shown[i]),
+        Paint()..color = faint.withValues(alpha: faint.a * shown[i]),
       );
     }
     canvas.save();
@@ -1448,5 +1458,6 @@ class _GraphPainter extends CustomPainter {
       old.ink != ink ||
       old.surface != surface ||
       old.grid != grid ||
-      old.muted != muted;
+      old.muted != muted ||
+      old.colors != colors;
 }

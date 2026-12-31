@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:tracker/domain/models/split_draft.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/dashed_outline.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
@@ -444,7 +445,7 @@ class _SetGridState extends State<SetGrid> with TickerProviderStateMixin {
               // Held, the place it would land in.
               decoration: BoxDecoration(
                 color: held
-                    ? context.theme.colors.muted.withValues(alpha: 0.5)
+                    ? context.theme.colors.tint(context.theme.colors.muted, 0.5)
                     : null,
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -575,7 +576,7 @@ class _SetTile extends StatelessWidget {
         color: changed
             ? accents.draftSoft
             : warmup
-            ? theme.colors.muted.withValues(alpha: 0.4)
+            ? theme.colors.tint(theme.colors.muted, 0.4)
             : theme.colors.muted,
         borderRadius: BorderRadius.circular(8),
       ),

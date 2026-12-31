@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
@@ -187,7 +188,7 @@ class _SegmentedControlState<T> extends State<SegmentedControl<T>> {
                         // of the track in dark mode (the page's black would sink).
                         color: theme.colors.brightness == Brightness.dark
                             ? Color.alphaBlend(
-                                theme.colors.foreground.withValues(alpha: 0.1),
+                                theme.colors.tint(theme.colors.foreground, 0.1),
                                 theme.colors.muted,
                               )
                             : theme.colors.background,

@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:forui/forui.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
@@ -162,7 +164,7 @@ class _TabGlowState extends State<TabGlow> with SingleTickerProviderStateMixin {
           child: CustomPaint(
             painter: _GlowPainter(
               motion: _motion,
-              color: live,
+              color: context.theme.colors.tint(live, 0.15),
               length: widget.length,
               raised: widget.raised,
             ),
@@ -453,7 +455,7 @@ class _GlowPainter extends CustomPainter {
         motion.rect(size, length, raised),
         const Radius.circular(15),
       ),
-      Paint()..color = color.withValues(alpha: 0.15 * motion.opacity),
+      Paint()..color = color.withValues(alpha: color.a * motion.opacity),
     );
   }
 

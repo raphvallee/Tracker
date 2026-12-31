@@ -22,6 +22,7 @@ import 'package:tracker/ui/core/ui/animated_reveal.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
+import 'package:tracker/ui/core/ui/drawn_text.dart';
 import 'package:tracker/ui/core/ui/kept_parts.dart';
 import 'package:tracker/ui/core/ui/load_error.dart';
 import 'package:tracker/ui/core/ui/max_width.dart';
@@ -1108,7 +1109,10 @@ class _Metrics {
         math.min(MediaQuery.sizeOf(context).width, MaxWidth.defaultMaxWidth) -
         32;
     final dividerText = TextPainter(
-      text: TextSpan(text: divider, style: _dividerStyle(theme)),
+      text: TextSpan(
+        text: divider,
+        style: drawnTextStyle(context, _dividerStyle(theme)),
+      ),
       textDirection: Directionality.of(context),
       textScaler: scaler,
     )..layout(maxWidth: math.max(1, listWidth - 2 - _dividerRule));

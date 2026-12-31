@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tracker/domain/models/rest_clock.dart';
 import 'package:tracker/domain/services/rest_timer.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/haptics.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 import 'package:tracker/ui/settings/view_models/settings_cubit.dart';
@@ -174,7 +175,7 @@ class _RestTimeState extends State<RestTime> {
         border: Border.all(
           color: done
               ? theme.colors.foreground
-              : accents.live.withValues(alpha: 0.28),
+              : theme.colors.tint(accents.live, 0.28),
           width: done ? 1.5 : 1,
         ),
       ),

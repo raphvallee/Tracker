@@ -8,6 +8,7 @@ import 'package:tracker/domain/models/workout_split.dart';
 import 'package:tracker/domain/services/exercise_machines.dart';
 import 'package:tracker/domain/services/split_diff.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/app_button.dart';
 import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
@@ -226,7 +227,7 @@ FItem _changeItem(BuildContext context, SplitChange change) {
     ),
     SplitChangeKind.removed => (
       FLucideIcons.minus,
-      removed.withValues(alpha: 0.12),
+      colors.tint(removed, 0.12),
       removed,
     ),
     SplitChangeKind.changed => (

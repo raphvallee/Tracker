@@ -1,17 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/themes/material_theme_bridge.dart';
-
-/// Forui's neutral colors. In light mode its grey for quiet text and its red
-/// have too little contrast on anything but white, where text this small needs
-/// 4.5:1. The grey had 4.35:1 on the muted fill and 4.16:1 on the blue one, the
-/// red 3.99:1 on its own tint, which is what a delete button is.
-final _lightColors = FColors.neutralLight.copyWith(
-  mutedForeground: const Color(0xFF666666),
-  destructive: const Color(0xFFCC0009),
-  error: const Color(0xFFCC0009),
-);
 
 /// The app's light and dark look: Forui's theme and the Material one made from
 /// it. Made once: making them takes longer than a frame has.
@@ -20,28 +11,48 @@ class AppThemes {
     : materialLight = light.toCustomMaterialTheme(),
       materialDark = dark.toCustomMaterialTheme();
 
-  factory AppThemes._made({required bool touch}) => AppThemes._(
-    _theme(_lightColors, touch: touch),
-    _theme(FColors.neutralDark, touch: touch),
-  );
-
   final FThemeData light;
   final FThemeData dark;
   final ThemeData materialLight;
   final ThemeData materialDark;
 
-  static final _touch = AppThemes._made(touch: true);
-  static final _desktop = AppThemes._made(touch: false);
+  static AppThemes _normal({required bool touch}) => AppThemes._(
+    _theme(lightColors, touch: touch),
+    _theme(darkColors, touch: touch),
+  );
 
-  /// The ones of this platform.
-  static AppThemes get platform =>
-      const <TargetPlatform>{
-        .android,
-        .iOS,
-        .fuchsia,
-      }.contains(defaultTargetPlatform)
-      ? _touch
-      : _desktop;
+  static AppThemes _contrast({required bool touch}) => AppThemes._(
+    _theme(lightContrastColors, touch: touch),
+    _theme(darkContrastColors, touch: touch),
+  );
+
+  // Each is only made when it is asked for.
+  static final _touch = _normal(touch: true);
+  static final _desktop = _normal(touch: false);
+  static final _touchContrast = _contrast(touch: true);
+  static final _desktopContrast = _contrast(touch: false);
+
+  /// The ones of this platform. [highContrast] is the phone's own setting
+  /// (Increase Contrast on iOS, contrast on Android), which has no copy in the
+  /// app.
+  static AppThemes platform({required bool highContrast}) {
+    final touch = const <TargetPlatform>{
+      .android,
+      .iOS,
+      .fuchsia,
+    }.contains(defaultTargetPlatform);
+    return switch ((touch, highContrast)) {
+      (true, false) => _touch,
+      (true, true) => _touchContrast,
+      (false, false) => _desktop,
+      (false, true) => _desktopContrast,
+    };
+  }
+
+  /// [platform], with the setting as it is now: [context] builds again when it
+  /// changes.
+  static AppThemes platformOf(BuildContext context) =>
+      platform(highContrast: MediaQuery.highContrastOf(context));
 
   static FThemeData _theme(FColors colors, {required bool touch}) {
     final typography = FTypography.inherit(colors: colors, touch: touch);

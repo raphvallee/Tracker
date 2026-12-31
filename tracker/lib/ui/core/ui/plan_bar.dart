@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
 
 /// One exercise on the [PlanBar].
@@ -56,7 +57,7 @@ class PlanBar extends StatelessWidget {
   /// than the muted fill: before a workout the whole bar is empty, and its
   /// shape is the point.
   static Color track(FColors colors, double strength) => Color.alphaBlend(
-    colors.mutedForeground.withValues(alpha: strength),
+    colors.tint(colors.mutedForeground, strength),
     colors.muted,
   );
 

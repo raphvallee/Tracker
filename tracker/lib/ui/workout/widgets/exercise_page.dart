@@ -33,6 +33,7 @@ import 'package:tracker/ui/core/ui/confirm_sheet.dart';
 import 'package:tracker/ui/core/ui/custom_app_bar.dart';
 import 'package:tracker/ui/core/ui/custom_route.dart';
 import 'package:tracker/ui/core/ui/decimal_input_formatter.dart';
+import 'package:tracker/ui/core/ui/drawn_text.dart';
 import 'package:tracker/ui/core/ui/effort_format.dart';
 import 'package:tracker/ui/core/ui/effort_sheet.dart';
 import 'package:tracker/ui/core/ui/effort_strip.dart';
@@ -3879,7 +3880,7 @@ class _ExerciseBodyState extends State<_ExerciseBody> {
     TextScaler? scaler,
   ]) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: style),
+      text: TextSpan(text: text, style: drawnTextStyle(context, style)),
       textDirection: Directionality.of(context),
       textScaler: scaler ?? MediaQuery.textScalerOf(context),
       maxLines: 1,

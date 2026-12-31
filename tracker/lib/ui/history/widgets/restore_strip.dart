@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tracker/ui/core/themes/accents.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 import 'package:tracker/ui/core/ui/date_format.dart';
 import 'package:tracker/ui/core/ui/relative_dates.dart';
 import 'package:tracker/ui/core/ui/motion.dart';
@@ -38,7 +39,7 @@ class RestoreStrip extends StatelessWidget {
       decoration: BoxDecoration(
         color: accents.liveSoft,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: accents.live.withValues(alpha: 0.5)),
+        border: Border.all(color: theme.colors.tint(accents.live, 0.5)),
       ),
       child: Row(
         children: <Widget>[

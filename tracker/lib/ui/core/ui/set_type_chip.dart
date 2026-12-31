@@ -1,5 +1,6 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tracker/ui/core/themes/app_colors.dart';
 
 class SetTypeChip extends StatelessWidget {
   const SetTypeChip({super.key, required this.isWarmup});
@@ -19,7 +20,7 @@ class SetTypeChip extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: isWarmup ? fill : fill.withValues(alpha: 0.15),
+        color: isWarmup ? fill : theme.colors.tint(fill, 0.15),
       ),
       child: Text(
         isWarmup ? 'W' : 'S',

@@ -283,15 +283,22 @@ class LifterFigure extends StatelessWidget {
   @override
   Widget build(BuildContext context) => RepaintBoundary(
     child: ClipRect(
-      child: CustomPaint(size: Size.infinite, painter: _LifterPainter(this)),
+      child: CustomPaint(
+        size: Size.infinite,
+        painter: _LifterPainter(this, bold: MediaQuery.boldTextOf(context)),
+      ),
     ),
   );
 }
 
 class _LifterPainter extends CustomPainter {
-  _LifterPainter(this.figure) : super(repaint: figure.motion);
+  _LifterPainter(this.figure, {required this.bold})
+    : super(repaint: figure.motion);
 
   final LifterFigure figure;
+
+  /// The phone asks for bold text.
+  final bool bold;
 
   static const double _floor = 238;
   static const double _barHalf = 165;
@@ -519,6 +526,7 @@ class _LifterPainter extends CustomPainter {
         text: text,
         style: style.copyWith(
           height: 1,
+          fontWeight: bold ? FontWeight.bold : null,
           color: _faded(color ?? figure.ink, opacity),
         ),
       ),
@@ -541,5 +549,6 @@ class _LifterPainter extends CustomPainter {
       old.figure.numbers != figure.numbers ||
       old.figure.ink != figure.ink ||
       old.figure.accent != figure.accent ||
-      old.figure.text != figure.text;
+      old.figure.text != figure.text ||
+      old.bold != bold;
 }
