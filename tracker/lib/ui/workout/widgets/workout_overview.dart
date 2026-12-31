@@ -357,7 +357,8 @@ class _Header extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: theme.typography.body.xl.copyWith(
                           fontWeight: FontWeight.w600,
-                          height: 1.15,
+                          // Two lines of it stand closer.
+                          height: tight ? 1.15 : null,
                         ),
                       ),
                     ),
