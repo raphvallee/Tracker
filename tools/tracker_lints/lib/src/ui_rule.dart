@@ -18,6 +18,9 @@ abstract class UiRule extends AnalysisRule {
   @override
   final LintCode diagnosticCode;
 
+  /// What stands before the rule's name in a report and in an ignore comment.
+  String get group => 'tracker_lints';
+
   /// Where the rule looks.
   final String folder;
 
@@ -73,3 +76,59 @@ String? shownText(Expression node) => switch (node) {
   ].join(),
   _ => null,
 };
+
+/// The call that [node] words, and by which argument: looks through a Text and
+/// through the branches of a condition. Null when it is not a named argument
+/// of a call.
+({
+  String? widget,
+  String? constructor,
+  String argument,
+  ArgumentList arguments,
+})?
+wordedArgument(StringLiteral node) {
+  AstNode child = node;
+  var parent = node.parent;
+  while (true) {
+    if (parent is ParenthesizedExpression ||
+        parent is ConditionalExpression && parent.condition != child ||
+        parent is SwitchExpressionCase && parent.expression == child ||
+        parent is SwitchExpression && parent.expression != child) {
+      child = parent!;
+      parent = child.parent;
+    } else if (parent is ArgumentList && calledBy(parent).name == 'Text') {
+      child = parent.parent!;
+      parent = child.parent;
+    } else {
+      break;
+    }
+  }
+  if (parent is! NamedArgument) return null;
+  final arguments = parent.parent;
+  if (arguments is! ArgumentList) return null;
+  final (:name, :constructor) = calledBy(arguments);
+  return (
+    widget: name,
+    constructor: constructor,
+    argument: parent.name.lexeme,
+    arguments: arguments,
+  );
+}
+
+/// The class and the constructor, or the function, that [arguments] go to.
+({String? name, String? constructor}) calledBy(ArgumentList arguments) =>
+    switch (arguments.parent) {
+      InstanceCreationExpression(:final constructorName) => (
+        name: constructorName.type.name.lexeme,
+        constructor: constructorName.name?.name,
+      ),
+      DotShorthandConstructorInvocation(:final constructorName) => (
+        name: constructorName.element?.enclosingElement?.name,
+        constructor: constructorName.name,
+      ),
+      MethodInvocation(:final methodName) => (
+        name: methodName.name,
+        constructor: null,
+      ),
+      _ => (name: null, constructor: null),
+    };

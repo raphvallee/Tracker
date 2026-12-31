@@ -1,10 +1,12 @@
 #Checks a change: the analyzer, the app's own rules (tools/tracker_lints) and
-#the tests it touches, side by side. Prints only what is wrong.
+#the tests it touches, side by side. Prints only what is wrong, and what
+#tools/tracker_lints/hig.yaml only warns about in the files you changed.
 #
 #Usage:
 #  pwsh ./check.ps1                          tests that changed or import what changed
 #  pwsh ./check.ps1 test/domain test/ui/workout/workout_cubit_test.dart
 #  pwsh ./check.ps1 -NoTests
+#  pwsh ./check.ps1 -AllWarnings             the warnings of every file
 #
 #Test paths are relative to tracker/. Exit code 0 means all of it is clean.
 #Requires -Version 7
@@ -14,6 +16,9 @@ param(
 
     # The analyzer and the rules only.
     [switch]$NoTests,
+
+    # Not only those in the files that changed.
+    [switch]$AllWarnings,
 
     # What "changed" is measured from, besides what is not committed yet.
     [string]$Base = 'origin/main'
@@ -47,7 +52,7 @@ function Get-TouchedTests {
 }
 
 # The rules, compiled once for each version of them and of Dart, and shared by
-# every worktree.
+# every worktree. It reads hig.yaml each time it runs, so that is no part of this.
 function Get-RulesProgram {
     $sources = Get-ChildItem -LiteralPath $lints -Recurse -File -Include *.dart, pubspec.* |
         Where-Object FullName -NotMatch '[\\/](\.dart_tool|test)[\\/]' | Sort-Object FullName
@@ -99,14 +104,28 @@ if ($Tests -and -not $NoTests) {
     }
 }
 
+$changedFiles = @(Get-ChangedFiles)
+# Warnings in files that did not change are only counted.
+function Write-Findings($name, $lines) {
+    # A test that checks the pages prints all of its own.
+    $hidden = $AllWarnings -or $name -ne 'rules' ? @() :
+        @($lines | Where-Object { $_ -match ' warn hig_lints/' -and ($_ -split ':')[0] -notin $changedFiles })
+    $lines | Where-Object { $_ -notin $hidden } | Write-Host
+    if ($hidden) { Write-Host "        $($hidden.Count) warnings in files you did not change: -AllWarnings" }
+}
+
 $failed = @()
 foreach ($name in $jobs.Keys) {
     $output = @(Receive-Job $jobs[$name] -Wait -AutoRemoveJob)
     $what = $name -eq 'test' ? "test ($($Tests.Count) paths)" : $name
-    if ($output[-1] -eq 'exit 0') { Write-Host "ok      $what"; continue }
+    if ($output[-1] -eq 'exit 0') {
+        Write-Host "ok      $what"
+        Write-Findings $name @($output -match ' warn hig_lints/')
+        continue
+    }
     $failed += $name
     Write-Host "FAILED  $what"
-    $output | Select-Object -SkipLast 1 | Write-Host
+    Write-Findings $name @($output | Select-Object -SkipLast 1)
 }
 if (-not $NoTests -and -not $Tests) { Write-Host 'no test imports what changed' }
 exit ($failed ? 1 : 0)

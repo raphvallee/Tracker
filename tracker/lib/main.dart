@@ -399,6 +399,7 @@ class _ErrorFallback extends StatelessWidget {
       // Above the app there is none, and the text would throw in turn.
       textDirection: TextDirection.ltr,
       child: ColoredBox(
+        // ignore: hig_lints/hardcoded_color, no theme reaches this page.
         color: Color(0xFF1B1B1F),
         child: Center(child: Text('Something went wrong.')),
       ),
