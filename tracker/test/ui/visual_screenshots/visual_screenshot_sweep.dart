@@ -85,20 +85,24 @@ import '../../../testing/test_helpers.dart';
 /// Runs the whole capture sweep at one window size. Called by one
 /// `visual_screenshots_<size>_test.dart` per size - never register several
 /// sizes in one file.
+///
+/// Takes a picture of every page, or shows it to [checks] instead.
 Future<void> captureScreensAt(
   WidgetTester tester,
   String label,
   double width,
-  double height,
-) async {
+  double height, {
+  TargetPlatform platform = TargetPlatform.windows,
+  ScreenshotRecorder? checks,
+}) async {
   await tester.runAsync(loadTestFonts);
-  debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+  debugDefaultTargetPlatformOverride = platform;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
-  final recorder = ScreenshotRecorder(tester);
+  final recorder = checks ?? ScreenshotRecorder(tester);
   recorder.beginRun(
     sizeLabel: label,
     width: width.toInt(),

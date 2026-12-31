@@ -1,0 +1,35 @@
+# How much it matters when the app breaks a rule from Apple's Human Interface
+# Guidelines:
+#
+#   error  fails check.ps1 and CI
+#   warn   is printed, and passes
+#   off    does not run
+#
+# A rule skips what it cannot tell. One that has to guess what the code means
+# does not belong here.
+#
+# Read on every run: a change needs no compile. Every rule has a line. For one
+# place where a rule does not apply, write this above it, with the reason:
+#
+#   // ignore: hig_lints/<rule>, why it does not apply here
+
+# Read from the code.
+button_punctuation: error
+hardcoded_color: warn
+ignores_reduced_motion: error
+light_font_weight: error
+long_title: warn
+small_text: warn
+too_many_segments: error
+too_many_tabs: error
+unclear_wording: warn
+vague_button: warn
+vanishing_action: warn
+
+# Read from the drawn pages: test/ui/hig_pages_test.dart. The sample data counts
+# back from today, so which days and names a page shows changes with the date.
+rendered_contrast: warn
+rendered_overflow: warn
+rendered_small_text: warn
+rendered_tap_target: warn
+rendered_unnamed_control: warn
