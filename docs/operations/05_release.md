@@ -260,8 +260,6 @@ image by its local path, `./upload/<file>`; the upload below replaces it. Put
 the UI section near the top, before the PR list.
 
 ```markdown
-# Tracker v0.0.4
-
 ## UI changes
 
 ### Settings page
