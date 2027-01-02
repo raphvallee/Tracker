@@ -72,6 +72,7 @@ FakeViewPadding? _phonePadding(
   required bool largeText,
 }) => switch (size) {
   Size(width: 440, height: 956) => const FakeViewPadding(top: 62, bottom: 34),
+  Size(width: 402, height: 874) => const FakeViewPadding(top: 62, bottom: 34),
   Size(width: 393, height: 852) => const FakeViewPadding(top: 59, bottom: 34),
   Size(width: 375, height: 667) when largeText => const FakeViewPadding(
     top: 20,

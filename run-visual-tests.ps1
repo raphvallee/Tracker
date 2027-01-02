@@ -9,8 +9,9 @@
 #size with Bold Text; the other sizes are manual.
 #-Size runs just one size (about a quarter of the time) - enough when only
 #that viewport matters. For one page, capture.ps1 is faster still.
-#-Size 440x956 is an iPhone Pro Max and 393x852 an iPhone 14 Pro, each with
-#its safe areas, and they run only when named. -TextScale and -Bold set the
+#-Size 440x956 is an iPhone Pro Max, 402x874 an iPhone 18 Pro (release images)
+#and 393x852 an iPhone 14 Pro, each with its safe areas, and they run only when
+#named. -TextScale and -Bold set the
 #phone's text size and Bold Text, to see the app as somebody with large text
 #does. With -TextScale, 375x667 is drawn as an iPhone SE, the tightest case:
 #  pwsh ./run-visual-tests.ps1 -Size 375x667 -TextScale 2 -Bold
@@ -23,7 +24,7 @@ param(
     [switch]$NoClean,
 
     # Run one size only instead of all four. Empty means all four.
-    [ValidateSet('', '375x667', '320x568', '800x600', '1280x720', '440x956', '393x852')][string]$Size = '',
+    [ValidateSet('', '375x667', '320x568', '800x600', '1280x720', '440x956', '402x874', '393x852')][string]$Size = '',
 
     # The phone's text size setting: 2 is 200%. Empty leaves text as it is.
     [string]$TextScale = '',
@@ -50,7 +51,7 @@ try {
     if ($Size) {
         fvm flutter test test/ui/visual_screenshots/visual_screenshots_${Size}_test.dart
     } else {
-        # The four everyday sizes. A phone's size (440x956, 393x852) runs only
+        # The four everyday sizes. A phone's size (440x956, 402x874, 393x852) runs only
         # when -Size asks for it: nobody waits for it otherwise.
         $all = '375x667', '320x568', '800x600', '1280x720' |
             ForEach-Object { "test/ui/visual_screenshots/visual_screenshots_${_}_test.dart" }
