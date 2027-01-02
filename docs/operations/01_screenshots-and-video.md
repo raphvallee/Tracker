@@ -241,7 +241,7 @@ add the missing file with `gh pr edit`.
 
 Open the pull request and check that every image shows and every video
 plays. For release before/after sets, [Releases](./05_release.md) has the
-worktree commands, viewport choice and asset workflow; one-off release
+worktree commands, viewport choice and image upload; one-off release
 stills can use `-Ref <previous-tag>` as above.
 
 ---

@@ -20,13 +20,16 @@ scan releases over time and pinpoint when a visual change happened.
    pair and says `No visual change`.
 5. If no UI changed, write `No user-facing UI changes in this release.` Do not
    leave the section ambiguous.
-6. Create the release as a draft, upload every PNG as a release asset, update
-   the notes, push the tag, wait for the `Release` workflow to attach the three
-   builds, then publish. Never publish before that: publishing creates a
-   missing tag, so the release would be public before its builds exist, and
-   would stay so if they fail. With immutable releases, assets cannot be added
-   after publishing at all.
-7. Verify every image URL after publishing.
+6. Images are GitHub attachments, the same as an image pasted in the release
+   editor on the website. Never upload one as a release asset: the assets of a
+   release are what people download, and hold the three builds only.
+7. Create the release as a draft, upload the images, update the notes, push the
+   tag, wait for the `Release` workflow to attach the three builds, then
+   publish. Never publish before that: publishing creates a missing tag, so the
+   release would be public before its builds exist, and would stay so if they
+   fail. With immutable releases, assets cannot be added after publishing at
+   all.
+8. Verify every image URL after publishing.
 
 ## Bump the version first
 
@@ -213,8 +216,8 @@ Inspect the PNGs with the image reader. Use the same label and size in
 `$stage\before`. If the label did not exist in the previous release, there is
 no before image: that is a new page.
 
-Rename the chosen files to stable, URL-safe names before uploading. The sweep
-file name starts with an index that changes between runs; release URLs must not.
+Give the chosen files readable names. The sweep file name starts with an index
+that changes between runs, and the notes refer to each image by its file name.
 
 ```powershell
 function Get-Slug([string]$text) {
@@ -231,16 +234,10 @@ Copy-Item $after.FullName "$stage\upload\after-$slug-800x600.png"
 For one-off interaction states, use `capture.ps1 -Ref` from
 [Screenshots and video](./01_screenshots-and-video.md), which captures both versions the same way.
 
-Do not commit the PNGs. `tracker/build/` is gitignored; the images belong in
-the release assets.
+Do not commit the PNGs. `tracker/build/` is gitignored; the images go to
+GitHub's attachment storage in the next step.
 
-## 4. Upload the images and write the release body
-
-`gh` has no `--attach` for releases. This is confirmed: the `--attach` flag
-added in gh 2.99 covers issues, pull requests and comments, not
-`gh release create` or `gh release edit`. For releases, upload the PNGs as
-release assets and reference their public URLs in the Markdown body. This
-works for draft releases too, which is what you want before publishing.
+## 4. Write the release body and upload the images
 
 Create the draft if it does not exist yet:
 
@@ -251,22 +248,9 @@ gh release create $tag --draft --title "Tracker $tag" --notes ""
 This does not create the tag, so it starts no build. The tag pushed below
 decides which commit is released.
 
-Upload every before and after PNG. Use `--clobber` when re-running a draft:
-
-```powershell
-$images = Get-ChildItem "$stage\upload\*.png" | ForEach-Object FullName
-gh release upload $tag $images --clobber
-```
-
-Build the asset base URL:
-
-```powershell
-$repo = gh repo view --json nameWithOwner -q .nameWithOwner
-$assets = "https://github.com/$repo/releases/download/$tag"
-```
-
-Each image URL is `$assets/<file>`. Write the release notes with this shape.
-Put the UI section near the top, before the PR list.
+Write the notes as `$stage\release-notes.md` with this shape. Refer to each
+image by its local path, `./upload/<file>`; the upload below replaces it. Put
+the UI section near the top, before the PR list.
 
 ```markdown
 # Tracker v0.0.4
@@ -279,7 +263,7 @@ Changed in [#97](https://github.com/raphvallee/Tracker/pull/97).
 
 | Before (800x600) | After (800x600) |
 | --- | --- |
-| ![Settings page before](https://github.com/raphvallee/Tracker/releases/download/v0.0.4/before-settings-page-800x600.png) | ![Settings page after](https://github.com/raphvallee/Tracker/releases/download/v0.0.4/after-settings-page-800x600.png) |
+| ![Settings page before](./upload/before-settings-page-800x600.png) | ![Settings page after](./upload/after-settings-page-800x600.png) |
 
 ### New page
 
@@ -287,7 +271,7 @@ New in this release.
 
 | Before (800x600) | After (800x600) |
 | --- | --- |
-| Not present | ![New page after](https://github.com/raphvallee/Tracker/releases/download/v0.0.4/after-new-page-800x600.png) |
+| Not present | ![New page after](./upload/after-new-page-800x600.png) |
 
 ## What changed
 
@@ -305,11 +289,47 @@ responsive change, add one row per viewport or one table per viewport.
 If you use `--generate-notes`, fetch the generated body first, prepend the UI
 section, and then edit. Do not let a later edit drop the generated PR list.
 
-Update the draft notes:
+### Upload the images
+
+`gh release` has no `--attach`, unlike issues and pull requests. That flag posts
+each file to an endpoint that `gh api` can call too, and the address it answers
+with works in a release body. This uploads every image the notes name and writes
+a copy of the notes with the real addresses:
 
 ```powershell
-gh release edit $tag --notes-file "$stage\release-notes.md"
+$repoId = gh api "repos/{owner}/{repo}" -q .id
+$notes = Get-Content "$stage\release-notes.md" -Raw
+$map = "$stage\attachments.json"
+$urls = (Test-Path $map) ? (Get-Content $map -Raw | ConvertFrom-Json -AsHashtable) : @{}
+
+$names = [regex]::Matches($notes, '\(\./upload/([^)]+\.png)\)') |
+  ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+$names | Where-Object { -not $urls[$_] } | ForEach-Object -ThrottleLimit 4 -Parallel {
+  $url = gh api --method POST `
+    "https://uploads.github.com/user-attachments/assets?name=$_&content_type=image%2Fpng&repository_id=$using:repoId" `
+    -H "Content-Type: application/octet-stream" --input "$using:stage\upload\$_" -q .url
+  if ($LASTEXITCODE -eq 0 -and $url) { @{ name = $_; url = $url } }
+} | ForEach-Object { $urls[$_.name] = $_.url }
+$urls | ConvertTo-Json | Set-Content $map
+
+$missing = $names | Where-Object { -not $urls[$_] }
+if ($missing) { throw "Not uploaded, run this again: $missing" }
+foreach ($name in $names) { $notes = $notes.Replace("(./upload/$name)", "($($urls[$name]))") }
+Set-Content "$stage\release-notes.uploaded.md" $notes -NoNewline
+gh release edit $tag --notes-file "$stage\release-notes.uploaded.md"
 ```
+
+- `attachments.json` remembers what is uploaded, so a second run only sends what
+  is missing. An attachment cannot be replaced or deleted with `gh`: to change
+  an image, save it under a new name, or remove its line from the map.
+- **Sample data only.** The repository is public, and so is every image, from
+  the moment a release names it. Until then, its address answers 404 to anyone
+  who is not signed in.
+- The endpoint is the one `gh` uses, but GitHub does not document it. If it stops
+  working, attach the images to a comment on the version bump's pull request
+  (`gh pr comment <number> --attach <file>`, 50 files a comment) and use the
+  addresses of that comment. Do not fall back to release assets.
+- GitHub refuses a body over 125,000 characters. Every image costs about 200.
 
 ### Push the tag and wait for the builds
 
@@ -340,8 +360,8 @@ If the run fails, read it with `gh run view $run --log-failed`:
 ### Publish
 
 The draft must hold `tracker-<version>-ios.ipa`,
-`tracker-<version>-android.apk`, `tracker-<version>-windows-x64.zip` and every
-image:
+`tracker-<version>-android.apk` and `tracker-<version>-windows-x64.zip`, and
+nothing else:
 
 ```powershell
 gh release view $tag --json assets -q '.assets[].name'
@@ -353,48 +373,44 @@ The tag already exists, so publishing starts no second run.
 ### Verify
 
 ```powershell
-gh release view $tag --json isDraft,body,assets `
-  -q '{draft: .isDraft, assets: [.assets[].name]}'
-gh release view $tag --json assets -q '.assets[] | [.name, .url] | @tsv'
+gh release view $tag --json isDraft,assets -q '{draft: .isDraft, assets: [.assets[].name]}'
+
+# Every image, as somebody who is not signed in. No output means all of them load.
+$body = gh release view $tag --json body -q .body | Out-String
+if ($body.Contains('./upload/')) { 'The notes still have local paths' }
+[regex]::Matches($body, 'https://github\.com/user-attachments/assets/[0-9a-f-]+').Value |
+  Sort-Object -Unique | ForEach-Object -ThrottleLimit 8 -Parallel {
+    $code = curl.exe -sL -o NUL -w '%{http_code}' $_
+    if ($code -ne '200') { "$code $_" }
+  }
+
 gh release view $tag --web
 ```
 
-Check each image renders, each table is side by side, and every URL points at
-an asset that exists. Draft release assets require authentication, so a draft
-preview may show broken images for anonymous viewers. Verify again after
-publishing.
+An image can answer 404 for the first seconds after the notes name it. Look at
+the page too: each table is side by side.
 
 ## 5. `gh` image support summary
 
-| Target | Native inline images | How |
-|---|---|---|
-| Issue, PR, comment | Yes | `gh issue ... --attach`, `gh pr ... --attach`, repeatable, up to 50 files |
-| PR review | Yes (gh 2.107+) | `gh pr review ... --attach` |
-| Release body | No `--attach` | `gh release upload` plus Markdown asset URLs |
-| Draft release | Same as release | Upload assets, push the tag, wait for the builds, then publish |
-
-`--attach` rewrites a Markdown reference such as `![alt](./before.png)` in the
-body to the uploaded URL. Release assets do not rewrite references, so use the
-full `https://github.com/.../releases/download/...` URL.
+| Target | How |
+|---|---|
+| Issue, PR, comment, and PR review (gh 2.107+) | `--attach`, repeatable, up to 50 files. It rewrites a reference such as `![alt](./before.png)` in the body to the uploaded address |
+| Release body, draft or published | No `--attach`. [Upload with `gh api`](#upload-the-images), which ends up in the same storage |
 
 For a pull request, follow
 [Before and after for a pull request](./01_screenshots-and-video.md#before-and-after-for-a-pull-request).
-Its attachments go to GitHub's attachment storage, not into a release.
 
 ## Troubleshooting
 
-- An image 404s: copy the exact `url` from
-  `gh release view "$tag" --json assets -q '.assets[] | [.name, .url] | @tsv'`.
-  Tags with `+` or other characters are URL-encoded there.
-- A draft preview shows broken images: draft release assets require
-  authentication. Publish, then reload the release page.
+- An image answers 404 when you are not signed in: nothing public names it yet,
+  or the notes were saved a moment ago. Wait 15 seconds and try again.
+- The upload answers 404: the token has no write access to the repository.
+- The upload answers 429: too many at once. Wait, then run the block again.
 - The previous tag does not build: use the last tag that builds, note the base
   tag in the release notes, and do not fake the before image.
 - A sweep label is missing: the page may be new or renamed. Find the page class
   in the PR diff, add a `visit()` line to the sweep if it belongs there, and
   capture it from the release commit.
-- `gh release upload` fails because an asset exists: add `--clobber` while the
-  release is still a draft.
 
 ## Checklist
 
@@ -405,8 +421,7 @@ Its attachments go to GitHub's attachment storage, not into a release.
 - [ ] After captured from the release commit, same day and viewport.
 - [ ] One Before/After table per changed page, including new, removed and no-visual-change pages.
 - [ ] No UI changes stated explicitly when true.
-- [ ] PNGs uploaded as release assets before publishing.
-- [ ] Draft body updated with `gh release edit`.
-- [ ] Tag pushed, `Release` run succeeded, all three builds on the draft.
+- [ ] Images uploaded as attachments, draft body updated with their addresses.
+- [ ] Tag pushed, `Release` run succeeded, the three builds the only assets.
 - [ ] Release published.
-- [ ] Every image URL renders and every asset exists.
+- [ ] Every image loads for somebody who is not signed in.
