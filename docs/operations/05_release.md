@@ -13,8 +13,8 @@ scan releases over time and pinpoint when a visual change happened.
    format, empty state, validation message, icon, font or asset that a screen
    shows.
 3. For every changed page, capture the previous release and the release commit
-   at the same viewport, then put the two images side by side in a Markdown
-   table under the page's name.
+   at 402x874, an iPhone 18 Pro, then put the two images side by side in a
+   Markdown table under the page's name.
 4. A new page has `Not present` in the Before cell. A removed page has
    `Removed` in the After cell. A refactor with no visual difference keeps the
    pair and says `No visual change`.
@@ -109,9 +109,8 @@ Then map those files to the screens below.
 ### Screenshots by feature
 
 The sweep is `tracker/test/ui/visual_screenshots/visual_screenshot_sweep.dart`.
-Each label below has one PNG per viewport in `manifest.json`. Capture the
-page-level labels, including the variants in parentheses when the PR touches
-that state.
+Each label below has one PNG in `manifest.json`. Capture the page-level labels,
+including the variants in parentheses when the PR touches that state.
 
 | Feature folder | Capture |
 |---|---|
@@ -148,10 +147,9 @@ caption.
 ## 3. Capture before and after
 
 Use the sweep from [Screenshots and video](./01_screenshots-and-video.md). It renders deterministically without
-a window. The default release viewport is 800x600. Add 320x568 and 1280x720
-when the PR changes responsive layout, text scaling, overflow, or a
-small-screen-only state (CI runs only the 375x667 iPhone SE sweep; the other
-sizes are manual captures).
+a window. Release images have one size, 402x874 (iPhone 18 Pro). Do not run the
+other sizes for a release: a layout at another size is the job of the pull
+request that changes it.
 
 Set up a staging directory (it is gitignored under `tracker/build/`):
 
@@ -167,7 +165,10 @@ the Isar native libraries, so the worktree needs only its packages. A tag from
 before FVM has no `.fvmrc`: `fvm use` gives it the version its `pubspec.yaml`
 names, and `fvm exec` puts that version on the PATH for its older scripts.
 
+v0.1.0 and older do not know 402x874. The `foreach` below gives them the size.
+
 ```powershell
+$root = $PWD.Path
 git worktree add "..\tracker-release-before-$tag" $prev
 Push-Location "..\tracker-release-before-$tag"
 if (-not (Test-Path .fvmrc)) {
@@ -177,7 +178,13 @@ if (-not (Test-Path .fvmrc)) {
 Push-Location tracker
 fvm flutter pub get
 Pop-Location
-fvm exec pwsh .\run-visual-tests.ps1
+$sweep = 'tracker\test\ui\visual_screenshots\visual_screenshots_402x874_test.dart'
+if (-not (Test-Path $sweep)) {
+  foreach ($file in $sweep, 'tracker\testing\screenshot_helpers.dart', 'run-visual-tests.ps1') {
+    Copy-Item "$root\$file" $file
+  }
+}
+fvm exec pwsh .\run-visual-tests.ps1 -Size 402x874
 Pop-Location
 Copy-Item "..\tracker-release-before-$tag\tracker\build\test_screenshots\*.png" "$stage\before\"
 Copy-Item "..\tracker-release-before-$tag\tracker\build\test_screenshots\manifest.json" "$stage\before\"
@@ -190,7 +197,7 @@ it. Do not fake a before image by reverting files in the current tree.
 ### After: release commit
 
 ```powershell
-pwsh .\run-visual-tests.ps1
+pwsh .\run-visual-tests.ps1 -Size 402x874
 Copy-Item tracker\build\test_screenshots\*.png "$stage\after\"
 Copy-Item tracker\build\test_screenshots\manifest.json "$stage\after\"
 ```
@@ -203,16 +210,16 @@ differences between the two runs are expected and are not a visual change.
 ### Pick and rename the files
 
 `manifest.json` maps every PNG to its label, size and dimensions. Filter by
-label and width:
+label:
 
 ```powershell
 $manifest = Get-Content "$stage\after\manifest.json" | ConvertFrom-Json
 $manifest.entries |
-  Where-Object { $_.label -eq 'Settings page' -and $_.width -eq 800 } |
+  Where-Object { $_.label -eq 'Settings page' } |
   Select-Object file,label,size
 ```
 
-Inspect the PNGs with the image reader. Use the same label and size in
+Inspect the PNGs with the image reader. Use the same label in
 `$stage\before`. If the label did not exist in the previous release, there is
 no before image: that is a new page.
 
@@ -225,13 +232,13 @@ function Get-Slug([string]$text) {
 }
 
 $slug = Get-Slug 'Settings page'
-$before = Get-ChildItem "$stage\before\*_settings-page@800x600.png"
-$after = Get-ChildItem "$stage\after\*_settings-page@800x600.png"
-Copy-Item $before.FullName "$stage\upload\before-$slug-800x600.png"
-Copy-Item $after.FullName "$stage\upload\after-$slug-800x600.png"
+$before = Get-ChildItem "$stage\before\*_settings-page@402x874.png"
+$after = Get-ChildItem "$stage\after\*_settings-page@402x874.png"
+Copy-Item $before.FullName "$stage\upload\before-$slug-402x874.png"
+Copy-Item $after.FullName "$stage\upload\after-$slug-402x874.png"
 ```
 
-For one-off interaction states, use `capture.ps1 -Ref` from
+For one-off interaction states, use `capture.ps1 -Size 402x874 -Ref` from
 [Screenshots and video](./01_screenshots-and-video.md), which captures both versions the same way.
 
 Do not commit the PNGs. `tracker/build/` is gitignored; the images go to
@@ -261,17 +268,17 @@ the UI section near the top, before the PR list.
 
 Changed in [#97](https://github.com/raphvallee/Tracker/pull/97).
 
-| Before (800x600) | After (800x600) |
+| Before (402x874) | After (402x874) |
 | --- | --- |
-| ![Settings page before](./upload/before-settings-page-800x600.png) | ![Settings page after](./upload/after-settings-page-800x600.png) |
+| ![Settings page before](./upload/before-settings-page-402x874.png) | ![Settings page after](./upload/after-settings-page-402x874.png) |
 
 ### New page
 
 New in this release.
 
-| Before (800x600) | After (800x600) |
+| Before (402x874) | After (402x874) |
 | --- | --- |
-| Not present | ![New page after](./upload/after-new-page-800x600.png) |
+| Not present | ![New page after](./upload/after-new-page-402x874.png) |
 
 ## What changed
 
@@ -283,8 +290,7 @@ New in this release.
 ```
 
 Use one table per page. Keep pages in app order: Feed, History, Workout,
-Splits, Exercises, Settings, Analytics, then sheets and dialogs. For a
-responsive change, add one row per viewport or one table per viewport.
+Splits, Exercises, Settings, Analytics, then sheets and dialogs.
 
 If you use `--generate-notes`, fetch the generated body first, prepend the UI
 section, and then edit. Do not let a later edit drop the generated PR list.
@@ -418,7 +424,7 @@ For a pull request, follow
 - [ ] Previous tag identified and every merged PR in range inspected.
 - [ ] UI PRs listed with their changed pages.
 - [ ] Before captured from the previous tag.
-- [ ] After captured from the release commit, same day and viewport.
+- [ ] After captured from the release commit, same day, both at 402x874.
 - [ ] One Before/After table per changed page, including new, removed and no-visual-change pages.
 - [ ] No UI changes stated explicitly when true.
 - [ ] Images uploaded as attachments, draft body updated with their addresses.

@@ -48,7 +48,7 @@ pwsh ./capture.ps1 -Scenario settings -Size 800x600 -Out tracker/build/captures/
 |---|---|---|
 | `-Scenario` | required | One name or several, with commas. An unknown name fails listing the known ones. |
 | `-Mode` | `still` | `video` renders every pumped frame at `-Fps`. |
-| `-Size` | `375x667` | One of `375x667`, `320x568`, `800x600`, `1280x720`, `440x956` or `393x852`: an iPhone Pro Max and an iPhone 14 Pro with their safe areas and a phone's type, which is larger than the type of the other sizes. |
+| `-Size` | `375x667` | One of `375x667`, `320x568`, `800x600`, `1280x720`, `440x956`, `402x874` or `393x852`: an iPhone Pro Max, an iPhone 18 Pro and an iPhone 14 Pro with their safe areas and a phone's type, which is larger than the type of the other sizes. |
 | `-TextScale` | `1` | The phone's text size: `2` is the largest the app follows. |
 | `-Bold` | off | The phone's Bold Text setting. |
 | `-Dpr` | `2` | Resolution multiplier. `1` is faster and smaller (and odd sizes are floored to even for video). |
@@ -179,7 +179,8 @@ captures across runs.
 Large text: `pwsh ./run-visual-tests.ps1 -Size 375x667 -TextScale 2 -Bold`
 renders every page as an iPhone SE at the largest text size with Bold Text,
 the tightest case there is. `-Size 393x852` does it as an iPhone 14 Pro and
-`-Size 440x956` as an iPhone Pro Max; those two sizes run only when named.
+`-Size 440x956` as an iPhone Pro Max. Those two and `402x874`, the iPhone 18 Pro
+of the [release images](./05_release.md), run only when named.
 `-TextScale` and `-Bold` work with every size, and with `-TextScale` 375x667
 is drawn as the phone it is, with its status bar and a phone's type, instead
 of as a window of that size. CI runs that case from a test file of its own,

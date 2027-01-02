@@ -25,7 +25,7 @@ param(
 
     [ValidateSet('still', 'video')][string]$Mode = 'still',
 
-    [ValidateSet('375x667', '320x568', '800x600', '1280x720', '440x956', '393x852')][string]$Size = '375x667',
+    [ValidateSet('375x667', '320x568', '800x600', '1280x720', '440x956', '402x874', '393x852')][string]$Size = '375x667',
 
     # The phone's text size setting: 2 is 200%. Empty leaves text as it is.
     [string]$TextScale = '',
